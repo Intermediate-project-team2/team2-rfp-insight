@@ -29,6 +29,34 @@ PR에 변경 이유와 설치·테스트 환경을 기록합니다. GCP OS·CPU 
 Linux 설치 및 커널 동작을 추가 검증하고, 필요 시 플랫폼별 constraints로
 전이 의존성 재현성을 강화합니다. Scenario A의 GPU·CUDA·모델 의존성은 별도 관리합니다.
 
+## PR 자동 점검
+
+`.github/workflows/python-ci.yml`은 `develop` 또는 `main`을 대상으로 하는 PR의
+생성·추가 커밋·재오픈 시 실행됩니다. 문서만 변경한 PR도 같은 점검을 실행합니다.
+GitHub의 기본 PR 체크아웃을 사용하므로 PR 변경 내용과 대상 브랜치의 병합 결과를 검사합니다.
+
+`Python CI` 워크플로의 `Python 3.12 checks` 작업은 Ubuntu 24.04에서
+`.python-version`에 지정한 Python 3.12의 최신 사용 가능한 패치를 선택합니다.
+새 `.venv`에 개발 의존성을 설치한 뒤 다음을 순서대로 실행합니다.
+
+```bash
+.venv/bin/python -m pip check
+.venv/bin/python -m pytest
+.venv/bin/python -m src check --env-file .env.example
+```
+
+동일 PR에 새 커밋이 올라오면 이전 실행을 취소하며, 작업 제한 시간은 15분입니다.
+pip 다운로드 캐시는 두 requirements 파일을 기준으로 갱신하고, 가상환경 자체는 재사용하지 않습니다.
+외부 Actions는 릴리스 커밋 SHA로 고정했으며 업데이트 시 릴리스와 SHA를 함께 확인합니다.
+
+저장소 권한은 `contents: read`만 요청하며 체크아웃 인증정보를 유지하지 않습니다.
+설치에는 GitHub·패키지 저장소 접근이 필요하지만 테스트와 CLI 점검은 LLM API Key,
+GCP 인증정보 또는 비공개 RFP 데이터 없이 실행합니다. Fork PR의 실행 승인 여부는
+기존 GitHub·Organization 정책을 따릅니다.
+
+이 워크플로 추가는 보호 규칙의 필수 검사 지정이나 필수 승인 인원 변경을 포함하지 않습니다.
+실제 GitHub Actions 실행 결과는 Push 및 PR 생성 후 확인해야 합니다.
+
 ## 설정 및 데이터
 
 `.env.example`은 실제 인증정보가 없는 공통 설정 예제입니다.

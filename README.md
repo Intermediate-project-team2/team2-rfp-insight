@@ -60,6 +60,9 @@ RAG 처리와 모델 연결의 정상 동작을 검증하는 명령은 아닙니
 - [개발환경·의존성·개인 커널 운영](docs/development.md)
 - [협업 가이드](CONTRIBUTING.md)
 
+`develop`·`main` 대상 PR에는 Python 3.12 테스트·의존성·CLI를 점검하는
+GitHub Actions 구성을 제공합니다. 실행 범위는 [PR 자동 점검](docs/development.md#pr-자동-점검)을 참고하세요.
+
 작업 브랜치는 최신 `develop`에서 생성하며, `main`과 `develop`에 직접 Push하지 않습니다.
 API Key, 인증정보, 비공개 RFP 문서 및 Notebook의 민감한 실행 출력은 커밋하지 않습니다.
 GCP VM 및 JupyterHub 서버에서의 실제 동작 검증은 서버 정보 제공 후 진행합니다.
