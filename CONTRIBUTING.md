@@ -12,15 +12,17 @@
 
 | Branch | 목적 |
 |---|---|
-| `main` | 검증된 코드 및 마일스톤 결과물 관리(Default Branch) |
-| `develop` | 기능 통합 및 테스트 |
+| `main` | 검증된 코드 및 마일스톤 결과물 관리 |
+| `develop` | 기능 통합 및 테스트(Default Branch) |
 | 작업 Branch | 최신 develop에서 분기하여 작업별 개발 |
 
+- 프로젝트 개발 기간에는 `develop`을 Default Branch로 설정한다.
 - `main`, `develop`에 직접 Push하지 않는다. Force push 및 삭제를 금지한다.
 - 작업 Branch → develop: PR 및 Squash merge
 - develop → main: 통합 테스트 후 PR 및 Merge commit
 - 병합된 작업 Branch는 삭제한다. main과 develop은 삭제하지 않는다.
-- Default Branch가 main이므로 작업 PR 생성 시 base를 develop으로 직접 지정한다.
+- 일반 작업 PR의 base는 `develop`으로 지정한다.
+- 프로젝트 종료 시 최종 검증을 거쳐 develop의 변경 사항을 main에 병합하고 Default Branch를 main으로 변경한다.
 
 ## 3. Commit Convention
 
@@ -52,9 +54,10 @@
 ## 5. Pull Request Convention
 
 - 제목은 Commit Convention과 동일하게 작성한다.
+- 일반 작업 PR은 base: develop, compare: 작업 Branch로 설정되었는지 확인한다.
 - PR 양식에 작업 목적, 주요 변경 사항, 테스트 방법 및 결과, 실행 환경 및 의존성 변경, 관련 Issue, 리뷰 요청 사항 및 체크리스트를 작성한다.
 - 테스트하지 않았다면 미실행 사실과 이유를 명시한다. 해당 없는 항목은 해당 없음으로 표시한다.
-- PR 작성자가 관련 팀원에게 직접 리뷰를 요청하거나 팀채팅을 통해 PR을 알린다.
+- PR 작성자가 관련 팀원에게 직접 리뷰를 요청하거나 팀 채팅을 통해 PR을 알린다.
 - PR 작성자 외 팀원 최소 1명의 승인이 필요하다.
 - 승인 후 검토 대상 변경 내용이 달라지면 기존 승인이 무효화되어 재승인이 필요하다.
 - 미해결 리뷰 대화를 해결한 후 병합한다.
@@ -65,14 +68,25 @@
 
 ## 6. 실제 작업 순서 (터미널 예시)
 
-처음 참여하는 경우:
+### 6-1. 처음 참여하는 경우
 
 ```bash
 git clone https://github.com/Intermediate-project-team2/team2-rfp-insight.git
 cd team2-rfp-insight
+git status
 ```
 
-매 작업 시작 시(기존 작업이 커밋 또는 안전하게 보관된 상태에서):
+개발 기간에는 Default Branch인 develop을 기준으로 Clone된다.
+
+Default Branch 변경 이전에 Clone한 팀원은 다음 명령어로 원격 기본 Branch 정보를 갱신한다.
+
+```bash
+git remote set-head origin -a
+```
+
+### 6-2. 매 작업 시작 시
+
+기존 작업이 커밋 또는 안전하게 보관된 상태에서 진행한다.
 
 ```bash
 git switch develop
@@ -80,25 +94,76 @@ git pull --ff-only origin develop
 git switch -c feat/pdf-parser
 ```
 
-코드 수정 및 테스트 후:
+### 6-3. 코드 수정 및 테스트 후
 
 ```bash
 git status
-git diff
+git --no-pager diff
 git add <변경한-파일-경로>
-git diff --cached
+git --no-pager diff --cached
 git commit -m "feat: PDF 파싱 기능 추가"
 git push -u origin feat/pdf-parser
 ```
 
-위 파일 경로와 Branch 이름은 실제 작업에 맞게 변경한다. GitHub에서 base: develop, compare: 작업 Branch로 PR을 생성하고 리뷰를 요청한다. 승인 및 기타 병합 조건 충족 후 Squash merge하고 작업 Branch를 삭제한다.
+위 파일 경로와 Branch 이름은 실제 작업에 맞게 변경한다.
 
-다음 작업 시작 전에 develop을 최신 상태로 갱신한다.
+### 6-4. Pull Request 생성 및 병합
+
+- GitHub에서 base: develop, compare: 작업 Branch인지 확인한다.
+- PR 양식에 따라 내용을 작성하고 리뷰를 요청한다.
+- 승인 및 기타 병합 조건 충족 후 Squash merge한다.
+- GitHub에서 병합된 작업 Branch를 삭제한다.
+
+### 6-5. 로컬 작업 Branch 정리
+
+```bash
+git switch develop
+git pull --ff-only origin develop
+git fetch --prune
+git branch -d feat/pdf-parser
+```
+
+Squash merge는 새로운 커밋을 생성하므로 일반 삭제(-d)가 거부될 수 있다.
+
+이 경우 GitHub에서 해당 PR이 정상적으로 병합되었는지 확인하고, 로컬 Branch에 미반영 작업이나 추가 커밋이 없는지 검토한다.
+
+```bash
+git --no-pager diff develop feat/pdf-parser
+```
+
+차이가 없다면 두 Branch의 추적 파일 내용이 동일한 상태이다. 차이가 있다면 다른 팀원의 후속 변경 사항인지 미반영 작업인지 확인한다.
+
+작업 내용이 모두 반영되었고 보존할 작업이 없음을 확인한 경우에만 로컬 Branch를 강제 삭제한다.
+
+```bash
+git branch -D feat/pdf-parser
+```
+
+다음 작업은 최신 develop에서 새로운 작업 Branch를 생성하여 진행한다.
 
 ## 7. 개발 환경 및 보안
 
-- pip를 사용하며, requirements.txt 기반 버전 공유 방식은 개발 환경 설정 단계에서 확정한다.
+- pip를 사용하며, requirements.txt 기반 버전 공유 방식은 개발환경 설정 단계에서 확정한다.
 - VM을 함께 사용하더라도 개인 Linux 계정 아래 독립적인 Git 작업 폴더와 가상환경을 사용하도록 권장한다.
 - 패키지, 모델, 환경변수가 변경되면 PR에 변경 사항을 명시한다.
 - Public Repository이므로 API Key, 비밀번호, SSH 개인키, 개인정보, 비공개 RFP 원본을 커밋하지 않는다.
-- .env, 가상환경, 원본 데이터 및 모델 파일의 제외 규칙은 별도 보안 설정 단계에서 확정한다. 커밋 전에 반드시 변경 파일을 확인한다.
+- 환경변수, 가상환경, 원본 데이터, 전처리 데이터, 벡터 인덱스, 모델 가중치 및 인증정보 관련 파일은 .gitignore 규칙에 따라 제외한다.
+- data 폴더는 .gitkeep을 통해 폴더 구조만 공유한다. 실제 데이터는 개인 PC 또는 GCP VM에서 별도로 관리한다.
+- Python 코드, 설정 파일 및 Jupyter Notebook의 실행 결과에 민감정보가 포함되지 않도록 주의한다.
+- .gitignore는 이미 추적 중인 파일이나 소스 코드 내부에 작성된 민감정보를 보호하지 못하므로 커밋 전에 반드시 변경 파일과 내용을 확인한다.
+
+## 8. 프로젝트 종료 및 최종 결과물 관리
+
+- develop에서 최종 통합 테스트를 실시한다.
+- base: main, compare: develop으로 PR을 생성한다.
+- 팀원 리뷰 및 승인 후 Merge commit 방식으로 병합한다.
+- main에 최종 결과물이 정상적으로 반영되었는지 확인한다.
+- GitHub Repository의 Default Branch를 main으로 변경한다.
+- 필요한 경우 최종 결과물에 버전 Tag 및 Release를 생성한다.
+- 기존 로컬 Repository의 원격 기본 Branch 정보를 갱신한다.
+
+```bash
+git remote set-head origin -a
+```
+
+- Default Branch 변경 이후에도 main과 develop은 유지한다.
