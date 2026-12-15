@@ -1,0 +1,5 @@
+-r requirements.txt
+
+# Local tests and a kernel for the existing JupyterHub service.
+pytest==9.2.0
+ipykernel==7.4.0

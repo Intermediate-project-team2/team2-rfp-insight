@@ -6,7 +6,7 @@
 - AI Repository: `team2-rfp-insight` (Public)
 - 팀원 6명
 - 시나리오 B(API 기반 RAG)를 먼저 구현하고 시나리오 A(GCP 모델 실행 기반)로 확장한다.
-- 패키지 관리 도구는 pip로 통일한다. Python 및 패키지 세부 버전은 별도 확정한다.
+- 패키지 관리 도구는 pip로 통일한다. Python 3.12와 개인별 `.venv`를 사용한다. 모델 관련 라이브러리는 별도 확정한다.
 
 ## 2. Branch 전략
 
@@ -143,7 +143,8 @@ git branch -D feat/pdf-parser
 
 ## 7. 개발 환경 및 보안
 
-- pip를 사용하며, requirements.txt 기반 버전 공유 방식은 개발환경 설정 단계에서 확정한다.
+- pip를 사용하며, 실행 의존성은 `requirements.txt`, 개발·커널 의존성은 `requirements-dev.txt`로 공유한다.
+- 설치, 검증 및 JupyterHub 개인 커널 운영은 [개발환경 가이드](docs/development.md)를 따른다.
 - VM을 함께 사용하더라도 개인 Linux 계정 아래 독립적인 Git 작업 폴더와 가상환경을 사용하도록 권장한다.
 - 패키지, 모델, 환경변수가 변경되면 PR에 변경 사항을 명시한다.
 - Public Repository이므로 API Key, 비밀번호, SSH 개인키, 개인정보, 비공개 RFP 원본을 커밋하지 않는다.
