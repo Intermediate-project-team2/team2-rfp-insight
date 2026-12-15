@@ -58,6 +58,7 @@ RAG 처리와 모델 연결의 정상 동작을 검증하는 명령은 아닙니
 ## 개발 및 JupyterHub
 
 - [개발환경·의존성·개인 커널 운영](docs/development.md)
+- [GCP VM·JupyterHub 읽기 전용 정보 수집](docs/environment-inspection.md)
 - [협업 가이드](CONTRIBUTING.md)
 
 `develop`·`main` 대상 PR에는 Python 3.12 테스트·의존성·CLI를 점검하는

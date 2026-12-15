@@ -8,6 +8,9 @@
 - `.venv`를 Git이나 다른 OS로 복사하지 않고 각 환경에서 다시 생성합니다.
 - LLM·Embedding·Vector DB와 관련 SDK는 선정 후 별도 PR로 추가합니다.
 
+서버 구성을 먼저 파악하려면 [GCP VM·JupyterHub 정보 수집](environment-inspection.md)의
+읽기 전용 점검 스크립트를 사용합니다. 프로젝트 패키지나 인증정보 없이 실행할 수 있습니다.
+
 ## pip 의존성 관리
 
 `requirements.txt`는 실행에 필요한 패키지, `requirements-dev.txt`는 실행 의존성과
