@@ -1,0 +1,2 @@
+# Runtime dependencies; Python 3.12.
+python-dotenv==1.2.4

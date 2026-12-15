@@ -1,0 +1,86 @@
+# 개발환경 운영
+
+## 공통 기준
+
+- Python 3.12 계열의 최신 보안 패치를 사용합니다.
+- 개인별 Git 작업 폴더와 그 안의 `.venv`를 사용합니다.
+- 다른 팀원의 환경, VM 시스템 Python, JupyterHub 관리 환경에 패키지를 설치하지 않습니다.
+- `.venv`를 Git이나 다른 OS로 복사하지 않고 각 환경에서 다시 생성합니다.
+- LLM·Embedding·Vector DB와 관련 SDK는 선정 후 별도 PR로 추가합니다.
+
+## pip 의존성 관리
+
+`requirements.txt`는 실행에 필요한 패키지, `requirements-dev.txt`는 실행 의존성과
+테스트·Notebook 커널 패키지를 포함합니다. 모든 설치는 대상 가상환경의
+`python -m pip`로 실행합니다. 설치 방법은 [README](../README.md)를 따릅니다.
+
+직접 의존성은 검증한 버전으로 고정했습니다. 전이 의존성 전체를 잠근 파일은 아니므로
+다른 시점과 OS에서 완전히 동일한 환경이 보장되지는 않습니다.
+개인 환경의 `pip freeze`를 그대로 공통 requirements에 덮어쓰지 않습니다.
+추가·업데이트 시 깨끗한 Python 3.12 가상환경에서 설치하고 다음을 확인합니다.
+
+```bash
+python -m pip check
+python -m src check
+python -m pytest
+```
+
+PR에 변경 이유와 설치·테스트 환경을 기록합니다. GCP OS·CPU 아키텍처가 확인되면
+Linux 설치 및 커널 동작을 추가 검증하고, 필요 시 플랫폼별 constraints로
+전이 의존성 재현성을 강화합니다. Scenario A의 GPU·CUDA·모델 의존성은 별도 관리합니다.
+
+## 설정 및 데이터
+
+`.env.example`은 실제 인증정보가 없는 공통 설정 예제입니다.
+설정 파일을 읽어도 프로세스의 환경변수를 변경하지 않으며, 환경변수 치환은 수행하지 않습니다.
+따라서 경로에는 `${HOME}` 같은 표현 대신 실제 경로 또는 저장소 기준 상대경로를 씁니다.
+`.env`의 상대경로는 저장소 루트 기준이며, `--env-file` 인수의 상대경로는 실행 위치 기준입니다.
+명시한 환경파일이 없거나 데이터 디렉터리가 없으면 점검은 실패합니다.
+`RFP_DATA_DIR` 디렉터리는 미리 준비하며 점검 명령이 자동 생성하지 않습니다.
+
+현재 점검에는 API Key가 필요 없습니다. 공급자를 선정하면 필요한 환경변수 이름과
+검증 로직을 추가하고, 실제 Key는 개인 환경이나 서버의 인증정보 관리 수단에서 주입합니다.
+`.gitignore`는 추적 중인 파일과 Notebook 출력 내부의 인증정보를 제거하지 않습니다.
+
+## JupyterHub 개인 커널
+
+다음 명령은 JupyterHub가 실행되는 서버의 **본인 계정**에서 실행합니다.
+먼저 서버의 개인 작업 폴더에 Python 3.12 `.venv`를 만들고 개발 의존성을 설치합니다.
+가상환경을 활성화한 상태에서 다음과 같이 등록합니다.
+
+```bash
+python -m ipykernel install --user --name rfp-insight-py312 --display-name "Python 3.12 (RFP Insight)"
+python -m jupyter kernelspec list
+```
+
+동일 계정에서 작업 폴더를 여러 개 운영한다면 커널 이름을 다르게 지정합니다.
+같은 이름으로 등록하면 기존 커널 설정을 덮어쓸 수 있습니다.
+Notebook에서 해당 커널을 선택하고 다음을 확인합니다.
+
+```python
+import sys
+print(sys.version)
+print(sys.executable)
+```
+
+`sys.executable`이 본인 작업 폴더의 `.venv/bin/python`을 가리켜야 합니다.
+Notebook 작업 디렉터리를 저장소 루트로 설정한 후 CLI를 실행할 수 있습니다.
+
+```python
+import subprocess
+subprocess.run([sys.executable, "-m", "src", "check"], check=True)
+```
+
+서버 Python과 커널 Python은 별개로 운영할 수 있습니다. 커널 실행에 필요한 패키지만
+프로젝트 환경에 설치하고 JupyterHub 자체를 프로젝트 의존성에 추가하지 않습니다.
+커널이 보이지 않으면 관리자가 Spawner의 실행 계정, 커널 검색 경로와 홈 디렉터리
+공유·마운트를 확인해야 합니다. 컨테이너 Spawner에서는 해당 컨테이너 내부에 Python과
+가상환경이 있어야 하며, 호스트에만 등록한 커널은 동작하지 않을 수 있습니다.
+환경을 이동하거나 재생성하면 커널도 다시 등록합니다.
+
+GCP 서버 정보와 접근 권한은 아직 제공되지 않았습니다. VM 설치, JupyterHub 구성 변경,
+실제 서버 커널 실행은 수행하지 않았습니다. 로컬에서는 저장소 밖 검증용 prefix에 커널을
+등록하여 전역·개인 Jupyter 설정을 변경하지 않고 검증합니다.
+
+참고: [IPython 커널 등록](https://ipython.readthedocs.io/en/stable/install/kernel_install.html),
+[JupyterHub 사용자 환경](https://jupyterhub.readthedocs.io/en/stable/reference/config-user-env.html).
