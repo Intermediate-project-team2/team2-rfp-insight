@@ -224,3 +224,43 @@ __marimo__/
 
 # macOS
 .DS_Store
+
+# ==========================================
+# Team2 RFP Insight Project
+# ==========================================
+
+# Environment variables and credentials
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials.json
+service-account*.json
+secrets/
+
+# Project data
+/data/**
+!/data/**/
+!/data/**/.gitkeep
+
+# Model weights and checkpoints
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.gguf
+pytorch_model*.bin
+/models/
+/checkpoints/
+
+# Hugging Face local cache
+.huggingface/
+
+# Vector database and local storage
+*.faiss
+*.sqlite
+*.sqlite3
+/chroma_db/
+/qdrant_storage/
