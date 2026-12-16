@@ -19,5 +19,6 @@
 - [ ] 관련 기능을 테스트했습니다(미실행 시 위에 이유 명시).
 - [ ] 불필요한 파일, API Key 및 민감정보가 포함되지 않았는지 확인했습니다.
 - [ ] PR 대상 Branch를 확인했습니다(작업 Branch → develop, develop → main).
+- [ ] 병합 방식을 확인했습니다(작업 Branch → develop: Merge commit, develop → main: Squash merge).
 
 * 기록할 내용이 없다면 해당 사항 없음으로 표기

@@ -18,8 +18,9 @@
 
 - 프로젝트 개발 기간에는 `develop`을 Default Branch로 설정한다.
 - `main`, `develop`에 직접 Push하지 않는다. Force push 및 삭제를 금지한다.
-- 작업 Branch → develop: PR 및 Squash merge
-- develop → main: 통합 테스트 후 PR 및 Merge commit
+- 작업 Branch → develop: PR 및 Merge commit(Create a merge commit)
+- develop → main: 통합 테스트 후 PR 및 Squash merge(Squash and merge)
+- 주로 개발하는 develop에는 작업별 개별 커밋과 병합 이력을 보존하고, main에는 검증된 결과를 통합 커밋으로 반영한다.
 - 병합된 작업 Branch는 삭제한다. main과 develop은 삭제하지 않는다.
 - 일반 작업 PR의 base는 `develop`으로 지정한다.
 - 프로젝트 종료 시 최종 검증을 거쳐 develop의 변경 사항을 main에 병합하고 Default Branch를 main으로 변경한다.
@@ -64,7 +65,8 @@
 - 미귀속 Copilot PR에는 추가 승인 1명이 필요하다.
 - 조건 충족 후 모든 팀원이 Merge할 수 있다(PR 작성자도 가능).
 - 관리자에게도 동일한 보호 규칙을 적용한다(우회 권한 없음).
-- 작업 PR은 Squash merge 시 PR 제목을 통합 커밋 제목으로 사용한다. develop → main은 Merge commit을 사용한다.
+- 작업 Branch → develop PR은 Create a merge commit으로 병합하여 개별 커밋을 유지한다.
+- develop → main PR은 Squash and merge로 병합하며, PR 제목을 통합 커밋 제목으로 사용한다.
 
 ## 6. 실제 작업 순서 (터미널 예시)
 
@@ -111,7 +113,7 @@ git push -u origin feat/pdf-parser
 
 - GitHub에서 base: develop, compare: 작업 Branch인지 확인한다.
 - PR 양식에 따라 내용을 작성하고 리뷰를 요청한다.
-- 승인 및 기타 병합 조건 충족 후 Squash merge한다.
+- 승인 및 기타 병합 조건 충족 후 Create a merge commit으로 병합한다.
 - GitHub에서 병합된 작업 Branch를 삭제한다.
 
 ### 6-5. 로컬 작업 Branch 정리
@@ -123,9 +125,8 @@ git fetch --prune
 git branch -d feat/pdf-parser
 ```
 
-Squash merge는 새로운 커밋을 생성하므로 일반 삭제(-d)가 거부될 수 있다.
-
-이 경우 GitHub에서 해당 PR이 정상적으로 병합되었는지 확인하고, 로컬 Branch에 미반영 작업이나 추가 커밋이 없는지 검토한다.
+일반 삭제(-d)가 거부되면 GitHub에서 해당 PR이 정상적으로 병합되었는지 확인하고,
+로컬 Branch에 미반영 작업이나 추가 커밋이 없는지 검토한다.
 
 ```bash
 git --no-pager diff develop feat/pdf-parser
@@ -157,7 +158,7 @@ git branch -D feat/pdf-parser
 
 - develop에서 최종 통합 테스트를 실시한다.
 - base: main, compare: develop으로 PR을 생성한다.
-- 팀원 리뷰 및 승인 후 Merge commit 방식으로 병합한다.
+- 팀원 리뷰 및 승인 후 Squash and merge 방식으로 병합한다. PR 제목을 통합 커밋 제목으로 사용한다.
 - main에 최종 결과물이 정상적으로 반영되었는지 확인한다.
 - GitHub Repository의 Default Branch를 main으로 변경한다.
 - 필요한 경우 최종 결과물에 버전 Tag 및 Release를 생성한다.
