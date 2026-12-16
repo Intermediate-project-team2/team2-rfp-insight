@@ -1,4 +1,4 @@
-{"question":"사업 예산은 얼마인가요?","filters":{"agency":"가온 시청"},"doc_id":"A","page":1,"evidence":"1억 2천만 원"}
+{"question":"사업 예산은 얼마인가요?","filters":{"agency":"시청"},"doc_id":"A","page":1,"evidence":"1억 2천만 원"}
 {"question":"제안서는 어떻게 제출하나요?","filters":{"title":"민원챗봇"},"doc_id":"A","page":2,"evidence":"전자 제출"}
-{"question":"제안서는 어떻게 제출하나요?","filters":{"agency":"다온교육지원쳥"},"doc_id":"B","page":2,"evidence":"방문 제출"}
+{"question":"제안서는 어떻게 제출하나요?","filters":{"agency":"교육지원쳥"},"doc_id":"B","page":2,"evidence":"방문 제출"}
 {"question":"계약 후 수행 기간은?","filters":{"title":"도서관"},"doc_id":"B","page":3,"evidence":"6개월"}
