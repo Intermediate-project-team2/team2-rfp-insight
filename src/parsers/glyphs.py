@@ -4,9 +4,16 @@ PDF 에는 글자 모양과 글자 코드가 따로 들어 있다. 기호 글꼴
 그대로 뽑으면 글머리표 '❍'가 'm'으로, 가격평가 산식의 '80%'가 읽을 수 없는 코드 3개로 나온다.
 아래 대응표는 100개 PDF 에 실제로 쓰인 것만, 쪽 그림과 하나씩 대조해 적었다(2026-12-16).
 
+한컴 전용 기호는 모두 같은 코드(U+F000)로 나오므로 글자 모양으로 알아낸다(glyph_shape.py).
+
 쓰는 곳: extract_pdf.py(본문), build_tables_html.py(표 칸), restore_spacing.py(HWP 원본의 기호)
 """
 import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from glyph_shape import symbol  # noqa: E402
 
 SYMBOL_FONT = re.compile(r"wingding|webding", re.I)
 EQUATION_FONT = re.compile(r"hwpEQ|HancomEQN", re.I)
@@ -21,8 +28,10 @@ SYMBOL = {
 COMMON = {"\u00ad": "-", "\u119e": "·", "\u110b": "ㅇ", "\u3181": "ㅇ", "\u200b": "", "\uf53a": "한", "\ue3e5": "따"}
 # 빈칸으로 쓰인 글자(한글의 고정 폭 빈칸 등), 낱자로 흩어진 옛한글 자모(원문의 오타: 056번 50쪽)
 COMMON.update({"\x01": " ", "\xa0": " ", "\u3000": " ", "\u115f": "", "\u116f": "ㅝ", "\u1165": "ㅓ", "\u11ab": "ㄴ"})
+# 옆 글자에 겹쳐 찍히는 글자: 서식의 '○○부문'(003번 66쪽), 방점으로 쓴 가운뎃점(068번 3쪽 '…'), 잘못 들어간 따옴표(065번 19쪽)
+COMMON.update({"\u20dd": "○", "\u302e": "·", "\u0312": ""})
 
-UNKNOWN = "\uf000"     # 한컴 전용 기호. PDF 에는 무슨 기호인지 남아 있지 않아 HWP 원본에서 찾는다(restore_spacing.py)
+UNKNOWN = "\uf000"     # 한컴 전용 기호. 글자 모양으로 알아내고(glyph_shape.py), 모르는 모양이면 HWP 원본에서 찾는다(restore_spacing.py)
 # HWP 원본에 적힌 한컴 전용 기호와 기호 글꼴 코드 -> 보통 글자
 HWP_SYMBOL = {
     0xF000E: "「", 0xF001B: "」", 0xF0035: "↑", 0xF003A: "↑", 0xF006F: "◈", 0xF007E: "➡",
@@ -39,6 +48,10 @@ HWP_SYMBOL.update({0xF009B + i: f"[{c}]" for i, c in enumerate("가나다라마�
 OLD_HANGUL = (("\u1112\u119e\u11ab", "한"), ("\u1104\u119e", "따"),
               ("\u115f\u116f\u11ab", "ㅝㄴ"), ("\u115f\u1165\u11ab", "ㅓㄴ"))
 
+# 옛한글 한 글자는 PDF 에 기호 하나로 남는다. HWP 원본에서도 한 글자로 묶어 짝을 맞춘다
+HWP_SYMBOL.update({0xE900 + i: b for i, (_, b) in enumerate(OLD_HANGUL)})
+
+RING = "\u20dd"                                                           # 앞뒤 글자에 덧씌우는 원
 BAR = "\ue06d"                                                             # 분수선
 EQUATION = {chr(0xE034 + i): str((i + 1) % 10) for i in range(10)}         # 1~9, 0
 EQUATION.update({chr(0xE000 + i): chr(65 + i) for i in range(26)})         # A~Z
@@ -64,9 +77,14 @@ def fix_char(c, font):
 
 def plain(text):
     """HWP 원본 글의 한컴 전용 기호를 보통 글자로 바꾼다."""
-    for a, b in OLD_HANGUL:
-        text = text.replace(a, b)
-    return text.translate(HWP_SYMBOL).translate({0x119E: "·", 0x3181: "ㅇ", 0x200B: None, 0xAD: "-"})
+    return join_old(text).translate(HWP_SYMBOL).translate({0x119E: "·", 0x3181: "ㅇ", 0x200B: None, 0xAD: "-", 0x20DD: "○", 0x302E: "·", 0x312: None})
+
+
+def join_old(text):
+    """자모로 흩어진 옛한글을 한 글자(임시 코드)로 묶는다."""
+    for i, (a, _) in enumerate(OLD_HANGUL):
+        text = text.replace(a, chr(0xE900 + i))
+    return text
 
 
 def drawings(page):
@@ -217,8 +235,10 @@ CHECK = re.compile("[\u221a\u2228\u02c7\u2713\u2714vV]")                # 네모
 
 def overlaid(lines):
     """도형 글자 위에 다른 글자를 겹쳐 쓴 것을 한 글자로 바꾼다. 바꾼 자리 [(x, y)] 를 돌려준다.
-    네모 + V 는 '선택함'(069번 43쪽 '…' → '…'), 동그라미 + 6 은 ⑥, 동그라미 + 1-1 은 (1-1)."""
+    네모 + V 는 '선택함'(069번 43쪽 '…' → '…'), 동그라미 + 6 은 ⑥, 동그라미 + 1-1 은 (1-1).
+    도형만 따로 한 줄이면 바꾼 글자를 겹쳐 쓴 글자의 자리에 넣는다 (026번 20쪽 '…', 053번 42쪽 '…'으로 나뉘던 것)."""
     chars = [c for ln in lines for c in ln["chars"] if c["c"].strip()]
+    alone = {id(c[0]) for c in ([c for c in ln["chars"] if c["c"].strip()] for ln in lines) if len(c) == 1}
     out = []
     for s in chars:
         if len(s["c"]) != 1 or s["c"] not in CIRCLE + BOX:
@@ -238,6 +258,9 @@ def overlaid(lines):
             new = chr(0x245f + int(t))
         else:
             new = f"({t})"
+        if id(s) in alone:
+            over[0].update(s)
+            s, over = over[0], [s] + over[1:]
         s["c"] = new
         for c in over:
             c["c"] = ""
@@ -325,6 +348,34 @@ def page_numbers(page):
     return page._rfp_numbers
 
 
+def rings(page, origin):
+    """같은 자리에 겹쳐 찍힌 원의 수. 글자를 꺼낼 때는 겹친 것이 하나로 합쳐진다."""
+    if getattr(page, "_rfp_rings", None) is None:
+        page._rfp_rings = [c[2] for s in page.get_texttrace() for c in s["chars"] if c[0] == ord(RING)]
+    return max(1, sum(abs(x - origin[0]) < 0.5 and abs(y - origin[1]) < 0.5 for x, y in page._rfp_rings))
+
+
+WORD_GAP = 0.3
+
+
+def add_spaces(chars):
+    """빈칸 글자를 적지 않고 자리만 띄운 곳에 빈칸을 넣는다. 넣은 자리 [(x, y)] 를 돌려준다.
+    (040번 88쪽 '…'가 '…'로 붙던 것. PyMuPDF 는 한글 뒤에 빈칸을 채워 주지 않는다)
+    글자 크기의 30% 넘게 벌어진 곳을 빈칸으로 본다. HWP 원본이 있는 96개 문서에서 이런 곳의 97~99%가 실제 빈칸이고,
+    20% 아래에서는 절반이 안 된다. 자간을 고르게 벌려 쓴 낱말을 나누지 않도록 그 줄의 가장 좁은 간격은 빼고 잰다."""
+    seen = [c for c in chars if c["c"].strip()]
+    gaps = [b["x0"] - a["x1"] for a, b in zip(seen, seen[1:])]
+    out, points = chars[:1], []
+    for a, b in zip(chars, chars[1:]):
+        if (a["c"].strip() and b["c"].strip() and not a["eqfont"] and not b["eqfont"] and "size" in a and "size" in b
+                and b["x0"] - a["x1"] - max(0, min(gaps)) > WORD_GAP * b["size"]):
+            out.append({"c": " ", "raw": " ", "x0": a["x1"], "y0": a["y0"], "x1": b["x0"], "y1": a["y1"], "eqfont": False})
+            points.append((_cx(out[-1]), _cy(out[-1])))
+        out.append(b)
+    chars[:] = out
+    return points
+
+
 def page_blocks(page):
     """쪽의 글자를 고친 뒤 블록 → 줄로 돌려준다: [[{"bbox", "chars": [(x0, y0, x1, y1, 글자)], "eq"}]].
     eq 는 분수를 펴서 새로 만든 수식 줄인지. 수식 줄은 맨 뒤에 따로 블록으로 붙는다."""
@@ -336,15 +387,32 @@ def page_blocks(page):
         for ln in b.get("lines", []):
             chars = []
             for s in ln["spans"]:
+                if s["size"] < 3.5:                        # 눈에 보이지 않게 작게 적어 둔 글 (041번 105쪽 제목 앞의 '…')
+                    points += [((q["bbox"][0] + q["bbox"][2]) / 2, (q["bbox"][1] + q["bbox"][3]) / 2) for q in s["chars"]]
+                    continue
                 eqfont = bool(EQUATION_FONT.search(s["font"]))
                 for ch in s["chars"]:
                     c, (x0, y0, x1, y1) = fix_char(ch["c"], s["font"]), ch["bbox"]
+                    if c == UNKNOWN:
+                        c = symbol(page, s["font"], UNKNOWN, ch["origin"])
+                        if x1 - x0 < 0.1:                   # 옛한글 한 글자는 폭만 있는 코드와 모양만 있는 코드 둘로 나온다 (056번 50쪽)
+                            if c and chars and chars[-1]["c"] == UNKNOWN:
+                                chars[-1]["c"] = c
+                            continue
+                        c = c or UNKNOWN
+                    if ch["c"] == RING and x1 - x0 < 0.1:   # 폭이 없어 다음 글자와 순서가 뒤바뀐다 (003번 66쪽 '○○부문')
+                        n, step = rings(page, ch["origin"]), s["size"] / 2
+                        chars += [{"c": c, "raw": RING, "x0": x0 - (n - k) * step, "y0": y0, "x1": x0 - (n - k - 1) * step, "y1": y1,
+                                   "eqfont": eqfont} for k in range(n)]
+                        points.append((x0, (y0 + y1) / 2))
+                        continue
                     if c != ch["c"]:
                         points.append(((x0 + x1) / 2, (y0 + y1) / 2))
                     if c or ch["c"] == BAR:
-                        chars.append({"c": c, "raw": ch["c"], "x0": x0, "y0": y0, "x1": x1, "y1": y1, "eqfont": eqfont})
+                        chars.append({"c": c, "raw": ch["c"], "x0": x0, "y0": y0, "x1": x1, "y1": y1, "eqfont": eqfont,
+                                      "size": s["size"]})
             if chars:
-                lines.append({"bbox": tuple(ln["bbox"]), "chars": chars, "eq": False})
+                lines.append({"bbox": tuple(ln["bbox"]), "chars": chars, "eq": False, "flat": abs(ln["dir"][1]) < 0.1})
         if lines:
             blocks.append(lines)
     lines = [ln for b in blocks for ln in b]
@@ -382,6 +450,10 @@ def page_blocks(page):
                     blocks.append([{"bbox": box, "chars": part, "eq": True}])
                     points += [(_cx(p), _cy(p)) for p in part]
                 part, last = [c], c
+    for b in blocks:
+        for ln in b:
+            if not ln["eq"] and ln["flat"]:
+                points += add_spaces(ln["chars"])
     page._rfp_fixed = points
     page._rfp_blocks = [[{"bbox": ln["bbox"], "eq": ln["eq"],
                           "chars": [(c["x0"], c["y0"], c["x1"], c["y1"], c["c"]) for c in ln["chars"]]} for ln in b]

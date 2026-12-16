@@ -17,6 +17,7 @@ import ole  # noqa: E402
 
 # 8글자를 차지하는 제어 문자 (본문 글자가 아니다)
 LONG = {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23}
+DELETED = 17      # 글자 범위 표시 가운데 '변경 추적으로 지운 글'. 파일에는 남아 있지만 화면과 PDF 에는 보이지 않는다
 
 
 def records(data):
@@ -54,6 +55,15 @@ def text_of(raw):
     return "".join(out).encode("utf-16", "surrogatepass").decode("utf-16", "ignore")
 
 
+def visible(raw, marks):
+    """변경 추적으로 지운 글을 뺀 문단. 두면 지운 '10'과 새로 쓴 '5'가 붙어 배점이 '105점'이 된다 (065번 42쪽)"""
+    ranges = [struct.unpack_from("<III", marks, i) for i in range(0, len(marks) - 11, 12)]
+    for start, end, kind in sorted(ranges, reverse=True):
+        if kind >> 24 == DELETED:
+            raw = raw[:start * 2] + raw[end * 2:]
+    return raw
+
+
 def parse(path):
     f = ole.OleFileIO(path)
     compressed = f.openstream("FileHeader").read()[36] & 1
@@ -63,7 +73,8 @@ def parse(path):
         if compressed:
             data = zlib.decompress(data, -15)
         stack = []  # 열린 표
-        for tag, level, body in records(data):
+        items = list(records(data))
+        for k, (tag, level, body) in enumerate(items):
             while stack and level <= stack[-1]["level"]:
                 stack.pop()
             if tag == 71 and body[:4] == b" lbt":  # 표 컨트롤
@@ -81,7 +92,8 @@ def parse(path):
                 else:
                     stack[-1]["cur"] = None
             elif tag == 67:  # 문단 글
-                s = text_of(body).strip()
+                marks = next((b for t, _, b in items[k + 1:k + 4] if t == 70), b"")     # 같은 문단의 글자 범위 표시
+                s = text_of(visible(body, marks)).strip()
                 if s:
                     paras.append(s)
                     if stack and stack[-1]["cur"] is not None:

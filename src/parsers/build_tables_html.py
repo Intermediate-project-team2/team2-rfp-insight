@@ -9,7 +9,9 @@ import json
 import re
 import sys
 import unicodedata
+from collections import Counter
 from pathlib import Path
+from statistics import median
 from types import SimpleNamespace
 
 import pymupdf
@@ -21,9 +23,11 @@ TOL = 2.0   # 가장자리 좌표를 같은 선으로 보는 허용 오차(pt)
 
 
 # ---- 줄바꿈(문장이 다음 줄로 넘어간 것) 이어붙이기: 본문과 표 셀이 함께 쓴다
-BULLET = re.compile(r"^\s*(?:[㉠-㉻ⓐ-ⓩ◈○●■□▶▷◆◇▣ㅇ※·•\-–❍❏◦▪✓￮❑☑➔➢►▸‣⦁∙❶-❿\uf000]|[oO]\s|\*|[①-⑳⑴-⒇]|\(?\d{1,2}[.)]|[가나다라마바사아자차카타파하][.)]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]\.|\[|<|\||제\d+)")
+# 글머리표는 HWP 원본 96건에서 줄 머리에 나온 기호를 세어, 새 문단을 시작하는 데만 쓰인 것을 넣었다
+# (\uff4f 는 전각 소문자 o: 문단 머리에 4,466번, 문단 가운데에 0번. 042번 71쪽 '…'가 한 줄로 붙던 것)
+BULLET = re.compile(r"^\s*(?:[㉠-㉻ⓐ-ⓩ◈○●■□▶▷◆◇▣ㅇ※·•\-–❍❏◦▪✓￮❑☑➔➢►▸‣⦁∙․∘▫∎☞＊◯▹◉▯￭－▢【\u0387❶-❿\uf000\uff4f◎▻⚪⚬၀§—\u2010\u2011⒜-⒵➊-➓]|[oO〇]\s|\*|[①-⑳⑴-⒇]|\(?\d{1,2}[.)]|[가나다라마바사아자차카타파하][.)]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]\.|\[|<|\||제\d+)")
 DOTS = "ㆍ․･‧・"
-SENT_END = re.compile(r"(?:[.!?:]|[다함음임됨]\)?)\s*$")          # 문장이 끝난 줄
+SENT_END = re.compile(r"(?:[.!?:]|[다함음임됨]\)?|[·…․.]{3,}\s*\d{1,3})\s*$")      # 문장이 끝난 줄, 쪽 번호로 끝난 목차 줄
 SPACE_AFTER = re.compile(r"(?:을|를|으로|에서|하며|하고|및)$")   # 공백 정보가 없어도 뒤를 띄울 어절 끝
 
 
@@ -37,34 +41,65 @@ def join_wrapped(a, b):
     return a + " " + b
 
 
-def spaced_lines(page):
-    """끝에 공백이 있는 원문 줄(공백 제거한 글) 모음."""
-    out = set()
+def new_item(prev, nxt):
+    """다음 줄이 새 항목으로 시작하는가. 글머리표처럼 보여도 앞 문장이 이어지는 두 경우는 새 항목이 아니다.
+    괄호 안은 원본이 있는 96건에서 잰 값이다(2026-12-17).
+    - 줄이 넘어가며 떨어진 문장 끝 '다.' (042번 38쪽 '…'. 홀로 선 '다.' 108곳은 모두 문장 끝이었고,
+      뒤에 글이 이어지는 '다.'는 앞 줄이 한·있·없·니로 끝난 36곳이 모두 문장 끝이었다)
+    - 문장 가운데서 넘어간 '제47조' (016번 37쪽 '…'. 본문 207곳 중 202곳, 표 칸 122곳 중 103곳이 이어졌다)"""
+    tail = re.match(r"\s*다[.)]\s*(.*)", nxt, re.S)
+    if tail and re.search(r"[한있없니]\s*$" if tail.group(1) else r"[가-힣]\s*$", prev):
+        return False
+    if re.match(r"\s*제\d", nxt):
+        return bool(SENT_END.search(prev))
+    return bool(BULLET.match(nxt))
+
+
+def line_places(page):
+    """쪽의 줄: {빈칸을 뺀 글: [(왼쪽, 위, 오른쪽, 첫 낱말의 폭)]} 와, 끝에 빈칸 글자가 있는 줄(빈칸을 뺀 글)의 모음."""
+    at, spaced = {}, set()
     for blk in page_blocks(page):
         for ln in blk:
-            t = line_text(ln)
-            if t.endswith(" "):
-                out.add(re.sub(r"\s+", "", t))
-    return out
+            t, cs = line_text(ln), [c for c in ln["chars"] if c[4].strip()]
+            if cs:
+                key = re.sub(r"\s+", "", t)
+                word = cs[min(len(t.split()[0]), len(cs)) - 1]
+                at.setdefault(key, []).append((cs[0][0], cs[0][1], cs[-1][2], word[2] - cs[0][0]))
+                if t.endswith(" "):
+                    spaced.add(key)
+    return at, spaced
 
 
-def reflow_cell(text, spaced):
-    """표 칸 안의 줄: 글머리표·문장 끝이 아니고 칸 폭을 다 쓴 줄은 다음 줄과 잇는다."""
+def wide(text):
+    """글의 폭을 한글 글자 수로 어림한 값(영문·숫자·빈칸은 반 글자)."""
+    return sum(1 if ord(c) >= 0x1100 else 0.5 for c in text)
+
+
+def reflow_cell(text, places, spaced):
+    """표 칸 안의 줄: 글머리표·문장 끝이 아니고 다음 줄의 첫 낱말이 들어갈 자리가 남지 않은 줄은 다음 줄과 잇는다.
+    오른쪽 끝은 그 칸에서 가장 긴 줄로 잡고, 자리를 모르는 줄은 글의 폭이 가장 긴 줄의 75% 를 넘는지로 정한다.
+    원본이 있는 96건의 칸 안 줄바꿈 83,105곳에서 재면, 글자 수로 정할 때보다 못 잇는 곳이 4,389 → 3,057로 줄고 잘못 잇는 곳은 2,424 → 2,465로 비슷했다(2026-12-17).
+    글자 수로 정하면 영문이 섞인 줄 하나 때문에 꽉 찬 한글 줄이 짧은 줄로 보였다 (013번 54쪽 '…').
+    오른쪽 끝에 닿은 줄이 둘 이상인 칸에서는, 끝에 닿은 '…다'·'…함'은 문장 끝이 아니라 잘려 넘어간 낱말이다 (78곳 중 75곳)."""
     lines = [x.strip() for x in text.splitlines() if x.strip()]
     if len(lines) < 2:
         return lines
-    full = 0.75 * max(len(x) for x in lines)
+    spot = [places.get(re.sub(r"\s+", "", x), [None])[0] for x in lines]
+    right = max((s[2] for s in spot if s), default=0)
+    longest = max(map(wide, lines))
     dots = sum(x[0] in DOTS for x in lines) >= 2       # 가운뎃점으로 시작하는 줄이 둘 이상이면 글머리표로 쓴 것이다
-    out, prev_len = [lines[0]], len(lines[0])
-    for x in lines[1:]:
+    flush = sum(bool(s) and right - s[2] <= 1 for s in spot) >= 2
+    out = [lines[0]]
+    for y, x, p, q in zip(lines, lines[1:], spot, spot[1:]):
         a = out[-1]
-        if prev_len >= max(full, 12) and not BULLET.match(x) and not (dots and x[0] in DOTS) and not SENT_END.search(a):
+        full = right - p[2] < q[3] + 4 if p and q else wide(y) >= 0.75 * longest
+        cut = flush and p and right - p[2] <= 1 and re.search(r"[다함음임됨]\)?$", a)
+        if full and wide(y) >= 8 and not new_item(a, x) and not (dots and x[0] in DOTS) and (cut or not SENT_END.search(a)):
             key = re.sub(r"\s+", "", a)
             tail = " " if any(key.endswith(k) for k in spaced if len(k) >= 6) else ""
             out[-1] = join_wrapped(a + tail, x)
         else:
             out.append(x)
-        prev_len = len(x)
     return out
 
 
@@ -112,6 +147,10 @@ def number_first(chars, box, text):
             rest = cell_text(chars, (end + 0.5, *box[1:]))
             # 오른쪽 글에도 번호가 있으면 줄 첫머리가 어긋난 가운데 맞춤일 뿐이다 (072번 41쪽 '…')
             if not NUMBER.fullmatch(left) or any(NUMBER.fullmatch(x.split()[0]) for x in rest.splitlines() if x.strip()):
+                return text
+            # 번호는 오른쪽 글의 첫 줄이나 세로 가운데에 있어야 한다. 마지막 줄의 번호는 그 줄의 것이다 (048번 23쪽 '7. 기타 - …')
+            at, ys = (sel[0][1] + sel[0][3]) / 2, [(c[1] + c[3]) / 2 for c in sel[k:]]
+            if at > min(ys) + 3 and abs(at - (min(ys) + max(ys)) / 2) > 0.7 * (sel[0][3] - sel[0][1]):
                 return text
             return left + " " + rest
         end = max(end or 0, c[2])
@@ -227,6 +266,14 @@ def odd_lines(chars, box):
     return mixed or join_small(lines)[1] or second_column(lines) is not None
 
 
+def misplaced(chars, box, text):
+    """PyMuPDF 가 준 칸의 글을 그대로 쓸 수 없는가. PyMuPDF 는 '_' 을 글자 모양대로 낮은 자리에 있다고 보아 다음 줄이나 아래 칸에 넣는다
+    (020번 7·8쪽: '…'이 '…'이 되고 아래 칸이 '_'로 시작하던 것, 094번 39쪽 'magic_quotes_gpc').
+    칸 안에 가운데가 놓인 글자들과 낱글자 수가 다른 칸도 자리로 다시 읽는다."""
+    here = Counter(c[4] for c in chars if box[0] <= (c[0] + c[2]) / 2 < box[2] and box[1] <= (c[1] + c[3]) / 2 < box[3] and c[4].strip())
+    return "_" in here or "_" in text or here != Counter("".join(text.split()))
+
+
 BULLETS = set("▪•◦○●❍❑▶▷➢✓✔·․ㆍ∙‣◆◇ㅇ")
 
 
@@ -307,10 +354,12 @@ def cell_text(chars, rect, marks=(), boxes=()):
 
 
 def table_bbox(page, tb):
-    """표 영역.
-    PyMuPDF 가 '바깥 머리글'로 분류한 것은 붙이지 않는다: 표본 59건을 보니 대부분 표 위의 제목 줄이라
+    """표 영역: 격자로 옮긴 칸들이 차지한 자리(table_grid 가 적어 둔다).
+    조직도는 큰 틀 안에 상자가 떠 있어 맨 위 상자가 격자에 들지 않는다. 틀 전체를 표 영역으로 보면 그 상자의 글은 표에도 본문에도 남지 않을 수
+    있다: 같은 말('…')이 다른 칸에 있으면 표에 있는 글로 보고 본문에서 뺐다(008번 59쪽 등 조직도 6쪽, 2026-12-17).
+    PyMuPDF 가 '…'로 분류한 것은 붙이지 않는다: 표본 59건을 보니 대부분 표 위의 제목 줄이라
     표에 섞였다(2026-12-16). 그 글은 본문에 그대로 남는다."""
-    return pymupdf.Rect(tb.bbox)
+    return pymupdf.Rect(getattr(tb, "_rfp_area", None) or tb.bbox)
 
 
 TIME = re.compile(r"[MNDWT](?:[+\-]?\d{1,3}(?:\.\d)?)?(?:월|개월|일|주)?|\+\d{1,2}(?:\.\d)?(?:월|개월|주)?"
@@ -370,7 +419,8 @@ def time_axis(page):
         ws = sorted(ws)
         hit = [w for w in ws if TIME.fullmatch(w[3])]
         names = {w[3] for w in hit}
-        if len(names) < 3 and not (len(names) == 2 and all(re.fullmatch(r"[MDW]\+\d{1,2}", t) for t in names)):
+        dated = {t for t in names if len(t) > 1}      # 낱글자 M·T·N 만으로는 시점이 아니다 (089번 69쪽 'H O S T N A M E')
+        if (len(names) < 3 or len(dated) < 2) and not (len(names) == 2 and all(re.fullmatch(r"[MDW]\+\d{1,2}", t) for t in names)):
             nums = [(w, COUNT.fullmatch(w[3])) for w in ws if re.fullmatch(r"[0-9~∼〜\-]+", w[3])]
             nums = [(w, int(m.group(1)), int(m.group(2) or m.group(1))) for w, m in nums if m]
             steps = sum(b[1] - a[2] == 1 for a, b in zip(nums, nums[1:]))
@@ -423,7 +473,7 @@ def bars_of(page):
             continue
         col = tuple(round(v, 2) for v in col)
         if d["type"] == "s":
-            if is_bar_line(d, axis):
+            if is_bar_line(d, axis) and n not in frame_lines(page):
                 half = d["width"] / 2
                 for it in d["items"]:
                     if it[0] == "l" and abs(it[1].y - it[2].y) < 1 and abs(it[1].x - it[2].x) >= 5:
@@ -460,6 +510,27 @@ def is_bar_line(d, axis):
     if d["type"] != "s" or not col:
         return False
     return (3 <= w <= 14 and max(col) > 0.3) or (axis and 1.5 <= w <= 14 and max(col) - min(col) >= 0.3)
+
+
+def frame_lines(page):
+    """굵은 색 선 가운데 일정 막대가 아니라 칸에 두른 테두리인 것의 도형 번호. 막대는 항목 이름이 적힌 왼쪽 열까지 뻗지 않으므로,
+    표의 왼쪽 끝에서 시작하는 선은 테두리다 (074번 8쪽: 세 행을 묶은 파란 테두리를 막대로 보아 두 행이 합쳐지고
+    'M ~ M+3' 전체에 ■ 가 찍히던 것)."""
+    if getattr(page, "_rfp_frames", None) is not None:
+        return page._rfp_frames
+    axis, thin, thick = time_axis(page), [], []
+    for n, d in enumerate(drawings(page) if axis else ()):
+        flat = [sorted((it[1].x, it[2].x)) + [it[1].y] for it in d["items"] if it[0] == "l" and abs(it[1].y - it[2].y) < 0.5]
+        if d["type"] == "s" and flat:
+            (thick if is_bar_line(d, True) else thin).append((n, flat))
+    out = set()
+    for n, flat in thick:
+        for x0, x1, y in flat:
+            left = min((a for _, rows in thin for a, b, _ in rows if abs(b - x1) <= 3 and b - a > 100), default=None)
+            if left is not None and abs(left - x0) <= 2 and any(k < y and a - x0 >= 50 for k, a, _, _ in axis):
+                out.add(n)
+    page._rfp_frames = out
+    return out
 
 
 def dotted_lines(page):
@@ -507,7 +578,7 @@ def rules(page):
     grad = gradient_parts(page)
     axis = bool(time_axis(page))
     for n, d in enumerate(drawings(page)):
-        if n in grad or is_ornament(d) or (axis and is_bar_line(d, axis)):
+        if n in grad or is_ornament(d) or (axis and is_bar_line(d, axis) and n not in frame_lines(page)):
             continue
         stroke = d["type"] != "f"
         for it in d["items"]:
@@ -764,11 +835,144 @@ def table_paths(page, skip=()):
             if n not in skip and n not in grad and not is_ornament(d)]
 
 
+def snap_distance(page):
+    """세로선을 같은 선으로 보는 거리(pt). PyMuPDF 는 3pt 안쪽의 선을 이어 붙여 묶으므로, 2~3pt 간격의 선이 여럿이면
+    서로 10pt 떨어진 선까지 한 선으로 뭉친다. 그러면 칸 안쪽 표의 왼쪽 변이 바깥 칸의 선과 합쳐져 첫 열이 떨어져 나간다
+    (062번 96쪽 배점표의 '100%이상 / 30점'). 그런 쪽에서만 거리를 2pt 로 줄인다(look_for)."""
+    xs = sorted({k for k, _, _ in rules(page)[1]})
+    start = prev = None
+    for x in xs:
+        if prev is None or x - prev > 3:
+            start = x
+        elif x - start > 4:
+            return 2
+        prev = x
+    return 3
+
+
+def look_for(page, **options):
+    """page.find_tables(). 거리를 줄였더니 나란한 두 선 사이가 빈 열로 갈라지면(038번 91쪽) 원래 거리로 다시 찾는다."""
+    snap = snap_distance(page)
+    found = page.find_tables(snap_x_tolerance=snap, **options)
+    if snap < 3 and any(c[2] - c[0] < 3.5 for t in found.tables for c in t.cells if c):
+        found = page.find_tables(snap_x_tolerance=3, **options)
+    return found
+
+
+def line_nets(page):
+    """서로 닿아 있는 선들의 묶음: [((x0, y0, x1, y1), 가로선들, 세로선들)]. 1pt 안에서 만나는 가로선과 세로선을 닿은 것으로 본다."""
+    flat, upright = ruled(page)
+    root = list(range(len(flat) + len(upright)))
+
+    def top(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+
+    for i, (y, s, e) in enumerate(flat):
+        for j, (x, a, b) in enumerate(upright, len(flat)):
+            if s - 1 <= x <= e + 1 and a - 1 <= y <= b + 1:
+                root[top(i)] = top(j)
+    nets = {}
+    for i, line in enumerate(flat + upright):
+        nets.setdefault(top(i), ([], []))[i >= len(flat)].append(line)
+    return [((min([s for _, s, _ in h] + [x for x, _, _ in v]), min([y for y, _, _ in h] + [a for _, a, _ in v]),
+              max([e for _, _, e in h] + [x for x, _, _ in v]), max([y for y, _, _ in h] + [b for _, _, b in v])), h, v)
+            for h, v in nets.values()]
+
+
+def stuck_tables(page, tabs):
+    """바깥 칸의 선에 바짝 붙여 그린 안쪽 표인데 바깥 표와 한 표로 읽힌 것: [(안쪽 표의 영역, 네 변을 안으로 옮길 거리)].
+    안쪽 표는 바깥 표의 선과 닿지 않는 자기 선 묶음으로 그려져 있다. 그 간격이 3pt 안쪽이면 find_tables 가 두 선을 하나로 보아,
+    안쪽 표의 행이 바깥 표의 행이 되고 바깥 분류 이름이 행마다 되풀이된다. 한 칸에 안쪽 표가 둘이면 하나만 섞여 제목과 표의
+    순서도 어긋난다 (045번 16쪽 '…'·'…')."""
+    nets = line_nets(page)
+    out = []
+    for box, h, v in nets:
+        if len(edges([y for y, _, _ in h])) < 3 or len(edges([x for x, _, _ in v])) < 2:
+            continue
+        x0, y0, x1, y1 = box
+        others = [n for n in nets if n[0] is not box]
+        if not any(len(oh) >= 2 and len(ov) >= 2 and a <= x0 + 1 and b <= y0 + 1 and c >= x1 - 1 and d >= y1 - 1
+                   and not any(y0 + 1 < y < y1 - 1 and min(e, x1) - max(s, x0) > 3 for y, s, e in oh)
+                   and not any(x0 + 1 < x < x1 - 1 and min(e, y1) - max(s, y0) > 3 for x, s, e in ov)
+                   for (a, b, c, d), oh, ov in others):
+            continue                                        # 다른 표의 한 칸 안에 들어 있지 않다
+        cells = [[c for row in tb.rows for c in row.cells if c] for tb in tabs]
+        mine = [[c for c in part if x0 - 4 <= c[0] and y0 - 4 <= c[1] and c[2] <= x1 + 4 and c[3] <= y1 + 4] for part in cells]
+        if not any(len(a) >= 2 and len(a) < len(b) for a, b in zip(mine, cells)):
+            continue                                        # 이미 따로 읽혔다
+        ys = [[abs(y - k) for _, oh, _ in others for y, s, e in oh if min(e, x1) - max(s, x0) > 3] for k in (y0, y1)]
+        xs = [[abs(x - k) for _, _, ov in others for x, s, e in ov if min(e, y1) - max(s, y0) > 3] for k in (x0, x1)]
+        near = [min(part, default=99) for part in (xs[0], ys[0], xs[1], ys[1])]
+        if min(near) < APART:
+            out.append((box, [max(0, APART - d) for d in near]))
+    return out
+
+
+APART = 3.6      # 안쪽 표의 변을 바깥 선에서 이만큼 떼어 놓는다. find_tables 가 두 선을 하나로 보는 거리(3pt)보다 크게
+
+
+def set_apart(page, stuck):
+    """안쪽 표의 네 변을 안으로 조금 옮긴 도형 목록을 만든다. 원본 PDF 는 바꾸지 않는다."""
+    def move(p, box, by):
+        x, y = p
+        x += by[0] if abs(x - box[0]) <= 1.5 else -by[2] if abs(x - box[2]) <= 1.5 else 0
+        y += by[1] if abs(y - box[1]) <= 1.5 else -by[3] if abs(y - box[3]) <= 1.5 else 0
+        return pymupdf.Point(x, y)
+
+    def item(it):
+        if it[0] not in ("l", "re"):
+            return it
+        r = pymupdf.Rect(it[1]) if it[0] == "re" else pymupdf.Rect(min(it[1].x, it[2].x), min(it[1].y, it[2].y), max(it[1].x, it[2].x), max(it[1].y, it[2].y))
+        for box, by in stuck:
+            if box[0] - 1.5 <= r.x0 and box[1] - 1.5 <= r.y0 and r.x1 <= box[2] + 1.5 and r.y1 <= box[3] + 1.5:
+                if it[0] == "l":
+                    return ("l", move(it[1], box, by), move(it[2], box, by))
+                return ("re", pymupdf.Rect(move(r.tl, box, by), move(r.br, box, by)), *it[2:])
+        return it
+
+    out = []
+    for d in drawings(page):
+        items = [item(it) for it in d["items"]]
+        if any(a is not b for a, b in zip(items, d["items"])):
+            box = pymupdf.Rect(d["rect"])
+            for (bx, by) in stuck:
+                if bx[0] - 3 <= box.x0 and bx[1] - 3 <= box.y0 and box.x1 <= bx[2] + 3 and box.y1 <= bx[3] + 3:
+                    box = pymupdf.Rect(move(box.tl, bx, by), move(box.br, bx, by))
+                    break
+            d = {**d, "items": items, "rect": box}
+        out.append(d)
+    return out
+
+
 def find_tables(page):
+    """쪽의 표를 찾는다. 바깥 칸의 선에 붙어 한 표로 읽힌 안쪽 표가 있으면 그 선을 조금 떼어 놓고 다시 찾는다.
+    떼어 놓아도 나뉘지 않거나, 안쪽이 상자가 흩어진 조직도라 일부만 표로 잡히면(081번 3쪽 양옆의 상자 두 개) 처음 것을 쓴다."""
+    tabs = look_twice(page)
+    stuck = stuck_tables(page, tabs) if len(tabs) else []
+    if not stuck:
+        return tabs
+    before = page._rfp_drawings, page._rfp_cells
+    caches = ("_rfp_rules", "_rfp_bars", "_rfp_frames", "_rfp_gradient")
+    page._rfp_drawings = set_apart(page, stuck)
+    for k in caches:
+        setattr(page, k, None)
+    again = look_twice(page)
+    if not stuck_tables(page, again) and any(inside(box, t.bbox) and inside(t.bbox, box) for box, _ in stuck for t in again):
+        return again
+    page._rfp_drawings, page._rfp_cells = before
+    for k in caches:
+        setattr(page, k, None)
+    return tabs
+
+
+def look_twice(page):
     """page.find_tables() 와 같되, (1) 일정표 안의 막대 선이 칸 경계로 읽혀 행이 둘로 쪼개지는 것을 막고
     (2) 점선으로 그린 칸 경계와 (3) 그리지 않은 바깥 세로 경계를 넣어 칸이 뭉치거나 어긋나는 것을 막는다."""
     paths = table_paths(page)
-    found = page.find_tables(paths=paths)
+    found = look_for(page, paths=paths)
     tabs = found.tables
     page._rfp_cells = found.cells
     lines = dotted_lines(page) + open_borders(page)
@@ -783,7 +987,7 @@ def find_tables(page):
         paths, barred = table_paths(page, skip), True
         lines = lines + bar_gaps(page)
     if lines or barred:
-        found = page.find_tables(paths=paths, add_lines=lines or None)
+        found = look_for(page, paths=paths, add_lines=lines or None)
         tabs = found.tables
         page._rfp_cells = found.cells
     return tabs
@@ -848,21 +1052,121 @@ def stack_tables(tabs, chars):
     return [Stacked(parts, names) if names else parts[0] for parts, names in out]
 
 
+class Trimmed:
+    """표에서 위아래에 붙은 띠를 떼고 남은 행들"""
+
+    def __init__(self, tb, lo, hi):
+        self.rows, self.data = tb.rows[lo:hi], tb.extract()[lo:hi]
+        cells = [c for row in self.rows for c in row.cells if c]
+        self.bbox = (min(c[0] for c in cells), min(c[1] for c in cells), max(c[2] for c in cells), max(c[3] for c in cells))
+
+    def extract(self):
+        return self.data
+
+
+def ruled(page):
+    """쪽에 보이는 가로선 [(y, x0, x1)] 과 세로선 [(x, y0, y1)]. 점선도 넣는다"""
+    flat, upright = rules(page)
+    dots = dotted_lines(page)
+    return (list(flat) + [(a[1], a[0], b[0]) for a, b in dots if a[1] == b[1]],
+            list(upright) + [(a[0], a[1], b[1]) for a, b in dots if a[0] == b[0]])
+
+
+def walled(upright, x0, x1, a, b):
+    """높이 a~b 에 세로선이 하나라도 서 있는가"""
+    return any(x0 - 3 <= x <= x1 + 3 and min(e, b) - max(s, a) >= 0.5 * (b - a) for x, s, e in upright)
+
+
+def split_gaps(page, tb, chars):
+    """틈을 두고 따로 그린 표들이 한 표로 읽힌 것을 나눈다. 표 가운데에 글도 세로선도 없는 행이 있으면 그 위와 아래는 다른 표다
+    (092번 14~31쪽과 064번 16쪽: 요구사항 표 둘이 한 표로 붙어 있었다).
+    '…' 제목 아래 틈을 두고 한 줄로 놓인 흐름(007번 153쪽)은 원본에서도 한 표라서, 아래쪽이 두 행 이상일 때만 나눈다."""
+    rows = [[c for c in row.cells if c] for row in tb.rows]
+    if len(rows) < 4 or not all(rows):
+        return [tb]
+    _, upright = ruled(page)
+    x0, _, x1, y1 = tb.bbox
+    tops = [min(c[1] for c in row) for row in rows] + [y1]
+    text = [(c[1] + c[3]) / 2 for c in chars if c[4].strip() and x0 <= (c[0] + c[2]) / 2 <= x1]
+    parts, lo = [], 0
+    for i in range(1, len(rows) - 2):
+        a, b = tops[i], tops[i + 1]
+        if (b - a > 3 and not walled(upright, x0, x1, a, b) and not any(a <= y <= b for y in text)
+                and not any(c[1] < a - 3 and c[3] > b + 3 for row in rows for c in row)
+                and any(tops[lo] <= y <= a for y in text) and any(len(row) > 1 for row in rows[lo:i])
+                and any(y >= b for y in text if y <= y1) and any(len(row) > 1 for row in rows[i + 1:])):
+            parts.append((lo, i))
+            lo = i + 1
+    return [Trimmed(tb, a, b) for a, b in parts + [(lo, len(rows))]] if parts else [tb]
+
+
+def trim_bands(page, tb, chars):
+    """표의 위나 아래에 붙어 들어온 띠(제목 상자, 표지의 제목처럼 표가 아닌 글)를 뗀다. 뗀 글은 본문에 남는다.
+    띠는 보이는 세로선이 하나도 없는 맨 위(맨 아래)의 행들이다. 그런 행은 대부분 정말로 표의 행이라(조직도, 처리 절차 서식, 표 안의 각주)
+    다음 둘 중 하나일 때만 뗀다. 96개 문서의 89곳을 HWP 원본과 견주어 정했다(2026-12-17).
+      ① 띠에 그어진 가로선이 표의 가로선보다 2pt 넘게 밖으로 나가 있다: 따로 그린 제목 상자다 (001번 9쪽 '…', 24쪽)
+      ② 띠의 바깥쪽 변에 그어진 선이 없고, 띠의 글 칸이 표보다 좁거나(062번 2쪽 '목 차') 글이 표에서 줄 높이의 세 배 넘게 떨어져 있다(093번 1쪽)"""
+    rows = [[c for c in row.cells if c] for row in tb.rows]
+    if len(rows) < 2 or not all(rows):
+        return tb
+    if tb.bbox[3] - tb.bbox[1] >= 0.9 * page.rect.height and len(rows[-1]) == 1 and rows[-1][0][3] - rows[-1][0][1] >= 0.6 * page.rect.height:
+        return Trimmed(tb, 0, len(rows) - 1)       # 여백까지 나가 쪽 전체를 두른 틀: 머리 칸만 표로 두고 본문은 글로 낸다 (026번 3~19쪽). 다른 표는 높이가 쪽의 88% 이하다
+    flat, upright = ruled(page)
+    x0, y0, x1, y1 = tb.bbox
+    tops = [min(c[1] for c in row) for row in rows] + [y1]
+    seen = [i for i in range(len(rows)) if walled(upright, x0, x1, tops[i], tops[i + 1])] or [len(rows) - 1]  # 세로선이 아예 없으면 맨 아래 행을 표로 본다
+    first, last = seen[0], seen[-1] + 1
+    inner = [c for row in rows[first:last] for c in row]
+    left, right = min(c[0] for c in inner), max(c[2] for c in inner)
+    wide = [(y, s, e) for y, s, e in flat if min(e, x1) - max(s, x0) >= 0.8 * (x1 - x0)]
+    body = [(s, e) for y, s, e in wide if tops[first] - 1.5 <= y <= tops[last] + 1.5]
+
+    def loose(lo, hi, outer, edge):
+        """행 lo~hi 가 떼어 낼 띠인가. outer: 바깥쪽 변의 높이, edge: 표와 맞닿은 높이"""
+        cells = [c for row in rows[lo:hi] for c in row]
+        if lo == hi or any(c[1] < edge - 3 and c[3] > edge + 3 and not (c[0] <= left + 1 and c[2] >= right - 1) for c in cells):
+            return False                                        # 표의 행까지 이어진 칸이 있다 (표 전체를 품은 틀은 괜찮다)
+        a, b = sorted((outer, edge))
+        if body and any(a - 2 <= y <= b + 2 and abs(y - edge) > 2
+                        and (s < median(p for p, _ in body) - 2 or e > median(q for _, q in body) + 2) for y, s, e in wide):
+            return True
+        if any(abs(y - outer) <= 2 and min(e, x1) - max(s, x0) > 5 for y, s, e in flat):
+            return False
+        text = [c for c in chars if c[4].strip() and x0 <= (c[0] + c[2]) / 2 <= x1 and a <= (c[1] + c[3]) / 2 <= b]
+        if not text:
+            return False
+        near = [c for c in cells if any(c[0] <= (t[0] + t[2]) / 2 <= c[2] and c[1] <= (t[1] + t[3]) / 2 <= c[3] for t in text)]
+        narrow = near and min(c[0] for c in near) > x0 + 20 and max(c[2] for c in near) < x1 - 20
+        return bool(narrow) or min(abs(edge - (t[3] if edge > outer else t[1])) for t in text) > 3 * max(t[3] - t[1] for t in text)
+
+    lo = first if loose(0, first, tops[0], tops[first]) else 0
+    hi = last if loose(last, len(rows), y1, tops[last]) else len(rows)
+    return tb if (lo, hi) == (0, len(rows)) else Trimmed(tb, lo, hi)
+
+
 HEADING_NO = re.compile(r"(?:\d{1,2}|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+|[IVX]+|[가-하]|붙임\s*\d*|\W+)[.)]?")
 
 
 def is_single_row(page, tb, g):
-    """한 줄짜리 표를 표로 남길 것인가. 쪽이 넘어가며 혼자 남은 행('항목 이름 | …')이나 서식의 한 줄은 남기고,
-    번호와 제목만 있는 제목 띠, 글 속의 강조 상자는 남기지 않는다(본문 글로 나온다)."""
+    """한 줄짜리 표를 표로 남길 것인가. 쪽이 넘어가며 혼자 남은 행('…')이나 서식의 한 줄은 남기고,
+    '…' 같은 제목 띠, 글 속의 강조 상자는 남기지 않는다(본문 글로 나온다).
+    글이 든 칸이 넷 이상이면 번호로 시작해도 이어진 행이다 (025번 13쪽 '…')."""
     texts = [t.strip() for _, (_, _, t) in sorted(g[2].items()) if t.strip()]
-    return (len(texts) >= 2 and tb.bbox[2] - tb.bbox[0] >= 0.5 * page.rect.width
-            and not HEADING_NO.fullmatch(texts[0]) and len(texts[0]) >= 2 and any(len(t) >= 2 for t in texts[1:]))
+    return (len(texts) >= 2 and tb.bbox[2] - tb.bbox[0] >= 0.5 * page.rect.width and any(len(t) >= 2 for t in texts[1:])
+            and (len(texts) >= 4 or not HEADING_NO.fullmatch(texts[0]) and len(texts[0]) >= 2))
+
+
+def spoken(g):
+    """글이 든 칸의 수. 다른 칸 안에 겹쳐 놓인 칸의 글은 바깥 칸에도 들어 있으므로 세지 않는다(015번 2쪽 목차의 틀과 그 위의 '목 차' 상자)."""
+    full = [(r, c, r + rs, c + cs) for (r, c), (rs, cs, t) in g[2].items() if t.strip()]
+    return sum(not any(a != b and a[0] <= b[0] and a[1] <= b[1] and a[2] >= b[2] and a[3] >= b[3] for a in full) for b in full)
 
 
 def page_tables(page):
     """쪽의 표를 모두 격자로 만든다: [(표, 격자)].
     칸 안에 또 다른 표가 있으면 바깥 칸에서는 안쪽 표의 글을 빼고 자리 표시만 남긴다
-    (001번 9쪽: 안쪽 표의 글이 바깥 칸에 뭉치고 안쪽 표로도 한 번 더 나오던 것)."""
+    (001번 9쪽: 안쪽 표의 글이 바깥 칸에 뭉치고 안쪽 표로도 한 번 더 나오던 것).
+    글이 든 칸이 하나뿐이면 표가 아니라 글을 둘러싼 상자다. 본문 글로 적는다 (024번 69쪽 '…')."""
     if getattr(page, "_rfp_tables", None) is not None:
         return page._rfp_tables
     page._rfp_tables = []
@@ -872,7 +1176,7 @@ def page_tables(page):
     if not tabs:
         return []
     chars = page_chars(page)
-    tabs = stack_tables(tabs, chars)
+    tabs = [trim_bands(page, part, chars) for tb in stack_tables(tabs, chars) for part in split_gaps(page, tb, chars)]
     used = {tuple(c) for tb in tabs for row in tb.rows for c in row.cells if c}
     boxes = [b for b in dict.fromkeys(boxes) if b not in used]
 
@@ -881,7 +1185,7 @@ def page_tables(page):
         return table_grid(page, tb, chars, inner,
                           [b for b in boxes if inside(b, tb.bbox) and abs(pymupdf.Rect(b)) < 0.5 * area])
 
-    good = [(tb, g) for tb, g in ((tb, grid(tb)) for tb in tabs) if g is not None and not cuts_words(page, tb)]
+    good = [(tb, g) for tb, g in ((tb, grid(tb)) for tb in tabs) if g is not None and spoken(g) >= 2 and not cuts_words(page, tb)]
     good = [(tb, g) for tb, g in good if g[0] >= 2 or (is_single_row(page, tb, g) and not any(
         inside(tb.bbox, t.bbox) for t, _ in good if t is not tb))]
     out = []
@@ -896,7 +1200,7 @@ def page_tables(page):
     page._rfp_tables = out
     used = {tuple(c) for tb, _ in out for row in tb.rows for c in row.cells if c}
     page._rfp_loose = [c for c in dict.fromkeys(boxes + [tuple(c) for tb in tabs for row in tb.rows for c in row.cells if c])
-                       if c not in used and not any(inside(c, tb.bbox) for tb, _ in out)]
+                       if c not in used and not any(inside(c, table_bbox(page, tb)) for tb, _ in out)]
     return out
 
 
@@ -1088,6 +1392,10 @@ def split_tasks(found, xs, ys, bars, chars):
         mid = [sum(m) / len(m) for m in mid]
         if len(mid) < 2:
             continue
+        names = {b: s for b, s in found if s.strip() and b[0] >= box[2] - 1 and b[2] <= left and box[1] - 1 <= b[1] and b[3] <= box[3] + 1}
+        rows = [next((b for b in names if b[1] < y < b[3]), None) for y in mid]
+        if None not in rows and len(set(rows)) == len(mid):
+            continue                              # 오른쪽 열에 업무 이름이 행마다 적혀 있으면 이 칸은 분류명이다 (044번 9쪽 '…')
         lines = []                                # 이름 줄 [높이, 글자 높이, 첫 글자들]
         for c in sorted((c for c in chars if box[0] <= (c[0] + c[2]) / 2 < box[2] and box[1] <= (c[1] + c[3]) / 2 < box[3]
                          and c[4].strip()), key=lambda c: ((c[1] + c[3]) / 2, c[0])):
@@ -1129,29 +1437,59 @@ def split_tasks(found, xs, ys, bars, chars):
     return found
 
 
+def overlays(page, tb, chars):
+    """표 위에 덧놓은 글상자들: 색을 채운 네모가 칸 셋 이상에 걸쳐 있고, 네 변이 표의 선과 맞지 않으며, 그 안의 낱말이 세로선에 잘린다.
+    그 글은 표의 것이 아니므로 칸에 넣지 않고 본문에 한 번 적는다 (026번 43쪽 '…')."""
+    out = []
+    cells = [c for row in tb.rows for c in row.cells if c]
+    for d in drawings(page):
+        r = d["rect"]
+        corner = {(round(p[0]), round(p[1])) for i in d["items"] if i[0] == "l" for p in i[1:3]}      # 비스듬한 무늬의 조각은 뺀다
+        if (not d.get("fill") or r.width < 60 or r.height < 10 or not pymupdf.Rect(tb.bbox).intersects(r) or not pymupdf.Rect(page.rect).contains(r)
+                or len(d["items"]) > 5 or corner and corner != {(round(x), round(y)) for x in (r.x0, r.x1) for y in (r.y0, r.y1)}):
+            continue
+        under = [c for c in cells if min(c[2], r.x1) - max(c[0], r.x0) > 3 and min(c[3], r.y1) - max(c[1], r.y0) > 3]
+        edge = {v for c in cells if c[3] <= r.y0 + 3 or c[1] >= r.y1 - 3 for v in (c[0], c[2])}      # 글상자가 없는 행의 세로선
+        if len({round(c[0]) for c in under}) < 3 or not edge or any(abs(e - r.x0) <= 3 or abs(e - r.x1) <= 3 for e in edge):
+            continue
+        if any(astride(chars, x, r.y0, r.y1) for x in sorted({c[0] for c in under}) if r.x0 < x < r.x1):
+            out.append(tuple(r))
+    return out
+
+
 def table_grid(page, tb, chars, inner=(), loose=()):
     """표 1개의 격자: (행 수, 열 수, {(행,열):(세로칸,가로칸,글)}, 글 목록). 표가 아니면 None.
     inner: 이 표의 칸 안에 들어 있는 다른 표의 영역. 그 안의 글자는 안쪽 표에만 적는다.
     loose: 이 표의 영역 안에 있지만 어느 표에도 들지 않은 상자(조직도의 부서 상자 등)."""
     data = tb.extract()
     fixed = fixed_points(page)
+    over = overlays(page, tb, chars)
+    if over:
+        chars = [c for c in chars if not any(r[0] <= (c[0] + c[2]) / 2 <= r[2] and r[1] <= (c[1] + c[3]) / 2 <= r[3] for r in over)]
     if inner:
         chars = [c for c in chars if not any(r.x0 <= (c[0] + c[2]) / 2 <= r.x1 and r.y0 <= (c[1] + c[3]) / 2 <= r.y1
                                              for r in inner)]
     found = []   # (칸 좌표, 글)
     for i, row in enumerate(tb.rows):
+        ys = [(box[1], box[3]) for box in row.cells if box is not None]
+        band = [c for c in chars if ys and min(ys)[0] <= (c[1] + c[3]) / 2 < max(y for _, y in ys)]      # 이 행의 글자
         for j, box in enumerate(row.cells):
             if box is not None:
                 own = [r for r in inner if inside(r, box)]
-                near = abreast(chars, box, [b for b in loose if not any(inside(b, r) for r in inner)])
+                own = [r for r in own if not any(q is not r and abs(q) > abs(r) and inside(r, q) for q in own)]     # 안쪽 표 속의 표는 그 표의 칸에 표시한다
+                near = abreast(band, box, [b for b in loose if not any(inside(b, r) for r in inner)])
                 if own or near:
-                    t = cell_text(chars, box, [(r.y0, NESTED) for r in own], near)
-                elif any(box[0] <= x < box[2] and box[1] <= y < box[3] for x, y in fixed) or (
-                        "\n" in (data[i][j] or "").strip() and odd_lines(chars, box)):     # 기호·수식을 고친 칸, 첨자나 두 단이 있는 칸
-                    t = cell_text(chars, box)
+                    t = cell_text(band, box, [(r.y0, NESTED) for r in own], near)
+                elif any(pymupdf.Rect(box).intersects(r) for r in over) or any(
+                        box[0] <= x < box[2] and box[1] <= y < box[3] for x, y in fixed) or (
+                        "\n" in (data[i][j] or "").strip() and odd_lines(band, box)) or (   # 기호·수식을 고친 칸, 첨자나 두 단이 있는 칸
+                        misplaced(band, box, data[i][j] or "")):
+                    t = cell_text(band, box)
                 else:
                     t = (data[i][j] or "").strip()
-                found.append((box, number_first(chars, box, t)))
+                found.append((box, number_first(band, box, t)))
+    # 덧놓은 글상자의 변도 선으로 잡혀 빈 칸이 잘게 나뉜다. 글 없는 그 칸들은 뺀다
+    found = [(box, t) for box, t in found if t or not any(min(box[3], r[3]) - max(box[1], r[1]) > 3 for r in over)]
     # 같은 표의 다른 칸을 둘 이상 품은 '…'은 칸이 아니라 바깥 틀이다. 두면 안쪽 칸의 글이 한 번 더 적히고 칸이 겹친다
     # (094번 57쪽, 079번 96쪽). 빼고 남는 자리의 글은 아래의 빈 자리 보충이 행마다 채운다
     def holds(a, b):
@@ -1173,15 +1511,18 @@ def table_grid(page, tb, chars, inner=(), loose=()):
     found = [(own_box(box, t), t) for box, t in found]
     if not found:
         return None
-    grid = fill_grid(page, tb, chars, found, loose)
+    rest = [r for r in inner if not any(inside(r, box) for box, _ in found)]          # 아직 자리를 표시하지 못한 안쪽 표
+    rest = [r for r in rest if not any(q is not r and abs(q) > abs(r) and inside(r, q) for q in inner)]
+    grid = fill_grid(page, tb, chars, found, loose, rest)
     if grid is None:
         return None
     nr, nc, place, texts, bars, xs, ys = grid
     if bars:
         split = split_tasks(found, xs, ys, bars, chars)
         if split:
-            nr, nc, place, texts, _, _, _ = fill_grid(page, tb, chars, split, loose) or grid
+            nr, nc, place, texts, _, _, _ = fill_grid(page, tb, chars, split, loose, rest) or grid
         nr, place = bar_rows(nr, place)
+    tb._rfp_area = tuple(a if abs(a - b) <= 3 else b for a, b in zip(tb.bbox, (xs[0], ys[0], xs[-1], ys[-1])))
     return nr, nc, place, texts
 
 
@@ -1203,8 +1544,29 @@ def bar_rows(nr, place):
     return len(keep), out
 
 
-def fill_grid(page, tb, chars, found, loose=()):
-    """칸 목록 [(좌표, 글)] 을 행·열 격자에 놓는다: (행 수, 열 수, 자리, 글 목록, 일정표 막대, 열 경계, 행 경계)."""
+def astride(chars, x, y0, y1):
+    """세로 경계 x 를 가로지르는 낱말(빈칸 없이 이어진 글자들)의 글자들. 추진 체계도의 선 위에 적힌 '…'가
+    '자'와 '체공고'로 잘리던 것(034번 7쪽)"""
+    lines, out = [], []
+    for c in sorted((c for c in chars if c[4].strip() and y0 <= (c[1] + c[3]) / 2 < y1 and abs(c[0] - x) < 200), key=lambda c: c[1] + c[3]):
+        if lines and (c[1] + c[3]) / 2 - lines[-1][0] <= 2:
+            lines[-1][1].append(c)
+        else:
+            lines.append([(c[1] + c[3]) / 2, [c]])
+    for _, ln in lines:
+        run = []
+        for c in sorted(ln, key=lambda c: c[0]) + [None]:
+            if c and run and c[0] - run[-1][2] <= 0.15 * (c[3] - c[1]):
+                run.append(c)
+                continue
+            out += run if len({(q[0] + q[2]) / 2 < x for q in run}) == 2 else []
+            run = [c]
+    return out
+
+
+def fill_grid(page, tb, chars, found, loose=(), inner_tables=()):
+    """칸 목록 [(좌표, 글)] 을 행·열 격자에 놓는다: (행 수, 열 수, 자리, 글 목록, 일정표 막대, 열 경계, 행 경계).
+    inner_tables: 칸으로 잡히지 않은 자리에 놓인 안쪽 표. 그 자리를 글로 채울 때 자리 표시를 넣는다(056번 47쪽, 043번 74쪽)."""
     xs = snap(edges([b[0] for b, _ in found] + [b[2] for b, _ in found]), [(b[0], b[2]) for b, _ in found], 6)
     ys = snap(edges([b[1] for b, _ in found] + [b[3] for b, _ in found]), [(b[1], b[3]) for b, _ in found], 8)
     nr, nc = len(ys) - 1, len(xs) - 1
@@ -1227,6 +1589,8 @@ def fill_grid(page, tb, chars, found, loose=()):
             for cc in range(c0, c0 + cs):
                 occ.add((rr, cc))
     filled_holes = 0
+    inner = [c for x in (xs[0], xs[-1]) for c in astride(chars, x, ys[0], ys[-1])]      # 표 가장자리를 가로지르는 낱말은 표 밖의 글이다
+    chars = [c for c in chars if c not in inner] if inner else chars
     for r in range(nr):
         for c in range(nc):
             if (r, c) in occ:
@@ -1235,10 +1599,11 @@ def fill_grid(page, tb, chars, found, loose=()):
             while c1 < nc and (r, c1) not in occ:
                 c1 += 1
             r1 = r + 1   # 라벨과 값이 행마다 짝이 맞도록 세로로는 합치지 않는다
-            t = cell_text(chars, (xs[c], ys[r], xs[c1], ys[r1]), boxes=loose)
             for rr in range(r, r1):
                 for cc in range(c, c1):
                     occ.add((rr, cc))
+            hole = (xs[c], ys[r], xs[c1], ys[r1])
+            t = cell_text(chars, hole, [(q.y0, NESTED) for q in inner_tables if inside(q, hole)], loose)
             if t:
                 place[(r, c)] = (r1 - r, c1 - c, t)
                 texts.append(t)
@@ -1284,9 +1649,9 @@ def table_markdown(page, g):
     합쳐진 칸: 짧은 분류명(30자 이하)은 덮은 칸마다 채우고, 긴 글은 첫 칸에만 둔다. 셀 안 줄바꿈은 <br>."""
     nr, nc, place, _ = g
     grid = [["" for _ in range(nc)] for _ in range(nr)]
-    spaced = spaced_lines(page)
+    places = line_places(page)
     for (r0, c0), (rs, cs, t) in place.items():
-        t = "<br>".join(reflow_cell(t, spaced)).replace("|", "/")
+        t = "<br>".join(reflow_cell(t, *places)).replace("|", "/")
         for rr in range(r0, r0 + rs):
             for cc in range(c0, c0 + cs):
                 grid[rr][cc] = t if ((rr, cc) == (r0, c0) or (len(t.replace("<br>", "")) <= FILL_MAX and NESTED not in t)) else ""

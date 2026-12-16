@@ -28,31 +28,36 @@ python -I -X utf8 src/parsers/run_all.py <데이터 폴더> [RapidOCR 폴더]
 ```
 
 ```
-본문 추출 → 머리말·꼬리말 제거 → (OCR) → 표 추출 → 검증 → 검수용 md → 최종본
+본문 추출 → 머리말·꼬리말 제거 → (OCR) → 표 추출 → HWP 원본 기준 보정 → 검증 → 검수용 md → 최종본
 ```
 
-- `hwp_reference.py → restore_spacing.py → split_rows.py`(HWP 원본으로 띄어쓰기·표 칸 보정)는 아직 `run_all.py`에 들어 있지 않아 따로 실행
+- HWP 원본 기준 보정은 Windows·한컴오피스가 있어야 함
+- 고친 오류의 회귀 시험 파일은 원문이 들어 있어 저장소에 올리지 않음 (없으면 그 단계를 건너뜀)
 - 결과: `파싱_최종본/rfp_parsed_final.jsonl` (1줄 = 1쪽: `doc_id`, `doc`, `page`, `text`, `tables`)
 
 ## 파일
 
 | 파일 | 하는 일 |
 |---|---|
-| `extract_pdf.py`, `build_tables_html.py`, `glyphs.py` | 본문·표 추출, 병합 칸 복원, 특수 글자 처리 |
+| `extract_pdf.py`, `build_tables_html.py`, `glyphs.py`, `glyph_shape.py` | 본문·표 추출, 병합 칸 복원, 특수 글자 처리 |
 | `clean_pages.py` | 반복 머리말·꼬리말 제거 |
 | `ocr_empty_pages.py`, `ocr_figures.py` | 글자 없는 쪽·그림 OCR |
 | `hwp_reference.py`, `restore_spacing.py`, `split_rows.py` | HWP 원본 기준 보정 |
 | `validate_schema.py`, `validate_tables.py`, `verify_all.py` | 점검 |
-| `build_metadata.py` | 공고 메타데이터 추출 (규칙 기반) |
+| `build_metadata.py`, `apply_team_decisions.py` | 공고 메타데이터 추출(규칙 기반), 팀 결정 반영 |
+| `audit_graphics.py` | 그림 속 글자 OCR 대상 쪽 찾기 |
 | `build_final.py`, `export_review_md.py`, `make_doc_ids.py` | 결과 묶기, 검수용 파일, 문서 번호 |
 
 ## 함께 있는 것
 
 - 단계별 노트북: [`notebooks/파싱_단계별.ipynb`](../../notebooks/파싱_단계별.ipynb) (실행 출력에 원문이 담기므로 커밋 전 삭제)
 - 설계 문서: [`docs/data/`](../../docs/data/)
+- 파싱·검증 보고서: [`docs/data/RFP_파싱_검증_보고서.md`](../../docs/data/RFP_파싱_검증_보고서.md)
+- 비교·청킹·대조 코드: `src/compare/`, `src/chunking/`, `src/review/` (`<데이터 폴더>`는 위와 같음)
+- 노트북: `notebooks/01_hwp_direct_extraction.ipynb`, `02_pdf_direct_extraction.ipynb`, `03_hwp_pdf_comparison.ipynb` (출력 삭제본)
 
 ## 알려진 한계
 
 - 모든 쪽을 사람이 확인하지 않았으므로 정확도를 수치로 말하지 않음
-- 파싱 코드는 검수가 진행 중이라 바뀔 수 있음
+- 검수 판정은 AI가 했고 팀원 확인 전
 - PyMuPDF는 AGPL-3.0 또는 상용 라이선스

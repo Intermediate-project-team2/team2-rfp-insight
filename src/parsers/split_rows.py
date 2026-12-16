@@ -12,6 +12,16 @@ PDF 에 가로선이 없으면 여러 행이 한 행으로 뭉쳐 '가<br>나<br
 칸마다 떨어진 상자로 그린 표(015번 77쪽, 020번 12쪽, 083번 4쪽)는 본문 줄로 흩어져 어느 값이
 어느 항목의 것인지 알 수 없다. 이어진 줄들의 글자와 기호가 원본 표 하나와 똑같고, 그 글자들이 쪽에서도 한자리에 모여 있을 때만
 그 자리에 원본 표를 놓는다. 여러 조각으로 갈라진 서식도 한 표로 돌아온다(003번 71쪽).
+4) 맞붙은 표 나누기
+원본에서는 다른 표인데 틈 없이 맞붙어 그려져 한 표로 읽힌 것(070번 16~46쪽의 요구사항 표들)을 원본의 경계에서 나눈다.
+위 행이 어떤 원본 표의 끝 행이고 아래 행이 그 뒤에 나오는 원본 표의 첫 행이며, 두 행이 이어진 원본 표가 없을 때만 나눈다.
+5) 안쪽 표 떼어 내기
+칸 안에 든 표의 선이 바깥 칸의 선과 닿아 있으면 선만 보고는 나눌 수 없어, 안쪽 표의 행마다 바깥 칸의 글이 되풀이된다(011번 73쪽,
+060번 29쪽, 061번 26쪽). 원본에서 안쪽 표인 글자들이 한 네모 안에 빠짐없이 모여 있고 나머지 글자가 바깥 표와 똑같을 때만 둘로 나눈다.
+6) 본문의 표와 표 파일 맞추기
+같은 표인데 줄바꿈과 띄어쓰기가 본문(| … |)과 표 파일(HTML)에서 다른 칸이 2,200여 개 있었다. 원본이 있는 문서에서는 표 파일 쪽이
+원본에 더 가까워(어긋난 자리 80 대 1,607) 본문의 줄을 표 파일의 글로 다시 적고, 원본이 없는 문서에서는 넘어간 줄을 이어 놓은 본문의
+글을 표 파일에 적는다. 글자는 바꾸지 않는다.
 
 사용: python -I -X utf8 src/parsers/split_rows.py <프로젝트 루트> [PDF 폴더]      (restore_spacing.py 다음에)
 입력·갱신: parsed/pages_clean.jsonl, parsed/tables.jsonl / 기록: parsed/원본_칸배치.csv
@@ -44,6 +54,11 @@ def bare(t):
 
 def keys(t):
     return re.sub(r"[^가-힣A-Za-z0-9]", "", bare(t))
+
+
+def shown(c):
+    """본문 줄의 칸을 HTML 칸과 같은 꼴로. 본문에는 '…' 같은 글이 꺾쇠 그대로 있어, 그냥 두면 태그로 잘못 읽는다(034번 30쪽)."""
+    return H.escape(c.replace("<br>", "\n"), quote=False)
 
 
 def span(attrs, name):
@@ -243,10 +258,10 @@ def split_lines(text, done):
             cells = [c.strip() for c in ln[1:-1].split("|")]
             found, k = {}, 0
             for i, c in enumerate(cells):
-                if k < len(texts) and keys(c) == texts[k]:
+                if k < len(texts) and keys(shown(c)) == texts[k]:
                     found[i] = k
                     k += 1
-                elif k and keys(c) and keys(c) == texts[k - 1]:      # 가로로 합친 칸의 되풀이
+                elif k and keys(shown(c)) and keys(shown(c)) == texts[k - 1]:      # 가로로 합친 칸의 되풀이
                     found[i] = k - 1
             if k < len(texts):
                 continue
@@ -353,7 +368,7 @@ def lay_out(cells):
             s = H.unescape(t).replace("|", "/")
             for i in range(rs):
                 for j in range(cs):
-                    grid[r + i][c + j] = s if (i, j) == (0, 0) or len(s.replace("<br>", "")) <= FILL_MAX else ""
+                    grid[r + i][c + j] = s if (i, j) == (0, 0) or len(s.replace("<br>", "")) <= FILL_MAX and NESTED not in s else ""
         rows.append("<tr>" + "".join(tds) + "</tr>")
     fresh = sorted({r for (r, _), (_, _, t) in at.items() if t.strip()})
     lines = [re.sub(" {2,}", " ", "| " + " | ".join(grid[r]) + " |") for r in fresh]
@@ -376,7 +391,7 @@ def find_lines(lines, cells, used=()):
             return False
         k = 0
         for c in ln[1:-1].split("|"):
-            k += k < len(row) and mark(c) == row[k]
+            k += k < len(row) and mark(shown(c)) == row[k]
         return k == len(row)
 
     for i in range(len(lines) - len(want) + 1 if want else 0):
@@ -466,13 +481,14 @@ def scattered(cells, part):
 
 
 def place(chars, cells):
-    """표의 글자들이 쪽에서 놓인 자리 [x0, y0, x1, y1]. 위아래로 이어진 한자리에 모여 있지 않으면 None."""
+    """표의 글자들이 쪽에서 놓인 자리 [x0, y0, x1, y1]. 위아래로 이어진 한자리에 모여 있지 않으면 None.
+    위의 글과 같은 글자가 되풀이되면('…') 한두 행 위도 글자 구성이 같으므로, 첫 행(없으면 끝 행)의 글자가 제자리에 오는 곳을 고른다(081번 75쪽)."""
     want = Counter(keys("".join(x[4] for x in cells)))
     n = sum(want.values())
     chars = sorted((c for c in chars if re.fullmatch(r"[가-힣A-Za-z0-9]", c[4])), key=lambda c: c[1] + c[3])
     diff = Counter(c[4] for c in chars[:n])
     diff.subtract(want)
-    off = sum(v != 0 for v in diff.values())
+    off, hits = sum(v != 0 for v in diff.values()), []
     for i in range(len(chars) - n + 1):
         if i:
             for c, d in ((chars[i - 1][4], -1), (chars[i + n - 1][4], 1)):
@@ -480,9 +496,67 @@ def place(chars, cells):
                 diff[c] += d
                 off += diff[c] != 0
         if off == 0:
-            own = chars[i:i + n]
-            return [round(f(c[k] for c in own), 1) for f, k in ((min, 0), (min, 1), (max, 2), (max, 3))]
-    return None
+            hits.append(i)
+    if not hits:
+        return None
+    rows = [x[0] for x in cells if keys(x[4])]
+    head, foot = (Counter(keys("".join(x[4] for x in cells if x[0] == f(rows)))) for f in (min, max))
+    a, b = sum(head.values()), sum(foot.values())
+    spot = next((i for i in hits if Counter(c[4] for c in chars[i:i + a]) == head), None)
+    if spot is None:
+        spot = next((i for i in hits if Counter(c[4] for c in chars[i + n - b:i + n]) == foot), hits[0])
+    own = chars[spot:spot + n]
+    return [round(f(c[k] for c in own), 1) for f, k in ((min, 0), (min, 1), (max, 2), (max, 3))]
+
+
+def recount(page, tables, old, now):
+    """안쪽 표 old 들이 한 표로 합쳐지거나 now 개로 나뉘면, 바깥 칸의 자리 표시 수도 그만큼 고친다(001번 9쪽).
+    합친 조각들 사이에 있던 화살표는 합친 표 안에 들어 있으므로 바깥 칸에서 뺀다(015번 14쪽)."""
+    def within(a, b):
+        return a[0] >= b[0] - 2 and a[1] >= b[1] - 2 and a[2] <= b[2] + 2 and a[3] <= b[3] + 2
+
+    outer = [t for t in tables if NESTED in t["html"] and not any(t is x for x in old) and all(within(x["bbox"], t["bbox"]) for x in old)]
+    if not outer or len(old) == now:
+        return
+    t = min(outer, key=lambda t: (t["bbox"][2] - t["bbox"][0]) * (t["bbox"][3] - t["bbox"][1]))
+    own = [x for x in tables if x is not t and within(x["bbox"], t["bbox"])]
+    own = [x for x in own if not any(y is not x and within(x["bbox"], y["bbox"]) for y in own)]
+    cells, rows = cells_of(t["html"]), {}
+    for r, c, _, _, s in cells:
+        if NESTED in s:
+            rows.setdefault(r, []).append((c, s.count(NESTED)))
+    own.sort(key=lambda x: x["bbox"][1] + x["bbox"][3])
+    for r in sorted(rows):                          # 표시가 있는 칸마다 그 안에 놓인 표들을 위에서, 왼쪽에서부터 짝짓는다
+        n = sum(k for _, k in rows[r])
+        here, own = sorted(own[:n], key=lambda x: x["bbox"][0] + x["bbox"][2]), own[n:]
+        for c, k in sorted(rows[r]):
+            mine, here = sorted(here[:k], key=lambda x: x["bbox"][1] + x["bbox"][3]), here[k:]
+            spot = next((i for i, x in enumerate(mine) if x is old[0]), None)
+            if spot is None or not all(any(x is y for y in mine) for x in old):
+                continue
+
+            def fix(s):
+                part = s.split("<br>")
+                at = [i for i, x in enumerate(part) if x.strip() == NESTED]
+                if len(at) < spot + len(old):
+                    return s
+                lo, hi = at[spot], at[spot + len(old) - 1] + 1
+                if now < len(old) and hi < len(part) and part[hi].strip() in ARROWS:
+                    hi += 1
+                tail = part[hi - 1][len(part[hi - 1].rstrip()):]           # 본문 줄에서는 칸 끝의 빈칸을 남긴다
+                return "<br>".join(part[:lo] + [NESTED] * now + part[hi:]) + (tail if hi == len(part) else "")
+
+            lines, where = page["text"].split("\n"), sorted({q for q, _, _, _, s in cells if bare(s)})
+            at = find_lines(lines, cells)
+            if not at:
+                return
+            split = lines[at[0] + where.index(r)].split("|")
+            split[c + 1] = (" " if split[c + 1].startswith(" ") else "") + fix(split[c + 1].lstrip(" "))
+            lines[at[0] + where.index(r)] = "|".join(split)
+            page["text"] = "\n".join(lines)
+            t["html"] = lay_out([(a, b, rs, cs, fix(s) if (a, b) == (r, c) else s) for a, b, rs, cs, s in cells])[0]
+            t["text"] = html_text(t["html"])
+            return
 
 
 def lift(page, tables, sources, chars):
@@ -509,6 +583,8 @@ def lift(page, tables, sources, chars):
         head, tail = text[:part[0][0]], text[part[-1][1]:]
         page["text"] = "\n".join(head + ([""] if head and head[-1].strip() else []) + lines + ([""] if tail and tail[0].strip() else []) + tail)
         old = [b[3] for b in part if b[3]]
+        if len(old) > 1:
+            recount(page, tables, old, 1)
         after = [b[3] for b in blocks[at[1]:] if b[3]]
         spot = next((k for k, t in enumerate(tables) if any(t is x for x in old + after)), len(tables))
         new = {"table_id": "", "doc": page["doc"], "page": page["page"], "bbox": box, "n_rows": nr, "n_cols": nc, "html": html,
@@ -519,8 +595,211 @@ def lift(page, tables, sources, chars):
     return done
 
 
+def seams(cells, order):
+    """맞붙은 표들이 한 표로 읽힌 자리: [아래 표의 첫 행 번호]. order: 문서의 원본 표마다 글이 있는 행들(rows_of)
+    쪽의 첫 행은 앞 쪽에서 넘어와 앞부분이 잘려 있을 수 있으므로, 가장 긴 칸이 원본 행의 끝과 같으면 같은 행으로 본다(015번 20쪽)."""
+    rows = {}
+    for r, _, _, _, t in sorted(cells, key=lambda x: x[:2]):
+        if keys(t):
+            rows.setdefault(r, []).append(keys(t))
+    at, out = sorted(rows), []
+    for k, (a, b) in enumerate(zip(at, at[1:])):
+        if any(r < b < r + rs and keys(t) for r, _, rs, _, t in cells):
+            continue
+        up, low = tuple(rows[a]), tuple(rows[b])
+        tail = max(up, key=len) if k == 0 else ""
+
+        def same(q):
+            return q == up or len(tail) >= 4 and any(x.endswith(tail) for x in q)
+
+        below = [j for j, q in enumerate(order) if len(q) >= 2 and q[0] == low]
+        if below and any(len(q) >= 2 and same(q[-1]) for q in order[:below[-1]]) and not any(
+                q == low and same(p) for t in order for p, q in zip(t, t[1:])):
+            out.append(b)
+    return out
+
+
+def openers(tables):
+    """원본이 없는 문서에서 요구사항 표를 여는 이름들. 표의 첫 행 첫 칸에 다섯 번 넘게 나오고, 가운데 행에는 그보다 적게 나온다.
+    원본이 있는 96개 문서에서 이 이름으로 나누면 43곳 가운데 41곳이 원본의 경계와 같았다(2026-12-17)."""
+    first, later = Counter(), Counter()
+    for t in tables:
+        rows = {}
+        for r, c, _, _, s in sorted(cells_of(t["html"]), key=lambda x: x[:2]):
+            if keys(s):
+                rows.setdefault(r, []).append((c, keys(s)))
+        for k, r in enumerate(sorted(rows)):
+            if rows[r][0][0] == 0 and (k or len(rows[r]) >= 2):
+                (later if k else first)[rows[r][0][1]] += 1
+    return {h for h, n in first.items() if h.startswith("요구사항") and n >= 5 and later[h] < n}
+
+
+def seams_by_name(cells, names):
+    """원본이 없는 문서에서 맞붙은 표의 경계: 표 가운데 행이 표를 여는 이름으로 시작하고, 위 행은 '…' 행이 아니다(040번 25쪽)"""
+    rows = {}
+    for r, c, _, _, t in sorted(cells, key=lambda x: x[:2]):
+        if keys(t):
+            rows.setdefault(r, []).append((c, keys(t)))
+    at = sorted(rows)
+    return [b for a, b in zip(at, at[1:]) if rows[b][0][0] == 0 and rows[b][0][1] in names and len(rows[b]) >= 2
+            and not rows[a][0][1].startswith("요구사항") and not any(r < b < r + rs and keys(t) for r, _, rs, _, t in cells)]
+
+
+def part_table(t, page, cuts, chars):
+    """표 t 를 행 cuts 앞에서 나눈 표들. 본문(page)의 줄들도 같은 자리에서 나눈다. 본문이나 쪽에서 자리를 찾지 못하면 None."""
+    cells = cells_of(t["html"])
+    ends = [0] + cuts + [max(r + rs for r, _, rs, _, _ in cells)]
+    lines = page["text"].split("\n")
+    at = find_lines(lines, cells)
+    if not at:
+        return None
+    rows = sorted({r for r, _, _, _, s in cells if bare(s)})           # 본문 줄마다 몇 번째 행인지
+    x0, y0, x1, y1 = t["bbox"]
+    chars = [c for c in chars if x0 - 1 <= (c[0] + c[2]) / 2 <= x1 + 1 and y0 - 1 <= (c[1] + c[3]) / 2 <= y1 + 1]      # 옆 칸의 글이 섞이지 않게(001번 9쪽)
+    ink = sorted((c for c in chars if re.fullmatch(r"[가-힣A-Za-z0-9]", c[4])), key=lambda c: c[1] + c[3])
+    parts, body, boxes, done = [], [], [], 0
+    for lo, hi in zip(ends, ends[1:]):
+        own = [(max(r, lo) - lo, c, min(r + rs, hi) - max(r, lo), cs, s if r >= lo else "") for r, c, rs, cs, s in cells if r < hi and r + rs > lo]
+        left = sorted({c for _, c, _, _, _ in own})                    # 이 부분에서 나뉘지 않는 열은 합친다
+        parts.append([(r, left.index(c), rs, sum(c <= x < c + cs for x in left), s) for r, c, rs, cs, s in own])
+        texts = [(*x[:4], x[4].replace(NESTED, "")) for x in own]
+        n = len(keys("".join(x[4] for x in texts)))                    # 위에서부터 차례로 자른다. 표마다 같은 행이 되풀이되면(025번 55쪽 '…')
+        boxes.append(place(ink[done:done + n], texts) or place(chars, texts))                      # 글자 구성만 보고는 한 행 위를 고른다
+        done += n
+        for n, r in enumerate(rows):
+            if lo <= r < hi:
+                split = [x.strip() for x in lines[at[0] + n][1:-1].split("|")]
+                body.append(re.sub(" {2,}", " ", "| " + " | ".join(split[x] for x in left) + " |"))
+        body.append("")
+    if any(a is None and b is None for a, b in zip(boxes, boxes[1:])):
+        return None
+    page["text"] = "\n".join(lines[:at[0]] + body[:-1] + lines[at[0] + at[1]:])
+    ys = [y0] + [round((a[3] + b[1]) / 2 if a and b else a[3] + 2 if a else b[1] - 2, 1) for a, b in zip(boxes, boxes[1:])] + [y1]
+    out = []
+    for own, a, b in zip(parts, ys, ys[1:]):
+        html, _, nr, nc = lay_out(own)
+        out.append(dict(t, table_id="", bbox=[x0, a, x1, b], n_rows=nr, n_cols=nc, html=html, text=html_text(html)))
+    return out
+
+
+def bring_up(page, own, spot, count):
+    """나눈 표 own[spot:spot+count] 뒤에 놓인 안쪽 표들을, 네모가 그 표를 품는 조각의 바로 뒤로 옮긴다(본문의 차례도 같이).
+    그대로 두면 PMR-005 칸 안의 '…' 표가 PMR-006 뒤에 나온다(076번 30쪽). 본문에서 이어진 자리를 찾지 못하면 그대로 둔다."""
+    end, home = spot + count, {}
+    while end < len(own):
+        x0, y0, x1, y1 = own[end]["bbox"]
+        k = next((k for k, (a, b, c, d) in enumerate(t["bbox"] for t in own[spot:spot + count]) if a - 2 <= x0 and b - 2 <= y0 and x1 <= c + 2 and y1 <= d + 2), None)
+        if k is None:
+            break
+        home[end] = k
+        end += 1
+    turn = sorted(range(spot, end), key=lambda i: home.get(i, i - spot))
+    if turn == list(range(spot, end)):
+        return
+    lines, at = page["text"].split("\n"), {}
+    for t in own[spot:end]:
+        hit = find_lines(lines, cells_of(t["html"]), at)
+        if not hit:
+            return
+        at[hit[0]] = hit[0] + hit[1]
+    if any(b < a or "".join(lines[a:b]).strip() for a, b in zip(at.values(), list(at)[1:])):
+        return
+    body = [lines[a:b] for a, b in at.items()]
+    page["text"] = "\n".join(lines[:min(at)] + [x for i in turn for x in body[i - spot] + [""]][:-1] + lines[max(at.values()):])
+    own[spot:end] = [own[i] for i in turn]
+
+
+def letters(cells):
+    """칸들의 글자와 기호 구성"""
+    return Counter("".join(bare(x[4]) for x in cells).replace(bare(NESTED), ""))
+
+
+def take_out(t, page, nested, chars):
+    """바깥 칸의 선에 닿아 바깥 표와 한 표로 읽힌 안쪽 표를 떼어 낸다: [바깥 표, 안쪽 표]. 원본과 맞지 않으면 None.
+    nested: 문서의 [(안쪽 표의 글자 구성, 바깥 표의 글자 구성, 바깥 표의 칸들, 안쪽 표가 든 칸의 번호)], chars: 쪽의 글자들을 돌려주는 함수"""
+    cells = cells_of(t["html"])
+    whole = letters(cells)
+    for inside, outside, outer, spot in nested:
+        if inside + outside != whole:
+            continue
+        ys, xs = ({x[i] for x in cells} | {x[i] + x[i + 2] for x in cells} for i in (0, 1))
+        found = None
+        for lo, hi, left, right in sorted(((a, b, c, d) for a in ys for b in ys if a < b for c in xs for d in xs if c < d), key=lambda x: (x[1] - x[0]) * (x[3] - x[2])):
+            box = [x for x in cells if x[0] < hi and x[0] + x[2] > lo and x[1] < right and x[1] + x[3] > left]          # 네모에 걸친 칸들
+            if all(lo <= r and r + rs <= hi and left <= c and c + cs <= right for r, c, rs, cs, _ in box) and letters(box) == inside:
+                found = box
+                break
+        rest = [x for x in cells if not found or x not in found]
+        if not found or not any(keys(x[4]) and x[0] <= lo and x[0] + x[2] >= hi for x in rest) or any(NESTED in x[4] for x in rest):
+            continue                                                   # 옆에 이름 칸이 없는 틀(025번 10쪽)은 되풀이되는 글이 없어 그대로 둔다
+        home = keys(outer[spot][4])                                    # 안쪽 표가 든 칸의 글: 표의 위와 아래에 나뉘어 있다
+        near = [x for x in rest if keys(x[4]) and keys(x[4]) in home and x[1] < right and x[1] + x[3] > left]
+        up, low = [x[4] for x in near if x[0] + x[2] <= lo], [x[4] for x in near if x[0] >= hi]
+        if keys("".join(up + low)) != home:
+            continue
+        lines = page["text"].split("\n")
+        at = find_lines(lines, cells)
+        x0, y0, x1, y1 = t["bbox"]
+        ink = [c for c in chars() if x0 - 1 <= (c[0] + c[2]) / 2 <= x1 + 1 and y0 - 1 <= (c[1] + c[3]) / 2 <= y1 + 1]
+        edges = sorted({round(c[0], 1) for c in ink})                  # 왼쪽 이름 칸의 글을 빼 가며 찾은 자리 가운데 가장 좁은 것
+        area = min((b for b in (place([c for c in ink if c[0] >= e - 0.1], found) for e in edges) if b),
+                   key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), default=None)
+        if not at or not area:
+            return None
+        ys, xs = sorted({x[0] for x in found}), sorted({x[1] for x in found})
+        own = [(ys.index(r), xs.index(c), sum(r <= y < r + rs for y in ys), sum(c <= x < c + cs for x in xs), s) for r, c, rs, cs, s in found]
+        around = [(*x[:4], "<br>".join(up + [NESTED] + low) if k == spot else x[4]) for k, x in enumerate(outer)]
+        out, body = [], []
+        for part, bbox in ((around, t["bbox"]), (own, area)):
+            html, rows, nr, nc = lay_out(part)
+            out.append(dict(t, table_id="", bbox=bbox, n_rows=nr, n_cols=nc, html=html, text=html_text(html)))
+            body += rows + [""]
+        page["text"] = "\n".join(lines[:at[0]] + body[:-1] + lines[at[0] + at[1]:])
+        return out
+    return None
+
+
+def agree(page, tables, sourced):
+    """쪽의 본문에 적힌 표와 표 파일의 칸 글을 같게 맞춘다. sourced: 원본(HWP)이 있는 문서인가. 돌려주는 것: 맞춘 표의 수"""
+    lines, used, count = page["text"].split("\n"), {}, 0
+
+    def squash(s):
+        return re.sub(r"\s+", "", s.replace("<br>", ""))
+
+    def told(line):
+        """줄에 적힌 칸들의 글. 합친 칸이 되풀이된 것은 한 번만"""
+        out = [squash(x) for x in line[1:-1].split("|")]
+        return [x for k, x in enumerate(out) if x and (k == 0 or x != out[k - 1])]
+
+    for t in tables:
+        cells = cells_of(t["html"])
+        at = find_lines(lines, cells, used)
+        if not at:
+            continue
+        used[at[0]] = t
+        rows = sorted({r for r, _, _, _, s in cells if bare(s)})
+        now = lines[at[0]:at[0] + at[1]]
+        if now == lay_out(cells)[1]:
+            continue
+        if not sourced:
+            body = {r: [x.strip() for x in ln[1:-1].split("|")] for r, ln in zip(rows, now)}
+            mine = []
+            for r, c, rs, cs, s in cells:
+                x = next((x for x in body.get(r, ())[c:] if bare(x) and squash(x) == squash(H.unescape(s))), None)
+                mine.append((r, c, rs, cs, shown(x).replace("\n", "<br>") if x else s))
+            cells = mine
+            t["html"] = lay_out(cells)[0]
+            t["text"] = html_text(t["html"])
+        fixed = [b if told(a) == told(b) else a for a, b in zip(now, lay_out(cells)[1])]
+        lines[at[0]:at[0] + at[1]] = fixed
+        count += 1
+    page["text"] = "\n".join(lines)
+    return count
+
+
 def one_doc(hwp):
-    """문서 하나의 원본 표들 → (열 둘 이상인 표들의 열별 글, 원본에 그대로 있는 행들, 글자 구성으로 찾는 표들, 짝이 있는 표들과 그 글자 수)"""
+    """문서 하나의 원본 표들 → (열 둘 이상인 표들의 열별 글, 원본에 그대로 있는 행들, 글자 구성으로 찾는 표들, 짝이 있는 표들과 그 글자 수, 표마다 행들,
+    안쪽 표들과 그 바깥 표)"""
     known = set()
     for t in hwp:
         rows = {}
@@ -530,7 +809,10 @@ def one_doc(hwp):
     cols = [table_columns(t) for t in hwp] + [table_columns(t, True) for t in hwp if any(r == 0 and cs > 1 for r, _, _, cs, _ in t["cells"])]
     order, sources = source_tables(hwp)
     pairs = [(c, Counter(keys("".join(x[4] for x in c)))) for c in order if len(rows_of(c)) >= 2 and max(map(len, rows_of(c))) >= 2]
-    return [c for c in cols if len(c) >= 2], known, sources, [x for x in pairs if sum(x[1].values()) >= 6]
+    at = {t["id"]: n for n, t in enumerate(hwp)}
+    nested = [(letters(order[n]), letters(order[at[t["parent"][0]]]), order[at[t["parent"][0]]], t["parent"][1])
+              for n, t in enumerate(hwp) if t.get("parent") and len(rows_of(order[n])) >= 2]
+    return [c for c in cols if len(c) >= 2], known, sources, [x for x in pairs if sum(x[1].values()) >= 6], [rows_of(c) for c in order], nested
 
 
 def main(root: Path, pdfs: Path) -> None:
@@ -552,7 +834,7 @@ def main(root: Path, pdfs: Path) -> None:
             continue
         if doc not in ready:
             ready[doc] = one_doc(hwp[doc])
-        cols, known, sources, _ = ready[doc]
+        cols, known, sources = ready[doc][:3]
         html, done = split_html(t["html"], cols, known)
         page = where[(doc, t["page"])]
         if not done:
@@ -579,9 +861,11 @@ def main(root: Path, pdfs: Path) -> None:
         t["n_rows"] += sum(d[1] - 1 for d in done)
         log.append((t, sum(d[1] for d in done), " / ".join(f"1행→{d[1]}행" for d in done)))
 
-    by_page, out = {}, []
+    by_page, by_doc, out = {}, {}, []
     for t in tables:
         by_page.setdefault((unicodedata.normalize("NFC", t["doc"]), t["page"]), []).append(t)
+        by_doc.setdefault(unicodedata.normalize("NFC", t["doc"]), []).append(t)
+    names = {doc: openers(own) for doc, own in by_doc.items() if doc not in hwp}
     opened = [None, None]                            # 열어 둔 PDF 는 하나만
 
     def chars_of(doc, no):
@@ -589,23 +873,40 @@ def main(root: Path, pdfs: Path) -> None:
             opened[:] = [doc, pymupdf.open(paths[doc])]
         return page_chars(opened[1][no - 1])
 
-    number = {}
+    number, agreed = {}, 0
     for p in pages:
         doc = unicodedata.normalize("NFC", p["doc"])
         own = by_page.get((doc, p["page"]), [])
         number.setdefault(doc, len(number) + 1)
+        if doc in hwp and doc not in ready:
+            ready[doc] = one_doc(hwp[doc])
+        for t in list(own):
+            cuts = seams(cells_of(t["html"]), ready[doc][4]) if doc in hwp else seams_by_name(cells_of(t["html"]), names[doc])
+            parts = cuts and part_table(t, p, cuts, chars_of(doc, p["page"]))
+            if parts:
+                recount(p, own, [t], len(parts))
+                spot = next(k for k, x in enumerate(own) if x is t)
+                own[spot:spot + 1] = parts
+                bring_up(p, own, spot, len(parts))
+                log.append((parts[0], t["n_rows"], f"맞붙은 표를 {len(parts)}개로 나눔: " + " + ".join(f"{x['n_rows']}×{x['n_cols']}" for x in parts)))
+            elif cuts:
+                log.append((t, 0, "맞붙은 표로 보이나 자리를 찾지 못해 두었음"))
+            parts = not cuts and doc in hwp and take_out(t, p, ready[doc][5], lambda: chars_of(doc, p["page"]))
+            if parts:
+                spot = next(k for k, x in enumerate(own) if x is t)
+                own[spot:spot + 1] = parts
+                log.append((parts[0], parts[1]["n_rows"], "안쪽 표를 떼어 냄: " + " + ".join(f"{x['n_rows']}×{x['n_cols']}" for x in parts)))
         if doc in hwp:
-            if doc not in ready:
-                ready[doc] = one_doc(hwp[doc])
             for new, cells, part in lift(p, own, ready[doc][3], lambda: chars_of(doc, p["page"])):
                 n = sum(b[3] is not None for b in part)
                 note = f"흩어진 표 되돌림: 본문 {sum(b[3] is None for b in part)}줄" + (f"과 표 조각 {n}개" if n else "")
                 log.append((new or {"table_id": "", "doc": p["doc"], "page": p["page"]}, new["n_rows"] if new else 0,
                             note if new else "쪽에서 한자리에 모여 있지 않아 두었음"))
-            if any(not t["table_id"] for t in own):  # 표가 새로 생기거나 합쳐진 쪽은 번호를 다시 매긴다
-                for k, t in enumerate(own, 1):
-                    t["table_id"] = f"{number[doc]:03d}_p{p['page']:03d}_t{k:02d}"
+        if any(not t["table_id"] for t in own):      # 표가 새로 생기거나 합쳐진 쪽은 번호를 다시 매긴다
+            for k, t in enumerate(own, 1):
+                t["table_id"] = f"{number[doc]:03d}_p{p['page']:03d}_t{k:02d}"
         out += own
+        agreed += agree(p, own, doc in hwp)
     for path, rows in ((pc, pages), (tc, out)):
         with path.open("w", encoding="utf-8") as f:
             for r in rows:
@@ -615,7 +916,9 @@ def main(root: Path, pdfs: Path) -> None:
         csv.writer(f).writerows([["표", "문서", "쪽", "고친 뒤 행 수", "내용"]] + [[t["table_id"], unicodedata.normalize("NFC", t["doc"]), t["page"], n, w] for t, n, w in log])
     kinds = Counter("두었음" if n == 0 else w[:6] for _, n, w in log)
     print(f"뭉친 행을 나눈 표 {sum(v for k, v in kinds.items() if k.startswith('1행'))}개, 원본의 칸 배치를 쓴 표 {kinds['원본의 칸 ']}개,"
-          f" 흩어진 표를 되돌린 곳 {kinds['흩어진 표 ']}개, 찾지 못해 둔 곳 {kinds['두었음']}개")
+          f" 흩어진 표를 되돌린 곳 {kinds['흩어진 표 ']}개, 맞붙은 표를 나눈 곳 {kinds['맞붙은 표를']}개,"
+          f" 안쪽 표를 떼어 낸 곳 {kinds['안쪽 표를 ']}개, 찾지 못해 둔 곳 {kinds['두었음']}개,"
+          f" 본문과 표 파일의 줄바꿈·띄어쓰기를 맞춘 표 {agreed}개")
 
 
 if __name__ == "__main__":

@@ -186,7 +186,7 @@ def main():
     root = Path(sys.argv[1])
     pages = defaultdict(list)
     for r in map(json.loads, open(root / "파싱_최종본/rfp_parsed_final.jsonl", encoding="utf-8")):
-        pages[r["doc_id"]].append((r["page"], re.sub(r"<br>|\|", " ", r["text"])))
+        pages[r["doc_id"].lstrip("R")].append((r["page"], re.sub(r"<br>|\|", " ", r["text"])))      # 최종본은 R001, 대조표는 001
     ids = list(csv.DictReader(open(root / "공유자료/doc_id_대조표.csv", encoding="utf-8-sig")))
     base = {NFC(x["파일명"]).rsplit(".", 1)[0].strip(): x
             for x in csv.DictReader(open(root / "문서목록_메타데이터.csv", encoding="utf-8-sig"))}

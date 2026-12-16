@@ -2,17 +2,20 @@
 
 사용:  python -I src/parsers/ocr_empty_pages.py <프로젝트 폴더> <rapidocr 설치 폴더>
 - 대상: 정제 글자 수가 MIN_CHARS 미만인 쪽
-- OCR 결과가 더 길면 텍스트를 '[OCR]' 표시와 함께 교체하고, 대상 목록을 parsed/OCR_적용쪽.csv 에 남긴다
+- OCR 결과(쪽 번호 줄은 뺀다)가 더 길면 텍스트를 '[OCR]' 표시와 함께 교체하고, 대상 목록을 parsed/OCR_적용쪽.csv 에 남긴다
 - 주의: clean_pages.py 를 다시 돌리면 pages_clean.jsonl 이 새로 만들어지므로, 그 뒤에 이 스크립트를 다시 실행한다
 """
 import csv
 import json
+import re
 import sys
 import unicodedata
 from pathlib import Path
 
 MIN_CHARS = 30
 DPI = 150
+# '- 9 -' 같은 쪽 번호 줄. 세면 제목만 있는 쪽에서 OCR 글이 더 길어 보여, 맞는 제목이 잘못 읽은 글로 바뀐다 (006번 11쪽 '…' → '…', 18쪽)
+PAGE_NUM = re.compile(r"\s*[-–]\s*\d+\s*[-–]\s*")
 
 
 def main(project: Path, lib: str) -> None:
@@ -36,7 +39,7 @@ def main(project: Path, lib: str) -> None:
             docs[r["doc"]] = pymupdf.open(stream=files[r["doc"]].read_bytes(), filetype="pdf")
         pix = docs[r["doc"]][r["page"] - 1].get_pixmap(dpi=DPI)
         res = eng(pix.tobytes("png"))
-        txt = "\n".join(res.txts or []).strip()
+        txt = "\n".join(l for l in res.txts or [] if not PAGE_NUM.fullmatch(l)).strip()
         scores = [float(x) for x in (res.scores or [])]
         conf = round(sum(scores) / len(scores), 3) if scores else ""
         old = r["text"].strip()

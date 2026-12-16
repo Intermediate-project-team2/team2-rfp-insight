@@ -6,6 +6,7 @@
 import collections
 import datetime
 import hashlib
+import html
 import json
 import re
 import statistics
@@ -42,13 +43,23 @@ def main(project: Path) -> None:
         p = project / rel
         L.append(f"- {rel}: " + (f"{sha(p)} ({datetime.datetime.fromtimestamp(p.stat().st_mtime):%H:%M})" if p.exists() else "없음"))
 
+    # 합친 칸의 글이 옆 칸에 되풀이됐는지 볼 때, 표(HTML)의 한 행에 같은 글의 칸이 정말 여러 개 있는 것은 뺀다 (041번 70쪽 신용등급 표)
+    letters = lambda s: re.sub(r"[^가-힣A-Za-z0-9]", "", html.unescape(re.sub(r"<[^>]+>", "", s)))
+    tp = project / "parsed" / "tables.jsonl"
+    tb = jl(tp) if tp.exists() else []
+    twins = collections.defaultdict(collections.Counter)
+    for t in tb:
+        for tr in re.findall(r"<tr>(.*?)</tr>", t["html"], re.S):
+            for k, v in collections.Counter(letters(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)).items():
+                twins[(t["doc"], t["page"])][k] = max(twins[(t["doc"], t["page"])][k], v)
+
     # 1) 정제 후
     dup_cell = ctrl = lost_byeolji = long_row = 0
     for r in pc:
         for ln in r["text"].splitlines():
             if ln.startswith("|"):
                 cells = [c.strip() for c in ln.strip("|").split("|")]
-                if any(v >= 2 for v in collections.Counter(c for c in cells if len(c) >= 50).values()):
+                if any(v > max(1, twins[(r["doc"], r["page"])][letters(c)]) for c, v in collections.Counter(c for c in cells if len(letters(c)) > 30).items()):
                     dup_cell += 1
                 if len(ln) > 1000:
                     long_row += 1
@@ -61,16 +72,14 @@ def main(project: Path) -> None:
     figocr = sum(1 for r in pc if "[그림 속 글자(OCR)]" in r["text"])
     L.append("\n## 1. 정제·OCR 후 (pages_clean.jsonl)\n")
     L.append(f"- 쪽 {len(pc)}개 / 문서 {len({r['doc'] for r in pc})}개")
-    L.append(f"- 같은 표 줄 안 50자 이상 셀 반복 줄: {dup_cell} (목표 0)")
+    L.append(f"- 합친 칸의 긴 글(30자 초과)이 옆 칸에 되풀이된 표 줄: {dup_cell} (목표 0. 30자 이하는 행마다 뜻이 통하도록 일부러 되풀이한다)")
     L.append(f"- 제어문자: {ctrl} (목표 0)")
     L.append(f"- '별지 제N호' 표기: 원본 {byeolji_raw} → 정제본 {byeolji_clean} (정제본이 원본보다 적으면 삭제 의심)")
     L.append(f"- 완전히 빈 쪽 {empty} / 30자 미만 {short} / 쪽 전체 OCR {ocr} / 그림 속 글자 OCR 덧붙임 {figocr}")
     L.append(f"- 1,000자를 넘는 표 줄 {long_row}")
 
     # 2) 표
-    tp = project / "parsed" / "tables.jsonl"
-    if tp.exists():
-        tb = jl(tp)
+    if tb:
         span = sum(1 for t in tb if "rowspan" in t["html"] or "colspan" in t["html"])
         L.append("\n## 2. HTML 표 (tables.jsonl)\n")
         L.append(f"- 표 {len(tb)}개 / 병합(rowspan·colspan) 포함 {span}개 / 표가 있는 쪽 {len({(t['doc'], t['page']) for t in tb})}")
@@ -103,9 +112,13 @@ def main(project: Path) -> None:
             L.append(f"- 인쇄 쪽번호가 2개 이상 든 청크(양면 후보) {sum(1 for c in ch if len(c['printed_pages']) >= 2)}")
     L.append("\n## 미검증·한계\n")
     L += ["- OCR 글자의 정확도(오인식)는 표본 확인만 했고 전수 검증하지 않았다.",
-          "- 간트차트는 표 안의 색칠 칸을 ■ 로 옮긴다(열 8개 이상 표). 선·도형으로 따로 그린 일정표는 추출하지 못한다.",
+          "- 일정표는 시간 축이 있는 표에서만 색칠한 칸과 막대를 ■ 로 옮긴다. 시간 축이 없는 일정표와 그림으로 붙인 일정표는 옮기지 못한다.",
           "- 선이 없는 표·3칸 상자 배치의 읽기 순서는 일부 어긋날 수 있다.",
-          "- 띄어쓰기 어긋남(긴 줄의 약 3%)은 고치지 않았다.",
+          "- 조직도·추진체계도는 상자 속 글만 옮기고, 상자를 이은 선(위아래 관계)은 옮기지 못한다.",
+          "- HWP 원본이 없는 4개 문서(013·026·040·042)는 띄어쓰기를 원본과 대조하지 못했다. 글자 사이가 벌어진 곳에는 빈칸을 넣었지만, "
+          "줄 끝에서 나뉜 낱말은 같은 낱말이나 앞뒤 글자가 HWP 문서들에 띄어·붙여 적힌 횟수로 정했고, 근거가 없는 곳은 띄어쓰기가 틀릴 수 있다.",
+          "- 쪽이 바뀌며 나뉜 표 칸은 앞뒤 쪽에 나뉜 그대로 적는다(32번 39쪽 '시스템운용요구사' / 40쪽 '항'). "
+          "지도 안에서 잘린 글자(71번 7쪽 'Kathman')는 되살리지 못했다.",
           "- 청킹은 이번 범위가 아니라 검증하지 않았다(--chunks 로 켤 수 있음). 정답 질문이 없어 검색 성능도 측정하지 않았다."]
     out = project / "parsed" / "검증보고서.md"
     out.write_text("\n".join(L) + "\n", encoding="utf-8")
