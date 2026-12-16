@@ -1,0 +1,261 @@
+"""구조 기반 청킹: 요구사항 1개 = 청크 1개, 그 밖의 본문은 제목 경계에서 끊고, 표는 되도록 쪼개지 않는다.
+
+- 요구사항 표: '요구사항 번호' 행이 있는 표. 쪽을 넘어가면 이어 붙이고, 한 표에 여럿이면 번호마다 나눈다.
+- 모든 청크 앞에 '[문서번호 | 기관 | 사업명 | 제목 경로 | 요구사항 번호]' 머리를 붙인다. 길이 상한은 머리를 포함한다.
+- 상한보다 긴 표·요구사항은 행 단위로 나누고 조각마다 머리 행(표 첫 행 / 요구사항 번호·명칭 행)을 반복한다.
+  한 행이 상한보다 길면 그 행 안에서 자르고 앞쪽 칸(항목 이름)을 반복한다. 조각은 parent_id 로 묶는다.
+
+사용: python -I -X utf8 src/chunking/chunk_structure.py <프로젝트 루트> [MAX=1000] [MAX_REQ=1800]
+출력: chunks/structure_chunks.jsonl
+"""
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chunk_common as C  # noqa: E402
+
+CODE_ROW = re.compile(r"요구\s*사항\s*(고유\s*)?번호|고유\s*번호|요구\s*사항\s*ID")
+# SFR-001, ECR - 009, SFR-포털-004, SFR-P03 …  (하이픈이 있는 것과 SFR001 꼴)
+CODE = re.compile(r"(?<![A-Za-z])(?:[A-Z]{2,5}(?:\s?[-_]\s?[가-힣A-Z]{1,12})?\s?[-_]\s?[A-Z]?\d{1,4}|[A-Z]{3}\d{3})(?!\d)")
+ROMAN = re.compile(r"^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+[.\s]|^제\s*\d+\s*장")
+NUM = re.compile(r"^\d{1,2}\.\s*\S")
+
+
+def codes_in(line: str) -> list[str]:
+    return [re.sub(r"\s", "", m.group(0)) for m in CODE.finditer(line)] if CODE_ROW.search(line) else []
+
+
+def unit(kind: str, rows: list, path: list, codes: list = ()) -> dict:
+    """rows = [(쪽, 시작, 끝, [표 ID])]. section 은 문단, 나머지는 표의 행."""
+    return {"type": kind, "rows": rows, "path": list(path), "codes": list(codes)}
+
+
+def segs_of(rows: list, sep: str) -> list:
+    return [(sep, p, s, e) for p, s, e, _ in rows]
+
+
+def split_requirements(pages: dict, rows: list) -> list[tuple[list, list]]:
+    """요구사항 표의 행을 번호마다 나눈다. 번호 행 바로 앞의 '분류' 행은 뒤 요구사항에 붙인다."""
+    texts = [pages[p]["text"][s:e] for p, s, e, _ in rows]
+    starts, codes, seen = [], [], None
+    for i, line in enumerate(texts):
+        found = codes_in(line)
+        if found and found[0] != seen:
+            before = i and "분류" in texts[i - 1][:30] and (not starts or i - 1 > starts[-1])
+            starts.append(i - 1 if before else i)
+            codes.append(found)
+            seen = found[0]
+    starts[0] = 0
+    return [(rows[a:b], c) for a, b, c in zip(starts, starts[1:] + [len(rows)], codes)]
+
+
+def collect(pages: dict) -> list[dict]:
+    """문서를 읽는 순서대로 덩어리(문단 묶음, 표, 요구사항)로 만든다."""
+    units, path, section = [], [], []
+    req, open_page = None, None          # 쪽 끝까지 이어진 요구사항 표와 그 쪽
+
+    def flush():
+        if section:
+            units.append(unit("section", list(section), path))
+            section.clear()
+
+    for p, page in pages.items():
+        text = page["text"]
+        blocks = C.blocks_of(text)
+        ids = C.table_ids(page, blocks)
+        for i, (kind, lines) in enumerate(blocks):
+            if kind == "table":
+                rows = [(p, s, e, ids.get(i, [])) for s, e in lines]
+                first = text[lines[0][0]:lines[0][1]]
+                if any(codes_in(text[s:e]) for s, e in lines):
+                    flush()
+                    for part, codes in split_requirements(pages, rows):
+                        req = unit("requirement", part, path, codes)
+                        units.append(req)
+                elif req is not None and i == 0 and open_page == p - 1 and "요구사항 분류" not in first:
+                    req["rows"] += rows                     # 쪽을 넘어간 요구사항 표의 나머지
+                else:
+                    flush()
+                    units.append(unit("table", rows, path))
+                    req = None
+                if i == len(blocks) - 1:
+                    open_page = p
+                continue
+            req = None
+            head = text[lines[0][0]:lines[0][1]].strip()
+            if len(head) < 50 and "…" not in head and (ROMAN.match(head) or NUM.match(head)):
+                flush()
+                path[:] = path[:0 if ROMAN.match(head) else 1] + [head]
+            section.append((p, lines[0][0], lines[-1][1], []))
+    flush()
+    return units
+
+
+def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[tuple[list, list]]:
+    """표를 limit 이하 조각으로 나눈다. keep_n 번째 행을 조각마다 반복한다. -> [(span, 표 ID)]"""
+    keep = [rows[i] for i in keep_n]
+    while keep and sum(r[2] - r[1] + 1 for r in keep) > limit // 3:
+        keep.pop()
+    room = limit - sum(r[2] - r[1] + 1 for r in keep)
+    kept = {(r[0], r[1]) for r in keep}
+    head, head_ids = segs_of(keep, "\n"), {t for r in keep for t in r[3]}
+    parts, cur, used = [], [], 0
+
+    def emit():
+        nonlocal cur, used
+        if cur:
+            parts.append((segs_of(keep + cur, "\n"), sorted({t for r in keep + cur for t in r[3]})))
+        cur, used = [], 0
+
+    for r in rows:
+        p, s, e, ids = r
+        if (p, s) in kept:
+            continue
+        if e - s + 1 > room:                                    # 한 행이 너무 길다
+            emit()
+            text = pages[p]["text"]
+            cells = [s + m.start() for m in re.finditer(r"\|", text[s:e])]
+            widest = max(zip(cells, cells[1:]), key=lambda c: c[1] - c[0], default=(s, s))[0] + 1
+            label = widest if 1 < widest - s <= limit // 4 else s   # [s, label) = 앞쪽 칸(항목 이름)
+            start = label
+            while start < e and text[start].isspace():
+                start += 1
+            for a, b in C.cut_span(text, start, e, room - (label - s) - 2):
+                extra = [("\n", p, s, label), (" ", p, a, b)] if label > s else [("\n", p, a, b)]
+                parts.append((head + extra, sorted(head_ids | set(ids))))
+            continue
+        if used + e - s + 1 > room:
+            emit()
+        cur.append(r)
+        used += e - s + 1
+    emit()
+    if not parts:                                               # 반복할 행만 있는 표
+        parts.append((segs_of(rows, "\n"), sorted({t for r in rows for t in r[3]})))
+    return parts
+
+
+def split_section(pages: dict, rows: list, limit: int) -> list[tuple[list, list]]:
+    parts, cur = [], []
+    for p, s, e, _ in rows:
+        for a, b in C.cut_span(pages[p]["text"], s, e, limit):
+            if cur and C.size(cur) + 2 + b - a > limit:
+                parts.append((cur, []))
+                cur = []
+            cur.append(("\n\n", p, a, b))
+    if cur:
+        parts.append((cur, []))
+    return parts
+
+
+def header(info: dict, path: list, codes: list) -> str:
+    head = f"[{info['doc_id']} | {info['org'][:30]} | {info['biz'].strip()[:60]} | {' > '.join(path)[:60] or '-'}"
+    if codes:
+        head += " | " + ", ".join(codes[:3])
+    return head.replace("\n", " ") + "]"
+
+
+def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 200) -> list:
+    """제목·도입 문장처럼 본문이 짧은 조각은 뒤(안 되면 앞) 청크에 붙인다. 붙인 뒤에도 상한을 지킨다."""
+    def join(first: dict, second: dict, host: dict) -> dict | None:
+        cap = mx_req if host["type"] == "requirement" else mx
+        length = len(header(info, host["path"], host["codes"])) + 1 + C.size(first["segs"]) + 2 + C.size(second["segs"])
+        if length > cap:
+            return None
+        kind = host["type"] if host["type"] == "requirement" or first["type"] == second["type"] else "mixed"
+        return {**host, "type": kind, "tids": sorted({*first["tids"], *second["tids"]}),
+                "segs": first["segs"] + [("\n\n", *second["segs"][0][1:])] + second["segs"][1:]}
+
+    out, i = [], 0
+    pieces = list(pieces)
+    while i < len(pieces):
+        x = pieces[i]
+        if x["type"] != "requirement" and not x["part"] and C.size(x["segs"]) < small:
+            if i + 1 < len(pieces) and (joined := join(x, pieces[i + 1], pieces[i + 1])):
+                pieces[i + 1] = joined
+                i += 1
+                continue
+            if out and (joined := join(out[-1], x, out[-1])):
+                out[-1] = joined
+                i += 1
+                continue
+        out.append(x)
+        i += 1
+    return out
+
+
+def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> list:
+    pieces = []
+    number = Counter()
+    for u in collect(pages):
+        req = u["type"] == "requirement"
+        limit = (mx_req if req else mx) - len(header(info, u["path"], u["codes"])) - 1
+        rows = u["rows"]
+        if u["type"] == "section":
+            parts = split_section(pages, rows, limit)
+        else:
+            segs = segs_of(rows, "\n")
+            if C.size(segs) <= limit:
+                parts = [(segs, sorted({t for r in rows for t in r[3]}))]
+            else:
+                keep = [0]
+                if req:
+                    texts = [pages[p]["text"][s:e] for p, s, e, _ in rows]
+                    keep = [next(i for i, t in enumerate(texts) if codes_in(t))]
+                    keep += [i for i, t in enumerate(texts[:6]) if re.search(r"명\s*칭|요구사항\s*명", t) and i not in keep][:1]
+                    keep.sort()
+                parts = split_table(pages, rows, limit, keep)
+        parent = None
+        if req:
+            number[u["codes"][0]] += 1
+            n = number[u["codes"][0]]
+            parent = f"{info['doc_id']}:{u['codes'][0]}" + (f"~{n}" if n > 1 else "")
+        elif len(parts) > 1 and u["type"] == "table":
+            number["표"] += 1
+            parent = f"{info['doc_id']}:표{number['표']:04d}"
+        many = len(parts) if len(parts) > 1 else None
+        for k, (segs, tids) in enumerate(parts):
+            pieces.append({"type": u["type"], "segs": segs, "tids": tids, "path": u["path"], "codes": u["codes"],
+                           "parent": parent, "part": k + 1 if many else None, "n_parts": many})
+
+    # 같은 큰 제목 아래 붙어 있는 작은 본문·표는 상한 안에서 합친다 (요구사항과 나뉜 표 조각은 그대로)
+    merged = []
+    for x in pieces:
+        m = merged[-1] if merged else None
+        if (m and "requirement" not in (m["type"], x["type"]) and not x["part"] and not m["part"]
+                and m["path"][:1] == x["path"][:1]
+                and len(header(info, m["path"], [])) + 1 + C.size(m["segs"]) + 2 + C.size(x["segs"]) <= mx):
+            m["segs"] = m["segs"] + [("\n\n", *x["segs"][0][1:])] + x["segs"][1:]
+            m["tids"] = sorted({*m["tids"], *x["tids"]})
+            if x["type"] != m["type"]:
+                m["type"] = "mixed"
+            continue
+        merged.append(dict(x))
+
+    merged = attach_small(info, merged, mx, mx_req)
+
+    out = []
+    for x in merged:
+        body = C.render(pages, x["segs"])
+        text = header(info, x["path"], x["codes"]) + "\n" + body
+        out.append((body, C.record(info, pages, x["segs"], {
+            "chunk_type": x["type"], "heading_path": x["path"], "req_codes": x["codes"], "parent_id": x["parent"],
+            "part": x["part"], "n_parts": x["n_parts"], "table_ids": x["tids"],
+            "text": text, "n_chars": len(text), "method": "structure_v2"})))
+    chunks = C.dedup(out)
+    for i, c in enumerate(chunks):
+        c["chunk_id"] = f"{info['doc_id']}#{i:04d}"
+    return chunks
+
+
+def main(root: Path, mx: int = 1000, mx_req: int = 1800) -> Path:
+    path = root / "chunks" / "structure_chunks.jsonl"
+    chunks = [c for info, pages in C.load(root) for c in chunk_doc(info, pages, mx, mx_req)]
+    print(C.write(path, chunks), "| 유형", dict(Counter(c["chunk_type"] for c in chunks)))
+    return path
+
+
+if __name__ == "__main__":
+    a = sys.argv
+    main(Path(a[1]), *map(int, a[2:4]))
