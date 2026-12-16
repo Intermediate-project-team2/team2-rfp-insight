@@ -1,2 +1,9 @@
 # Runtime dependencies; Python 3.12.
 python-dotenv==1.2.4
+
+# Data parsing (src/parsers)
+pymupdf==1.28.2
+pydantic==2.12.5
+rapidocr==3.10.1
+onnxruntime==1.32.0
+pywin32==312; sys_platform == "win32"
