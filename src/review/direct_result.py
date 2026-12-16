@@ -40,7 +40,7 @@ def load(path):
     pages, tables = {}, defaultdict(list)
     with open(path, encoding="utf-8") as f:
         for d in map(json.loads, f):
-            doc, texts = nfc(d["doc"]), []
+            doc, texts = nfc(d.get("doc") or d["file_name"].rsplit(".", 1)[0]), []  # 01 노트북은 file_name 으로 저장
             for b in d["blocks"]:
                 content = plain(nfc(b["content"]))
                 if b["type"] == "table":
