@@ -108,7 +108,6 @@ def collect(pages: dict) -> list[dict]:
     req, open_page = None, None          # 쪽 끝까지 이어진 요구사항 표와 그 쪽
     tbl, tbl_page = None, None           # 쪽 끝까지 이어진 일반 표와 그 쪽
     seen_first = set()                   # 지금까지 나온 표의 첫 행(공백 뺀 글자): 머리 행이 다시 나오는지 보려고
-
     def flush():
         if section:
             units.append(unit("section", list(section), path))
@@ -154,6 +153,9 @@ def collect(pages: dict) -> list[dict]:
     return units
 
 
+SMALL = 200                                             # 본문이 이보다 짧은 꼬리 조각은 앞 조각과 길이를 맞춘다
+
+
 def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[tuple[list, list]]:
     """표를 limit 이하 조각으로 나눈다. keep_n 번째 행을 조각마다 반복한다. -> [(span, 표 ID)]"""
     keep = [rows[i] for i in keep_n]
@@ -162,13 +164,12 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
     room = limit - sum(r[2] - r[1] + 1 for r in keep)
     kept = {(r[0], r[1]) for r in keep}
     head, head_ids = segs_of(keep, "\n"), {t for r in keep for t in r[3]}
-    parts, cur, used = [], [], 0
+    parts, cur, used = [], [], 0                             # parts 의 원소: ("rows", 행 목록) 또는 ("done", 완성 조각)
 
     def emit():
         nonlocal cur, used
         if cur:
-            rows_in = sorted(keep + cur, key=lambda r: (r[0], r[1]))        # 원문 순서 (첫 조각에서 분류 행이 번호 행 뒤로 밀리지 않게)
-            parts.append((segs_of(rows_in, "\n"), sorted({t for r in rows_in for t in r[3]})))
+            parts.append(("rows", cur))
         cur, used = [], 0
 
     for r in rows:
@@ -186,16 +187,30 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
                 start += 1
             for a, b in C.cut_span(text, start, e, room - (label - s) - 2):
                 extra = [("\n", p, s, label), (" ", p, a, b)] if label > s else [("\n", p, a, b)]
-                parts.append((head + extra, sorted(head_ids | set(ids))))
+                parts.append(("done", (head + extra, sorted(head_ids | set(ids)))))
             continue
         if used + e - s + 1 > room:
             emit()
         cur.append(r)
         used += e - s + 1
     emit()
-    if not parts:                                               # 반복할 행만 있는 표
-        parts.append((segs_of(rows, "\n"), sorted({t for r in rows for t in r[3]})))
-    return parts
+    # 마지막 조각이 너무 짧으면(머리 행만 반복되는 꼬리) 앞 조각의 끝 행을 옮겨 두 조각의 길이를 맞춘다
+    if len(parts) >= 2 and parts[-1][0] == "rows" and parts[-2][0] == "rows":
+        prev, last = parts[-2][1], parts[-1][1]
+        weight = lambda rs: sum(r[2] - r[1] + 1 for r in rs)
+        while len(prev) > 1 and weight(last) < SMALL and weight(prev) - (prev[-1][2] - prev[-1][1] + 1) >= SMALL \
+                and weight(last) + prev[-1][2] - prev[-1][1] + 1 <= room:
+            last.insert(0, prev.pop())
+    out = []
+    for kind, item in parts:
+        if kind == "done":
+            out.append(item)
+        else:
+            rows_in = sorted(keep + item, key=lambda r: (r[0], r[1]))        # 원문 순서 (첫 조각에서 분류 행이 번호 행 뒤로 밀리지 않게)
+            out.append((segs_of(rows_in, "\n"), sorted({t for r in rows_in for t in r[3]})))
+    if not out:                                                 # 반복할 행만 있는 표
+        out.append((segs_of(rows, "\n"), sorted({t for r in rows for t in r[3]})))
+    return out
 
 
 def split_section(pages: dict, rows: list, limit: int) -> list[tuple[list, list]]:
@@ -203,12 +218,18 @@ def split_section(pages: dict, rows: list, limit: int) -> list[tuple[list, list]
     for p, s, e, _ in rows:
         for a, b in C.cut_span(pages[p]["text"], s, e, limit):
             if cur and C.size(cur) + 2 + b - a > limit:
-                parts.append((cur, []))
+                parts.append(cur)
                 cur = []
             cur.append(("\n\n", p, a, b))
     if cur:
-        parts.append((cur, []))
-    return parts
+        parts.append(cur)
+    # 마지막 조각이 너무 짧으면 앞 조각의 끝 문단을 옮겨 길이를 맞춘다
+    if len(parts) >= 2 and C.size(parts[-1]) < SMALL:
+        prev, last = parts[-2], parts[-1]
+        while len(prev) > 1 and C.size(last) < SMALL and C.size(prev[:-1]) >= SMALL \
+                and C.size(last) + 2 + prev[-1][3] - prev[-1][2] <= limit:
+            last.insert(0, prev.pop())
+    return [(x, []) for x in parts]
 
 
 def header(info: dict, path: list, codes: list) -> str:

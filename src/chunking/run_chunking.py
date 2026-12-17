@@ -16,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_chunks  # noqa: E402
 import check_input  # noqa: E402
 import check_rules  # noqa: E402
+import review_short_chunks  # noqa: E402
+import review_table_boundaries  # noqa: E402
 import sample_check  # noqa: E402
 import write_docs  # noqa: E402
 import chunk_baseline  # noqa: E402
@@ -90,6 +92,8 @@ def main(root: Path) -> None:
     result = step("전수 검사 (check_chunks)", lambda: check_chunks.main(root), log)
     step("규칙 확인 (check_rules)", lambda: check_rules.main(root), log)
     step("표본 대조 (sample_check)", lambda: sample_check.main(root), log)
+    step("쪽 경계 검토표 (review_table_boundaries)", lambda: review_table_boundaries.main(root), log)
+    step("짧은 청크 분류 (review_short_chunks)", lambda: review_short_chunks.main(root), log)
     names = list(result)
     keys = list(dict.fromkeys(k for v in result.values() for k in v))
     table = ["| 항목 | " + " | ".join(names) + " |", "|---|" + "---|" * len(names)]

@@ -155,7 +155,8 @@ def main(root: Path) -> dict:
     result = {}
     for name, (file, limit) in METHODS.items():
         with open(root / "chunks" / file, encoding="utf-8") as f:
-            result[name] = check(docs, [json.loads(line) for line in f], limit)
+            chunks = [json.loads(line) for line in f]
+            result[name] = check(docs, chunks, limit)
     (root / "chunks" / "청킹_검사.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     keys = list(dict.fromkeys(k for v in result.values() for k in v))
     print("항목 |", " | ".join(result))
