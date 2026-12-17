@@ -17,6 +17,7 @@ import check_chunks  # noqa: E402
 import check_input  # noqa: E402
 import check_rules  # noqa: E402
 import build_manifest  # noqa: E402
+import check_tokens  # noqa: E402
 import review_short_chunks  # noqa: E402
 import review_table_boundaries  # noqa: E402
 import sample_check  # noqa: E402
@@ -103,6 +104,7 @@ def main(root: Path) -> None:
     (root / "chunks" / "청킹_검증.md").write_text(
         DOC.format(now=time.strftime("%m-%d %H:%M"), input=C.INPUT, stamp=stamp, table="\n".join(table)), encoding="utf-8")
     step("문서 만들기 (write_docs)", lambda: write_docs.main(root), log)
+    step("토큰 길이 (check_tokens)", lambda: check_tokens.main(root), log)
     step("실행 기록·문서 수치 대조 (build_manifest)", lambda: build_manifest.main(root), log)
     import pydantic
     out = ["# 청킹 실행 기록", "",
