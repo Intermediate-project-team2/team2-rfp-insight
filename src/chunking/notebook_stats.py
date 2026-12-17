@@ -149,8 +149,8 @@ def header_repeat_example(chunks):
 
 
 def boundary_cases(root):
-    """청킹_경계검토표.csv 에서 쪽 경계 사례: 이은 곳(근거 종합도 이어짐)과, 머리 행이 되풀이되어 잇지 않은 곳."""
-    rows = list(csv.DictReader(open(root / "chunks" / "청킹_경계검토표.csv", encoding="utf-8-sig")))
+    """chunk_boundary_review.csv 에서 쪽 경계 사례: 이은 곳(근거 종합도 이어짐)과, 머리 행이 되풀이되어 잇지 않은 곳."""
+    rows = list(csv.DictReader(open(root / "chunks" / "chunk_boundary_review.csv", encoding="utf-8-sig")))
     joined = [r for r in rows if r["자동 판정"] == "이었음" and r["근거 종합"] == "이어짐"]
     repeated = [r for r in rows if r["자동 판정"] != "이었음" and r["근거 종합"] == "이어짐" and r["머리 행 반복"] == "예"]
     return rows, joined, repeated

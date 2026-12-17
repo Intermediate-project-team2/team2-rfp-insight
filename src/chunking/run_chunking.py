@@ -1,7 +1,7 @@
 """청킹 전체 실행: 기준선 → 구조 기반 → 검사 → 검증 문서. 파싱 최종본이 바뀌면 이것만 다시 실행한다.
 
 사용(프로젝트 루트에서): python -I -X utf8 src/chunking/run_chunking.py
-출력: chunks/baseline_1000_200.jsonl, structure_chunks.jsonl, 청킹_검사.json, 청킹_검증.md
+출력: chunks/baseline_1000_200.jsonl, structure_chunks.jsonl, chunk_check.json, chunk_validation.md
 """
 import contextlib
 import io
@@ -66,7 +66,7 @@ DOC = """# 청킹 검증
 - 쪽을 넘긴 요구사항 표는 '다음 쪽이 표로 시작하면 이어짐'으로 판단한다.
 - 상한보다 긴 표는 나뉜다. 첫 행이 250자를 넘는 표는 그 행을 머리 행으로 반복하지 않는다. 상한보다 긴 행은 행 안에서 잘린다.
 - 머리말이 길면 800자에 가까운 표도 나뉠 수 있다.
-- 일반 표는 앞 쪽이 표로 끝나고 다음 쪽이 표로 시작할 때, 칸 수가 같고 앞 표의 머리 행이 다시 나오지 않으면 같은 표로 잇는다(머리 행이 되풀이되는 표는 이미 머리 행이 있어 잇지 않는다). 글 모양만 보는 규칙이라 다른 표를 잘못 잇는 곳이 있을 수 있다. 머리 행이 되풀이되지만 이어진 표인지는 확인하지 못한 후보가 남아 있다(`청킹_규칙확인.json`).
+- 일반 표는 앞 쪽이 표로 끝나고 다음 쪽이 표로 시작할 때, 칸 수가 같고 앞 표의 머리 행이 다시 나오지 않으면 같은 표로 잇는다(머리 행이 되풀이되는 표는 이미 머리 행이 있어 잇지 않는다). 글 모양만 보는 규칙이라 다른 표를 잘못 잇는 곳이 있을 수 있다. 머리 행이 되풀이되지만 이어진 표인지는 확인하지 못한 후보가 남아 있다(`chunk_rule_check.json`).
 - 쪽 그림과 청크를 눈으로 맞춰 보지 않았다. 눈으로 읽은 것은 구조 기반 청크 12개(수정 전 결과), 수정 뒤 3개 청크, 쪽 경계 접합 14·45·38곳(규칙 고치기 전후)뿐이다.
 - 길이는 글자 수다. 토큰 수는 재지 않았다.
 """
@@ -103,7 +103,7 @@ def main(root: Path) -> None:
     table = ["| 항목 | " + " | ".join(names) + " |", "|---|" + "---|" * len(names)]
     table += [f"| {k} | " + " | ".join(f"{result[n].get(k, 0):,}" for n in names) + " |" for k in keys]
     stamp = time.strftime("%m-%d %H:%M", time.localtime((root / C.INPUT).stat().st_mtime))
-    (root / "chunks" / "청킹_검증.md").write_text(
+    (root / "chunks" / "chunk_validation.md").write_text(
         DOC.format(now=time.strftime("%m-%d %H:%M"), input=C.INPUT, stamp=stamp, table="\n".join(table)), encoding="utf-8")
     step("문서 만들기 (write_docs)", lambda: write_docs.main(root), log)
     step("품질 검사: 숫자·근거 보존 (check_quality)", lambda: check_quality.main(root), log)
@@ -120,9 +120,9 @@ def main(root: Path) -> None:
         if "청킹 (" in n:
             out += [f"- {n}: `{lines[0]}`"] if lines else []
     for name, (file, _) in check_rules.FILES.items():
-        k = json.loads((root / "chunks" / "청킹_규칙확인.json").read_text(encoding="utf-8"))[name]
+        k = json.loads((root / "chunks" / "chunk_rule_check.json").read_text(encoding="utf-8"))[name]
         out.append(f"- {name} = `{k['파일']}`, 줄 수 {k['줄 수']:,}, method 값 {k['method 값']}")
-    (root / "chunks" / "청킹_실행기록.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+    (root / "chunks" / "chunk_run_log.md").write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

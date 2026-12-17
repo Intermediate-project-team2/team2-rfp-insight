@@ -62,6 +62,20 @@ def first_cell(line: str) -> str:
     return cells[0] if cells else ""
 
 
+RUNNING_HEAD = re.compile(r"페\s*이\s*지\s*:?\s*\d+\s*/\s*\d+")                 # 쪽마다 반복되는 머리글 표(문서번호·쪽 n/m)
+FORM_TITLE = re.compile(r"^[가-힣\s()]{0,16}(서약서|위임장|확약서|동의서|각서|신청서|계획서)")      # 서식(별지)의 제목 칸으로 시작하는 표
+HEADER_WORDS = {"구분", "항목", "단위업무", "업무내역", "내용", "비고", "번호", "명칭", "분류", "세부내용", "기능", "구성", "역할", "담당"}
+
+
+SEQ_CODE = re.compile(r"([A-Z]{2,4})\s*-\s*(\d{2,4})")
+
+
+def next_code(last: str, first: str) -> bool:
+    """앞 쪽 마지막 행의 번호(예: QUR-001) 바로 다음 번호(QUR-002)가 이 쪽 첫 행에 있는가: 같은 목록이 쪽을 넘어 이어진 것."""
+    a, b = SEQ_CODE.findall(last), SEQ_CODE.findall(first)
+    return bool(a and b and a[-1][0] == b[0][0] and int(b[0][1]) - int(a[-1][1]) == 1)
+
+
 def new_table_start(pages: dict, tbl: dict, first: str, seen_first: set) -> bool:
     """다음 쪽 표의 첫 행이 이어지는 행이 아니라 새 표(또는 새 요구사항)의 시작으로 보이는가.
     먼저 '앞 쪽 마지막 행의 첫 칸과 같다'(같은 항목의 다음 행)면 이어지는 것으로 본다. 아니면 다음 중 하나라도 있으면 새 표의 시작이다.
@@ -76,6 +90,12 @@ def new_table_start(pages: dict, tbl: dict, first: str, seen_first: set) -> bool
     cell, cell0 = first_cell(first), first_cell(row0)
     cells = [c.strip() for c in first.strip().strip("|").split("|") if c.strip()]
     squeeze = lambda t: "".join(t.split())
+    if next_code(last, first):
+        return False                                                 # 번호가 하나 이어서 늘어남: 같은 표
+    if RUNNING_HEAD.search(first) or FORM_TITLE.match(cell):
+        return True                                                  # 쪽 머리글 표, 서식 제목 칸: 앞 쪽 표의 이어진 행이 아니다
+    if len(cells) >= 2 and all(squeeze(c) in HEADER_WORDS for c in cells):
+        return True                                                  # 낱말만으로 된 머리 행: 새 표의 머리 행
     if "|".join(squeeze(c) for c in first.strip().strip("|").split("|")) in seen_first:
         return True                                                  # 머리 행이 그대로 되풀이됨
     if len(squeeze(cell)) >= 2 and squeeze(cell) == squeeze(first_cell(last)):
@@ -87,7 +107,7 @@ def new_table_start(pages: dict, tbl: dict, first: str, seen_first: set) -> bool
                      for c in last.strip().strip("|").split("|") if c.strip())
     codes = [c for c in cells if CODE.fullmatch(c)]
     return ("|".join(squeeze(c) for c in first.strip().strip("|").split("|")) in seen_first
-            or (len(cells) >= 2 and sum(squeeze(c) in heads for c in cells) >= 2)
+            or (len(cells) >= 2 and (hit := sum(squeeze(c) in heads for c in cells)) >= 2 and hit * 2 >= len(cells))
             or (len(cell) >= 2 and cell == cell0)
             or (len(key) >= 3 and key in earlier and re.search(r"[가-힣]", key) is not None)
             or bool(CODE.fullmatch(cell) and CODE.fullmatch(cell0))
@@ -100,6 +120,9 @@ def new_table_start(pages: dict, tbl: dict, first: str, seen_first: set) -> bool
 def last_row(pages: dict, u: dict) -> str:
     p, s, e, _ = u["rows"][-1]
     return pages[p]["text"][s:e]
+
+
+UNIT_NOTE = re.compile(r"단위\s*[:：]|\(\s*단위|VAT|부가가치세|부가세")
 
 
 def collect(pages: dict) -> list[dict]:
@@ -117,10 +140,12 @@ def collect(pages: dict) -> list[dict]:
         text = page["text"]
         blocks = C.blocks_of(text)
         ids = C.table_ids(page, blocks)
+        note = None                      # 표 바로 위에 따로 적힌 짧은 '(단위: …)'·'VAT 포함' 줄: 그 표와 같은 덩어리에 넣는다
         for i, (kind, lines) in enumerate(blocks):
             if kind == "table":
                 rows = [(p, s, e, ids.get(i, [])) for s, e in lines]
                 first = text[lines[0][0]:lines[0][1]]
+                lead, note = note, None
                 if any(codes_in(text[s:e]) for s, e in lines):
                     flush()
                     for part, codes in split_requirements(pages, rows):
@@ -134,7 +159,8 @@ def collect(pages: dict) -> list[dict]:
                     tbl["rows"] += rows                     # 쪽을 넘어간 일반 표: 칸 수가 같고 새 표의 시작처럼 보이지 않으면 같은 표로 본다
                 else:
                     flush()
-                    tbl = unit("table", rows, path)
+                    tbl = unit("table", ([lead] if lead else []) + rows, path)
+                    tbl["lead"] = bool(lead)
                     units.append(tbl)
                     req = None
                 seen_first.add("|".join("".join(c.split()) for c in first.strip().strip("|").split("|")))
@@ -142,12 +168,20 @@ def collect(pages: dict) -> list[dict]:
                     open_page = tbl_page = p
                 continue
             req = tbl = None
+            note = None
             head = text[lines[0][0]:lines[0][1]].strip()
             top = ROMAN.match(head) or LATIN.match(head)
             sub = NUM.match(head) or (len(head) < 30 and NUM_NODOT.match(head) and not NOT_TITLE.match(head))
             if len(head) < 50 and "…" not in head and (top or sub):
                 flush()
                 path[:] = path[:0 if top else 1] + [head]
+            last = text[lines[-1][0]:lines[-1][1]].strip()
+            if (i + 1 < len(blocks) and blocks[i + 1][0] == "table" and len(last) <= 60 and UNIT_NOTE.search(last)
+                    and not any(codes_in(text[a:b]) for a, b in blocks[i + 1][1])):
+                note = (p, lines[-1][0], lines[-1][1], [])
+                lines = lines[:-1]
+                if not lines:
+                    continue
             section.append((p, lines[0][0], lines[-1][1], []))
     flush()
     return units
@@ -319,7 +353,7 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
             if C.size(segs) <= limit:
                 parts = [(segs, sorted({t for r in rows for t in r[3]}))]
             else:
-                keep = [0]
+                keep = [0, 1] if u.get("lead") else [0]
                 if req:
                     texts = [pages[p]["text"][s:e] for p, s, e, _ in rows]
                     keep = [next(i for i, t in enumerate(texts) if codes_in(t))]

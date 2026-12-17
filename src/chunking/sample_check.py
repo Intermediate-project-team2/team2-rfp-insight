@@ -6,7 +6,7 @@ check_chunks.py 는 청크에 적힌 위치(spans)로 대조한다. 이 파일�
 - 표본(뽑은 쪽): 원문 줄 누락, 줄 중복, 줄 중간에서 끝나는 청크, 표 중간 잘림
 판정은 일치 / 불일치 / 판단 불가. 판단 불가는 대조할 글이 없거나 짧아 확인할 수 없는 경우.
 사용: python -I -X utf8 src/chunking/sample_check.py <프로젝트 루트> [시드] [문서 수] [문서당 쪽 수]
-출력: chunks/청킹_표본대조.json (원문 인용 없음)
+출력: chunks/chunk_sample_check.json (원문 인용 없음)
 """
 import json
 import random
@@ -138,7 +138,7 @@ def main(root: Path, seed: int = 20261217, n_docs: int = 20, n_pages: int = 5) -
                         split["표본 표"] += 1
                         split["표본 표 중 여러 청크로 나뉨"] += len(cs) > 1
         out[name].update(split)
-    p = root / "chunks" / "청킹_표본대조.json"
+    p = root / "chunks" / "chunk_sample_check.json"
     p.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     out['유형별'] = type_sample(root, seed)
     write_md(root, out)
@@ -203,7 +203,7 @@ def type_sample(root: Path, seed: int = 20261217, n: int = 10) -> dict:
             if k == TYPES[5]:
                 r["잘린 행의 앞쪽 칸이 되풀이됨(같은 앞부분이 한 줄 더 있음)"] += len(c["spans"]) >= 2
         res[k] = dict(r)
-    (root / "chunks" / "청킹_유형별표본.json").write_text(json.dumps({"시드": seed, "유형별 표본": picked, "검사": res}, ensure_ascii=False, indent=1), encoding="utf-8")
+    (root / "chunks" / "chunk_type_samples.json").write_text(json.dumps({"시드": seed, "유형별 표본": picked, "검사": res}, ensure_ascii=False, indent=1), encoding="utf-8")
     return res
 
 
@@ -231,10 +231,10 @@ def write_md(root: Path, out: dict) -> None:
         ("판단 불가: 대조할 글이 없는 쪽", "판단 불가: 대조할 글이 없는 쪽"),
         ("판단 불가: 15자 미만이라 뺀 줄", "판단 불가: 짧은 줄 제외"),
     ]
-    memo = root / "chunks" / "청킹_눈검수_메모.md"
+    memo = root / "chunks" / "chunk_manual_review_notes.md"
     lines = ["# 청킹 표본 대조", "",
              f"시드 {out['시드']}로 문서 {len(out['문서'])}개를 뽑고, 문서마다 쪽 {out['표본 쪽 수'] // len(out['문서'])}개를 뽑았다(총 {out['표본 쪽 수']}쪽). "
-             "문서 번호와 쪽은 `chunks/청킹_표본대조.json`에 있다. 원문 인용 없음. `check_chunks.py`는 청크에 적힌 위치(spans)로 대조하고, "
+             "문서 번호와 쪽은 `chunks/chunk_sample_check.json`에 있다. 원문 인용 없음. `check_chunks.py`는 청크에 적힌 위치(spans)로 대조하고, "
              "이 검사(`sample_check.py`)는 위치를 쓰지 않고 청크 글을 원문 줄과 직접 비교한다.", "",
              "## 코드로 한 검사", "", "| 항목 | 기준(1000/200) | 구조 기반 |", "|---|---|---|"]
     lines += [f"| {t} | {g(a, k):,} | {g(b, k):,} |" for t, k in rows]
@@ -244,7 +244,7 @@ def write_md(root: Path, out: dict) -> None:
               "같은 글이 여러 쪽에 있어 하나로 합친 청크는 합친 쪽(`also_pages`)까지 쪽 번호 대조에 쓴다.", ""]
     if "유형별" in out:
         lines += ["## 유형별 표본 (코드 검사)", "",
-                  "구조 기반 청크를 유형마다 10개씩 뽑음(시드 고정, `청킹_유형별표본.json`). 표의 숫자는 '통과한 개수 / 표본 수'. 마지막 두 항목(조각의 머리 행, 잘린 행의 앞쪽 칸)은 형태만 보는 간단한 검사다.", "",
+                  "구조 기반 청크를 유형마다 10개씩 뽑음(시드 고정, `chunk_type_samples.json`). 표의 숫자는 '통과한 개수 / 표본 수'. 마지막 두 항목(조각의 머리 행, 잘린 행의 앞쪽 칸)은 형태만 보는 간단한 검사다.", "",
                   "| 유형 | 해당 청크 | " + " | ".join(dict.fromkeys(k for v in out["유형별"].values() for k in v if k not in ("해당", "표본"))) + " |"]
         keys = list(dict.fromkeys(k for v in out["유형별"].values() for k in v if k not in ("해당", "표본")))
         lines += ["|---|---|" + "---|" * len(keys)]
@@ -258,7 +258,7 @@ def write_md(root: Path, out: dict) -> None:
               "| 일치 | 문서·기관·사업명, 청크 글이 원문에 있음, 표 ID의 쪽, 표본 쪽의 원문 줄, 표본 쪽에서 줄 중간 잘림 없음(구조 기반) |",
               "| 불일치 | 위 표의 '불일치' 행이 0이면 없음. 0이 아닌 행은 위 표에서 확인 |",
               "| 판단 불가 | 대조할 글이 없는 쪽, 15자 미만 줄, 쪽 그림과의 눈 대조, 제목 경로 정확도, 검색 성능 |"]
-    (root / "chunks" / "청킹_표본대조.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (root / "chunks" / "chunk_sample_check.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

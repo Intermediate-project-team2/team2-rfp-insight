@@ -2,7 +2,7 @@
 
 읽기 순서·표 내용이 원본과 맞는지는 이 파일이 아니라 파싱 쪽 검수(검수용_md_pdf)의 범위다. 여기서는 형식과 숫자만 본다.
 사용: python -I -X utf8 src/chunking/check_input.py <프로젝트 루트>
-출력: chunks/청킹_입력점검.md (원문 인용 없음)
+출력: chunks/chunk_input_check.md (원문 인용 없음)
 """
 import csv
 import json
@@ -86,7 +86,7 @@ def main(root: Path) -> dict:
               "- 이 점검은 형식과 숫자만 본다. **읽기 순서, 표 안 글자가 원본과 맞는지, 깨진 글자의 원인**은 보지 않는다. 그것은 파싱 쪽 검수(`파싱_최종본/검수용_md_pdf`, `검증보고서.md`)의 범위다.",
               "- 같은 글이 되풀이되는 쪽은 표지·빈 서식처럼 원래 같은 쪽일 수 있다. 개수만 세고 원인은 확인하지 않았다.",
               "- 사용자 영역 글자는 HWP·PDF에서 기호가 들어간 자리일 수 있다. 개수만 세고 하나씩 보지 않았다."]
-    (root / "chunks" / "청킹_입력점검.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (root / "chunks" / "chunk_input_check.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     for k, v in r.items():
         print(k, v)
     return dict(r)

@@ -4,7 +4,7 @@
   나뉘지 않은 요구사항도 parent_id 를 가지므로 parent_id 유무로는 나뉨을 판단하지 않는다.
   '합칠 수 있음' = 같은 문서·같은 제목 경로의 옆 본문 청크(나뉘지 않음)와 합쳐도 1000자 이하. 의미·경계는 판단하지 않는다.
 사용: python -I -X utf8 src/chunking/review_short_chunks.py <프로젝트 루트>
-출력: chunks/청킹_짧은청크.csv (문서·쪽·유형·제목 깊이·길이·분류, 본문·제목 글 인용 없음), chunks/청킹_짧은청크.md
+출력: chunks/chunk_short_chunks.csv (문서·쪽·유형·제목 깊이·길이·분류, 본문·제목 글 인용 없음), chunks/chunk_short_chunks.md
 """
 import csv
 import json
@@ -44,15 +44,15 @@ def main(root: Path) -> dict:
         kinds[kind] += 1
         rows.append({"문서": c["doc_id"], "쪽": f'{c["page_start"]}-{c["page_end"]}', "유형": c["chunk_type"], "제목 깊이": len(c["heading_path"]),
                      "본문 길이": n, "분류": kind, "청크": c["chunk_id"]})
-    with open(root / "chunks" / "청킹_짧은청크.csv", "w", encoding="utf-8-sig", newline="") as f:
+    with open(root / "chunks" / "chunk_short_chunks.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["문서"])
         w.writeheader()
         w.writerows(rows)
     lines = ["# 짧은 청크(본문 200자 미만) 분류", "",
-             f"구조 기반 청크 {len(chunks):,}개 중 본문이 200자 미만인 것은 {len(rows)}개입니다(`청킹_짧은청크.csv`). 합쳐 버리면 제목·표·요구사항 경계가 흐려지므로, 합쳐도 상한을 지키는 후보만 따로 셉니다.",
+             f"구조 기반 청크 {len(chunks):,}개 중 본문이 200자 미만인 것은 {len(rows)}개입니다(`chunk_short_chunks.csv`). 합쳐 버리면 제목·표·요구사항 경계가 흐려지므로, 합쳐도 상한을 지키는 후보만 따로 셉니다.",
              "", "| 분류 | 수 |", "|---|---|"] + [f"| {k} | {v} |" for k, v in kinds.most_common()]
     lines += ["", f"같은 문서·같은 제목 경로의 나뉘지 않은 옆 본문과 합쳐도 1000자 이하인 독립 본문은 {kinds['독립 본문(같은 제목의 옆 본문과 합칠 수 있음)']}개입니다. 나뉜 조각은 마지막 조각을 앞 조각과 길이를 맞춘 뒤에도 200자 미만인 경우이고, 독립 요구사항·표는 번호나 표 하나의 길이가 짧은 것이라 합치지 않습니다. 길이는 글자 수이고 토큰 수는 재지 않았습니다."]
-    (root / "chunks" / "청킹_짧은청크.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (root / "chunks" / "chunk_short_chunks.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(dict(kinds))
     return dict(kinds)
 

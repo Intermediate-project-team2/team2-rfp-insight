@@ -12,7 +12,7 @@
      - 금액을 찾지 못한 문서는 단계별로 원인을 나눈다: 파싱 텍스트에 있음 / HWP 원본에만 있음 / HWP 원본에도 없음 / HWP 없음
      - 사업기간, 입찰 마감, 공고번호: 인용문·번호가 청크에 있는가. 없으면 파싱 텍스트·HWP 원본 어디에도 없는 값(공고 메타데이터 출처)인지 구분
 사용: python -I -X utf8 src/chunking/check_quality.py <프로젝트 루트>
-출력: chunks/청킹_품질검사.json, chunks/청킹_품질검사.md (원문 인용 없음)
+출력: chunks/chunk_quality_check.json, chunks/chunk_quality_check.md (원문 인용 없음)
 """
 import csv
 import json
@@ -220,6 +220,43 @@ def structure_checks(by) -> dict:
     return dict(r)
 
 
+
+# ---------- 표 단위·부가세 표기 ----------
+UNIT_LINE = re.compile(r"단위\s*[:：]|\(\s*단위|VAT|부가가치세|부가세")
+
+
+def unit_notes(docs, by) -> dict:
+    """표 바로 위(3줄 안)의 짧은 '(단위: …)'·'VAT 포함' 줄이 그 표의 첫 행과 같은 청크에 들어 있는지 센다.
+    표 밖에 있는 단위 표기가 표와 떨어지면 금액·수량의 단위가 틀어지므로 따로 본다."""
+    r = Counter()
+    for info, pages in docs:
+        chunks = by.get(info["doc_id"], [])
+        at = defaultdict(list)                       # 쪽 → [(시작, 끝, 청크 번호)]
+        for i, c in enumerate(chunks):
+            for sp in c["spans"]:
+                at[sp[1]].append((sp[2], sp[3], i))
+        for p, page in pages.items():
+            text = page["text"]
+            lines, pos = [], 0
+            for ln in text.split("\n"):
+                lines.append((pos, pos + len(ln), ln))
+                pos += len(ln) + 1
+            for k, (a, b, ln) in enumerate(lines):
+                t = ln.strip()
+                if not t or t.startswith("|") or len(t) > 60 or not UNIT_LINE.search(t):
+                    continue
+                nxt = next((x for x in lines[k + 1:k + 4] if x[2].strip()), None)
+                if not nxt or not nxt[2].lstrip().startswith("|"):
+                    continue
+                r["표 바로 위 단위·부가세 표기"] += 1
+                u = {i for s0, e0, i in at[p] if s0 <= a < e0}
+                tb = {i for s0, e0, i in at[p] if s0 <= nxt[0] < e0}
+                if u & tb:
+                    r["  표의 첫 행과 같은 청크에 있음"] += 1
+                else:
+                    r["  표와 다른 청크에 있음"] += 1
+    return dict(r)
+
 # ---------- 근거 보존 ----------
 def origin_amount(n: int, src: str, hw) -> str:
     if any(v == n for v, _, _ in amounts(src)):
@@ -342,17 +379,17 @@ def main(root: Path) -> dict:
             c = json.loads(line)
             by.setdefault(c["doc_id"], []).append(c)
         res[name] = {"숫자 보존": numbers(docs, by), "부모·자식 무결성": {**parents(by), "조각 사이 빠진 글": gaps(docs, by)},
-                     "구조·제목": structure_checks(by), "근거 보존": evidence(root, docs, by)}
-    (root / "chunks" / "청킹_품질검사.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+                     "구조·제목": structure_checks(by), "표 단위 표기": unit_notes(docs, by), "근거 보존": evidence(root, docs, by)}
+    (root / "chunks" / "chunk_quality_check.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     lines = ["# 청킹 품질 검사 (임베딩·검색 없이 코드로 잰 것)", "",
              "검색·답변 정확도는 재지 않았습니다(담당 범위 밖). 근거 보존율의 기준은 메타데이터 CSV(팀 초안·확인 전)이며, 원문에도 없는 값은 청크 탓으로 세지 않고 원인을 따로 적었습니다.", ""]
-    for sec in ("숫자 보존", "부모·자식 무결성", "구조·제목", "근거 보존"):
+    for sec in ("숫자 보존", "부모·자식 무결성", "구조·제목", "표 단위 표기", "근거 보존"):
         lines += [f"## {sec}", ""]
         keys = sorted({k for n in FILES for k in res[n][sec]})
         for k in keys:
             lines += [f"- {k}"] + [f"  - {n}: {json.dumps(res[n][sec].get(k), ensure_ascii=False)}" for n in FILES]
         lines.append("")
-    (root / "chunks" / "청킹_품질검사.md").write_text("\n".join(lines), encoding="utf-8")
+    (root / "chunks" / "chunk_quality_check.md").write_text("\n".join(lines), encoding="utf-8")
     return res
 
 
