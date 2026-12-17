@@ -2,4 +2,5 @@
 
 # Local tests and a kernel for the existing JupyterHub service.
 pytest==9.2.0
+httpx2==2.18.1
 ipykernel==7.4.0

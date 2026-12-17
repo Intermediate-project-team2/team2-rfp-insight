@@ -16,6 +16,20 @@ jobs:
     name: Python 3.12 checks
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      db:
+        image: pgvector/pgvector:0.8.7-pg17
+        env:
+          POSTGRES_USER: rfp
+          POSTGRES_PASSWORD: rfp
+          POSTGRES_DB: rfp_insight
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U rfp -d rfp_insight"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     defaults:
       run:
         shell: bash
@@ -44,6 +58,8 @@ jobs:
         run: .venv/bin/python -m pip check
 
       - name: Run tests
+        env:
+          RFP_DATABASE_URL: postgresql+psycopg://rfp:rfp@localhost:5432/rfp_insight
         run: .venv/bin/python -m pytest
 
       - name: Check CLI with example settings

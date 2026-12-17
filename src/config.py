@@ -1,7 +1,7 @@
 """Local configuration without provider selection or credential output."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import dotenv_values
@@ -18,6 +18,8 @@ class ConfigurationError(ValueError):
 class Settings:
     data_dir: Path
     log_level: str
+    # 서버를 켤 때만 필요하다. password가 들어 있으므로 repr에서 숨긴다.
+    database_url: str | None = field(default=None, repr=False)
 
 
 def load_settings(env_file: Path | None = None) -> Settings:
@@ -42,4 +44,6 @@ def load_settings(env_file: Path | None = None) -> Settings:
     data_dir = Path(read("RFP_DATA_DIR", "data"))
     if not data_dir.is_absolute():
         data_dir = PROJECT_ROOT / data_dir
-    return Settings(data_dir=data_dir, log_level=level)
+    has_database_url = "RFP_DATABASE_URL" in os.environ or "RFP_DATABASE_URL" in values
+    database_url = read("RFP_DATABASE_URL", "") if has_database_url else None
+    return Settings(data_dir=data_dir, log_level=level, database_url=database_url)

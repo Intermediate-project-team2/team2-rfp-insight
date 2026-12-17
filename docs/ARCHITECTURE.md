@@ -50,7 +50,13 @@ team2-rfp-insight/
 │
 ├── src/                      # 재사용 가능한 핵심 기능 및 모듈을 관리
 │   ├── __main__.py           # 로컬 환경 점검 CLI
+│   ├── main.py               # FastAPI 앱 진입점
 │   ├── config.py             # 설정 로딩
+│   ├── exceptions.py         # error를 공통 형식으로 변환
+│   ├── api/                  # HTTP endpoint
+│   │   └── router.py         # endpoint를 /api로 묶음, health
+│   ├── db/                   # PostgreSQL
+│   │   └── database.py       # DB 연결
 │   ├── parsers/              # 문서 파싱
 │   ├── chunking/             # 텍스트 분할
 │   ├── embeddings/           # 임베딩 모델 연동
@@ -83,6 +89,9 @@ team2-rfp-insight/
 │   ├── development.md        # 개발환경 및 개인 커널 안내
 │   └── environment-inspection.md # 읽기 전용 환경 정보 수집 안내
 │
+├── Dockerfile                # api 이미지
+├── .dockerignore             # 이미지에 넣을 파일 제한
+├── compose.yaml              # api, db 컨테이너 실행
 ├── .gitignore                # Git 추적 제외 규칙
 ├── .python-version           # Python 버전 기준
 ├── .env.example              # 인증정보 없는 설정 예제
@@ -118,15 +127,15 @@ config:
   look: classic
 ---
 flowchart TB
-  MAIN["<b>main.py</b><br/>DB, 그래프,<br/>chat_service를<br/>준비하고 앱을 생성"]:::new
+  MAIN["<b>main.py</b><br/>DB, 그래프,<br/>chat_service를<br/>준비하고 앱을 생성"]:::old
 
   subgraph COMMON["공통 · 모든 폴더가 사용"]
     CFG["<b>config.py</b><br/>환경변수와 .env에서<br/>설정값을 읽음"]:::old
-    EXC["<b>exceptions.py</b><br/>error를<br/>공통 형식으로<br/>바꿔서 응답"]:::new
+    EXC["<b>exceptions.py</b><br/>error를<br/>공통 형식으로<br/>바꿔서 응답"]:::old
   end
 
   subgraph API["api/ · HTTP"]
-    ROUTER["<b>router.py</b><br/>endpoint를<br/>/api로 묶고<br/>서버 상태를 응답"]:::new
+    ROUTER["<b>router.py</b><br/>endpoint를<br/>/api로 묶고<br/>서버 상태를 응답"]:::old
     subgraph EP["endpoints/"]
       E1["<b>auth.py</b><br/>로그인, 로그아웃을<br/>처리하고<br/>내 정보를 응답"]:::new
       E2["<b>chat.py</b><br/>대화를 생성·조회하고<br/>질문을 받아<br/>답변을 SSE로 전송"]:::new

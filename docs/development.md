@@ -26,6 +26,32 @@ PR에 변경 이유와 설치·테스트 환경을 기록합니다. GCP VM에서
 추가 검증하고, 필요 시 플랫폼별 constraints로 전이 의존성 재현성을 강화합니다.
 Scenario A의 GPU·CUDA·모델 의존성은 별도 관리합니다.
 
+## Docker로 서버 실행
+
+FastAPI(`api`)와 PostgreSQL 17(`db`)을 함께 실행합니다. 저장소 루트에서 실행합니다.
+
+```bash
+docker compose up --build -d --wait
+curl http://localhost:8080/api/health    # {"status":"ok"}
+```
+
+| 명령 | 용도 |
+| --- | --- |
+| `docker compose watch` | `src/`를 고치면 서버를 자동으로 다시 시작 |
+| `docker compose logs -f api` | 서버 log 확인 |
+| `docker compose exec db psql -U rfp -d rfp_insight` | DB 접속 |
+| `docker compose down` | 종료. DB 데이터는 volume에 남음 |
+| `docker compose down -v` | 종료하고 **DB 데이터까지 삭제** |
+
+8080이나 5432를 이미 쓰고 있으면 `.env`의 `RFP_API_PORT`, `RFP_DB_PORT`를 바꿉니다.
+`RFP_DB_PORT`를 바꾸면 `RFP_DATABASE_URL`의 port도 같은 값으로 바꿉니다.
+
+DB 테스트는 `RFP_DATABASE_URL` 환경변수가 있을 때만 실행하고, 없으면 건너뜁니다.
+
+```bash
+RFP_DATABASE_URL=postgresql+psycopg://rfp:rfp@localhost:5432/rfp_insight python -m pytest
+```
+
 ## PR 자동 점검
 
 `.github/workflows/python-ci.yml`은 `develop` 또는 `main`을 대상으로 하는 PR의
@@ -41,6 +67,8 @@ GitHub의 기본 PR 체크아웃을 사용하므로 PR 변경 내용과 대상 �
 .venv/bin/python -m pytest
 .venv/bin/python -m src check --env-file .env.example
 ```
+
+DB 테스트를 위해 PostgreSQL service 컨테이너를 함께 실행합니다.
 
 동일 PR에 새 커밋이 올라오면 이전 실행을 취소하며, 작업 제한 시간은 15분입니다.
 pip 다운로드 캐시는 두 requirements 파일을 기준으로 갱신하고, 가상환경 자체는 재사용하지 않습니다.
@@ -60,6 +88,7 @@ GCP 인증정보 또는 비공개 RFP 데이터 없이 실행합니다. Fork PR�
 설정 우선순위는 프로세스 환경변수 → `.env` → 기본값입니다.
 `RFP_DATA_DIR`의 기본값은 저장소 루트 기준 `data`, `RFP_LOG_LEVEL`은 `INFO`입니다.
 로그 수준은 설정 유효성만 검사하며 아직 애플리케이션 로깅은 구성하지 않았습니다.
+`RFP_DATABASE_URL`은 서버를 켤 때만 필요하며 기본값이 없습니다. `python -m src check`는 DB 없이 실행합니다.
 
 다른 설정 파일은 `python -m src check --env-file <파일경로>`로 선택합니다.
 설정 파일을 읽어도 프로세스의 환경변수를 변경하지 않으며, 환경변수 치환은 수행하지 않습니다.

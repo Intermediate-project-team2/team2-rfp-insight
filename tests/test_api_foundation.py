@@ -1,0 +1,85 @@
+"""FastAPI 실행 기반(docs/BACKLOG.md 1단계). DB 없이 실행한다."""
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+
+from src.config import ConfigurationError, load_settings
+from src.main import create_app
+
+SECRET = "example-secret-value"
+
+
+class Echo(BaseModel):
+    content: str
+
+
+@pytest.fixture
+def client():
+    app = create_app()
+
+    @app.post("/api/test/echo")
+    async def echo(body: Echo) -> Echo:
+        return body
+
+    @app.get("/api/test/crash")
+    async def crash() -> None:
+        raise RuntimeError(SECRET)
+
+    # with를 쓰지 않으면 시작 과정(DB 연결)을 건너뛴다.
+    return TestClient(app, raise_server_exceptions=False)
+
+
+@pytest.fixture
+def no_settings(tmp_path, monkeypatch):
+    """개발자의 환경변수와 .env에 영향받지 않게 한다."""
+    monkeypatch.setattr("src.config.PROJECT_ROOT", tmp_path)
+    monkeypatch.delenv("RFP_DATABASE_URL", raising=False)
+
+
+def test_t1_1_health_returns_ok(client):
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize(("method", "path"), [("GET", "/api/none"), ("DELETE", "/api/health")])
+def test_t1_2_unknown_path_or_method_returns_not_found(client, method, path):
+    response = client.request(method, path)
+    assert response.status_code == 404
+    assert response.json() == {"code": "NOT_FOUND", "message": "요청한 대상을 찾을 수 없습니다."}
+
+
+@pytest.mark.parametrize("body", [b"{}", b"not json", b"\xff"])
+def test_t1_3_invalid_input_returns_invalid_input(client, body):
+    response = client.post(
+        "/api/test/echo", content=body, headers={"Content-Type": "application/json"}
+    )
+    assert response.status_code == 422
+    assert response.json() == {"code": "INVALID_INPUT", "message": "요청 값이 올바르지 않습니다."}
+
+
+def test_t1_4_unhandled_exception_hides_details(client):
+    response = client.get("/api/test/crash")
+    assert response.status_code == 500
+    assert response.json() == {
+        "code": "INTERNAL_ERROR",
+        "message": "서버에 문제가 생겼습니다. 잠시 뒤 다시 시도해 주세요.",
+    }
+
+
+def test_t1_5_server_does_not_start_without_database_url(no_settings):
+    with pytest.raises(ConfigurationError, match="RFP_DATABASE_URL"):
+        with TestClient(create_app()):
+            pass
+
+
+def test_t1_5_settings_do_not_show_database_url(no_settings, monkeypatch):
+    monkeypatch.setenv("RFP_DATABASE_URL", f"postgresql+psycopg://rfp:{SECRET}@localhost/rfp")
+    settings = load_settings()
+    assert SECRET in settings.database_url
+    assert SECRET not in repr(settings)
+
+
+def test_t1_5_environment_check_works_without_database_url(no_settings):
+    assert load_settings().database_url is None

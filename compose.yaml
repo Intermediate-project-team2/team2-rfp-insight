@@ -1,0 +1,46 @@
+name: rfp-insight
+
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:${RFP_API_PORT:-8080}:8080"
+    environment:
+      RFP_DATABASE_URL: postgresql+psycopg://rfp:rfp@db:5432/rfp_insight
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/health')"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+    # docker compose watch: src를 고치면 서버를 다시 시작하고, requirements.txt를 고치면 다시 build한다.
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./src
+          target: /app/src
+        - action: rebuild
+          path: requirements.txt
+
+  db:
+    image: pgvector/pgvector:0.8.7-pg17
+    ports:
+      - "127.0.0.1:${RFP_DB_PORT:-5432}:5432"
+    # 로컬 전용 계정이다. 배포할 때는 password를 바꾼다.
+    environment:
+      POSTGRES_USER: rfp
+      POSTGRES_PASSWORD: rfp
+      POSTGRES_DB: rfp_insight
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # 초기화 중인 임시 서버는 TCP를 열지 않으므로 -h로 구분한다.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rfp", "-d", "rfp_insight"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
