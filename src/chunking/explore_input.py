@@ -64,7 +64,7 @@ def explore(root: Path) -> dict:
                             heads["작은 제목(번호)"] += 1
             tbl_per_page.append(tcount)
         tbl_ratio[d] = t_chars / max(chars_per[d], 1)
-        units = CS.collect(pages)
+        units = CS.collect(pages, info["doc_id"])
         has_req[d] = any(u["type"] == "requirement" for u in units)
         for u in units:
             if u["type"] == "requirement":

@@ -110,7 +110,7 @@ def check(docs, chunks, limit):
 
         # 표 단위(쪽을 이어 붙인 표 전체, 요구사항 표는 번호마다)로 본 잘림: 쪽마다 따로 세는 위 지표와 달리 이어 붙인 표를 한 덩어리로 본다.
         # 두 방식 모두 같은 단위(구조 기반 규칙이 정한 표 덩어리)로 센다.
-        for u in CS.collect(pages):
+        for u in CS.collect(pages, info["doc_id"]):
             if u["type"] not in ("table", "requirement"):
                 continue
             rows = u["rows"]

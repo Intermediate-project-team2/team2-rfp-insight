@@ -83,7 +83,7 @@ def requirement_units(docs, chunks):
         for n, c in enumerate(by[info["doc_id"]]):
             for _, p, s, e in c["spans"] + c.get("also_spans", []):
                 where[p].append((n, s, e))
-        for u in CS.collect(pages):
+        for u in CS.collect(pages, info["doc_id"]):
             if u["type"] != "requirement":
                 continue
             ns = set.union(*({n for n, a, b in where[p] if a < e and s < b} for p, s, e, _ in u["rows"]))

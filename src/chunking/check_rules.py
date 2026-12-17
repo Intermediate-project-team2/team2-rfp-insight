@@ -38,7 +38,7 @@ def main(root: Path) -> dict:
     # 쪽을 넘는 표
     r = Counter()
     for info, pages in docs:
-        units = CS.collect(pages)
+        units = CS.collect(pages, info["doc_id"])
         for u in units:
             if u["type"] == "requirement" and len({p for p, *_ in u["rows"]}) > 1:
                 r["쪽을 넘어 이어 붙인 요구사항 표(덩어리)"] += 1
@@ -77,7 +77,14 @@ def main(root: Path) -> dict:
         for page in pages.values():
             blocks = C.blocks_of(page["text"])
             order = [i for i, (k, _) in enumerate(blocks) if k == "table"]
-            for n, (_, best, score, tie) in enumerate(C.table_links(page, blocks)):
+            lk = C.table_links(page, blocks)
+            if lk:
+                best_all = [x[1] for x in lk]
+                weak["표가 있는 쪽"] += 1
+                weak["쪽 안에서 서로 다른 HTML 표가 같은 마크다운 표를 고른 쪽"] += len(set(best_all)) < len(best_all)
+                weak["이어지지 않은 마크다운 표(개)"] += len(set(order) - set(best_all))
+                weak["HTML 표 수와 마크다운 표 수가 다른 쪽"] += len(order) != len(page["tables"])
+            for n, (_, best, score, tie) in enumerate(lk):
                 if score < 0.9 or tie:
                     weak["낮은 일치도·동점 연결"] += 1
                     weak["그중 쪽의 HTML 표 수와 마크다운 표 수가 같음"] += len(order) == len(page["tables"])

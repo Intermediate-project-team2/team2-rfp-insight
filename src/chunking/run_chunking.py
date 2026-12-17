@@ -19,6 +19,8 @@ import check_rules  # noqa: E402
 import build_manifest  # noqa: E402
 import check_quality  # noqa: E402
 import check_tokens  # noqa: E402
+import audit_page_quality  # noqa: E402
+import make_boundary_overrides  # noqa: E402
 import explore_input  # noqa: E402
 import review_short_chunks  # noqa: E402
 import review_table_boundaries  # noqa: E402
@@ -92,6 +94,7 @@ def main(root: Path) -> None:
     started = time.strftime("%Y-%m-%d %H:%M:%S")
     step("입력 점검 (check_input)", lambda: check_input.main(root), log)
     step("기준 청킹 (chunk_baseline)", lambda: chunk_baseline.main(root), log)
+    step("표 경계 검수 판정 (make_boundary_overrides)", lambda: make_boundary_overrides.main(root), log)
     step("구조 기반 청킹 (chunk_structure)", lambda: chunk_structure.main(root), log)
     result = step("전수 검사 (check_chunks)", lambda: check_chunks.main(root), log)
     step("규칙 확인 (check_rules)", lambda: check_rules.main(root), log)
@@ -108,6 +111,7 @@ def main(root: Path) -> None:
     step("문서 만들기 (write_docs)", lambda: write_docs.main(root), log)
     step("품질 검사: 숫자·근거 보존 (check_quality)", lambda: check_quality.main(root), log)
     step("토큰 길이 (check_tokens)", lambda: check_tokens.main(root), log)
+    step("쪽 단위 자동 대조 (audit_page_quality)", lambda: audit_page_quality.main(root), log)
     step("입력 탐색 (explore_input)", lambda: explore_input.main(root), log)
     step("실행 기록·문서 수치 대조 (build_manifest)", lambda: build_manifest.main(root), log)
     import pydantic
