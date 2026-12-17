@@ -56,6 +56,9 @@ team2-rfp-insight/
 │   ├── embeddings/           # 임베딩 모델 연동
 │   ├── vectorstore/          # 벡터 데이터 저장 및 관리
 │   ├── retrieval/            # 관련 문서 검색
+│   │   ├── contract.py       # 검색 함수의 입출력 형식
+│   │   ├── sample.py         # 실제 검색이 나오기 전에 쓰는 샘플 검색
+│   │   └── sample_chunks.jsonl # 샘플 검색용 가상 공고
 │   ├── llm/                  # LLM 연동 및 응답 생성
 │   ├── agents/               # Agent 구현
 │   │   └── tools/            # Agent 도구
