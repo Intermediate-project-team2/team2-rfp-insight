@@ -19,10 +19,17 @@ def get_retriever(store, k=TOP_K, agency=None, title=None):
         raise ValueError("k는 1 이상이어야 합니다.")
     kwargs = {"k": k}
     if agency is not None or title is not None:
-        def keep(doc):
-            return (matches(agency, doc.metadata["agency"])
-                    and matches(title, doc.metadata["title"]))
-        kwargs["filter"] = keep
+        # 동일 문서의 모든 청크는 기관명과 제목을 공유한다.
+        documents = {
+            meta["doc_id"]: meta
+            for meta in store.get(include=["metadatas"])["metadatas"]
+        }
+        ids = [
+            doc_id for doc_id, meta in documents.items()
+            if matches(agency, meta["agency"]) and matches(title, meta["title"])
+        ]
+        # Chroma는 빈 $in을 허용하지 않고 로더는 빈 문서 ID를 거부한다.
+        kwargs["filter"] = {"doc_id": {"$in": ids or [""]}}
     return store.as_retriever(search_kwargs=kwargs)
 
 
