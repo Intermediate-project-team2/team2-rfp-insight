@@ -9,6 +9,7 @@ import csv
 import json
 import re
 import statistics
+from difflib import SequenceMatcher
 from collections import Counter
 from pathlib import Path
 
@@ -62,20 +63,34 @@ def bare(s: str) -> Counter:
     return Counter(c for c in s if c.isalnum())
 
 
+def ordered(s: str) -> str:
+    return "".join(c for c in s if c.isalnum())
+
+
 def table_links(page: dict, blocks: list) -> list[tuple[str, int, float, bool]]:
     """[(표 ID, 이은 덩어리 번호, 일치 점수, 동점 여부)]. HTML 표의 글자가 가장 많이 들어 있는 마크다운 표에 잇는다.
-    일치 점수 = HTML 표 글자(글자·숫자) 중 그 마크다운 표에 있는 비율. 동점(맞은 글자 수가 같음)이면 순서가 가까운 쪽."""
+    일치 점수 = HTML 표 글자(글자·숫자) 중 그 마크다운 표에 있는 비율. 맞은 글자 수(정수)가 같으면 글자 순서가 더 비슷한 쪽(SequenceMatcher), 그래도 같으면 순서가 가까운 쪽을 고른다.
+    동점 여부 = 맞은 글자 수가 같고 글자 순서의 비슷함도 0.01 이내로 같아 순서로만 정한 연결."""
     where = [i for i, (k, _) in enumerate(blocks) if k == "table"]
     if not where:
         return []
-    have = {i: bare(" ".join(page["text"][s:e] for s, e in blocks[i][1]).replace("<br>", " ")) for i in where}
+    texts = {i: " ".join(page["text"][s:e] for s, e in blocks[i][1]).replace("<br>", " ") for i in where}
+    have = {i: bare(texts[i]) for i in where}
     out = []
     for n, t in enumerate(page["tables"]):
-        want = bare(re.sub(r"<[^>]+>", " ", t["html"]))
+        html = re.sub(r"<[^>]+>", " ", t["html"])
+        want = bare(html)
         total = sum(want.values()) or 1
         hit = {i: sum((have[i] & want).values()) for i in where}   # 같은 HTML 표에서는 분모가 같으므로 맞은 글자 수(정수)로 비교한다
-        best = max(where, key=lambda i: (hit[i], -abs(where.index(i) - n)))
-        out.append((t["table_id"], best, round(hit[best] / total, 3), sum(v == hit[best] for v in hit.values()) > 1))   # 반올림은 출력할 때만
+        top = max(hit.values())
+        close = [i for i in where if hit[i] == top]
+        seq = {i: 0.0 for i in close}
+        if len(close) > 1:
+            w = ordered(html)
+            seq = {i: SequenceMatcher(None, w, ordered(texts[i]), autojunk=False).ratio() for i in close}
+        best = max(close, key=lambda i: (round(seq[i], 2), -abs(where.index(i) - n)))
+        tie = len(close) > 1 and sum(seq[i] >= seq[best] - 0.01 for i in close) > 1
+        out.append((t["table_id"], best, round(hit[best] / total, 3), tie))   # 반올림은 출력할 때만
     return out
 
 

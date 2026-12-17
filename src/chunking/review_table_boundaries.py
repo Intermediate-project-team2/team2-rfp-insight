@@ -48,66 +48,87 @@ def boundaries(root: Path) -> list[dict]:
                     if best == want:
                         return tid_
                 return ""
-            rows.append({"문서": info["doc_id"], "앞 쪽": p - 1, "다음 쪽": p,
+            rows.append({"문서": info["doc_id"], "문서명": info["doc"], "앞 쪽": p - 1, "다음 쪽": p,
+                         "앞 표 첫 행": pt[prev_lines[0][0]:prev_lines[0][1]], "앞 끝 행": [pt[a:b] for a, b in prev_lines[-2:]], "다음 첫 행": [nt[a:b] for a, b in next_lines[:3]],
                          "앞 표 ID": tid(pages[p - 1], pb, len(pb) - 1), "다음 표 ID": tid(page, blocks, 0),
                          "자동 판정": "이었음" if ua is not None and ua == ub else "아니었음"})
     return rows
 
 
+def classify(text: str, image: str) -> str:
+    """두 읽기의 관계: 일치 / 충돌 / 한쪽·양쪽 판단 불가 / 읽기 없음."""
+    valid = ("이어짐", "새 표")
+    if "없음" in (text, image):
+        return "읽기 없음"
+    if text not in valid and image not in valid:
+        return "양쪽 판단 불가"
+    if text not in valid:
+        return "글 판단 불가"
+    if image not in valid:
+        return "그림 판단 불가"
+    return "판정 일치" if text == image else "판정 충돌"
+
+
+def synthesize(votes: list) -> str:
+    """글·그림·HWP 세 근거 중 '이어짐'/'새 표'만 세어, 한쪽이 2표 이상이고 다른 쪽보다 많을 때만 정한다."""
+    c, n = votes.count("이어짐"), votes.count("새 표")
+    if c >= 2 and c > n:
+        return "이어짐"
+    if n >= 2 and n > c:
+        return "새 표"
+    return "미정"
+
+
 def main(root: Path) -> dict:
+    import match_hwp_tables as MH
     reads = {}
     src = root / "chunks" / "청킹_경계읽기_입력.json"
     if src.exists():
         reads = json.loads(src.read_text(encoding="utf-8"))
     rows = boundaries(root)
+    hwp = MH.judge(root, rows)
     names = {"continue": "이어짐", "new": "새 표", "unsure": "판단 불가"}
-    kinds = Counter()
+    kinds, rel, rep = Counter(), Counter(), Counter()
     for r in rows:
         rd = reads.get(f"{r['문서']}|{r['다음 쪽']}", {})
         r["글 읽기"], r["그림 읽기"] = names.get(rd.get("글"), "없음"), names.get(rd.get("그림"), "없음")
-        both = (r["글 읽기"], r["그림 읽기"])
-        if r["글 읽기"] == r["그림 읽기"] and r["글 읽기"] in ("이어짐", "새 표"):
-            consensus = r["글 읽기"]
+        r["HWP 대응"] = hwp.get(f"{r['문서']}|{r['다음 쪽']}", "없음")
+        r["두 읽기 관계"] = classify(r["글 읽기"], r["그림 읽기"])
+        r["근거 종합"] = synthesize([r["글 읽기"], r["그림 읽기"], r["HWP 대응"]])
+        sq = lambda t: "".join(t.split())
+        r["머리 행 반복"] = "예" if sq(r["앞 표 첫 행"]) == sq(r["다음 첫 행"][0]) else "아니오"
+        auto = r["자동 판정"] == "이었음"
+        if r["근거 종합"] == "미정":
+            r["검토 필요"], r["조치"] = "예(근거 종합이 정해지지 않음)", "유지(판단 불가로 남김)"
+        elif auto != (r["근거 종합"] == "이어짐"):
+            r["검토 필요"], r["조치"] = "예(자동 판정과 근거 종합이 다름)", "사례 목록"
         else:
-            consensus = "갈림"
-        r["두 읽기"] = consensus
-        if consensus == "갈림":
-            r["검토 필요"] = "예(두 읽기가 갈림)"
-            r["조치"] = "유지(판단 불가로 남김)"
-        elif (r["자동 판정"] == "이었음") != (consensus == "이어짐"):
-            r["검토 필요"] = "예(자동 판정과 두 읽기가 다름)"
-            r["조치"] = "사례 목록(규칙으로 못 줄임)"
-        else:
-            r["검토 필요"] = "아니오"
-            r["조치"] = "유지"
-        kinds[(r["자동 판정"], consensus)] += 1
+            r["검토 필요"], r["조치"] = "아니오", "유지"
+        kinds[(r["자동 판정"], r["근거 종합"])] += 1
+        rep[(r["자동 판정"], r["근거 종합"], r["머리 행 반복"])] += 1
+        rel[r["두 읽기 관계"]] += 1
     out = root / "chunks" / "청킹_경계검토표.csv"
-    cols = ["문서", "앞 쪽", "다음 쪽", "앞 표 ID", "다음 표 ID", "자동 판정", "글 읽기", "그림 읽기", "두 읽기", "검토 필요", "조치"]
+    cols = ["문서", "앞 쪽", "다음 쪽", "앞 표 ID", "다음 표 ID", "자동 판정", "글 읽기", "그림 읽기", "두 읽기 관계", "HWP 대응", "근거 종합", "머리 행 반복", "검토 필요", "조치"]
     with open(out, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
     n = len(rows)
     auto_join = sum(r["자동 판정"] == "이었음" for r in rows)
-    wrong_join = kinds[("이었음", "새 표")]
-    missed = kinds[("아니었음", "이어짐")]
+    hw = Counter(r["HWP 대응"] for r in rows)
     lines = ["# 청킹 쪽 경계 검토표", "",
              "앞 쪽이 표로 끝나고 다음 쪽이 표로 시작하며 칸 수가 같고 요구사항 번호가 없는 일반 표 경계를 한 줄씩 적은 것입니다(`청킹_경계검토표.csv`).",
-             "읽기 결과는 사람이 한 검수가 아니라 코드와 따로 한 별도 읽기이고 정답이 아닙니다. 두 읽기가 같을 때만 '이어짐' 또는 '새 표'로 보고, 갈리면 '판단 불가'로 남깁니다.", "",
-             "| 항목 | 수 |", "|---|---|", f"| 경계(전체) | {n} |", f"| 자동으로 이은 곳 | {auto_join} |", f"| 자동으로 잇지 않은 곳 | {n - auto_join} |",
-             f"| 두 읽기가 같은 곳(이어짐/새 표) | {kinds[('이었음', '이어짐')] + kinds[('이었음', '새 표')] + kinds[('아니었음', '이어짐')] + kinds[('아니었음', '새 표')]} |",
-             f"| 두 읽기가 갈려 판단 불가로 남긴 곳 | {kinds[('이었음', '갈림')] + kinds[('아니었음', '갈림')]} |",
-             f"| 이은 곳 중 두 읽기가 모두 새 표(오연결 후보) | {wrong_join} |",
-             f"| 이은 곳 중 두 읽기가 모두 이어짐 | {kinds[('이었음', '이어짐')]} |",
-             f"| 이은 곳 중 판단 불가 | {kinds[('이었음', '갈림')]} |",
-             f"| 잇지 않은 곳 중 두 읽기가 모두 이어짐(미연결 후보) | {missed} |",
-             f"| 잇지 않은 곳 중 두 읽기가 모두 새 표 | {kinds[('아니었음', '새 표')]} |",
-             f"| 잇지 않은 곳 중 판단 불가 | {kinds[('아니었음', '갈림')]} |", "",
-             "잇지 않은 곳 중 '이어짐'인 대부분은 다음 쪽에서 앞 표의 머리 행이 되풀이되는 표입니다. 쪽마다 머리 행이 있어 청크에는 문제가 없고, 별도 표 단위로 나뉘는 것이 표 단위 지표에 반영됩니다.",
-             "검토 필요 행은 CSV의 '검토 필요' 칸으로 걸러 볼 수 있고, 조치는 '유지' 또는 '사례 목록'입니다(규칙으로 줄이지 못한 곳은 줄였다고 적지 않습니다)."]
+             "근거는 셋입니다. 글 읽기(표의 글만 보고 판정), 그림 읽기(PDF 쪽 그림을 보고 판정), HWP 대응(`match_hwp_tables.py`: HWP 원본 표의 행과 글로 맞춤). 모두 청킹 규칙과 따로 만든 것이지만 정답은 아닙니다. 글·그림·HWP 중 '이어짐'과 '새 표'만 세어 한쪽이 2표 이상이고 더 많을 때만 근거 종합으로 정합니다.", "",
+             "| 항목 | 수 |", "|---|---|", f"| 경계(전체) | {n} |", f"| 자동으로 이은 곳 | {auto_join} |", f"| 자동으로 잇지 않은 곳 | {n - auto_join} |", "",
+             "두 읽기(글·그림)의 관계", "", "| 관계 | 수 |", "|---|---|"] + [f"| {k} | {v} |" for k, v in rel.most_common()] + [
+             "", "HWP 대응 결과", "", "| 결과 | 수 |", "|---|---|"] + [f"| {k} | {v} |" for k, v in hw.most_common()] + [
+             "", "자동 판정과 근거 종합", "", "| 자동 판정 | 근거 종합 | 수 |", "|---|---|---|"] + [f"| {a} | {b} | {v} |" for (a, b), v in sorted(kinds.items())] + [
+             "", f"이은 곳 중 근거 종합이 '새 표'인 곳(오연결 후보)은 {kinds[('이었음', '새 표')]}곳, '이어짐'인 곳은 {kinds[('이었음', '이어짐')]}곳, 정해지지 않은 곳은 {kinds[('이었음', '미정')]}곳입니다. 잇지 않은 곳 중 근거 종합이 '이어짐'인 곳은 {kinds[('아니었음', '이어짐')]}곳이며, 대부분은 다음 쪽에서 앞 표의 머리 행이 되풀이되는 표입니다(쪽마다 머리 행이 있어 청크에는 문제가 없고 별도 표 단위로 나뉩니다).",
+             f"잇지 않은 곳 중 근거 종합이 '이어짐'인 {kinds[('아니었음', '이어짐')]}곳을 나누면, 다음 쪽에서 머리 행이 되풀이되는 곳이 {rep[('아니었음', '이어짐', '예')]}곳, 되풀이되지 않는데 이어짐으로 종합된 곳(놓친 이음 후보)이 {rep[('아니었음', '이어짐', '아니오')]}곳입니다.",
+             "HWP 대응은 같은 글이 여러 표에 있거나 글이 서로 다르게 변환된 표에서는 정해지지 않으며(대응 실패·모호), HWP 원본이 없는 문서는 'HWP 없음'입니다."]
     (root / "chunks" / "청킹_경계검토.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    res = {"경계": n, "자동으로 이은 곳": auto_join, "오연결 후보": wrong_join, "미연결 후보": missed,
-           "판단 불가": kinds[("이었음", "갈림")] + kinds[("아니었음", "갈림")]}
+    res = {"경계": n, "자동으로 이은 곳": auto_join, "오연결 후보": kinds[("이었음", "새 표")], "미연결 후보": kinds[("아니었음", "이어짐")], "머리 행 반복 없는 미연결 후보": rep[("아니었음", "이어짐", "아니오")],
+           "근거 종합 미정": sum(v for (a, b), v in kinds.items() if b == "미정"), "두 읽기 충돌": rel["판정 충돌"]}
     print(res)
     return res
 

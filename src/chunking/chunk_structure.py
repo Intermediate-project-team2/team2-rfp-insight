@@ -79,7 +79,7 @@ def new_table_start(pages: dict, tbl: dict, first: str, seen_first: set) -> bool
     if "|".join(squeeze(c) for c in first.strip().strip("|").split("|")) in seen_first:
         return True                                                  # 머리 행이 그대로 되풀이됨
     if len(squeeze(cell)) >= 2 and squeeze(cell) == squeeze(first_cell(last)):
-        return False
+        return len(tbl["rows"]) == 1 and squeeze(cell) == squeeze(cell0)       # 한 행짜리 표(이름 칸+내용 칸)가 쪽마다 같은 이름 칸으로 시작하면 이어진 행이 아니라 새 표
     heads = {c for f in seen_first for c in f.split("|") if c}
     earlier = {squeeze(first_cell(pages[q]["text"][a:b])) for q, a, b, _ in tbl["rows"][1:]}
     key = squeeze(cell)
@@ -93,7 +93,7 @@ def new_table_start(pages: dict, tbl: dict, first: str, seen_first: set) -> bool
             or bool(CODE.fullmatch(cell) and CODE.fullmatch(cell0))
             or (not last_roman and any(ROMAN.match(c) or LATIN.match(c) or ROMAN_ONLY.match(c) for c in cells))
             or len(codes) >= 2 and len(set(codes)) < len(codes)
-            or bool(re.match(r"^요구\s*사항", cell))
+            or bool(re.match(r"^요구\s*사항", cell) and squeeze(cell) != "요구사항")        # 이름 칸이 그냥 '요구사항'이면 앞 쪽에서 이어진 칸일 수 있다(예: 요구사항 | 이어지는 문장)
             or "[표 안의 표]" in first)
 
 
