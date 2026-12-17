@@ -55,6 +55,16 @@ def han_number(text):
     return total + part + num
 
 
+def clip_quote(t, start, end, stop):
+    """인용문 = t[start:end] 를 공백 하나로 모은 글. 금액이 든 줄이 끝나는 곳(stop 이후 첫 줄바꿈)에서 자른다.
+    글자 수로만 자르면 다음 줄의 다른 항목(예: 다음 번호 제목)까지 인용문에 들어간다(청킹 근거 보존 검사에서 발견, E003)."""
+    seg = t[start:end]
+    k = seg.find("\n", max(0, stop - start))
+    if k != -1:
+        seg = seg[:k]
+    return re.sub(r"\s+", " ", seg).strip()
+
+
 def budget(plist):
     found = []
     # "소요예산:" 다음 줄에 금액이 오는 경우를 한 줄로 잇는다
@@ -81,17 +91,18 @@ def budget(plist):
             elif re.search(r"(부가\s*(가치)?\s*세|VAT|V\.A\.T)[^\n)]{0,8}포함", ctx, re.I):
                 vat = "true"
             btype = next((n for k, n in BTYPE if k in label), "사업예산")
+            q0, q1, qstop = max(0, m.start() - 15), m.end() + 45, m.end()
             if len(parts) > 1:
-                ctx = t[max(0, m.start() - 15): pos + 30]
+                q1, qstop = pos + 30, pos
                 btype = "항목 합계(" + "+".join(f"{x:,}" for x in parts) + ")"
                 v = total
-            found.append((v, btype, vat, pg, re.sub(r"\s+", " ", ctx).strip()))
+            found.append((v, btype, vat, pg, clip_quote(t, q0, q1, qstop)))
     if not found:   # 숫자+단위 표기가 없을 때만 한글 금액, 단위 없는 숫자를 본다
         for pg, t in plist:
             for m in list(HAN.finditer(t)) + list(BARE.finditer(t)):
                 v = han_number(m.group(3)) if m.re is HAN else int(m.group(2).replace(",", ""))
                 if v >= 5_000_000:
-                    ctx = re.sub(r"\s+", " ", t[max(0, m.start() - 15): m.end() + 45]).strip()
+                    ctx = clip_quote(t, max(0, m.start() - 15), m.end() + 45, m.end())
                     vat = "true" if re.search(r"(부가\s*(가치)?\s*세|VAT)[^\n)]{0,8}포함", ctx, re.I) else ""
                     found.append((v, "사업예산", vat, pg, ctx))
     if not found:   # "사업예산" 제목 아래 표에 "금 000,000천원"처럼 적힌 경우. 첫 금액이 합계 행
