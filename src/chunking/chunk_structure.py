@@ -156,6 +156,37 @@ def collect(pages: dict) -> list[dict]:
 SMALL = 200                                             # 본문이 이보다 짧은 꼬리 조각은 앞 조각과 길이를 맞춘다
 
 
+def balanced(weights: list, cap: int, groups: int) -> list:
+    """weights 를 순서를 지킨 채 groups 개의 묶음으로 나눈다. 묶음 합은 cap 이하, 묶음 합이 고르도록(평균과의 차이 제곱합 최소) 동적 계획법으로 고른다.
+    불가능하면 None. 돌려주는 값: 각 묶음의 (시작, 끝) 위치."""
+    n = len(weights)
+    pre = [0]
+    for w in weights:
+        pre.append(pre[-1] + w)
+    target = pre[-1] / groups
+    INF = float("inf")
+    cost = [[INF] * (n + 1) for _ in range(groups + 1)]
+    back = [[0] * (n + 1) for _ in range(groups + 1)]
+    cost[0][0] = 0
+    for k in range(1, groups + 1):
+        for i in range(k, n + 1):
+            for j in range(k - 1, i):
+                size = pre[i] - pre[j]
+                if size > cap or cost[k - 1][j] == INF:
+                    continue
+                c = cost[k - 1][j] + (size - target) ** 2
+                if c < cost[k][i]:
+                    cost[k][i], back[k][i] = c, j
+    if cost[groups][n] == INF:
+        return None
+    out, i = [], n
+    for k in range(groups, 0, -1):
+        j = back[k][i]
+        out.append((j, i))
+        i = j
+    return out[::-1]
+
+
 def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[tuple[list, list]]:
     """표를 limit 이하 조각으로 나눈다. keep_n 번째 행을 조각마다 반복한다. -> [(span, 표 ID)]"""
     keep = [rows[i] for i in keep_n]
@@ -194,13 +225,21 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
         cur.append(r)
         used += e - s + 1
     emit()
-    # 마지막 조각이 너무 짧으면(머리 행만 반복되는 꼬리) 앞 조각의 끝 행을 옮겨 두 조각의 길이를 맞춘다
-    if len(parts) >= 2 and parts[-1][0] == "rows" and parts[-2][0] == "rows":
-        prev, last = parts[-2][1], parts[-1][1]
-        weight = lambda rs: sum(r[2] - r[1] + 1 for r in rs)
-        while len(prev) > 1 and weight(last) < SMALL and weight(prev) - (prev[-1][2] - prev[-1][1] + 1) >= SMALL \
-                and weight(last) + prev[-1][2] - prev[-1][1] + 1 <= room:
-            last.insert(0, prev.pop())
+    # 이어진 행 묶음(긴 행 조각으로 끊기지 않은 구간)마다 같은 조각 수 안에서 길이가 고르게 되도록 다시 나눈다
+    k = 0
+    while k < len(parts):
+        if parts[k][0] != "rows":
+            k += 1
+            continue
+        end = k
+        while end < len(parts) and parts[end][0] == "rows":
+            end += 1
+        run = [r for _, grp in parts[k:end] for r in grp]
+        if end - k >= 2 and len(run) > end - k:
+            cuts = balanced([r[2] - r[1] + 1 for r in run], room, end - k)
+            if cuts:
+                parts[k:end] = [("rows", run[x:y]) for x, y in cuts]
+        k = end
     out = []
     for kind, item in parts:
         if kind == "done":
@@ -214,21 +253,19 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
 
 
 def split_section(pages: dict, rows: list, limit: int) -> list[tuple[list, list]]:
+    atoms = [(p, a, b) for p, s, e, _ in rows for a, b in C.cut_span(pages[p]["text"], s, e, limit)]
     parts, cur = [], []
-    for p, s, e, _ in rows:
-        for a, b in C.cut_span(pages[p]["text"], s, e, limit):
-            if cur and C.size(cur) + 2 + b - a > limit:
-                parts.append(cur)
-                cur = []
-            cur.append(("\n\n", p, a, b))
+    for p, a, b in atoms:                                       # 먼저 앞에서부터 채워 조각 수를 정한다
+        if cur and C.size(cur) + 2 + b - a > limit:
+            parts.append(cur)
+            cur = []
+        cur.append(("\n\n", p, a, b))
     if cur:
         parts.append(cur)
-    # 마지막 조각이 너무 짧으면 앞 조각의 끝 문단을 옮겨 길이를 맞춘다
-    if len(parts) >= 2 and C.size(parts[-1]) < SMALL:
-        prev, last = parts[-2], parts[-1]
-        while len(prev) > 1 and C.size(last) < SMALL and C.size(prev[:-1]) >= SMALL \
-                and C.size(last) + 2 + prev[-1][3] - prev[-1][2] <= limit:
-            last.insert(0, prev.pop())
+    if len(parts) >= 2 and len(atoms) > len(parts):             # 같은 조각 수 안에서 길이가 고르게 되도록 다시 나눈다
+        cuts = balanced([b - a + 2 for _, a, b in atoms], limit + 2, len(parts))
+        if cuts:
+            parts = [[("\n\n", p, a, b) for p, a, b in atoms[x:y]] for x, y in cuts]
     return [(x, []) for x in parts]
 
 
@@ -294,9 +331,10 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
             number[u["codes"][0]] += 1
             n = number[u["codes"][0]]
             parent = f"{info['doc_id']}:{u['codes'][0]}" + (f"~{n}" if n > 1 else "")
-        elif len(parts) > 1 and u["type"] == "table":
-            number["표"] += 1
-            parent = f"{info['doc_id']}:표{number['표']:04d}"
+        elif len(parts) > 1:                                    # 나뉜 표·본문 조각은 모두 부모 ID 로 묶는다
+            kind = "표" if u["type"] == "table" else "본문"
+            number[kind] += 1
+            parent = f"{info['doc_id']}:{kind}{number[kind]:04d}"
         many = len(parts) if len(parts) > 1 else None
         for k, (segs, tids) in enumerate(parts):
             pieces.append({"type": u["type"], "segs": segs, "tids": tids, "path": u["path"], "codes": u["codes"],

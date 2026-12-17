@@ -68,8 +68,8 @@ def ordered(s: str) -> str:
 
 
 def table_links(page: dict, blocks: list) -> list[tuple[str, int, float, bool]]:
-    """[(표 ID, 이은 덩어리 번호, 일치 점수, 동점 여부)]. HTML 표의 글자가 가장 많이 들어 있는 마크다운 표에 잇는다.
-    일치 점수 = HTML 표 글자(글자·숫자) 중 그 마크다운 표에 있는 비율. 맞은 글자 수(정수)가 같으면 글자 순서가 더 비슷한 쪽(SequenceMatcher), 그래도 같으면 순서가 가까운 쪽을 고른다.
+    """[(표 ID, 이은 덩어리 번호, 일치도, 동점 여부)]. HTML 표의 글자가 가장 많이 들어 있는 마크다운 표에 잇는다.
+    일치도 = HTML 표 글자(글자·숫자) 중 그 마크다운 표에 있는 비율. 맞은 글자 수(정수)가 같으면 글자 순서가 더 비슷한 쪽(SequenceMatcher), 그래도 같으면 순서가 가까운 쪽을 고른다.
     동점 여부 = 맞은 글자 수가 같고 글자 순서의 비슷함도 0.01 이내로 같아 순서로만 정한 연결."""
     where = [i for i, (k, _) in enumerate(blocks) if k == "table"]
     if not where:
