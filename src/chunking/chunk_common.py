@@ -112,24 +112,35 @@ def render(pages: dict, segs: list) -> str:
     return "".join((sep if i else "") + pages[p]["text"][s:e] for i, (sep, p, s, e) in enumerate(segs))
 
 
-def cut_span(text: str, s: int, e: int, limit: int) -> list[tuple[int, int]]:
-    """[s, e) 를 limit 이하 조각으로 나눈다. 줄바꿈 > <br> > 빈칸 > 글자 수 순으로 자를 곳을 고른다."""
-    out = []
-    while e - s > limit:
-        cut = -1
-        for mark in ("\n", "<br>", " "):
-            k = text.rfind(mark, s + limit // 2, s + limit)
-            if k > s:
-                cut = k
-                break
-        if cut < 0:
-            cut = s + limit
-        out.append((s, cut))
-        s = cut
-        while s < e and text[s].isspace():
-            s += 1
-    if e > s:
-        out.append((s, e))
+def cut_span(text: str, s: int, e: int, limit: int, even: bool = False, small: int = 200) -> list[tuple[int, int]]:
+    """[s, e) 를 limit 이하 조각으로 나눈다. 줄바꿈 > <br> > 빈칸 > 글자 수 순으로 자를 곳을 고른다.
+    even=True 이면 앞에서 채우는 방식의 마지막 조각이 small 보다 짧을 때, 같은 조각 수 안에서 한도를 낮춰 마지막 조각이 짧지 않도록 다시 자른다."""
+    def cut_all(lim: int) -> list[tuple[int, int]]:
+        out, a = [], s
+        while e - a > lim:
+            cut = -1
+            for mark in ("\n", "<br>", " "):
+                k = text.rfind(mark, a + lim // 2, a + lim)
+                if k > a:
+                    cut = k
+                    break
+            if cut < 0:
+                cut = a + lim
+            out.append((a, cut))
+            a = cut
+            while a < e and text[a].isspace():
+                a += 1
+        if e > a:
+            out.append((a, e))
+        return out
+
+    out = cut_all(limit)
+    if even and len(out) >= 2 and out[-1][1] - out[-1][0] < small:
+        n = len(out)
+        for lim in range(limit - 10, -(-(e - s) // n) - 1, -10):       # 같은 조각 수를 지키는 가장 큰 한도부터 낮춰 본다
+            cand = cut_all(lim)
+            if len(cand) == n and cand[-1][1] - cand[-1][0] >= small:
+                return cand
     return out
 
 
