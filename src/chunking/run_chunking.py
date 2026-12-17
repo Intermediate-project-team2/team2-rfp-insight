@@ -3,12 +3,21 @@
 사용(프로젝트 루트에서): python -I -X utf8 src/chunking/run_chunking.py
 출력: chunks/baseline_1000_200.jsonl, structure_chunks.jsonl, 청킹_검사.json, 청킹_검증.md
 """
+import contextlib
+import io
+import json
+import platform
 import sys
 import time
+import warnings
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_chunks  # noqa: E402
+import check_input  # noqa: E402
+import check_rules  # noqa: E402
+import sample_check  # noqa: E402
+import write_docs  # noqa: E402
 import chunk_baseline  # noqa: E402
 import chunk_common as C  # noqa: E402
 import chunk_structure  # noqa: E402
@@ -50,14 +59,36 @@ DOC = """# 청킹 검증
 - 쪽을 넘긴 요구사항 표는 '다음 쪽이 표로 시작하면 이어짐'으로 판단한다.
 - 상한보다 긴 표는 나뉜다. 첫 행이 250자를 넘는 표는 그 행을 머리 행으로 반복하지 않는다. 상한보다 긴 행은 행 안에서 잘린다.
 - 머리말이 길면 800자에 가까운 표도 나뉠 수 있다.
+- 일반 표는 쪽을 넘어 잇지 않는다(요구사항 표만 잇는다). 번호가 없고 칸 수가 같은 이어짐 후보가 있으나 실제로 이어진 표인지는 확인하지 못했다(`청킹_규칙확인.json`).
+- 점이 없는 번호 제목('1 추진배경')과 영문자 로마 숫자 제목('IV')은 제목으로 못 알아본다. 제목 경로가 빈 구조 기반 청크가 있다.
+- 쪽 그림과 청크를 눈으로 맞춰 보지 않았다. 눈으로 읽은 것은 구조 기반 청크 12개뿐이다.
 - 길이는 글자 수다. 토큰 수는 재지 않았다.
 """
 
 
+def step(name, fn, log):
+    """한 단계를 실행하고 시간·경고·출력 줄을 log 에 남긴다. 오류가 나면 그대로 멈춘다."""
+    buf = io.StringIO()
+    t = time.time()
+    with warnings.catch_warnings(record=True) as w, contextlib.redirect_stdout(buf):
+        warnings.simplefilter("always")
+        result = fn()
+    sec = round(time.time() - t, 1)
+    # 경고는 종류만 적는다(메시지에 경로가 들어 있을 수 있음)
+    log.append((name, sec, sorted({x.category.__name__ for x in w}), buf.getvalue().strip().splitlines()))
+    print(f"{name}: {sec}초, 경고 {len(w)}건")
+    return result
+
+
 def main(root: Path) -> None:
-    chunk_baseline.main(root)
-    chunk_structure.main(root)
-    result = check_chunks.main(root)
+    log = []
+    started = time.strftime("%Y-%m-%d %H:%M:%S")
+    step("입력 점검 (check_input)", lambda: check_input.main(root), log)
+    step("기준 청킹 (chunk_baseline)", lambda: chunk_baseline.main(root), log)
+    step("구조 기반 청킹 (chunk_structure)", lambda: chunk_structure.main(root), log)
+    result = step("전수 검사 (check_chunks)", lambda: check_chunks.main(root), log)
+    step("규칙 확인 (check_rules)", lambda: check_rules.main(root), log)
+    step("표본 대조 (sample_check)", lambda: sample_check.main(root), log)
     names = list(result)
     keys = list(dict.fromkeys(k for v in result.values() for k in v))
     table = ["| 항목 | " + " | ".join(names) + " |", "|---|" + "---|" * len(names)]
@@ -65,7 +96,21 @@ def main(root: Path) -> None:
     stamp = time.strftime("%m-%d %H:%M", time.localtime((root / C.INPUT).stat().st_mtime))
     (root / "chunks" / "청킹_검증.md").write_text(
         DOC.format(now=time.strftime("%m-%d %H:%M"), input=C.INPUT, stamp=stamp, table="\n".join(table)), encoding="utf-8")
+    step("문서 만들기 (write_docs)", lambda: write_docs.main(root), log)
+    import pydantic
+    out = ["# 청킹 실행 기록", "",
+           f"시작 {started}, 끝 {time.strftime('%Y-%m-%d %H:%M:%S')}. Python {platform.python_version()}, Pydantic {pydantic.VERSION}, {platform.system()}. 오류 없이 끝남(오류가 나면 이 파일은 만들어지지 않는다).", "",
+           "| 단계 | 시간(초) | 경고 |", "|---|---|---|"]
+    out += [f"| {n} | {sec} | {len(w)}건{(' — ' + '; '.join(w)) if w else ''} |" for n, sec, w, _ in log]
+    out += ["", "## 청크 파일과 방식의 대응 (실행 중 출력과 파일에서 직접 확인)", ""]
+    for n, _, _, lines in log:
+        if "청킹 (" in n:
+            out += [f"- {n}: `{lines[0]}`"] if lines else []
+    for name, (file, _) in check_rules.FILES.items():
+        k = json.loads((root / "chunks" / "청킹_규칙확인.json").read_text(encoding="utf-8"))[name]
+        out.append(f"- {name} = `{k['파일']}`, 줄 수 {k['줄 수']:,}, method 값 {k['method 값']}")
+    (root / "chunks" / "청킹_실행기록.md").write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
-    main(Path(__file__).resolve().parents[2] / "data" / "raw")
+    main(Path(__file__).resolve().parents[2])
