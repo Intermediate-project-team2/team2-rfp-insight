@@ -54,7 +54,14 @@ team2-rfp-insight/
 │   ├── config.py             # 설정 로딩
 │   ├── exceptions.py         # error를 공통 형식으로 변환
 │   ├── api/                  # HTTP endpoint
-│   │   └── router.py         # endpoint를 /api로 묶음, health
+│   │   ├── router.py         # endpoint를 /api로 묶음, health
+│   │   ├── endpoints/        # 지금은 고정된 예시 응답(mock)을 반환
+│   │   │   ├── auth.py       # login, logout, 내 정보
+│   │   │   ├── chat.py       # conversation, message (SSE)
+│   │   │   └── documents.py  # 공고 PDF, metadata, summary
+│   │   ├── mock_responses.py # mock 응답 값. 실제 구현으로 모두 바꾸면 삭제
+│   │   └── mock.pdf          # mock용 가상 PDF. 함께 삭제
+│   ├── schemas/              # 요청 및 응답 스키마 (auth, chat, documents)
 │   ├── db/                   # PostgreSQL
 │   │   └── database.py       # DB 연결
 │   ├── parsers/              # 문서 파싱
@@ -145,7 +152,7 @@ flowchart TB
   end
 
   subgraph SCH["schemas/ · 요청 및 응답 스키마"]
-    S1["<b>auth.py<br/>chat.py<br/>documents.py</b><br/>요청을 검증하고<br/>응답 형식을 정의"]:::new
+    S1["<b>auth.py<br/>chat.py<br/>documents.py</b><br/>요청을 검증하고<br/>응답 형식을 정의"]:::old
   end
 
   subgraph SVC["services/"]

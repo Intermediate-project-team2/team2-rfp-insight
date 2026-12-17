@@ -14,7 +14,7 @@ config:
 ---
 flowchart TB
   S0["<b>0. 검색 계약</b>"]
-  S1["<b>1. 실행 기반</b><br/>1번"]
+  S1["<b>1. 실행 기반</b><br/>1번<br/>2 ~ 11번 mock"]
   S2["<b>2. 인증</b><br/><b>conversation 생성</b><br/>2, 3, 4, 5번"]
   S3["<b>3. message 전송</b><br/>6번 · 가짜 그래프"]:::core
   S4["<b>4. 공고 데이터</b><br/>10, 11번"]
@@ -48,9 +48,9 @@ flowchart TB
 | 단계 | Endpoint | Milestone | 상태 | 끝나면 가능한 것 |
 | --- | --- | --- | --- | --- |
 | [0. 검색 계약](#0-검색-계약) | | | 구현 완료, 팀 확인 중 | 검색 구현과 에이전트를 따로 개발 |
-| [1. 실행 기반](#1-실행-기반) | 1 | M2 | 완료 | Docker로 로컬 실행 |
+| [1. 실행 기반](#1-실행-기반) | 1, 나머지는 mock | M2 | 완료 | Docker로 로컬 실행, **Frontend 연동 시작** |
 | [2. 인증, conversation 생성](#2-인증-conversation-생성) | 2, 3, 4, 5 | M2 | 예정 | login |
-| [3. message 전송](#3-message-전송) | 6 | M2 | 예정 | **Frontend가 6번 연동** |
+| [3. message 전송](#3-message-전송) | 6 | M2 | 예정 | 질문 저장, 재시도, 되묻기에 이어서 답하기 |
 | [4. 공고 데이터](#4-공고-데이터) | 10, 11 | M2 | 예정 | 공고 정보 조회 |
 | [5. 에이전트 기본 답변](#5-에이전트-기본-답변) | 6 | M2 | 예정 | **핵심 기능 시연** |
 | [6. 출처 검증, abstain](#6-출처-검증-abstain) | 6 | M2 | 예정 | 근거 없는 답변 차단 |
@@ -62,6 +62,8 @@ flowchart TB
 ## 2. 단계별 상세
 
 `T3-1` 같은 번호는 테스트케이스이며, pytest 함수 이름에도 같은 번호를 씁니다(`test_t3_1_...`). `Case`는 [API.md 6번](API.md#6-post-conversationsconversation_idmessages)의 응답 번호입니다.
+
+2단계부터는 맡은 endpoint의 mock을 실제 구현으로 바꾸고, `src/api/mock_responses.py`와 `tests/test_mock_endpoints.py`에서 해당 부분을 지웁니다.
 
 ### 0. 검색 계약
 
@@ -95,12 +97,13 @@ flowchart LR
 
 ### 1. 실행 기반
 
-**목표**: `docker compose up` 하나로 FastAPI와 PostgreSQL을 실행합니다.
+**목표**: `docker compose up` 하나로 FastAPI와 PostgreSQL을 실행하고, 모든 endpoint가 예시 응답을 반환합니다.
 
 **완료 기준**
 - [x] `GET /api/health`가 200을 반환한다.
 - [x] 모든 error가 `{code, message}` 형식이다.
 - [x] 빈 데이터베이스에 연결된다. 테이블은 만들지 않는다.
+- [x] 2 ~ 11번이 API.md의 예시를 하나씩 고정으로 반환한다.
 
 **서버 시작**
 
@@ -153,6 +156,31 @@ sequenceDiagram
     API-->>Web: 500 INTERNAL_ERROR (내부 내용 숨김)
   end
 ```
+
+**mock 응답**
+
+```mermaid
+---
+config:
+  theme: redux-color
+  look: classic
+---
+flowchart LR
+  WEB["<b>Web</b><br/>어떤 값을 보내도<br/>같은 응답"] --> AUTH["<b>auth.py</b>"]:::mock & CHAT["<b>chat.py</b>"]:::mock & DOC["<b>documents.py</b>"]:::mock
+
+  AUTH --> A1["<b>T1-11</b> 2, 3번<br/>cookie 발급, 삭제"]
+  AUTH --> A2["<b>T1-8</b> 2, 4번<br/>Case 1"]
+  CHAT --> C1["<b>T1-8</b> 5, 8, 9번<br/>Case 1, 1, 2"]
+  CHAT --> C2["<b>T1-9</b> 6번<br/>accepted<br/>→ status 7개<br/>→ result"]
+  DOC --> D1["<b>T1-10</b> 7번<br/>가상 PDF 40쪽"]
+  DOC --> D2["<b>T1-8</b> 10, 11번<br/>Case 1"]
+
+  classDef mock fill:#FEF3C7,stroke:#D97706,color:#78350F
+```
+
+- 이 diagram의 Case는 각 endpoint의 응답 번호입니다. 테스트는 API.md의 예시를 읽어 비교하므로, API.md를 고치면 mock도 함께 고칩니다.
+- cookie를 검사하지 않으므로 `GET /auth/me`는 logout 뒤에도 200입니다.
+- 401, 404, 409와 clarification, abstain은 나오지 않습니다. 요청 형식이 틀리면 422입니다.
 
 ### 2. 인증, conversation 생성
 
