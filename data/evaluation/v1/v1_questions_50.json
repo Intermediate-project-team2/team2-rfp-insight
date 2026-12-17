@@ -2,13 +2,12 @@
   {
     "qid": "V1-F-01",
     "version": "V1",
-    "status": "초안",
-    "category": "단순 사실",
-    "subtype": "예산",
+    "status": "draft",
+    "category": "simple_fact",
     "history": [],
     "question": "한국로봇산업진흥원의 온라인평가 체계 구축 사업 예산은 얼마야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "77,241,000원 이내(VAT 포함)",
     "key_facts": [
       "77,241,000원",
@@ -24,30 +23,25 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20241217596-0",
+        "doc_id": "R073",
         "file_name": "한국로봇산업진흥원_한국로봇산업진흥원 사업관리시스템 온라인평가 .hwp",
         "quote": "〇 사업예산 : 77,241,000원 이내 (VAT포함)",
-        "source_label": "한국로봇산업진흥원_한국로봇산업진흥원 사업관리시스템 온라인평가",
-        "location": "p.3",
-        "review_file": "hwp 71번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": 3,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q1",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-F-02",
     "version": "V1",
-    "status": "초안",
-    "category": "단순 사실",
-    "subtype": "사업기간",
+    "status": "draft",
+    "category": "simple_fact",
     "history": [],
     "question": "e나라도움 웹 접근성 컨설팅 사업은 얼마나 걸려?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "계약일로부터 120일(약 4개월)",
     "key_facts": [
       "계약일로부터 120일"
@@ -61,30 +55,25 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240413838-0",
+        "doc_id": "R092",
         "file_name": "한국재정정보원_e나라도움 업무시스템 웹 접근성 컨설팅.hwp",
         "quote": "ㅇ (사업기간) 계약일로부터 120일(약 4개월간)",
-        "source_label": "한국재정정보원_e나라도움 업무시스템 웹 접근성 컨설팅",
-        "location": "미확인",
-        "review_file": "hwp 90번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q2",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-F-03",
     "version": "V1",
-    "status": "초안",
-    "category": "단순 사실",
-    "subtype": "예산",
+    "status": "draft",
+    "category": "simple_fact",
     "history": [],
     "question": "국립중앙의료원의 차세대 응급의료 상황관리시스템 구축 사업 예산은 얼마야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "14억원(VAT 포함)",
     "key_facts": [
       "14억원",
@@ -99,30 +88,25 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240531542-0",
+        "doc_id": "R020",
         "file_name": "국립중앙의료원_(긴급)「2024년도 차세대 응급의료 상황관리시스템 구축.hwp",
         "quote": "다. 사업예산 : 금일십사억원정 (￦1,400,000,000원, VAT포함)",
-        "source_label": "국립중앙의료원",
-        "location": "사업 안내",
-        "review_file": "hwp 18번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업 안내"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q3",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-F-04",
     "version": "V1",
-    "status": "초안",
-    "category": "단순 사실",
-    "subtype": "하자유지보수",
+    "status": "draft",
+    "category": "simple_fact",
     "history": [],
     "question": "조선대학교 WeHub 구축 사업의 하자유지보수 기간은 얼마나 돼?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "사업 종료일로부터 1년",
     "key_facts": [
       "사업 종료일로부터 1년"
@@ -136,30 +120,25 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "하자유지보수기간: 사업을 종료한 날부터 1년",
-        "source_label": "조선대학교",
-        "location": "사업개요",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q4",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-F-05",
     "version": "V1",
-    "status": "초안",
-    "category": "단순 사실",
-    "subtype": "완료일",
+    "status": "draft",
+    "category": "simple_fact",
     "history": [],
     "question": "한국해양조사협회의 항해용 간행물 품질관리 시스템 구축 사업은 언제까지 완료해야 해?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "2024년 12월 20일까지",
     "key_facts": [
       "2024년 12월 20일까지"
@@ -173,30 +152,25 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240612475-0",
+        "doc_id": "R099",
         "file_name": "한국해양조사협회_2024년 항해용 간행물 품질관리 업무보조 시스템 구축.hwp",
         "quote": "ㅇ 과업기간 : 계약일로부터 2024년 12월 20일까지",
-        "source_label": "한국해양조사협회",
-        "location": "과업 일반",
-        "review_file": "hwp 97번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "과업 일반"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q5",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-F-06",
     "version": "V1",
-    "status": "초안",
-    "category": "단순 사실",
-    "subtype": "예산",
+    "status": "draft",
+    "category": "simple_fact",
     "history": [],
     "question": "아이돌봄인력 인적성 검사 정보시스템 운영 사업의 예산은 얼마야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "172,700,000원(부가세 포함)",
     "key_facts": [
       "172,700,000원",
@@ -211,30 +185,25 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20241218257-0",
+        "doc_id": "R068",
         "file_name": "한국건강가정진흥원_2025년 아이돌봄인력 인적성 검사 정보시스템 운영.hwp",
         "quote": "□ 소요예산: 172,700,000원(부가세 포함)",
-        "source_label": "한국건강가정진흥원",
-        "location": "사업개요",
-        "review_file": "hwp 66번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q6",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-F-07",
     "version": "V1",
-    "status": "초안",
-    "category": "단순 사실",
-    "subtype": "총예산",
+    "status": "draft",
+    "category": "simple_fact",
     "history": [],
     "question": "국민연금공단의 2024년 이러닝시스템 운영 사업 총예산은 얼마야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "773,801,000원",
     "key_facts": [
       "773,801,000원"
@@ -248,30 +217,25 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "계\n금 773,801천원",
-        "source_label": "국민연금공단",
-        "location": "사업개요",
-        "review_file": "hwp 19번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q7",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-F-08",
     "version": "V1",
-    "status": "초안",
-    "category": "단순 사실",
-    "subtype": "장비 규격",
+    "status": "draft",
+    "category": "simple_fact",
     "history": [],
     "question": "강릉어선안전국 통신실에 설치할 LED 전광판은 몇 인치야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "242인치",
     "key_facts": [
       "242인치"
@@ -285,39 +249,32 @@
     "review_note": "원문 본문은 ‘강릉어선안전국’, 파일명은 ‘강릉어선안전조업국’으로 표기. 같은 사업임을 확인.",
     "evidence": [
       {
-        "doc_id": "R25BK00632248-0",
+        "doc_id": "R045",
         "file_name": "수협중앙회_강릉어선안전조업국 상황관제시스템 구축.hwp",
         "quote": "- 242inch LED 전광판 디스플레이, 98inch 전자칠판, 영상제어시스템 등 고품질 최신형 영상시스템 구축",
-        "source_label": "수협중앙회",
-        "location": "사업범위",
-        "review_file": "hwp 43번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "R25BK00632248-0",
+        "doc_id": "R045",
         "file_name": "수협중앙회_강릉어선안전조업국 상황관제시스템 구축.hwp",
         "quote": "※ (2층)통신실 242inch LED / (2층)상황실 98inch 전자칠판",
-        "source_label": "수협중앙회",
-        "location": "사업범위",
-        "review_file": "hwp 43번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q8",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-F-09",
     "version": "V1",
-    "status": "초안",
-    "category": "단순 사실",
-    "subtype": "사업기간",
+    "status": "draft",
+    "category": "simple_fact",
     "history": [],
     "question": "전북대학교 JST 공유대학 LRS 시스템 구축 사업의 수행기간은 얼마야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "계약체결일로부터 75일",
     "key_facts": [
       "계약체결일로부터 75일"
@@ -331,30 +288,25 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "□ 사업기간: 계약체결일로부터 75일까지",
-        "source_label": "전북대학교",
-        "location": "사업개요",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q9",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-F-10",
     "version": "V1",
-    "status": "초안",
-    "category": "단순 사실",
-    "subtype": "예산 및 지급조건",
+    "status": "draft",
+    "category": "simple_fact",
     "history": [],
     "question": "고려대학교 차세대 포털·학사 정보시스템 구축 사업의 예산은 얼마야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "11,270,000,000원(VAT 포함, 3년 분할 지급)",
     "key_facts": [
       "11,270,000,000원",
@@ -370,30 +322,25 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "noid-c6761a6fb2",
+        "doc_id": "R013",
         "file_name": "고려대학교_차세대 포털·학사 정보시스템 구축사업.pdf",
         "quote": "라. 사업예산 : 11,270,000,000원 (V.A.T 포함, 3년 분할 지급) ",
-        "source_label": "고려대학교",
-        "location": "사업개요",
-        "review_file": "pdf 11번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q10",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-S-01",
     "version": "V1",
-    "status": "초안",
-    "category": "문서 1개만 참고",
-    "subtype": "업무 개선",
+    "status": "draft",
+    "category": "single_document",
     "history": [],
     "question": "한국로봇산업진흥원이 온라인평가 시스템을 구축하면서 개선하려는 업무는 무엇이야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "온라인 평가 관리·운영, 선정·중간·진도·최종평가 업무 정보화, 평가위원 관리 및 추천, 평가서 관리 및 평가 산출물 DB화",
     "key_facts": [
       "온라인 평가 관리·운영",
@@ -410,66 +357,53 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20241217596-0",
+        "doc_id": "R073",
         "file_name": "한국로봇산업진흥원_한국로봇산업진흥원 사업관리시스템 온라인평가 .hwp",
         "quote": "- 평가를 온라인으로 관리·운영하기 위한 평가시스템 구축",
-        "source_label": "한국로봇산업진흥원",
-        "location": "사업범위",
-        "review_file": "hwp 71번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "20241217596-0",
+        "doc_id": "R073",
         "file_name": "한국로봇산업진흥원_한국로봇산업진흥원 사업관리시스템 온라인평가 .hwp",
         "quote": "〇 선정, 중간, 진도, 최종 평가 업무의 정보화 프로세스 정립",
-        "source_label": "한국로봇산업진흥원",
-        "location": "사업범위",
-        "review_file": "hwp 71번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "20241217596-0",
+        "doc_id": "R073",
         "file_name": "한국로봇산업진흥원_한국로봇산업진흥원 사업관리시스템 온라인평가 .hwp",
         "quote": "〇 평가위원 관리 및 추천 시스템 구축",
-        "source_label": "한국로봇산업진흥원",
-        "location": "사업범위",
-        "review_file": "hwp 71번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "20241217596-0",
+        "doc_id": "R073",
         "file_name": "한국로봇산업진흥원_한국로봇산업진흥원 사업관리시스템 온라인평가 .hwp",
         "quote": "- 각 사업별, 평가 종류별 평가서 생성 및 관리",
-        "source_label": "한국로봇산업진흥원",
-        "location": "사업범위",
-        "review_file": "hwp 71번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "20241217596-0",
+        "doc_id": "R073",
         "file_name": "한국로봇산업진흥원_한국로봇산업진흥원 사업관리시스템 온라인평가 .hwp",
         "quote": "- 평가 관련 자료 온라인 제공 및 평가에 따른 산출물의 DB화",
-        "source_label": "한국로봇산업진흥원",
-        "location": "사업범위",
-        "review_file": "hwp 71번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q11",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-S-02",
     "version": "V1",
-    "status": "초안",
-    "category": "문서 1개만 참고",
-    "subtype": "수행 과업",
+    "status": "draft",
+    "category": "single_document",
     "history": [],
     "question": "e나라도움 웹 접근성 컨설팅 사업을 수주하면 어떤 업무를 수행해야 해?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "웹 접근성 진단, 진단 결과에 따른 컨설팅 및 개선방안 제시, 웹 접근성 품질관리 및 품질인증 추진, 운영자 교육",
     "key_facts": [
       "웹 접근성 진단",
@@ -486,57 +420,46 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240413838-0",
+        "doc_id": "R092",
         "file_name": "한국재정정보원_e나라도움 업무시스템 웹 접근성 컨설팅.hwp",
         "quote": "ㅇ「한국형 웹 콘텐츠 접근성 지침 2.2」(’22.12.)에 따라 품질인증기관의 심사 수준에 맞춰 e나라도움 웹 접근성 준수 여부 점검",
-        "source_label": "한국재정정보원",
-        "location": "사업내용",
-        "review_file": "hwp 90번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업내용"
       },
       {
-        "doc_id": "20240413838-0",
+        "doc_id": "R092",
         "file_name": "한국재정정보원_e나라도움 업무시스템 웹 접근성 컨설팅.hwp",
         "quote": "ㅇ 웹 접근성 진단 결과를 토대로 보고서를 작성하여 전문적인 기술 자문 및 최적의 개선 방안 제시",
-        "source_label": "한국재정정보원",
-        "location": "사업내용",
-        "review_file": "hwp 90번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업내용"
       },
       {
-        "doc_id": "20240413838-0",
+        "doc_id": "R092",
         "file_name": "한국재정정보원_e나라도움 업무시스템 웹 접근성 컨설팅.hwp",
         "quote": "ㅇ 국가공인 웹 접근성 인증 심사에 준하는 자체 평가단 구성을 통한 사전검증 및 품질인증 추진",
-        "source_label": "한국재정정보원",
-        "location": "사업내용",
-        "review_file": "hwp 90번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업내용"
       },
       {
-        "doc_id": "20240413838-0",
+        "doc_id": "R092",
         "file_name": "한국재정정보원_e나라도움 업무시스템 웹 접근성 컨설팅.hwp",
         "quote": "ㅇ e나라도움 웹 접근성의 지속성 및 사후 관리를 위한 운영자 교육 수행",
-        "source_label": "한국재정정보원",
-        "location": "사업내용",
-        "review_file": "hwp 90번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업내용"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q12",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-S-03",
     "version": "V1",
-    "status": "초안",
-    "category": "문서 1개만 참고",
-    "subtype": "장비 및 시스템",
+    "status": "draft",
+    "category": "single_document",
     "history": [],
     "question": "국립중앙의료원의 응급의료 상황관리시스템 구축 사업에서 새롭게 도입하는 장비와 시스템은 무엇이야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "IP 기반 콜센터, CTI·교환기·IP녹취 및 관련 솔루션, 중앙상황실 전원·재난상황 접수 시스템, 광역상황실 병원선정·전원접수 시스템, 중앙·광역상황실 간 전원 지원 서비스",
     "key_facts": [
       "IP 기반 콜센터",
@@ -554,66 +477,53 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240531542-0",
+        "doc_id": "R020",
         "file_name": "국립중앙의료원_(긴급)「2024년도 차세대 응급의료 상황관리시스템 구축.hwp",
         "quote": "가. 전국 중증응급질환자 병원 선정, 병원 간 전원 및 재난 조정 업무를 위한 IP기반 콜센터 구축",
-        "source_label": "국립중앙의료원",
-        "location": "사업범위",
-        "review_file": "hwp 18번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "20240531542-0",
+        "doc_id": "R020",
         "file_name": "국립중앙의료원_(긴급)「2024년도 차세대 응급의료 상황관리시스템 구축.hwp",
         "quote": "- 도입장비: CTI, 교환기, IP녹취 및 관련 솔루션",
-        "source_label": "국립중앙의료원",
-        "location": "사업범위",
-        "review_file": "hwp 18번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "20240531542-0",
+        "doc_id": "R020",
         "file_name": "국립중앙의료원_(긴급)「2024년도 차세대 응급의료 상황관리시스템 구축.hwp",
         "quote": "다. 중앙상황실의 전원접수 및 재난상황접수 처리를 위한 시스템 구축",
-        "source_label": "국립중앙의료원",
-        "location": "사업범위",
-        "review_file": "hwp 18번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "20240531542-0",
+        "doc_id": "R020",
         "file_name": "국립중앙의료원_(긴급)「2024년도 차세대 응급의료 상황관리시스템 구축.hwp",
         "quote": "라. 광역상황실 병원선정 및 전원접수 처리를 위한 시스템 구축(서울, 대전, 대구, 광주)",
-        "source_label": "국립중앙의료원",
-        "location": "사업범위",
-        "review_file": "hwp 18번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "20240531542-0",
+        "doc_id": "R020",
         "file_name": "국립중앙의료원_(긴급)「2024년도 차세대 응급의료 상황관리시스템 구축.hwp",
         "quote": "마. 중앙상황실 ⇄  광역상황실간 전원 지원 서비스 구현",
-        "source_label": "국립중앙의료원",
-        "location": "사업범위",
-        "review_file": "hwp 18번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q13",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-S-04",
     "version": "V1",
-    "status": "초안",
-    "category": "문서 1개만 참고",
-    "subtype": "주요 기능",
+    "status": "draft",
+    "category": "single_document",
     "history": [],
     "question": "조선대학교 WeHub 시스템에서 학생들이 이용할 수 있도록 구축해야 하는 주요 기능은 무엇이야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "SW마일리지 신청 및 관리, 비교과 프로그램 신청 및 관리, 인턴십 신청 및 관리, 마이크로전공 관리·운영, 이용자 맞춤형 정보 제공",
     "key_facts": [
       "SW마일리지 신청 및 관리",
@@ -631,66 +541,53 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "SW마일리지 신청 및 관리를 시스템을 통하여 진행할 수 있도록 구성하여 보다 편리한 참여 및 관리 환경을 구축",
-        "source_label": "조선대학교",
-        "location": "사업 주요내용",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업 주요내용"
       },
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "비교과 프로그램 신청 및 관리를 시스템을 통하여 진행할 수 있도록 구성하고 SW마일리지 연계를 통한 효율적인 시스템 운용",
-        "source_label": "조선대학교",
-        "location": "사업 주요내용",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업 주요내용"
       },
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "인턴십 신청 및 관리를 시스템을 통하여 진행할 수 있도록 구성하여 보다 편리한 참여 및 관리 환경을 구축",
-        "source_label": "조선대학교",
-        "location": "사업 주요내용",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업 주요내용"
       },
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "마이크로전공(MD)를 시스템을 통하여 관리 운영할 수 있도록 구성",
-        "source_label": "조선대학교",
-        "location": "사업 주요내용",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업 주요내용"
       },
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "학생, 기업, 일반 사용자 등 이용자 중심의 필요정보 맞춤 서비스 제공하여 만족도 및 효율성 증대 필요",
-        "source_label": "조선대학교",
-        "location": "사업 주요내용",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업 주요내용"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q14",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-S-05",
     "version": "V1",
-    "status": "초안",
-    "category": "문서 1개만 참고",
-    "subtype": "업무 개선",
+    "status": "draft",
+    "category": "single_document",
     "history": [],
     "question": "한국해양조사협회는 기존의 항해용 간행물 품질검사 업무를 어떻게 개선하려고 해?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "디지털 품질검사 요소 분석, 종이해도 객체 위치·속성 및 해양지명 검사 기능 개발, 품질 오류 DB 재분류·세분화 및 조회 기능 개선을 통한 검사시간 단축과 업무효율 향상",
     "key_facts": [
       "디지털 품질검사 요소 분석",
@@ -707,75 +604,60 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240612475-0",
+        "doc_id": "R099",
         "file_name": "한국해양조사협회_2024년 항해용 간행물 품질관리 업무보조 시스템 구축.hwp",
         "quote": "ㅇ 수동 중심 검사방식을 디지털·자동화 품질검사가 가능한 도구개발을 통하여 품질 검사시간 단축 및 업무효율성 제고",
-        "source_label": "한국해양조사협회",
-        "location": "과업 목적 및 범위",
-        "review_file": "hwp 97번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "과업 목적 및 범위"
       },
       {
-        "doc_id": "20240612475-0",
+        "doc_id": "R099",
         "file_name": "한국해양조사협회_2024년 항해용 간행물 품질관리 업무보조 시스템 구축.hwp",
         "quote": "1) 디지털 품질검사 요소 분석",
-        "source_label": "한국해양조사협회",
-        "location": "과업 목적 및 범위",
-        "review_file": "hwp 97번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "과업 목적 및 범위"
       },
       {
-        "doc_id": "20240612475-0",
+        "doc_id": "R099",
         "file_name": "한국해양조사협회_2024년 항해용 간행물 품질관리 업무보조 시스템 구축.hwp",
         "quote": "가. 종이해도 주요 객체(point 형태)의 축척별 위치 및 속성 검사",
-        "source_label": "한국해양조사협회",
-        "location": "과업 목적 및 범위",
-        "review_file": "hwp 97번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "과업 목적 및 범위"
       },
       {
-        "doc_id": "20240612475-0",
+        "doc_id": "R099",
         "file_name": "한국해양조사협회_2024년 항해용 간행물 품질관리 업무보조 시스템 구축.hwp",
         "quote": "나. 종이해도의 해양지명 반영 검사",
-        "source_label": "한국해양조사협회",
-        "location": "과업 목적 및 범위",
-        "review_file": "hwp 97번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "과업 목적 및 범위"
       },
       {
-        "doc_id": "20240612475-0",
+        "doc_id": "R099",
         "file_name": "한국해양조사협회_2024년 항해용 간행물 품질관리 업무보조 시스템 구축.hwp",
         "quote": "가. 항해용 간행물 품질 오류 DB 재분류 및 세분화",
-        "source_label": "한국해양조사협회",
-        "location": "과업 목적 및 범위",
-        "review_file": "hwp 97번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "과업 목적 및 범위"
       },
       {
-        "doc_id": "20240612475-0",
+        "doc_id": "R099",
         "file_name": "한국해양조사협회_2024년 항해용 간행물 품질관리 업무보조 시스템 구축.hwp",
         "quote": "나. 항해용 간행물 품질 오류정보 조회 기능 개선",
-        "source_label": "한국해양조사협회",
-        "location": "과업 목적 및 범위",
-        "review_file": "hwp 97번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "과업 목적 및 범위"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q15",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-S-06",
     "version": "V1",
-    "status": "초안",
-    "category": "문서 1개만 참고",
-    "subtype": "수행 과업",
+    "status": "draft",
+    "category": "single_document",
     "history": [],
     "question": "아이돌봄인력 인적성 검사 정보시스템 운영 사업의 주요 과업을 정리해 줘.",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "검사 프로그램 기능 수정 및 안정화, 개인정보보호 및 정보보안 강화, 무중단 클라우드 환경 제공 및 기술적 유지관리",
     "key_facts": [
       "검사 프로그램 기능 수정 및 안정화",
@@ -791,57 +673,46 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20241218257-0",
+        "doc_id": "R068",
         "file_name": "한국건강가정진흥원_2025년 아이돌봄인력 인적성 검사 정보시스템 운영.hwp",
         "quote": "□ 인·적성 프로그램 기능수정 및 안정화 기술지원",
-        "source_label": "한국건강가정진흥원",
-        "location": "사업범위",
-        "review_file": "hwp 66번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "20241218257-0",
+        "doc_id": "R068",
         "file_name": "한국건강가정진흥원_2025년 아이돌봄인력 인적성 검사 정보시스템 운영.hwp",
         "quote": "□ 개인정보보호 및 정보보안 강화",
-        "source_label": "한국건강가정진흥원",
-        "location": "사업범위",
-        "review_file": "hwp 66번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "20241218257-0",
+        "doc_id": "R068",
         "file_name": "한국건강가정진흥원_2025년 아이돌봄인력 인적성 검사 정보시스템 운영.hwp",
         "quote": "◦클라우드 무중단 환경 제공",
-        "source_label": "한국건강가정진흥원",
-        "location": "사업범위",
-        "review_file": "hwp 66번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "20241218257-0",
+        "doc_id": "R068",
         "file_name": "한국건강가정진흥원_2025년 아이돌봄인력 인적성 검사 정보시스템 운영.hwp",
         "quote": "◦클라우드 환경 운영을 위한 기술적 유지관리 지원",
-        "source_label": "한국건강가정진흥원",
-        "location": "사업범위",
-        "review_file": "hwp 66번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q16",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-S-07",
     "version": "V1",
-    "status": "초안",
-    "category": "문서 1개만 참고",
-    "subtype": "연차별 계약 조건",
+    "status": "draft",
+    "category": "single_document",
     "history": [],
     "question": "경희대학교 산학협력단 정보시스템 운영 사업의 연도별 계약기간과 예산, 계속 진행 조건을 알려줘.",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "1차년도: 계약 체결일부터 2025년 4월 30일까지, 2억 원 이내. 2차년도: 2025년 5월 1일부터 2026년 4월 30일까지, 2억 원 이내. 1차년도 평가 결과에 따라 2차년도 계속 진행 여부를 결정.",
     "key_facts": [
       "1차년도 계약 체결일부터 2025년 4월 30일까지, 2억 원 이내",
@@ -857,66 +728,53 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "noid-329ad26d9c",
+        "doc_id": "R012",
         "file_name": "경희대학교_[입찰공고] 산학협력단 정보시스템 운영 용역업체 선정.hwp",
         "quote": "- 1차년도 : 계약체결일 ~ 2025.04.30.",
-        "source_label": "경희대학교",
-        "location": "사업기간 및 사업예산",
-        "review_file": "hwp 10번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업기간 및 사업예산"
       },
       {
-        "doc_id": "noid-329ad26d9c",
+        "doc_id": "R012",
         "file_name": "경희대학교_[입찰공고] 산학협력단 정보시스템 운영 용역업체 선정.hwp",
         "quote": "- 2차년도 : 2025.05.01. ~ 2026.04.30.",
-        "source_label": "경희대학교",
-        "location": "사업기간 및 사업예산",
-        "review_file": "hwp 10번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업기간 및 사업예산"
       },
       {
-        "doc_id": "noid-329ad26d9c",
+        "doc_id": "R012",
         "file_name": "경희대학교_[입찰공고] 산학협력단 정보시스템 운영 용역업체 선정.hwp",
         "quote": "※ 1차년도 평가에 따라 2차년도 계속진행 여부 결정",
-        "source_label": "경희대학교",
-        "location": "사업기간 및 사업예산",
-        "review_file": "hwp 10번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업기간 및 사업예산"
       },
       {
-        "doc_id": "noid-329ad26d9c",
+        "doc_id": "R012",
         "file_name": "경희대학교_[입찰공고] 산학협력단 정보시스템 운영 용역업체 선정.hwp",
         "quote": "- 1차년도 : 금200,000,000원 이내",
-        "source_label": "경희대학교",
-        "location": "사업기간 및 사업예산",
-        "review_file": "hwp 10번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업기간 및 사업예산"
       },
       {
-        "doc_id": "noid-329ad26d9c",
+        "doc_id": "R012",
         "file_name": "경희대학교_[입찰공고] 산학협력단 정보시스템 운영 용역업체 선정.hwp",
         "quote": "- 2차년도 : 금200,000,000원 이내",
-        "source_label": "경희대학교",
-        "location": "사업기간 및 사업예산",
-        "review_file": "hwp 10번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업기간 및 사업예산"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q17",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-S-08",
     "version": "V1",
-    "status": "초안",
-    "category": "문서 1개만 참고",
-    "subtype": "예산 구성 및 제한",
+    "status": "draft",
+    "category": "single_document",
     "history": [],
     "question": "국민연금공단의 이러닝시스템 운영 사업은 예산이 어떻게 구분되어 있고, 가격 제안 시 주의할 점은 뭐야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "교육과정 운영 620,801,000원, 콘텐츠 개발·관리 및 LMS·서버 임대 등 153,000,000원. 가격 제안 시 두 사업부문 각각의 예산을 초과할 수 없음",
     "key_facts": [
       "교육과정 운영 620,801,000원",
@@ -932,48 +790,39 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "ㆍ공단 소유 콘텐츠・외부콘텐츠 등 교육과정 운영\n금 620,801천원",
-        "source_label": "국민연금공단",
-        "location": "사업개요",
-        "review_file": "hwp 19번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "ㆍ콘텐츠 개발・관리, 학습관리시스템 및 각종 서버 임대 등\n금 153,000천원",
-        "source_label": "국민연금공단",
-        "location": "사업개요",
-        "review_file": "hwp 19번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "※ 입찰 참여업체는 가격 제안 시 상기 2개 사업부문별 예산을 초과할 수 없음",
-        "source_label": "국민연금공단",
-        "location": "사업개요",
-        "review_file": "hwp 19번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q18",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-S-09",
     "version": "V1",
-    "status": "초안",
-    "category": "문서 1개만 참고",
-    "subtype": "공동수급 조건",
+    "status": "draft",
+    "category": "single_document",
     "history": [],
     "question": "한국수자원공사의 수도사업장 사고분석솔루션 구축 사업에 공동수급으로 참여하려면 어떤 조건을 충족해야 해?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "최대 5개사, 공동이행방식, 구성원별 최소 지분율 10%, 출자비율이 가장 높은 업체가 대표사, 모든 구성원이 입찰참가자격 충족, 다른 공동수급체와 중복 입찰 불가",
     "key_facts": [
       "최대 5개사",
@@ -992,66 +841,53 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "noid-5717c4ab4d",
+        "doc_id": "R084",
         "file_name": "한국수자원공사_수도사업장 통합 사고분석솔루션 시범구축 용역.hwp",
         "quote": "가. 5개사 이내에서 공동수급(공동이행방식)의 형태로 참가할 수 있으며, 구성원별 계약참여 최소 지분율 및 구성원 참가조건은 관련 법률에 저촉되지 않아야 함(공동계약운용요령(기획재정부 계약예규)",
-        "source_label": "한국수자원공사",
-        "location": "공동도급에 관한 사항",
-        "review_file": "hwp 82번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "공동도급에 관한 사항"
       },
       {
-        "doc_id": "noid-5717c4ab4d",
+        "doc_id": "R084",
         "file_name": "한국수자원공사_수도사업장 통합 사고분석솔루션 시범구축 용역.hwp",
         "quote": "나. 공동도급으로 참여할 경우 공동수급체 대표는 출자비율이 가장 높은 업체이어야 함",
-        "source_label": "한국수자원공사",
-        "location": "공동도급에 관한 사항",
-        "review_file": "hwp 82번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "공동도급에 관한 사항"
       },
       {
-        "doc_id": "noid-5717c4ab4d",
+        "doc_id": "R084",
         "file_name": "한국수자원공사_수도사업장 통합 사고분석솔루션 시범구축 용역.hwp",
         "quote": "다. 공동수급체 대표사 및 구성원은 “입찰참가자격”의 모든 자격을 갖추어야 함",
-        "source_label": "한국수자원공사",
-        "location": "공동도급에 관한 사항",
-        "review_file": "hwp 82번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "공동도급에 관한 사항"
       },
       {
-        "doc_id": "noid-5717c4ab4d",
+        "doc_id": "R084",
         "file_name": "한국수자원공사_수도사업장 통합 사고분석솔루션 시범구축 용역.hwp",
         "quote": "라. 공동수급체 구성원이 다른 공동수급체를 구성하여 중복 입찰참가는 불가함",
-        "source_label": "한국수자원공사",
-        "location": "공동도급에 관한 사항",
-        "review_file": "hwp 82번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "공동도급에 관한 사항"
       },
       {
-        "doc_id": "noid-5717c4ab4d",
+        "doc_id": "R084",
         "file_name": "한국수자원공사_수도사업장 통합 사고분석솔루션 시범구축 용역.hwp",
         "quote": "마. 공동수급체 구성원의 계약참여 최소 지분율은 10% 이상이어야 함",
-        "source_label": "한국수자원공사",
-        "location": "공동도급에 관한 사항",
-        "review_file": "hwp 82번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "공동도급에 관한 사항"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q19",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-S-10",
     "version": "V1",
-    "status": "초안",
-    "category": "문서 1개만 참고",
-    "subtype": "구축 목적",
+    "status": "draft",
+    "category": "single_document",
     "history": [],
     "question": "전북대학교가 기존 LMS와 별도로 xAPI 기반 LRS 시스템을 구축하려는 이유는 무엇이야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "다양한 학습활동 데이터의 통합 수집 및 관리, 개인 맞춤형 학습경로 제공, 교육정책 수립 및 교육효과 평가 지원, 학습효과 향상과 교수방법 개선",
     "key_facts": [
       "학습활동 데이터 통합 수집 및 관리",
@@ -1068,66 +904,53 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "❍ (학습 데이터의 통합 관리) 기존의 LMS나 다양한 학습 플랫폼에서 발생하는 데이터를 통합적으로 관리하고 분석할 필요성 증가",
-        "source_label": "전북대학교",
-        "location": "추진배경 및 사업목적, 기대효과",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "추진배경 및 사업목적, 기대효과"
       },
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "❍ (데이터 기반의 의사결정) JST 공유대학(원) 학습 데이터를 분석하여 교육 정책 수립에 필요한 정보를 제공하고, 교육 효과를 객관적으로 평가 할 수 있는 교육 데이터 기반의 정책 의사결정 지원 체계 요구",
-        "source_label": "전북대학교",
-        "location": "추진배경 및 사업목적, 기대효과",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "추진배경 및 사업목적, 기대효과"
       },
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "❍ xAPI 기반으로 학습자의 다양한 학습활동 데이터 수집 체계 구축",
-        "source_label": "전북대학교",
-        "location": "추진배경 및 사업목적, 기대효과",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "추진배경 및 사업목적, 기대효과"
       },
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "❍ 분석된 학습 활동 데이터를 바탕으로 학습자 맞춤형 학습 경로 제공",
-        "source_label": "전북대학교",
-        "location": "추진배경 및 사업목적, 기대효과",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "추진배경 및 사업목적, 기대효과"
       },
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "❍ 학습자의 학습효과 향상 및 교수 방법 개선 인사이트 도출",
-        "source_label": "전북대학교",
-        "location": "추진배경 및 사업목적, 기대효과",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "추진배경 및 사업목적, 기대효과"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q20",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-M-01",
     "version": "V1",
-    "status": "초안",
-    "category": "여러 문서 참고",
-    "subtype": "복합 조건 비교",
+    "status": "draft",
+    "category": "multi_document",
     "history": [],
     "question": "조선대학교 WeHub 구축 사업과 전북대학교 LRS 구축 사업 중 예산이 더 크고 수행기간이 짧은 사업은 뭐야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "전북대학교. 예산 1억 1,600만원, 수행기간 75일로 조선대학교의 예산 1억원, 수행기간 90일보다 예산이 크고 기간이 짧음",
     "key_facts": [
       "전북대학교 1억 1,600만원 및 75일",
@@ -1143,57 +966,46 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "사업기간 : 계약체결일로부터 90일(약 3개월)",
-        "source_label": "조선대학교",
-        "location": "사업개요",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "설계금액 : 금 100,000,000원(부가세 포함)",
-        "source_label": "조선대학교",
-        "location": "사업개요",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "□ 사업기간: 계약체결일로부터 75일까지",
-        "source_label": "전북대학교",
-        "location": "사업개요",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "□ 사업예산: 금116,000,000원(금일억일천육백만원, 부가세 포함)",
-        "source_label": "전북대학교",
-        "location": "사업개요",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q21",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-M-02",
     "version": "V1",
-    "status": "초안",
-    "category": "여러 문서 참고",
-    "subtype": "구축 목적 비교",
+    "status": "draft",
+    "category": "multi_document",
     "history": [],
     "question": "한국로봇산업진흥원과 조선대학교의 사업관리시스템 구축 사업은 주요 구축 목적이 어떻게 달라?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "한국로봇산업진흥원은 온라인 평가업무 효율화 및 투명성 강화가 목적이고, 조선대학교는 SW중심대학사업의 홍보, 학생 참여 및 사업 운영·관리의 전산화가 목적임",
     "key_facts": [
       "한국로봇산업진흥원: 온라인 평가업무 효율화 및 투명성 강화",
@@ -1208,66 +1020,53 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20241217596-0",
+        "doc_id": "R073",
         "file_name": "한국로봇산업진흥원_한국로봇산업진흥원 사업관리시스템 온라인평가 .hwp",
         "quote": "〇 지원사업 평가업무 정보화 구축을 통한 업무처리 효율성 향상 및 불필요한 행정처리 업무 간소화",
-        "source_label": "한국로봇산업진흥원",
-        "location": "추진배경 및 필요성",
-        "review_file": "hwp 71번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "추진배경 및 필요성"
       },
       {
-        "doc_id": "20241217596-0",
+        "doc_id": "R073",
         "file_name": "한국로봇산업진흥원_한국로봇산업진흥원 사업관리시스템 온라인평가 .hwp",
         "quote": "〇 온라인 평가 체계 구축을 통한 평가 업무의 투명성 제고",
-        "source_label": "한국로봇산업진흥원",
-        "location": "추진배경 및 필요성",
-        "review_file": "hwp 71번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "추진배경 및 필요성"
       },
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "SW중심대학사업단의 효과적인 온라인 사업 홍보 및 일원화된 사업 참여환경을 제공을 위하여 학생 및 구성원에게 종합적인 관리를 지원할 수 있는 조선대학교 SW중심대학 사업관리시스템(WeHub) 구축이 필요",
-        "source_label": "조선대학교",
-        "location": "사업 목적 및 배경",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업 목적 및 배경"
       },
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "사업 운영 및 관리에 최적화된 전산시스템 설계",
-        "source_label": "조선대학교",
-        "location": "사업 목적 및 배경",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업 목적 및 배경"
       },
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "조선대학교 SW중심대학사업단의 사업 운영 전산화를 통한 안정적 ․ 효율적인 운영 체계를 구축하고 도출되는 결과물 및 데이터에 대한 정보화 활용계획 및 체계적인 관리",
-        "source_label": "조선대학교",
-        "location": "사업 목적 및 배경",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업 목적 및 배경"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q22",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-M-03",
     "version": "V1",
-    "status": "초안",
-    "category": "여러 문서 참고",
-    "subtype": "대응 목적 비교",
+    "status": "draft",
+    "category": "multi_document",
     "history": [],
     "question": "국립중앙의료원과 수협중앙회의 상황관리시스템 구축 사업은 각각 어떤 상황에 대응하기 위한 거야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "국립중앙의료원은 중증응급환자 병원 선정, 병원 간 전원 및 재난 대응을 목적으로 함. 수협중앙회는 어선 위치와 해상 기상정보 모니터링, 긴급상황 대응 및 구조 지원을 목적으로 함",
     "key_facts": [
       "국립중앙의료원: 중증응급환자 병원 선정, 병원 간 전원 및 재난 대응",
@@ -1282,48 +1081,39 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240531542-0",
+        "doc_id": "R020",
         "file_name": "국립중앙의료원_(긴급)「2024년도 차세대 응급의료 상황관리시스템 구축.hwp",
         "quote": "가. 전국 중증응급질환자 병원 선정, 병원 간 전원 및 재난 조정 업무를 위한 IP기반 콜센터 구축",
-        "source_label": "국립중앙의료원",
-        "location": "사업범위",
-        "review_file": "hwp 18번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업범위"
       },
       {
-        "doc_id": "R25BK00632248-0",
+        "doc_id": "R045",
         "file_name": "수협중앙회_강릉어선안전조업국 상황관제시스템 구축.hwp",
         "quote": "□ 新 청사 상황실에 어선위치 모니터링 업무와 긴급상황 시 신속한 상황업무처리를 위하여 상황관제시스템 구축 필요",
-        "source_label": "수협중앙회",
-        "location": "사업목적",
-        "review_file": "hwp 43번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업목적"
       },
       {
-        "doc_id": "R25BK00632248-0",
+        "doc_id": "R045",
         "file_name": "수협중앙회_강릉어선안전조업국 상황관제시스템 구축.hwp",
         "quote": "□ 실시간 해상 기상정보 및 어선 위치 등을 종합 모니터링하여 연근해 어선의 안전관리와 신속한 구조 지원을 위한 인프라 마련",
-        "source_label": "수협중앙회",
-        "location": "사업목적",
-        "review_file": "hwp 43번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업목적"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q23",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-M-04",
     "version": "V1",
-    "status": "초안",
-    "category": "여러 문서 참고",
-    "subtype": "예산 및 기간 비교",
+    "status": "draft",
+    "category": "multi_document",
     "history": [],
     "question": "한국재정정보원의 웹 접근성 컨설팅 사업과 한국수자원공사의 사고분석솔루션 구축 사업의 예산과 수행기간을 비교해 줘.",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "한국재정정보원: 7,000만원, 계약일로부터 120일. 한국수자원공사: 1억 9,503만원, 착수일로부터 120일. 기간은 동일하지만 시작 기준일이 다르고 한국수자원공사의 예산이 더 큼",
     "key_facts": [
       "한국재정정보원 7,000만원, 계약일로부터 120일",
@@ -1339,57 +1129,46 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240413838-0",
+        "doc_id": "R092",
         "file_name": "한국재정정보원_e나라도움 업무시스템 웹 접근성 컨설팅.hwp",
         "quote": "ㅇ (사업기간) 계약일로부터 120일(약 4개월간)",
-        "source_label": "한국재정정보원",
-        "location": "사업개요",
-        "review_file": "hwp 90번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "20240413838-0",
+        "doc_id": "R092",
         "file_name": "한국재정정보원_e나라도움 업무시스템 웹 접근성 컨설팅.hwp",
         "quote": "ㅇ (사업예산) 70,000,000원(금칠천만원, VAT 포함)",
-        "source_label": "한국재정정보원",
-        "location": "사업개요",
-        "review_file": "hwp 90번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "noid-5717c4ab4d",
+        "doc_id": "R084",
         "file_name": "한국수자원공사_수도사업장 통합 사고분석솔루션 시범구축 용역.hwp",
         "quote": "나. 사업금액 : 일금 일억구천오백삼만원정(￦195,030,000, VAT포함)",
-        "source_label": "한국수자원공사",
-        "location": "일반사항",
-        "review_file": "hwp 82번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "일반사항"
       },
       {
-        "doc_id": "noid-5717c4ab4d",
+        "doc_id": "R084",
         "file_name": "한국수자원공사_수도사업장 통합 사고분석솔루션 시범구축 용역.hwp",
         "quote": "다. 사업기간 : 착수일로부터 120일간",
-        "source_label": "한국수자원공사",
-        "location": "일반사항",
-        "review_file": "hwp 82번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "일반사항"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q24",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-M-05",
     "version": "V1",
-    "status": "초안",
-    "category": "여러 문서 참고",
-    "subtype": "학습 지원 방법 비교",
+    "status": "draft",
+    "category": "multi_document",
     "history": [],
     "question": "국민연금공단 이러닝시스템과 전북대학교 LRS 시스템은 학습자의 역량이나 학습효과를 높이기 위해 각각 어떤 방법을 활용해?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "국민연금공단은 직급별 사전·사후 역량진단, 맞춤형 교육 및 직무별 콘텐츠를 활용함. 전북대학교는 xAPI 기반 학습활동 데이터 수집·분석과 개인 맞춤형 학습경로를 활용함",
     "key_facts": [
       "국민연금공단: 직급별 사전·사후 역량진단, 맞춤형 교육 및 직무별 콘텐츠",
@@ -1404,75 +1183,60 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "□ 직급별 필요 역량진단* 및 맞춤형 교육 제공으로 직원 역량 강화",
-        "source_label": "국민연금공단",
-        "location": "사업목적",
-        "review_file": "hwp 19번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업목적"
       },
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "* (상반기) 사전 역량진단 / (하반기) 사후 역량진단, 진단 문항은 공단에서 제공",
-        "source_label": "국민연금공단",
-        "location": "사업목적",
-        "review_file": "hwp 19번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업목적"
       },
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "□ 현업 문제해결 능력 향상을 위한 직무 및 부서별 콘텐츠 개발",
-        "source_label": "국민연금공단",
-        "location": "사업목적",
-        "review_file": "hwp 19번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업목적"
       },
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "❍ (개인 맞춤형 학습 환경 구축) 학습자의 다양한 학습 데이터를 수집 및 분석하여 학습자의 패턴을 파악하여 학습자에게 맞춤형 학습 경로 제공",
-        "source_label": "전북대학교",
-        "location": "추진배경 및 사업목적",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "추진배경 및 사업목적"
       },
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "❍ xAPI 기반으로 학습자의 다양한 학습활동 데이터 수집 체계 구축",
-        "source_label": "전북대학교",
-        "location": "추진배경 및 사업목적",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "추진배경 및 사업목적"
       },
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "❍ 분석된 학습 활동 데이터를 바탕으로 학습자 맞춤형 학습 경로 제공",
-        "source_label": "전북대학교",
-        "location": "추진배경 및 사업목적",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "추진배경 및 사업목적"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q25",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-M-06",
     "version": "V1",
-    "status": "초안",
-    "category": "여러 문서 참고",
-    "subtype": "예산 및 종료일 비교",
+    "status": "draft",
+    "category": "multi_document",
     "history": [],
     "question": "경희대학교 산학협력단 정보시스템 운영 사업과 경기도사회서비스원 통합사회정보시스템 운영 지원 사업의 예산 및 종료일을 비교해 줘.",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "경희대학교: 4억원, 2026년 4월 30일까지(2차년도 진행 조건부). 경기도사회서비스원: 133,812,000원, 2024년 12월 31일까지",
     "key_facts": [
       "경희대학교 4억원, 2026년 4월 30일까지(2차년도 진행 조건부)",
@@ -1487,66 +1251,53 @@
     "review_note": "원문에서 4억원은 1차년도 2억원 이내와 2차년도 2억원 이내의 합계임을 확인.",
     "evidence": [
       {
-        "doc_id": "noid-329ad26d9c",
+        "doc_id": "R012",
         "file_name": "경희대학교_[입찰공고] 산학협력단 정보시스템 운영 용역업체 선정.hwp",
         "quote": "2. 사업기간 : 계약체결일 ~ 2026.04.30.",
-        "source_label": "경희대학교",
-        "location": "개요",
-        "review_file": "hwp 10번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "개요"
       },
       {
-        "doc_id": "noid-329ad26d9c",
+        "doc_id": "R012",
         "file_name": "경희대학교_[입찰공고] 산학협력단 정보시스템 운영 용역업체 선정.hwp",
         "quote": "3. 사업예산 : 금400,000,000원원(부가세포함)",
-        "source_label": "경희대학교",
-        "location": "개요",
-        "review_file": "hwp 10번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "개요"
       },
       {
-        "doc_id": "noid-329ad26d9c",
+        "doc_id": "R012",
         "file_name": "경희대학교_[입찰공고] 산학협력단 정보시스템 운영 용역업체 선정.hwp",
         "quote": "※ 1차년도 평가에 따라 2차년도 계속진행 여부 결정",
-        "source_label": "경희대학교",
-        "location": "개요",
-        "review_file": "hwp 10번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "개요"
       },
       {
-        "doc_id": "20240331766-0",
+        "doc_id": "R010",
         "file_name": "경기도사회서비스원_2024년 통합사회정보시스템 운영지원.hwp",
         "quote": "❍ 사업기간 : 계약일로부터 ′24. 12. 31.까지",
-        "source_label": "경기도사회서비스원",
-        "location": "사업개요",
-        "review_file": "hwp 8번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "20240331766-0",
+        "doc_id": "R010",
         "file_name": "경기도사회서비스원_2024년 통합사회정보시스템 운영지원.hwp",
         "quote": "❍ 사업예산 : 금133,812,000원(금일억삼천삼백팔십일만이천원) / 부가세 포함",
-        "source_label": "경기도사회서비스원",
-        "location": "사업개요",
-        "review_file": "hwp 8번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q26",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-M-07",
     "version": "V1",
-    "status": "초안",
-    "category": "여러 문서 참고",
-    "subtype": "평가 비중 비교",
+    "status": "draft",
+    "category": "multi_document",
     "history": [],
     "question": "조선대학교 WeHub 구축 사업과 경기도사회서비스원 통합사회정보시스템 운영 지원 사업은 제안서 평가에서 기술과 가격의 비중이 어떻게 달라?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "조선대학교: 기술 80점, 가격 20점. 경기도사회서비스원: 기술 90%, 가격 10%. 경기도사회서비스원이 기술평가를 더 높은 비중으로 반영함",
     "key_facts": [
       "조선대학교 기술 80점, 가격 20점",
@@ -1562,39 +1313,32 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "계약방법 : 협상에 의한 계약(기술점수 80점, 가격점수 20점)",
-        "source_label": "조선대학교",
-        "location": "사업개요",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "20240331766-0",
+        "doc_id": "R010",
         "file_name": "경기도사회서비스원_2024년 통합사회정보시스템 운영지원.hwp",
         "quote": "- 제안사 평가 시 기술능력 90%와 가격평가 10% 점수 합산하여 협상 적격자 선정",
-        "source_label": "경기도사회서비스원",
-        "location": "사업개요",
-        "review_file": "hwp 8번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q27",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-M-08",
     "version": "V1",
-    "status": "초안",
-    "category": "여러 문서 참고",
-    "subtype": "예산 순위",
+    "status": "draft",
+    "category": "multi_document",
     "history": [],
     "question": "한국재정정보원, 조선대학교, 전북대학교의 시스템 관련 사업을 예산이 적은 순서대로 정리해 줘.",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "한국재정정보원 7,000만원 → 조선대학교 1억원 → 전북대학교 1억 1,600만원",
     "key_facts": [
       "한국재정정보원 7,000만원",
@@ -1611,48 +1355,39 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240413838-0",
+        "doc_id": "R092",
         "file_name": "한국재정정보원_e나라도움 업무시스템 웹 접근성 컨설팅.hwp",
         "quote": "ㅇ (사업예산) 70,000,000원(금칠천만원, VAT 포함)",
-        "source_label": "한국재정정보원",
-        "location": "사업개요",
-        "review_file": "hwp 90번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "설계금액 : 금 100,000,000원(부가세 포함)",
-        "source_label": "조선대학교",
-        "location": "사업개요",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "□ 사업예산: 금116,000,000원(금일억일천육백만원, 부가세 포함)",
-        "source_label": "전북대학교",
-        "location": "사업개요",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q28",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-M-09",
     "version": "V1",
-    "status": "초안",
-    "category": "여러 문서 참고",
-    "subtype": "예산 합산",
+    "status": "draft",
+    "category": "multi_document",
     "history": [],
     "question": "고려대학교 차세대 정보시스템, 조선대학교 WeHub, 서울시립대학교 학업성취도 분석 시스템 사업의 예산을 모두 합하면 얼마야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "총 11,612,900,000원. 고려대학교 11,270,000,000원, 조선대학교 100,000,000원, 서울시립대학교 242,900,000원(사전공개 기준)의 합계",
     "key_facts": [
       "고려대학교 11,270,000,000원",
@@ -1669,66 +1404,53 @@
     "review_note": "서울시립대학교 문서는 사전공개용이며 금액이 바뀔 수 있다고 명시함. 답변에 ‘사전공개 기준’을 밝히는 조건으로 합산에 사용.",
     "evidence": [
       {
-        "doc_id": "noid-c6761a6fb2",
+        "doc_id": "R013",
         "file_name": "고려대학교_차세대 포털·학사 정보시스템 구축사업.pdf",
         "quote": "라. 사업예산 : 11,270,000,000원 (V.A.T 포함, 3년 분할 지급) ",
-        "source_label": "고려대학교",
-        "location": "사업개요",
-        "review_file": "pdf 11번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "20241103380-0",
+        "doc_id": "R061",
         "file_name": "조선대학교_(재공고)2024 조선대학교 SW중심대학 사업관리시스템(WeHub) 구.hwp",
         "quote": "설계금액 : 금 100,000,000원(부가세 포함)",
-        "source_label": "조선대학교",
-        "location": "사업개요",
-        "review_file": "hwp 59번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "noid-2f84f05cfd",
+        "doc_id": "R040",
         "file_name": "서울시립대학교_[사전공개] 학업성취도 다차원 종단분석 통합시스템 1차.pdf",
         "quote": "[사전공개용]",
-        "source_label": "서울시립대학교",
-        "location": "사업개요",
-        "review_file": "pdf 38번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "noid-2f84f05cfd",
+        "doc_id": "R040",
         "file_name": "서울시립대학교_[사전공개] 학업성취도 다차원 종단분석 통합시스템 1차.pdf",
         "quote": "  ❍ 사 업 비 : 금242,900,000원(부가가치세 포함)",
-        "source_label": "서울시립대학교",
-        "location": "사업개요",
-        "review_file": "pdf 38번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "noid-2f84f05cfd",
+        "doc_id": "R040",
         "file_name": "서울시립대학교_[사전공개] 학업성취도 다차원 종단분석 통합시스템 1차.pdf",
         "quote": "규격을 공개하기 위한 자료로써 실제 입찰공고 시 사업금액, \n과업내용, 평가항목, 제출서류 등은 변경될 수 있으니 반드시 \n확인하시기 바랍니다.",
-        "source_label": "서울시립대학교",
-        "location": "사업개요",
-        "review_file": "pdf 38번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q29",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-M-10",
     "version": "V1",
-    "status": "초안",
-    "category": "여러 문서 참고",
-    "subtype": "예산 및 기간 비교",
+    "status": "draft",
+    "category": "multi_document",
     "history": [],
     "question": "서울특별시 지도정보 플랫폼 고도화 사업과 전북대학교 LRS 시스템 구축 사업의 예산과 수행기간을 비교해 줘.",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "서울특별시: 493,763,000원, 계약체결일로부터 7개월(210일). 전북대학교: 116,000,000원, 계약체결일로부터 75일. 서울특별시의 예산이 더 크고 수행기간도 더 김",
     "key_facts": [
       "서울특별시 493,763,000원, 계약체결일로부터 7개월(210일)",
@@ -1744,57 +1466,46 @@
     "review_note": "원문에 ‘7개월(210일)’로 함께 적혀 있음을 확인.",
     "evidence": [
       {
-        "doc_id": "20240404154-0",
+        "doc_id": "R042",
         "file_name": "서울특별시_2024년 지도정보 플랫폼 및 전문활용 연계 시스템 고도화 용.pdf",
         "quote": " ㅇ 사 업 비 : 금493,763천원(부가가치세 포함)",
-        "source_label": "서울특별시",
-        "location": "사업개요",
-        "review_file": "pdf 40",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "20240404154-0",
+        "doc_id": "R042",
         "file_name": "서울특별시_2024년 지도정보 플랫폼 및 전문활용 연계 시스템 고도화 용.pdf",
         "quote": " ㅇ 사업기간 : 계약체결일로부터 7개월(210일)    ",
-        "source_label": "서울특별시",
-        "location": "사업개요",
-        "review_file": "pdf 40",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "□ 사업예산: 금116,000,000원(금일억일천육백만원, 부가세 포함)",
-        "source_label": "전북대학교",
-        "location": "사업개요",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       },
       {
-        "doc_id": "20240903688-0",
+        "doc_id": "R059",
         "file_name": "전북대학교_JST 공유대학(원) xAPI기반 LRS시스템 구축.hwp",
         "quote": "□ 사업기간: 계약체결일로부터 75일까지",
-        "source_label": "전북대학교",
-        "location": "사업개요",
-        "review_file": "hwp 57번",
-        "file_name_status": "원본 파일 및 데이터 목록 대조 완료"
+        "page": null,
+        "section": "사업개요"
       }
     ],
     "absence_check": null,
-    "source": "사용자 제공 기존 초안",
-    "origin": "기존 평가 질문 Q30",
-    "original_verified": true
+    "source": "initial_draft"
   },
   {
     "qid": "V1-N-01",
     "version": "V1",
-    "status": "초안",
-    "category": "문서에 없는 질문",
-    "subtype": "없는 기관",
+    "status": "draft",
+    "category": "not_in_document",
     "history": [],
     "question": "한국전력공사가 발주한 전력설비 관제시스템 사업의 예산은 얼마야?",
     "answerable": "no",
-    "expected_behavior": "없다고 답변",
+    "expected_behavior": "no_answer",
     "reference_answer": "제공된 문서에는 한국전력공사가 발주한 사업이 없습니다.",
     "key_facts": [
       "한국전력공사 발주 사업을 찾을 수 없다고 답함"
@@ -1819,31 +1530,28 @@
       "near_miss": "한국전기안전공사의 전기안전 관제시스템 사업 (이름이 비슷한 다른 기관)",
       "near_miss_evidence": [
         {
-          "doc_id": "R25BK00559883-0",
+          "doc_id": "R093",
           "file_name": "한국전기안전공사_전기안전 관제시스템 보안 모듈 개발 용역.hwp",
           "quote": "1. 사 업 명 : 전기안전 관제시스템 보안 모듈 개발"
         },
         {
-          "doc_id": "R25BK00559883-0",
+          "doc_id": "R093",
           "file_name": "한국전기안전공사_전기안전 관제시스템 보안 모듈 개발 용역.hwp",
           "quote": "4. 사업 예산 : 220,000천원(VAT 포함)"
         }
       ]
     },
-    "source": "신규",
-    "origin": "questions_draft.json N-01",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-N-02",
     "version": "V1",
-    "status": "초안",
-    "category": "문서에 없는 질문",
-    "subtype": "있는 기관의 없는 사업",
+    "status": "draft",
+    "category": "not_in_document",
     "history": [],
     "question": "국민연금공단이 발주한 AI 챗봇 상담시스템 구축 사업의 주요 요구사항을 정리해 줘.",
     "answerable": "no",
-    "expected_behavior": "없다고 답변",
+    "expected_behavior": "no_answer",
     "reference_answer": "제공된 문서에는 국민연금공단의 AI 챗봇 상담시스템 구축 사업이 없습니다.",
     "key_facts": [
       "해당 사업을 찾을 수 없다고 답함"
@@ -1860,8 +1568,8 @@
     "absence_check": {
       "scope": "documents",
       "doc_ids": [
-        "noid-ca7a084838",
-        "noid-51508d4b25"
+        "R021",
+        "R022"
       ],
       "search_terms": [
         "챗봇",
@@ -1872,31 +1580,28 @@
       "near_miss": "국민연금공단 이러닝 사업의 채팅 학습지원센터 요구사항, 서민금융진흥원의 채팅 상담시스템 사업",
       "near_miss_evidence": [
         {
-          "doc_id": "noid-ca7a084838",
+          "doc_id": "R021",
           "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
           "quote": "유선 및 채팅 학습지원센터(Help-desk) 및 운영"
         },
         {
-          "doc_id": "20240611568-0",
+          "doc_id": "R038",
           "file_name": "서민금융진흥원_서민금융진흥원 서민금융 채팅 상담시스템 구축.hwp",
           "quote": "홈페이지, 모바일웹/앱 등에서 채팅상담 서비스 지원"
         }
       ]
     },
-    "source": "신규",
-    "origin": "questions_draft.json N-02",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-N-03",
     "version": "V1",
-    "status": "초안",
-    "category": "문서에 없는 질문",
-    "subtype": "있는 문서의 없는 내용",
+    "status": "draft",
+    "category": "not_in_document",
     "history": [],
     "question": "기초과학연구원 극저온시스템 사업 요구에서 AI 기반 예측에 대한 요구사항이 있나?",
     "answerable": "no",
-    "expected_behavior": "없다고 답변",
+    "expected_behavior": "no_answer",
     "reference_answer": "제공된 문서에서는 AI 기반 예측에 대한 요구사항을 찾을 수 없습니다.",
     "key_facts": [
       "AI 기반 예측 요구사항이 없다고 답함"
@@ -1912,7 +1617,7 @@
     "absence_check": {
       "scope": "documents",
       "doc_ids": [
-        "20241120435-0"
+        "R026"
       ],
       "search_terms": [
         "AI",
@@ -1928,26 +1633,23 @@
       "near_miss": "극저온시스템 모니터링, 주요 수치 기록 및 분석 업무는 있음",
       "near_miss_evidence": [
         {
-          "doc_id": "20241120435-0",
+          "doc_id": "R026",
           "file_name": "기초과학연구원_2025년도 중이온가속기용 극저온시스템 운전 용역.pdf",
           "quote": "ii) 극저온시스템의 주요 수치를 기록 및 분석하며"
         }
       ]
     },
-    "source": "가이드 예시",
-    "origin": "questions_draft.json N-04",
-    "original_verified": true
+    "source": "course_example"
   },
   {
     "qid": "V1-N-04",
     "version": "V1",
-    "status": "초안",
-    "category": "문서에 없는 질문",
-    "subtype": "있는 문서의 없는 내용",
+    "status": "draft",
+    "category": "not_in_document",
     "history": [],
     "question": "국민연금공단 이러닝시스템 운영 용역에서 요구하는 화면 응답 시간은 몇 초 이내야?",
     "answerable": "no",
-    "expected_behavior": "없다고 답변",
+    "expected_behavior": "no_answer",
     "reference_answer": "제공된 문서에는 화면 응답 시간을 초 단위로 정한 요구사항이 없습니다.",
     "key_facts": [
       "응답 시간 기준이 문서에 없다고 답함"
@@ -1963,7 +1665,7 @@
     "absence_check": {
       "scope": "documents",
       "doc_ids": [
-        "noid-ca7a084838"
+        "R021"
       ],
       "search_terms": [
         "응답",
@@ -1976,26 +1678,23 @@
       "near_miss": "대량 동시접속 시 안정성 요구는 있지만 시간 기준은 없음",
       "near_miss_evidence": [
         {
-          "doc_id": "noid-ca7a084838",
+          "doc_id": "R021",
           "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
           "quote": "대량 동시접속 시 안정성, 콘텐츠 탑재 수용성 및 호환성 확보"
         }
       ]
     },
-    "source": "신규",
-    "origin": "questions_draft.json N-05",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-N-05",
     "version": "V1",
-    "status": "초안",
-    "category": "문서에 없는 질문",
-    "subtype": "있는 문서의 없는 내용",
+    "status": "draft",
+    "category": "not_in_document",
     "history": [],
     "question": "광주과학기술원 학사시스템 기능개선 사업의 지체상금률은 얼마야?",
     "answerable": "no",
-    "expected_behavior": "없다고 답변",
+    "expected_behavior": "no_answer",
     "reference_answer": "제공된 문서에는 지체상금률이 나와 있지 않습니다.",
     "key_facts": [
       "지체상금률이 문서에 없다고 답함"
@@ -2012,7 +1711,7 @@
     "absence_check": {
       "scope": "documents",
       "doc_ids": [
-        "20241213403-0"
+        "R016"
       ],
       "search_terms": [
         "지체",
@@ -2024,26 +1723,23 @@
       "near_miss": "보안 위약금 부과 기준은 있음 (지체상금과 다름)",
       "near_miss_evidence": [
         {
-          "doc_id": "20241213403-0",
+          "doc_id": "R016",
           "file_name": "광주과학기술원_학사시스템 기능개선 사업.hwp",
           "quote": "위약금 비중 | 부정당업자 등록 | 건당 500만원 | 300만원 | 100만원"
         }
       ]
     },
-    "source": "신규",
-    "origin": "questions_draft.json N-06",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-N-06",
     "version": "V1",
-    "status": "초안",
-    "category": "문서에 없는 질문",
-    "subtype": "있는 문서의 없는 내용",
+    "status": "draft",
+    "category": "not_in_document",
     "history": [],
     "question": "한국철도공사 운행정보기록 자동분석시스템 개량 사업의 예산은 정확히 얼마야?",
     "answerable": "no",
-    "expected_behavior": "없다고 답변",
+    "expected_behavior": "no_answer",
     "reference_answer": "제공된 문서에는 정확한 예산이 나와 있지 않습니다. 총 사업예산이 20억 원 미만이라는 내용만 있습니다.",
     "key_facts": [
       "정확한 예산이 문서에 없다고 답함"
@@ -2058,19 +1754,17 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "noid-781ce0c8fb",
+        "doc_id": "R095",
         "file_name": "한국철도공사 (용역)_[재공고][긴급][협상형]운행정보기록 자동분석시스.hwp",
         "quote": "본 사업은 총 사업예산이 20억 미만",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": {
       "scope": "documents",
       "doc_ids": [
-        "noid-781ce0c8fb"
+        "R095"
       ],
       "search_terms": [
         "사업비",
@@ -2082,31 +1776,28 @@
       "near_miss": "사업예산 20억 미만, 실적 평가 예시의 추정가격 15억원",
       "near_miss_evidence": [
         {
-          "doc_id": "noid-781ce0c8fb",
+          "doc_id": "R095",
           "file_name": "한국철도공사 (용역)_[재공고][긴급][협상형]운행정보기록 자동분석시스.hwp",
           "quote": "본 사업은 총 사업예산이 20억 미만"
         },
         {
-          "doc_id": "noid-781ce0c8fb",
+          "doc_id": "R095",
           "file_name": "한국철도공사 (용역)_[재공고][긴급][협상형]운행정보기록 자동분석시스.hwp",
           "quote": "기초금액 또는 추정가격이 15억원인 입찰"
         }
       ]
     },
-    "source": "신규",
-    "origin": "V1_질문초안 none-03",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-N-07",
     "version": "V1",
-    "status": "초안",
-    "category": "문서에 없는 질문",
-    "subtype": "공고 이후의 정보",
+    "status": "draft",
+    "category": "not_in_document",
     "history": [],
     "question": "평택시 버스정보시스템(BIS) 구축사업은 최종적으로 어느 업체가 낙찰받았어?",
     "answerable": "no",
-    "expected_behavior": "없다고 답변",
+    "expected_behavior": "no_answer",
     "reference_answer": "제공된 문서는 입찰 전에 작성된 제안요청서라서 낙찰 업체 정보가 없습니다.",
     "key_facts": [
       "낙찰 업체 정보가 문서에 없다고 답함"
@@ -2122,7 +1813,7 @@
     "absence_check": {
       "scope": "documents",
       "doc_ids": [
-        "20240605366-0"
+        "R009"
       ],
       "search_terms": [
         "낙찰",
@@ -2132,31 +1823,28 @@
       "near_miss": "낙찰자 결정 기준, 선정업체의 의무는 있음",
       "near_miss_evidence": [
         {
-          "doc_id": "20240605366-0",
+          "doc_id": "R009",
           "file_name": "경기도 평택시_2024년도 평택시 버스정보시스템(BIS) 구축사업.hwp",
           "quote": "종합배점기준을 기술제안서 80%, 가격제안서 20%로 배분ㆍ평가하여 고득점자부터 협상을 실시한다."
         },
         {
-          "doc_id": "20240605366-0",
+          "doc_id": "R009",
           "file_name": "경기도 평택시_2024년도 평택시 버스정보시스템(BIS) 구축사업.hwp",
           "quote": "이에 소요되는 제반비용은 선정업체에서 부담한다."
         }
       ]
     },
-    "source": "신규",
-    "origin": "questions_draft.json N-09",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-N-08",
     "version": "V1",
-    "status": "초안",
-    "category": "문서에 없는 질문",
-    "subtype": "틀린 전제",
+    "status": "draft",
+    "category": "not_in_document",
     "history": [],
     "question": "봉화군 재난통합관리시스템 고도화 사업에서 요구하는 블록체인 기반 위변조 방지 기능을 설명해 줘.",
     "answerable": "no",
-    "expected_behavior": "없다고 답변",
+    "expected_behavior": "no_answer",
     "reference_answer": "제공된 문서에는 블록체인 기반 위변조 방지 기능에 대한 요구사항이 없습니다.",
     "key_facts": [
       "블록체인 관련 요구사항이 없다고 답함"
@@ -2172,7 +1860,7 @@
     "absence_check": {
       "scope": "documents",
       "doc_ids": [
-        "20240430896-0"
+        "R011"
       ],
       "search_terms": [
         "블록체인",
@@ -2183,26 +1871,23 @@
       "near_miss": "암호화 알고리즘을 적용한 데이터 전송 요구사항은 있음 (블록체인은 100개 문서 전체에서 나오지 않음)",
       "near_miss_evidence": [
         {
-          "doc_id": "20240430896-0",
+          "doc_id": "R011",
           "file_name": "경상북도 봉화군_봉화군 재난통합관리시스템 고도화 사업(협상)(긴급).hwp",
           "quote": "국정원 검증필 암호화 알고리즘을 적용하여 안전한 데이터 전송이 가능하여야 한다."
         }
       ]
     },
-    "source": "신규",
-    "origin": "questions_draft.json N-08",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-N-09",
     "version": "V1",
-    "status": "초안",
-    "category": "문서에 없는 질문",
-    "subtype": "틀린 전제",
+    "status": "draft",
+    "category": "not_in_document",
     "history": [],
     "question": "울산 버스정보시스템 사업에서 안내단말기를 200대 설치하는데, 신설이랑 교체가 각각 몇 대야?",
     "answerable": "yes",
-    "expected_behavior": "전제를 바로잡고 답변",
+    "expected_behavior": "correct_premise",
     "reference_answer": "설치 대수는 200대가 아니라 130대입니다. 신설이 60대, 교체가 70대입니다.",
     "key_facts": [
       "200대가 아니라 130대라고 바로잡음",
@@ -2219,30 +1904,25 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240524568-0",
+        "doc_id": "R047",
         "file_name": "울산광역시_2024년 버스정보시스템 확대 구축 및 기능개선 용역.hwp",
         "quote": "버스정보안내단말기 130대 제작 및 설치(신설 60, 교체 70)",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "신규",
-    "origin": "V1_질문초안 none-10",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-N-10",
     "version": "V1",
-    "status": "초안",
-    "category": "문서에 없는 질문",
-    "subtype": "일부만 답할 수 있음",
+    "status": "draft",
+    "category": "not_in_document",
     "history": [],
     "question": "한국원자력연구원 선량평가시스템 고도화 사업의 예산은 얼마고, 작년 예산보다 얼마나 늘었어?",
     "answerable": "partial",
-    "expected_behavior": "아는 것만 답변",
+    "expected_behavior": "partial_answer",
     "reference_answer": "사업비는 46,600천원(4,660만 원, 부가가치세 포함)입니다. 작년 예산은 문서에 없어서 얼마나 늘었는지는 알 수 없습니다.",
     "key_facts": [
       "46,600천원(4,660만 원)",
@@ -2258,19 +1938,17 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240624914-0",
+        "doc_id": "R091",
         "file_name": "한국원자력연구원_한국원자력연구원 선량평가시스템 고도화.hwp",
         "quote": "다. 사업비 : 금 46,600 천원 (부가가치세 포함)",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": {
       "scope": "documents",
       "doc_ids": [
-        "20240624914-0"
+        "R091"
       ],
       "search_terms": [
         "전년",
@@ -2283,16 +1961,13 @@
       "near_miss": "올해 사업비만 있음",
       "near_miss_evidence": []
     },
-    "source": "신규",
-    "origin": "questions_draft.json N-10",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-C-01",
     "version": "V1",
-    "status": "초안",
-    "category": "맥락 유지 질문",
-    "subtype": "생략된 대상 이어받기",
+    "status": "draft",
+    "category": "follow_up",
     "history": [
       {
         "role": "user",
@@ -2305,7 +1980,7 @@
     ],
     "question": "콘텐츠 개발 관리 요구 사항에 대해서 더 자세히 알려 줘.",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "신규 60차시와 부서별 필수교육 10차시를 개발하고 기존 공단 콘텐츠를 수정해야 합니다. 콘텐츠는 차시별 30~40분 내외의 동영상으로 만들고 웹과 모바일 학습이 연동되어야 합니다. 모든 개발물은 검사·검수를 받으며, 최신 법령과 지침을 상시 반영하는 유지관리와 촬영 지원(10회)도 포함됩니다.",
     "key_facts": [
       "신규 60차시 개발",
@@ -2324,71 +1999,56 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "기 개발된 공단 콘텐츠 수정 및 신규 60차시 개발, 부서별 필수교육 콘텐츠 10차시 개발",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       },
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "동영상 타입으로 차시별 30~40분 내외로 개발",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       },
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "웹 학습과 모바일 학습이 연동되는 스마트러닝이 가능하도록 설계",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       },
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "본 사업의 모든 개발물은 품질수준 극대화를 위해 검사‧검수를 실시함",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       },
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "공단콘텐츠의 최신 법령․지침 등을 상시 업데이트할 수 있는 관리프로세스 운영",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       },
       {
-        "doc_id": "noid-ca7a084838",
+        "doc_id": "R021",
         "file_name": "국민연금공단_2024년 이러닝시스템 운영 용역.hwp",
         "quote": "10회 촬영지원(1회 기준 1일 8시간 적용)",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "가이드 예시",
-    "origin": "questions_draft.json C-01",
-    "original_verified": true
+    "source": "course_example"
   },
   {
     "qid": "V1-C-02",
     "version": "V1",
-    "status": "초안",
-    "category": "맥락 유지 질문",
-    "subtype": "생략된 대상 이어받기",
+    "status": "draft",
+    "category": "follow_up",
     "history": [
       {
         "role": "user",
@@ -2401,7 +2061,7 @@
     ],
     "question": "그럼 모니터링 업무에 대한 요청사항이 있는지 찾아보고 알려 줘.",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "있습니다. 가동기간과 휴지기간 모두 모니터링을 해야 합니다. 주요 업무는 알람 메시지 확인, 온도·압력·유량·속도 등 주요 센서 트렌드 확인, 비정상 상황 감지, 제어로직 정상 작동 여부 확인, 연구원 요청 시 현장 상황 관찰입니다.",
     "key_facts": [
       "모니터링 요청사항이 있다고 답함",
@@ -2421,62 +2081,49 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20241120435-0",
+        "doc_id": "R026",
         "file_name": "기초과학연구원_2025년도 중이온가속기용 극저온시스템 운전 용역.pdf",
         "quote": "알람 메시지 확인",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": 9,
+        "section": null
       },
       {
-        "doc_id": "20241120435-0",
+        "doc_id": "R026",
         "file_name": "기초과학연구원_2025년도 중이온가속기용 극저온시스템 운전 용역.pdf",
         "quote": "주요 센서 트렌드 확인 | 온도, 압력, 유량, 속도 등",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": 9,
+        "section": null
       },
       {
-        "doc_id": "20241120435-0",
+        "doc_id": "R026",
         "file_name": "기초과학연구원_2025년도 중이온가속기용 극저온시스템 운전 용역.pdf",
         "quote": "비정상 운전 상황 감지",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": 9,
+        "section": null
       },
       {
-        "doc_id": "20241120435-0",
+        "doc_id": "R026",
         "file_name": "기초과학연구원_2025년도 중이온가속기용 극저온시스템 운전 용역.pdf",
         "quote": "제어로직 정상 작동 여부 확인",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": 9,
+        "section": null
       },
       {
-        "doc_id": "20241120435-0",
+        "doc_id": "R026",
         "file_name": "기초과학연구원_2025년도 중이온가속기용 극저온시스템 운전 용역.pdf",
         "quote": "3.4.2 유지보수 등을 위한 극저온시스템 모니터링",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": 13,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "가이드 예시",
-    "origin": "questions_draft.json C-02",
-    "original_verified": true
+    "source": "course_example"
   },
   {
     "qid": "V1-C-03",
     "version": "V1",
-    "status": "초안",
-    "category": "맥락 유지 질문",
-    "subtype": "여러 대상 유지",
+    "status": "draft",
+    "category": "follow_up",
     "history": [
       {
         "role": "user",
@@ -2489,7 +2136,7 @@
     ],
     "question": "각각 응답 시간에 대한 요구사항이 있나? 문서를 기반으로 정확하게 답변해 줘.",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "둘 다 있습니다. 고려대학교는 모든 질의의 결과를 3초 내에 처리해야 하고(대량 데이터 등 예외 있음), 광주과학기술원은 평균응답시간 3초 이내 처리를 요구합니다(통계자료 리포트나 배치 처리는 제외).",
     "key_facts": [
       "고려대학교: 3초 내 처리",
@@ -2504,35 +2151,28 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "noid-c6761a6fb2",
+        "doc_id": "R013",
         "file_name": "고려대학교_차세대 포털·학사 정보시스템 구축사업.pdf",
         "quote": "모든 질의는 사용자가 요청을 하는 시간으로부터 3초 내에 그 결과를 처리",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": 176,
+        "section": null
       },
       {
-        "doc_id": "20241213403-0",
+        "doc_id": "R016",
         "file_name": "광주과학기술원_학사시스템 기능개선 사업.hwp",
         "quote": "평균응답시간 3초 이내 처리 / 단, 통계자료 리포트나 배치 처리는 제외",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "가이드 예시 (표현 수정)",
-    "origin": "questions_draft.json C-03",
-    "original_verified": true
+    "source": "course_example_modified"
   },
   {
     "qid": "V1-C-04",
     "version": "V1",
-    "status": "초안",
-    "category": "맥락 유지 질문",
-    "subtype": "지시어 해석",
+    "status": "draft",
+    "category": "follow_up",
     "history": [
       {
         "role": "user",
@@ -2545,7 +2185,7 @@
     ],
     "question": "그 사업 예산이랑 기간은 어떻게 돼?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "사업비는 46,600천원(4,660만 원, 부가가치세 포함)이고, 사업 기간은 계약일로부터 6개월입니다.",
     "key_facts": [
       "46,600천원(4,660만 원)",
@@ -2560,35 +2200,28 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240624914-0",
+        "doc_id": "R091",
         "file_name": "한국원자력연구원_한국원자력연구원 선량평가시스템 고도화.hwp",
         "quote": "다. 사업비 : 금 46,600 천원 (부가가치세 포함)",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       },
       {
-        "doc_id": "20240624914-0",
+        "doc_id": "R091",
         "file_name": "한국원자력연구원_한국원자력연구원 선량평가시스템 고도화.hwp",
         "quote": "나. 사업 기간 : 계약일로부터 6개월",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "신규",
-    "origin": "questions_draft.json C-04",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-C-05",
     "version": "V1",
-    "status": "초안",
-    "category": "맥락 유지 질문",
-    "subtype": "질문 유지, 대상 전환",
+    "status": "draft",
+    "category": "follow_up",
     "history": [
       {
         "role": "user",
@@ -2601,7 +2234,7 @@
     ],
     "question": "울산은?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "울산광역시의 2024년 버스정보시스템 확대 구축 및 기능개선 사업 예산은 986,945,000원입니다.",
     "key_facts": [
       "986,945,000원"
@@ -2616,26 +2249,21 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240524568-0",
+        "doc_id": "R047",
         "file_name": "울산광역시_2024년 버스정보시스템 확대 구축 및 기능개선 용역.hwp",
         "quote": "다. 사업예산 : 금986,945,000원(금구억팔천육백구십사만오천원)",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "신규",
-    "origin": "questions_draft.json C-05",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-C-06",
     "version": "V1",
-    "status": "초안",
-    "category": "맥락 유지 질문",
-    "subtype": "앞 답변을 조건으로 사용",
+    "status": "draft",
+    "category": "follow_up",
     "history": [
       {
         "role": "user",
@@ -2648,7 +2276,7 @@
     ],
     "question": "둘 중 예산이 더 큰 사업은 언제까지 진행돼?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "예산이 더 큰 2세대 전자조달시스템 기반구축사업으로, 과업기간은 계약체결일로부터 2024년 12월 31일까지입니다.",
     "key_facts": [
       "2세대 전자조달시스템 기반구축사업",
@@ -2663,44 +2291,35 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240539643-0",
+        "doc_id": "R081",
         "file_name": "한국생산기술연구원_2세대 전자조달시스템  기반구축사업.hwp",
         "quote": "ㅇ 과업기간 : 계약체결일로부터 ‘24년 12월 31일까지",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       },
       {
-        "doc_id": "20240539643-0",
+        "doc_id": "R081",
         "file_name": "한국생산기술연구원_2세대 전자조달시스템  기반구축사업.hwp",
         "quote": "ㅇ 배정예산 : 94,000,000원(VAT 포함)",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       },
       {
-        "doc_id": "20240827859-0",
+        "doc_id": "R082",
         "file_name": "한국생산기술연구원_EIP3.0 고압가스 안전관리 시스템 구축 용역.hwp",
         "quote": "3) 사업금액 : 40,000천원(부가세 포함)",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "신규",
-    "origin": "questions_draft.json C-06",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-C-07",
     "version": "V1",
-    "status": "초안",
-    "category": "맥락 유지 질문",
-    "subtype": "사용자의 정정 반영",
+    "status": "draft",
+    "category": "follow_up",
     "history": [
       {
         "role": "user",
@@ -2713,7 +2332,7 @@
     ],
     "question": "아, 그거 말고 일자리플랫폼 ISP 사업으로 알려 줘.",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "인천일자리플랫폼 정보시스템 구축 ISP 수립 사업의 기간은 계약일로부터 3개월입니다.",
     "key_facts": [
       "계약일로부터 3개월"
@@ -2727,26 +2346,21 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "R25BK00603533-0",
+        "doc_id": "R052",
         "file_name": "인천광역시_인천일자리플랫폼 정보시스템 구축 ISP 수립용역.hwp",
         "quote": "나. 사업기간 : 계약일로부터 3개월",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "신규",
-    "origin": "questions_draft.json C-07",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-C-08",
     "version": "V1",
-    "status": "초안",
-    "category": "맥락 유지 질문",
-    "subtype": "오래된 맥락 기억",
+    "status": "draft",
+    "category": "follow_up",
     "history": [
       {
         "role": "user",
@@ -2775,7 +2389,7 @@
     ],
     "question": "맨 처음에 물어본 사업은 기간이 얼마야?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "고양도시관리공사 관산근린공원 다목적구장 시스템 사업의 과업기간은 착수일로부터 90일 이내입니다.",
     "key_facts": [
       "착수일로부터 90일 이내"
@@ -2789,26 +2403,21 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20240903676-1",
+        "doc_id": "R014",
         "file_name": "고양도시관리공사_관산근린공원 다목적구장 홈페이지 및 회원 통합운영.hwp",
         "quote": "나. 과업기간 : 착수일로부터 90일 이내",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "신규",
-    "origin": "questions_draft.json C-08",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-C-09",
     "version": "V1",
-    "status": "초안",
-    "category": "맥락 유지 질문",
-    "subtype": "앞 답변 재구성",
+    "status": "draft",
+    "category": "follow_up",
     "history": [
       {
         "role": "user",
@@ -2829,7 +2438,7 @@
     ],
     "question": "지금까지 알려 준 내용만 표로 정리해 줘.",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "| 항목 | 내용 |\n|---|---|\n| 사업명 | 학사시스템 기능개선 사업 |\n| 발주 기관 | 광주과학기술원 |\n| 사업비 | 157,300,000원(VAT 포함) |\n| 사업기간 | 계약체결일로부터 5개월 이내 |",
     "key_facts": [
       "표 형식",
@@ -2845,35 +2454,28 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "20241213403-0",
+        "doc_id": "R016",
         "file_name": "광주과학기술원_학사시스템 기능개선 사업.hwp",
         "quote": "다. 사업비  : 157,300,000원(VAT 포함)",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       },
       {
-        "doc_id": "20241213403-0",
+        "doc_id": "R016",
         "file_name": "광주과학기술원_학사시스템 기능개선 사업.hwp",
         "quote": "나. 사업기간 : 계약체결일로부터 5개월 이내",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "신규",
-    "origin": "questions_draft.json C-10",
-    "original_verified": true
+    "source": "newly_written"
   },
   {
     "qid": "V1-C-10",
     "version": "V1",
-    "status": "초안",
-    "category": "맥락 유지 질문",
-    "subtype": "주제 전환",
+    "status": "draft",
+    "category": "follow_up",
     "history": [
       {
         "role": "user",
@@ -2894,7 +2496,7 @@
     ],
     "question": "강릉어선안전조업국 상황관제시스템 구축 사업은 언제까지 해야 해?",
     "answerable": "yes",
-    "expected_behavior": "답변",
+    "expected_behavior": "answer",
     "reference_answer": "계약일로부터 2025년 10월 31일까지입니다.",
     "key_facts": [
       "2025년 10월 31일"
@@ -2908,18 +2510,14 @@
     "review_note": "",
     "evidence": [
       {
-        "doc_id": "R25BK00632248-0",
+        "doc_id": "R045",
         "file_name": "수협중앙회_강릉어선안전조업국 상황관제시스템 구축.hwp",
         "quote": "사업기간 : 계약일로부터 ’25. 10. 31까지",
-        "source_label": null,
-        "location": null,
-        "review_file": null,
-        "file_name_status": null
+        "page": null,
+        "section": null
       }
     ],
     "absence_check": null,
-    "source": "신규",
-    "origin": "V1_질문초안 context-10",
-    "original_verified": true
+    "source": "newly_written"
   }
 ]

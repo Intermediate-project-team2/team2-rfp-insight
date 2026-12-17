@@ -150,7 +150,7 @@ git branch -D feat/pdf-parser
 - 패키지, 모델, 환경변수가 변경되면 PR에 변경 사항을 명시한다.
 - Public Repository이므로 API Key, 비밀번호, SSH 개인키, 개인정보, 비공개 RFP 원본을 커밋하지 않는다.
 - 환경변수, 가상환경, 원본 데이터, 전처리 데이터, 벡터 인덱스, 모델 가중치 및 인증정보 관련 파일은 .gitignore 규칙에 따라 제외한다.
-- data 폴더는 원칙적으로 .gitkeep을 통해 폴더 구조만 공유한다. 팀에서 공개하기로 합의한 V1 평가 질문 JSON·Markdown은 `data/evaluation/v1/`에서 예외적으로 공유한다. 그 외 실제 데이터는 개인 PC 또는 GCP VM에서 별도로 관리한다.
+- data 폴더는 원칙적으로 .gitkeep을 통해 폴더 구조만 공유한다. 팀에서 공개하기로 합의한 V1 평가 질문 JSON과 설명 문서(README)는 `data/evaluation/v1/`에서 예외적으로 공유한다. 그 외 실제 데이터는 개인 PC 또는 GCP VM에서 별도로 관리한다.
 - Python 코드, 설정 파일 및 Jupyter Notebook의 실행 결과에 민감정보가 포함되지 않도록 주의한다.
 - .gitignore는 이미 추적 중인 파일이나 소스 코드 내부에 작성된 민감정보를 보호하지 못하므로 커밋 전에 반드시 변경 파일과 내용을 확인한다.
 
