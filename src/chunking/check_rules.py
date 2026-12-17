@@ -2,7 +2,7 @@
 
 check_chunks.py 가 '틀린 것이 있는가'를 본다면, 여기서는 '규칙이 실제로 작동했는가'를 본다.
 - 어느 파일이 어느 방식의 결과인가 (method 값과 줄 수)
-- 쪽을 넘는 표: 요구사항 표는 이어 붙이고, 일반 표는 이어 붙이지 않는다 (코드 chunk_structure.collect 의 동작) -> 몇 건인지
+- 쪽을 넘는 표: 요구사항 표는 이어 붙이고, 일반 표는 칸 수가 같고 새 표의 시작 신호가 없을 때만 이어 붙인다 (코드 chunk_structure.collect·new_table_start 의 동작) -> 몇 건인지
 - 긴 표의 행 단위 나눔과 머리 행 반복, 너무 긴 행을 행 안에서 자른 수
 - 중복 문서 처리 (R006·R017에 기록, R075·R098 청크 없음)
 사용: python -I -X utf8 src/chunking/check_rules.py <프로젝트 루트>

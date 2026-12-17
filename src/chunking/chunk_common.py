@@ -64,7 +64,7 @@ def bare(s: str) -> Counter:
 
 def table_links(page: dict, blocks: list) -> list[tuple[str, int, float, bool]]:
     """[(표 ID, 이은 덩어리 번호, 일치 점수, 동점 여부)]. HTML 표의 글자가 가장 많이 들어 있는 마크다운 표에 잇는다.
-    일치 점수 = HTML 표 글자(글자·숫자) 중 그 마크다운 표에 있는 비율. 동점이면 순서가 가까운 쪽."""
+    일치 점수 = HTML 표 글자(글자·숫자) 중 그 마크다운 표에 있는 비율. 동점(맞은 글자 수가 같음)이면 순서가 가까운 쪽."""
     where = [i for i, (k, _) in enumerate(blocks) if k == "table"]
     if not where:
         return []
@@ -73,9 +73,9 @@ def table_links(page: dict, blocks: list) -> list[tuple[str, int, float, bool]]:
     for n, t in enumerate(page["tables"]):
         want = bare(re.sub(r"<[^>]+>", " ", t["html"]))
         total = sum(want.values()) or 1
-        score = {i: round(sum((have[i] & want).values()) / total, 3) for i in where}
-        best = max(where, key=lambda i: (score[i], -abs(where.index(i) - n)))
-        out.append((t["table_id"], best, score[best], sum(v == score[best] for v in score.values()) > 1))
+        hit = {i: sum((have[i] & want).values()) for i in where}   # 같은 HTML 표에서는 분모가 같으므로 맞은 글자 수(정수)로 비교한다
+        best = max(where, key=lambda i: (hit[i], -abs(where.index(i) - n)))
+        out.append((t["table_id"], best, round(hit[best] / total, 3), sum(v == hit[best] for v in hit.values()) > 1))   # 반올림은 출력할 때만
     return out
 
 
