@@ -1,0 +1,841 @@
+﻿doc_id,next_page,auto,decision,source,reason,input_sha256
+R001,17,join,join,자동,새 표 신호 없음,1c8e94a823a35334
+R001,88,split,split,자동,머리 행 되풀이,da0b953aad8fd2ee
+R001,89,split,split,자동,머리 행 되풀이,36c5c718b7bd56ce
+R001,90,split,split,자동,머리 행 되풀이,fd537cb02320a025
+R001,93,split,split,자동,로마 숫자 제목 칸,1508b7b1aee20ba6
+R001,104,split,split,자동,머리 행 되풀이,5b3253dc8efb3cfb
+R001,107,split,split,자동,머리 행 되풀이,c16307c36835b4d1
+R001,108,split,split,자동,머리 행 되풀이,3a4c2569e742bd93
+R001,109,split,split,자동,칸 수 다름,d3b1a16a6f2324ee
+R001,121,split,split,자동,머리 행 되풀이,496b6c20b9158e9e
+R001,127,split,split,자동,머리 행 되풀이,008988bb971e2208
+R002,6,split,split,자동,머리 행 되풀이,6c44a3ec06b44f0b
+R002,13,join,join,자동,새 표 신호 없음,b6d1b6b9cd5bcf85
+R002,14,join,join,자동,새 표 신호 없음,38e63b35fc4db77b
+R002,15,join,join,자동,새 표 신호 없음,a34f1bff0a5b3576
+R002,16,join,join,자동,새 표 신호 없음,c458c793121db201
+R002,17,join,join,자동,새 표 신호 없음,6befef347fd5ec3e
+R002,18,join,join,자동,새 표 신호 없음,5f12ec411ef52f2f
+R002,19,join,join,자동,새 표 신호 없음,2b7261ca325dd829
+R002,21,split,split,자동,칸 수 다름,7bcc0e0e80cd17b8
+R002,25,split,split,자동,머리 행 글 칸 겹침,11fdc92bcebbef3f
+R002,26,split,split,자동,머리 행 글 칸 겹침,932218e3358649a9
+R002,27,split,split,자동,머리 행 글 칸 겹침,8837137f8619a954
+R002,28,split,split,자동,머리 행 글 칸 겹침,0ccdea6535c6c9a0
+R002,29,split,split,자동,머리 행 글 칸 겹침,9cb912d7590656c2
+R002,30,split,split,자동,머리 행 글 칸 겹침,988faf962eb69d6a
+R002,31,split,split,자동,머리 행 글 칸 겹침,f3b5daa3a4e15f7c
+R002,32,split,split,자동,머리 행 글 칸 겹침,6de92607823b16f4
+R002,34,split,split,자동,머리 행 글 칸 겹침,c8a61b7d9a700925
+R002,35,split,split,자동,머리 행 글 칸 겹침,a2072dfa9daa6104
+R002,36,split,split,자동,머리 행 글 칸 겹침,630928a4c63049d8
+R002,38,split,split,자동,머리 행 글 칸 겹침,ee93fe30864624b0
+R002,40,split,split,자동,머리 행 글 칸 겹침,6bbe0a688d694e3f
+R002,41,split,split,자동,머리 행 글 칸 겹침,8ee36b6b03a407d2
+R002,43,split,split,자동,머리 행 글 칸 겹침,2df91455122b2c77
+R003,15,split,split,자동,머리 행 되풀이,c34f2fc3ffbc54ed
+R003,53,split,split,자동,머리 행 되풀이,a8453a964342b7af
+R003,54,split,split,자동,머리 행 되풀이,6fbb99ba033a6dac
+R003,59,split,split,자동,머리 행 되풀이,15bf94d0603cd776
+R003,62,split,split,자동,머리 행 되풀이,4e4860866c5862d6
+R003,72,split,split,자동,칸 수 다름,8d7089585f42ae0f
+R004,6,join,join,자동,새 표 신호 없음,73b1c5a07c3c4e8e
+R004,11,split,split,자동,머리 행 글 칸 겹침,3c3f21790ba24c17
+R004,12,split,split,자동,머리 행 글 칸 겹침,354124a5a07a3e58
+R004,13,split,split,자동,칸 수 다름,32ba9a5bc8ed0181
+R004,16,split,split,자동,머리 행 글 칸 겹침,b80d6c4eff6a8974
+R004,17,split,split,자동,머리 행 글 칸 겹침,c1a6927b5c68f2ba
+R004,24,split,split,자동,머리 행 되풀이,39e5b908b02441aa
+R004,30,split,split,자동,낱말만 있는 머리 행,d75fb8565d0b4028
+R004,32,split,split,자동,머리 행 되풀이,31abb4dd842d93ab
+R004,33,split,split,자동,머리 행 되풀이,6423e27ed05872f2
+R004,35,split,split,자동,머리 행 되풀이,59ea32b9a6361f21
+R004,36,split,split,자동,머리 행 되풀이,455cfe16f973b004
+R004,43,split,split,자동,머리 행 되풀이,de796cc65f20faac
+R005,5,split,split,자동,머리 행 되풀이,6be0641174316589
+R005,7,split,split,자동,머리 행 되풀이,0aa989e5cc598832
+R005,8,split,split,자동,머리 행 되풀이,c08b5c318bdaf790
+R005,9,split,split,자동,머리 행 되풀이,35c9d4ad8a1d9d4d
+R005,12,split,split,자동,머리 행 되풀이,eecd0b87b44d875a
+R005,36,split,split,자동,머리 행 되풀이,de56b0dc3dd1a900
+R006,51,split,split,자동,머리 행 되풀이,8b9d32a88f7046e7
+R006,52,split,split,자동,머리 행 되풀이,62d61bc57deca986
+R006,57,split,split,자동,칸 수 다름,e959e4a1df52a94d
+R006,58,split,split,자동,머리 행 되풀이,0b1d476bd0eb0a18
+R006,76,split,split,자동,낱말만 있는 머리 행,8f2eda6542c232e9
+R006,77,split,split,자동,머리 행 글 칸 겹침,6c68d9ba782766ee
+R006,78,split,split,자동,머리 행 되풀이,b1ce253d45d3dde0
+R006,79,split,split,자동,머리 행 되풀이,379f1595b07eb43e
+R006,80,split,split,자동,머리 행 되풀이,6fcc57012cceb35f
+R006,81,split,split,자동,머리 행 되풀이,b801b714c81035f0
+R006,82,split,split,자동,머리 행 되풀이,82a9e5fefea1815d
+R006,83,split,split,자동,머리 행 되풀이,c1caa73e318a3773
+R006,92,split,split,자동,머리 행 되풀이,c53ee0dc09268a74
+R007,10,join,join,자동,새 표 신호 없음,a61ef786e65cb668
+R007,17,join,join,자동,새 표 신호 없음,cbcd701bc2987074
+R007,27,split,split,자동,머리 행 되풀이,b14b598c42608a09
+R007,28,split,split,자동,머리 행 되풀이,0b57a6d4d03555e2
+R007,75,join,join,자동,새 표 신호 없음,59216ef5ded95ff8
+R007,76,join,join,자동,새 표 신호 없음,896bb54dc63d9728
+R007,79,join,join,자동,새 표 신호 없음,389f167a37a1258f
+R007,97,split,split,자동,머리 행 되풀이,fd1e0633b21a75a2
+R007,98,split,split,자동,머리 행 되풀이,91b220f9ff396a5e
+R007,99,split,split,자동,머리 행 되풀이,d537338c795ff04d
+R007,100,split,split,자동,머리 행 되풀이,ebaff42e43d6eeea
+R007,101,split,split,자동,머리 행 되풀이,21d84924626a8635
+R007,102,split,split,자동,머리 행 되풀이,8cb19cbdb2521a0e
+R007,103,split,split,자동,머리 행 되풀이,3929edbda5496183
+R007,111,join,join,자동,새 표 신호 없음,f135a4d9105f4c68
+R007,112,join,join,자동,새 표 신호 없음,f27411f0f6ff0d2e
+R007,113,join,join,자동,새 표 신호 없음,d7a3aad3e5c4e9eb
+R007,114,join,join,자동,새 표 신호 없음,ba5af0a54d9a22c2
+R007,127,split,split,자동,칸 수 다름,d0b4da71be1da700
+R007,140,split,split,자동,머리 행 되풀이,2b6b3b3a486a34f8
+R007,148,split,split,자동,머리 행 되풀이,f4061cb47673ee27
+R008,31,split,split,자동,칸 수 다름,48747417ca784790
+R008,32,split,split,자동,칸 수 다름,53eca17d5f518de4
+R008,33,join,join,자동,새 표 신호 없음,eddff5c5cf1a97af
+R008,35,join,join,자동,새 표 신호 없음,714d1bca4691436e
+R008,40,split,split,자동,머리 행 되풀이,4cdd195496ffd48c
+R008,74,split,split,자동,머리 행 되풀이,858dc5f7eb1b83b0
+R008,84,split,split,자동,칸 수 다름,e2521bec6cae87ba
+R009,40,split,split,자동,머리 행 되풀이,1804072e087447bb
+R009,110,split,split,자동,머리 행 되풀이,e014fd3dc2308499
+R009,112,split,split,자동,머리 행 되풀이,8e3c0e94bfd5c2fd
+R009,114,split,split,자동,머리 행 되풀이,8e3c0e94bfd5c2fd
+R010,6,split,split,자동,머리 행 되풀이,8da21f5cc77a0101
+R010,10,split,split,자동,머리 행 되풀이,aad80860117dde50
+R010,70,split,split,자동,머리 행 되풀이,c4c74d5faecf596c
+R010,74,split,split,자동,머리 행 되풀이,348d3e489e6f3b22
+R010,79,split,split,자동,머리 행 되풀이,63627887f1b869bf
+R010,85,split,split,자동,칸 수 다름,4551d9159d0b774f
+R010,89,split,split,자동,머리 행 되풀이,78ca6400dcfc2e06
+R010,96,split,split,자동,낱말만 있는 머리 행,52ab5ffb5a0a7d9c
+R010,97,split,split,자동,머리 행 되풀이,08e7e9aa4940fbc6
+R010,98,split,split,자동,머리 행 되풀이,0f21495471e1a34c
+R010,99,split,split,자동,머리 행 되풀이,c5787962a7f0d6f7
+R010,100,split,split,자동,머리 행 되풀이,14fcac946dadf681
+R010,101,split,split,자동,머리 행 되풀이,19c9c2a8460c9a1c
+R010,102,split,split,자동,머리 행 되풀이,68478370df23f3d9
+R010,104,split,split,자동,낱말만 있는 머리 행,07d18d8eed145617
+R010,106,split,split,자동,머리 행 되풀이,98eb2fafe1a94ab3
+R010,107,split,split,자동,머리 행 되풀이,146e99ca1ca748f1
+R010,108,split,split,자동,머리 행 되풀이,da503f3af3f8d201
+R010,109,split,split,자동,머리 행 되풀이,89ce218538dd50d8
+R010,110,split,split,자동,머리 행 되풀이,a303e5487e9807fc
+R011,15,join,join,자동,새 표 신호 없음,1de4ed2249ffbc79
+R012,4,split,split,자동,머리 행 되풀이,309db7e47ad0b994
+R012,8,join,join,자동,새 표 신호 없음,93a1676f309527d3
+R012,26,split,split,자동,칸 수 다름,eb36242f51fd629e
+R013,6,join,join,자동,새 표 신호 없음,63d2f34bf547f71c
+R013,12,join,join,자동,새 표 신호 없음,81fee88ae82e83f1
+R013,13,join,join,자동,새 표 신호 없음,9d2a85f75ef35c1d
+R013,44,split,split,자동,머리 행 되풀이,594cd70d160fddb5
+R013,46,split,split,자동,칸 수 다름,8aca4b79bb1686b9
+R013,47,split,split,자동,머리 행 되풀이,036e02b2e0bf6163
+R013,48,split,split,자동,머리 행 되풀이,0fd89a0e1f9b8881
+R013,49,split,split,자동,칸 수 다름,6262e3cbd05878f7
+R013,50,split,split,자동,머리 행 되풀이,6095bf0b660573df
+R013,51,split,split,자동,머리 행 되풀이,083dd22a3f7df81d
+R013,237,split,split,자동,머리 행 되풀이,446c52ae830dc728
+R013,238,split,split,자동,머리 행 되풀이,d9eb7d52d42a9a57
+R013,239,split,split,자동,머리 행 되풀이,15888dc59d12182a
+R013,241,join,join,자동,새 표 신호 없음,680fc82e67e2c801
+R013,245,split,split,자동,머리 행 되풀이,d510f39b29a5fe4b
+R013,246,split,split,자동,머리 행 되풀이,c9c10915959dd60a
+R013,247,split,split,자동,머리 행 되풀이,c537b888f2af3103
+R013,275,split,split,자동,머리 행 되풀이,bec33a5608e743c5
+R013,278,split,split,자동,낱말만 있는 머리 행,58383611a9fbccbf
+R013,280,split,split,자동,칸 수 다름,170bd378870982d3
+R013,282,split,split,자동,머리 행 되풀이,821185da9e6f8bdc
+R013,284,split,split,자동,머리 행 되풀이,8557ee92c2be822f
+R013,286,split,split,자동,머리 행 되풀이,7e009d70dbad4e2b
+R013,287,split,split,자동,머리 행 되풀이,cb0f0b7a54e57d37
+R013,288,split,split,자동,머리 행 되풀이,a5794933a370ac36
+R014,17,split,split,자동,머리 행 글 칸 겹침,cb2469c01082f8d0
+R014,18,split,split,자동,머리 행 글 칸 겹침,92759914bfb84595
+R014,19,split,split,자동,머리 행 글 칸 겹침,a36137a1ff1b5659
+R014,20,split,split,자동,머리 행 글 칸 겹침,7ff633fefc9e78c3
+R014,51,split,split,자동,머리 행 되풀이,5690997084bbf996
+R014,57,split,split,자동,머리 행 되풀이,8f6530e760123280
+R014,63,split,split,자동,머리 행 되풀이,47633aa104aff17f
+R014,75,split,split,자동,머리 행 되풀이,ec8c261694e8c55f
+R015,6,join,join,자동,새 표 신호 없음,a813d0963b9dabde
+R015,7,join,join,자동,새 표 신호 없음,1d4516d4d17ed28b
+R015,8,join,join,자동,새 표 신호 없음,b455716cb626e65f
+R015,9,join,join,자동,새 표 신호 없음,516b23f4de20c78a
+R015,13,split,split,자동,머리 행 되풀이,36d88eccd656cdde
+R015,30,split,split,자동,칸 수 다름,bef4493197c0ca9a
+R015,31,split,split,자동,머리 행 되풀이,324b8ddef3820500
+R015,32,split,split,자동,머리 행 되풀이,1d4e926f0ede60ee
+R015,48,split,split,자동,머리 행 되풀이,2028430d712c7aa4
+R016,7,join,join,자동,새 표 신호 없음,f901fd14ee514454
+R016,8,join,join,자동,새 표 신호 없음,7765f0630baa0b79
+R016,9,split,split,자동,로마 숫자 제목 칸,f77aaac83b93b28f
+R016,45,split,split,자동,머리 행 되풀이,2028430d712c7aa4
+R017,12,join,join,자동,새 표 신호 없음,7fb940e9edcd3d1f
+R017,54,join,join,자동,새 표 신호 없음,602c47aa4c10fd56
+R017,56,split,split,자동,머리 행 되풀이,b5171692cae9516d
+R017,63,split,split,자동,머리 행 되풀이,5ab485ab7e2bed22
+R017,73,split,split,자동,머리 행 되풀이,8d6d36a85de1ca6a
+R018,8,split,split,자동,머리 행 되풀이,4355cb4e7d4a5749
+R018,9,split,split,자동,머리 행 되풀이,fef6448b24ba8010
+R018,32,split,split,자동,표 안의 표 자리표시,253f49a8a3a94a73
+R018,41,split,split,자동,머리 행 되풀이,959899f7f00c9db8
+R018,51,split,split,자동,머리 행 되풀이,aaacf11f7f8af6d7
+R018,83,split,split,자동,머리 행 되풀이,dafbfbd188a5e7ad
+R019,30,split,split,자동,머리 행 되풀이,41dc3c364ed8da4b
+R019,38,split,join,검수,"근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 로마 숫자 제목 칸",199a6da21a344d8e
+R019,47,split,split,자동,머리 행 되풀이,3c2b375d11467857
+R019,61,split,split,자동,낱말만 있는 머리 행,52ab5ffb5a0a7d9c
+R019,63,split,split,자동,머리 행 되풀이,eb05bb01cf4b2df0
+R019,65,split,split,자동,머리 행 되풀이,d5a84202152eef6f
+R019,66,split,split,자동,머리 행 되풀이,2b8d44c17f0f79e8
+R019,67,split,split,자동,머리 행 되풀이,5311cab9c5d141d8
+R020,8,split,split,자동,머리 행 되풀이,47771607f0d6b442
+R020,75,split,split,자동,낱말만 있는 머리 행,d75fb8565d0b4028
+R020,77,split,split,자동,머리 행 되풀이,2811c83211bbf4bf
+R020,78,split,split,자동,머리 행 되풀이,b35e06ea95f98b8a
+R020,79,split,split,자동,머리 행 되풀이,5aef4a5ac920be80
+R020,80,split,split,자동,머리 행 되풀이,dc0ad50022fdc529
+R020,81,split,split,자동,머리 행 되풀이,7920c7ef6efb619c
+R021,11,split,split,자동,칸 수 다름,9c450b5a8e17d150
+R021,30,join,join,자동,새 표 신호 없음,a664b2390de07b9d
+R021,43,split,split,자동,머리 행 되풀이,cc1971ea49de30ad
+R022,10,split,split,자동,머리 행 되풀이,cb8745c4ebb3f0ec
+R022,37,join,join,자동,새 표 신호 없음,ede95d91e7e3b61d
+R022,45,split,split,자동,낱말만 있는 머리 행,d75fb8565d0b4028
+R022,47,split,split,자동,머리 행 되풀이,dcb2dae702cfe7b4
+R022,48,split,split,자동,머리 행 되풀이,c0fd0b9f6ec991c8
+R022,50,split,split,자동,머리 행 되풀이,44b4c0daf5cd36fa
+R022,51,split,split,자동,머리 행 되풀이,1a534e5009dabc92
+R022,59,split,split,자동,머리 행 되풀이,35e1db0600e185e0
+R022,74,split,split,자동,머리 행 되풀이,6065be1249d5d200
+R023,10,split,split,자동,머리 행 되풀이,4792f7f3f76a8e82
+R023,12,join,join,자동,새 표 신호 없음,abdb43a54dd145e3
+R023,13,split,split,자동,머리 행 글 칸 겹침,d1b8c3430486ac79
+R023,14,split,split,자동,머리 행 글 칸 겹침,1b4b0c1832174aa6
+R023,15,split,split,자동,머리 행 글 칸 겹침,7af9b15af6181ac3
+R023,16,join,join,자동,새 표 신호 없음,2fc36c16ae77fbde
+R023,17,split,split,자동,머리 행 글 칸 겹침,975de768284ba8c7
+R023,18,split,split,자동,머리 행 글 칸 겹침,a77df83013d7b230
+R023,20,split,split,자동,머리 행 글 칸 겹침,aba9dfd40341ff8f
+R023,21,split,split,자동,머리 행 글 칸 겹침,563a9b64aa606db4
+R023,24,split,split,자동,머리 행 글 칸 겹침,b061b8ee69db3489
+R023,27,split,split,자동,머리 행 글 칸 겹침,04426d210777a35a
+R023,28,split,split,자동,머리 행 글 칸 겹침,5db37583855d7663
+R023,29,split,split,자동,머리 행 글 칸 겹침,6e4b670f5523fbc1
+R023,31,split,split,자동,머리 행 글 칸 겹침,a6abfc8c2a88eed9
+R023,34,split,split,자동,머리 행 글 칸 겹침,c1227d60e73cbb4b
+R023,60,split,split,자동,머리 행 되풀이,f4d48f8d54291694
+R024,12,split,split,자동,머리 행 되풀이,ee0d9f6ec59a4105
+R024,39,split,split,자동,칸 수 다름,3436af0fe7c8f526
+R024,50,join,join,자동,새 표 신호 없음,35bc3c7d18da823a
+R024,63,split,split,자동,머리 행 되풀이,2ec75909ca865544
+R024,64,split,split,자동,머리 행 되풀이,29cd45619bc5975a
+R024,82,split,split,자동,낱말만 있는 머리 행,52ab5ffb5a0a7d9c
+R024,84,split,split,자동,머리 행 되풀이,ebe5c8a71ea931f6
+R024,85,split,split,자동,머리 행 되풀이,b1a7b6fcf0b1713d
+R024,87,split,split,자동,머리 행 되풀이,148c9f552b12b8d0
+R024,88,split,split,자동,머리 행 되풀이,609d95ee43ffc61c
+R025,5,split,split,자동,머리 행 되풀이,0d98781e61cdba0c
+R025,7,split,split,자동,머리 행 되풀이,7e40c8ee0ddab3a6
+R025,13,join,join,자동,새 표 신호 없음,41edc0ea786fced2
+R025,16,split,split,자동,머리 행 되풀이,2d60571c1cb08200
+R025,17,split,split,자동,머리 행 되풀이,ed1c14022efc6c66
+R025,18,split,split,자동,머리 행 되풀이,f10c1b15f5ffa9a6
+R025,19,split,split,자동,머리 행 되풀이,0ca0bd91274b16ce
+R025,130,split,split,자동,머리 행 되풀이,95aed47844a6d572
+R025,134,split,split,자동,머리 행 되풀이,734c51ebb121610d
+R025,145,split,split,자동,머리 행 되풀이,5e76a0c3f87f1199
+R025,146,split,split,자동,머리 행 되풀이,860a6e37d8175d1c
+R025,151,split,split,자동,머리 행 되풀이,10e7014ff2c4d270
+R025,155,split,split,자동,낱말만 있는 머리 행,fdbedf10af42e6ba
+R025,156,split,split,자동,머리 행 되풀이,72f2e95b1640968e
+R025,159,split,split,자동,머리 행 되풀이,19691c22cbc85ea0
+R025,168,join,join,자동,새 표 신호 없음,704391a3a4a81437
+R026,3,split,split,자동,칸 수 다름,1a19f839901a08a0
+R026,4,split,split,자동,칸 수 다름,c0e73754a1e65e36
+R026,6,split,split,자동,쪽 머리글·서식 제목,ac42f39ea0c4768d
+R026,7,split,split,자동,칸 수 다름,a30e32ccf52d89d8
+R026,8,split,split,자동,칸 수 다름,1fd6424f31766631
+R026,11,split,split,자동,칸 수 다름,73e4e2da9d54fcf2
+R026,13,split,split,자동,칸 수 다름,a9091fb7b10e1efc
+R026,14,split,split,자동,칸 수 다름,2dd3c89994bad858
+R026,15,split,split,자동,칸 수 다름,99328850667be2d1
+R026,16,split,split,자동,칸 수 다름,73e86f5461e87c12
+R026,17,split,split,자동,칸 수 다름,246615f28c47e98a
+R026,18,split,split,자동,칸 수 다름,362b40508456f8cd
+R026,45,split,split,자동,칸 수 다름,d207608d1448d997
+R027,19,join,join,자동,새 표 신호 없음,51967cca3980e57e
+R027,22,split,split,자동,머리 행 되풀이,ee95bd8378e4d9d1
+R028,11,split,split,자동,머리 행 되풀이,bf869fbf7aec801d
+R028,23,split,split,자동,칸 수 다름,fd7df2154aa1ab00
+R028,31,split,split,자동,머리 행 되풀이,fa501eac2062df63
+R028,38,join,join,자동,새 표 신호 없음,dea5553ba742f16b
+R028,54,split,split,자동,머리 행 되풀이,47804c2b70d682d2
+R028,71,split,split,자동,머리 행 되풀이,79300dbe109ef645
+R028,72,split,split,자동,머리 행 되풀이,576a8cc3ffed433c
+R029,10,join,join,자동,새 표 신호 없음,e537a085256760ef
+R029,13,split,split,자동,머리 행 되풀이,7a1cd9e8f5178a3c
+R029,14,split,split,자동,머리 행 되풀이,4f1dd21e02e25fb8
+R029,15,split,split,자동,머리 행 되풀이,abd4fb6d9f5489b3
+R029,38,split,split,자동,머리 행 글 칸 겹침,6434ba1fa6e5ed90
+R029,46,split,split,자동,머리 행 되풀이,1aa31814b3e9bfab
+R029,58,split,split,자동,낱말만 있는 머리 행,8f2eda6542c232e9
+R029,60,split,split,자동,머리 행 되풀이,bba8c610ba8f796b
+R029,61,split,split,자동,머리 행 되풀이,d6d469f7d71be881
+R029,62,split,split,자동,머리 행 되풀이,dd6d4a173ec7feaa
+R029,63,split,split,자동,머리 행 되풀이,cb256cc79b7fbf3d
+R029,64,split,split,자동,머리 행 되풀이,366103bf97417300
+R030,12,split,split,자동,요구사항 번호 두 표 모두 첫 칸,24519a9a848e685d
+R030,13,split,split,자동,같은 행에 요구사항 번호 되풀이,c967eb902847c613
+R030,29,split,split,자동,머리 행 되풀이,b4f8535a879ea4b0
+R030,48,split,split,자동,머리 행 되풀이,af0075889614f629
+R031,7,join,join,자동,새 표 신호 없음,d6bf45bc154beffa
+R031,20,split,split,자동,머리 행 되풀이,936bce8a41b6e36c
+R031,60,split,split,자동,낱말만 있는 머리 행,329791d552376784
+R031,61,split,split,자동,머리 행 되풀이,10e7504953b8d3cf
+R031,62,split,split,자동,머리 행 되풀이,b8c51941c8f30150
+R031,63,split,split,자동,머리 행 되풀이,c487434d54790ef3
+R031,64,split,split,자동,머리 행 되풀이,3b64ae26623accc4
+R031,65,split,split,자동,머리 행 되풀이,767dcb216de27246
+R032,40,split,split,자동,머리 행 되풀이,bf327ac2dbd1e59d
+R032,41,split,split,자동,칸 수 다름,404e366747626371
+R033,10,split,split,자동,머리 행 되풀이,cc71237fcabe51f2
+R033,20,join,join,자동,새 표 신호 없음,9517527c9a58b245
+R033,36,split,split,자동,머리 행 되풀이,b7a6e57c8b999331
+R033,49,split,split,자동,머리 행 되풀이,09827670a9aa5429
+R033,55,join,join,자동,새 표 신호 없음,8d605b72e46437af
+R033,59,split,split,자동,낱말만 있는 머리 행,d65300751db1583d
+R033,61,split,split,자동,머리 행 되풀이,eb05bb01cf4b2df0
+R033,62,split,split,자동,머리 행 되풀이,30bdcb25b6c124eb
+R033,63,split,split,자동,머리 행 되풀이,3010e5cde74fb7fe
+R033,64,split,split,자동,머리 행 되풀이,13c551f58afcaafa
+R033,65,split,split,자동,머리 행 되풀이,0c907f0af6754120
+R033,66,split,split,자동,머리 행 되풀이,bb83d26fc944897b
+R034,34,join,join,자동,새 표 신호 없음,6fc18127eb6583dc
+R034,39,split,split,자동,머리 행 되풀이,eea1c78a37c4886b
+R034,40,split,split,자동,머리 행 되풀이,e9f22641abc3e45e
+R034,51,split,split,자동,낱말만 있는 머리 행,a2581c7345ed50c6
+R034,53,split,split,자동,머리 행 되풀이,98eb2fafe1a94ab3
+R034,54,split,split,자동,머리 행 되풀이,bcaceeb8e56a7bc0
+R034,56,split,split,자동,머리 행 되풀이,70fa05704cfecbc3
+R034,57,split,split,자동,머리 행 되풀이,6c26540ed105e816
+R034,79,split,split,자동,머리 행 되풀이,6000b896b3a2d1d6
+R035,10,join,join,자동,새 표 신호 없음,391f5225f98f18d5
+R035,42,split,split,자동,머리 행 되풀이,75714091ab18cc29
+R035,47,join,join,자동,새 표 신호 없음,f0a609f90a6b367c
+R035,50,split,split,자동,머리 행 되풀이,93e3614015d8b012
+R035,82,split,split,자동,머리 행 되풀이,b239d8d1d5fcd27e
+R035,96,split,split,자동,낱말만 있는 머리 행,a2581c7345ed50c6
+R035,98,split,split,자동,머리 행 되풀이,6b97116dd5644c0d
+R035,99,split,split,자동,머리 행 되풀이,743558d4c5136318
+R035,100,split,split,자동,머리 행 되풀이,5aef4a5ac920be80
+R035,101,split,split,자동,머리 행 되풀이,6ebff9947ea16478
+R035,102,split,split,자동,머리 행 되풀이,b31d5480a1b7ff4d
+R036,28,split,split,자동,머리 행 되풀이,d1c25bf169815c1d
+R036,29,split,split,자동,머리 행 되풀이,3ef040d5d08447bd
+R036,30,split,split,자동,머리 행 되풀이,5319efd2de94cfca
+R036,32,split,split,자동,칸 수 다름,09dee227b61f79b4
+R036,35,split,split,자동,칸 수 다름,e6d7b76041ef187d
+R036,43,split,split,자동,칸 수 다름,f544cb921a871669
+R036,47,split,split,자동,칸 수 다름,0c9a48698bce525b
+R036,96,split,split,자동,로마 숫자 제목 칸,68fa67ce2e8132f4
+R036,103,split,split,자동,머리 행 되풀이,d14d6e1166125097
+R036,107,join,join,자동,새 표 신호 없음,eb4ca73f7f633a03
+R037,13,join,join,자동,새 표 신호 없음,4fde431dd6de7263
+R037,33,split,split,자동,머리 행 되풀이,294ed454f330cb5c
+R037,34,split,split,자동,머리 행 되풀이,d14cadded9bd3290
+R037,43,join,join,자동,새 표 신호 없음,20f780edfc3f58aa
+R037,44,join,join,자동,새 표 신호 없음,a4915effca0d7819
+R037,53,split,split,자동,머리 행 되풀이,d6f644b8da290974
+R038,10,split,split,자동,머리 행 되풀이,8558e5d6d02a9be4
+R038,47,split,split,자동,머리 행 되풀이,edbcf60d28dcb2f7
+R038,48,split,split,자동,머리 행 되풀이,5c7688426ed3c9a4
+R038,55,split,split,자동,머리 행 되풀이,95b7e469ba0c1529
+R038,56,split,split,자동,머리 행 되풀이,c3e8c49a3929ef39
+R038,90,split,split,자동,머리 행 되풀이,c5c0961513f4955b
+R038,93,split,split,자동,머리 행 되풀이,7a6000927acab2b2
+R038,97,split,split,자동,칸 수 다름,9be8456543209d4f
+R038,99,split,split,자동,머리 행 되풀이,dbd3a3e58242248e
+R038,100,split,split,자동,머리 행 되풀이,ddb3f567225d6e3c
+R039,23,split,split,자동,칸 수 다름,e905d7d9e85a112b
+R039,24,split,split,자동,머리 행 되풀이,a80d6dca6a23cc76
+R039,25,split,split,자동,머리 행 되풀이,ef9f3c93f899aca7
+R039,26,split,split,자동,머리 행 되풀이,a8475e8b92557677
+R039,35,split,split,자동,머리 행 되풀이,bdd2abd986970529
+R039,36,split,split,자동,머리 행 되풀이,bdd2abd986970529
+R039,40,join,join,자동,새 표 신호 없음,a4a47762dca04e18
+R039,84,split,split,자동,머리 행 되풀이,8995c104d9c4d853
+R039,88,split,split,자동,머리 행 되풀이,cd60e4eea2cd0810
+R039,111,split,split,자동,머리 행 되풀이,bc76e1bf8972972a
+R039,112,split,split,자동,머리 행 되풀이,635980e450509cb0
+R040,17,split,split,자동,머리 행 되풀이,1db0cf7a2ed82d94
+R040,57,split,split,자동,머리 행 되풀이,1cc93982aaf99f4c
+R040,58,split,split,자동,머리 행 되풀이,9c8b743933daaf04
+R040,70,join,join,자동,새 표 신호 없음,1a7f17613b66d4d5
+R040,77,join,join,자동,새 표 신호 없음,de08ca65ca607ab7
+R040,85,split,split,자동,머리 행 되풀이,c39245de5505acbe
+R040,93,split,split,자동,낱말만 있는 머리 행,2aca348eaa70cd22
+R040,94,split,split,자동,칸 수 다름,d6cf89ba5fcea738
+R040,95,split,split,자동,머리 행 되풀이,d22ead05bbcd02db
+R040,96,split,split,자동,머리 행 되풀이,a71dc36eeb93e20c
+R040,98,split,split,자동,머리 행 되풀이,342844000ee16c48
+R040,99,split,split,자동,머리 행 되풀이,d4cf4187e27db33a
+R040,102,split,split,자동,칸 수 다름,48c6d662d53181fb
+R040,137,split,split,자동,낱말만 있는 머리 행,70476f309189aaa3
+R040,138,split,split,자동,칸 수 다름,d6cf89ba5fcea738
+R040,139,split,split,자동,머리 행 되풀이,88c417294c989d33
+R040,140,split,split,자동,머리 행 되풀이,1ec04566756cbee8
+R040,142,split,split,자동,머리 행 되풀이,d00e880fb924d891
+R040,143,split,split,자동,머리 행 되풀이,d49221ee3dc772d2
+R041,12,join,join,자동,새 표 신호 없음,b6159f3d7af53cb1
+R041,13,join,join,자동,새 표 신호 없음,f75e77c4a67aabd1
+R041,63,split,split,자동,머리 행 되풀이,892a1014df38bfb4
+R041,81,split,split,자동,머리 행 되풀이,de691b49e4d7a4a5
+R041,122,split,split,자동,칸 수 다름,fc43ff723ad7290c
+R041,130,split,split,자동,낱말만 있는 머리 행,70476f309189aaa3
+R041,135,split,split,자동,머리 행 되풀이,12773e4f17d67296
+R042,12,join,join,자동,새 표 신호 없음,138f3c3dbcaee8aa
+R042,43,split,split,자동,머리 행 되풀이,decd3e5b2c5197ce
+R042,52,split,split,자동,머리 행 되풀이,410cb18fa8b07f35
+R042,53,split,split,자동,머리 행 되풀이,342844000ee16c48
+R042,71,split,split,자동,머리 행 되풀이,1ec04566756cbee8
+R042,72,split,split,자동,머리 행 되풀이,d00e880fb924d891
+R043,30,split,split,자동,로마 숫자 제목 칸,4946dfdf899a5f73
+R043,35,split,split,자동,머리 행 되풀이,57242be013caad4c
+R043,46,split,split,자동,머리 행 되풀이,ec95af00264fed1f
+R043,75,split,split,자동,칸 수 다름,4ced88fd4cda8f39
+R044,46,split,split,자동,머리 행 되풀이,75ce7f331755c1e7
+R044,47,split,split,자동,머리 행 되풀이,ddfb1f3298a0f8e6
+R044,65,split,split,자동,낱말만 있는 머리 행,3aaaac5ad68ac106
+R044,66,split,split,자동,머리 행 되풀이,935731624d52f923
+R044,67,split,split,자동,머리 행 되풀이,0e8f311b123ebeac
+R044,68,split,split,자동,머리 행 되풀이,d5362b0b1be75c55
+R044,70,split,split,자동,머리 행 되풀이,68ffc90a2587ae42
+R044,71,split,split,자동,머리 행 되풀이,7819142711f039de
+R044,89,split,split,자동,머리 행 되풀이,bc03db7637fcb3f7
+R045,8,join,join,자동,새 표 신호 없음,09bba90a60dbb41f
+R045,12,split,split,자동,칸 수 다름,026d86867eeac05d
+R045,13,split,split,자동,표 안의 표 자리표시,fd217855db0d8dfd
+R045,15,split,split,자동,표 안의 표 자리표시,9306e8157916e086
+R045,19,split,split,자동,표 안의 표 자리표시,cdeab357a0e4f2f2
+R045,33,split,split,자동,머리 행 되풀이,28b1b259afec750e
+R045,34,split,split,자동,머리 행 되풀이,aa18cd7c6d238415
+R045,35,split,split,자동,머리 행 되풀이,ac01bf7650e7242f
+R045,51,split,split,자동,머리 행 되풀이,c1d6e53d373d3c48
+R046,40,split,split,자동,머리 행 되풀이,7ecc52fd57c46927
+R046,44,split,split,자동,머리 행 되풀이,a20f74522ba22048
+R046,66,split,split,자동,머리 행 되풀이,34fa72ce91d19715
+R047,16,split,split,자동,머리 행 되풀이,9ae9ede208f62701
+R047,96,split,split,자동,머리 행 되풀이,033d806ddf255e6a
+R047,102,split,split,자동,쪽 머리글·서식 제목,dcd86e6bd93ae42a
+R047,111,split,split,자동,낱말만 있는 머리 행,52ab5ffb5a0a7d9c
+R047,112,split,split,자동,칸 수 다름,d5efdbf7493b1f27
+R047,113,split,split,자동,머리 행 되풀이,d51b271361d37a74
+R047,114,split,split,자동,머리 행 되풀이,c66c7bb90e05bd9a
+R047,115,split,split,자동,머리 행 되풀이,5d1571b361599373
+R047,117,split,split,자동,칸 수 다름,9a9cd578114bfbea
+R047,127,split,split,자동,머리 행 되풀이,5707dd2cc7c7c73f
+R047,128,split,split,자동,머리 행 되풀이,15ce3047f085026e
+R047,129,split,split,자동,머리 행 되풀이,96ade25300ce1192
+R048,17,split,split,자동,머리 행 되풀이,debc104b1978959b
+R048,18,split,split,자동,머리 행 되풀이,4a7c755620d7187b
+R048,20,split,split,자동,칸 수 다름,d4b60ea4aa1a9305
+R048,21,join,join,자동,새 표 신호 없음,020844332ba154e8
+R048,22,split,split,자동,칸 수 다름,145cc44472e401e8
+R048,23,join,join,자동,새 표 신호 없음,3f94b5f88661ca83
+R048,69,join,join,자동,새 표 신호 없음,3e56984d09fd65a8
+R048,70,join,join,자동,새 표 신호 없음,b5e10722c510ccbc
+R048,82,split,split,자동,머리 행 되풀이,d9a0e48eab00e934
+R049,57,split,split,자동,머리 행 되풀이,c16cf6e8e23e6f7b
+R050,10,join,join,자동,새 표 신호 없음,dab9b4377d125f40
+R050,12,split,split,자동,머리 행 되풀이,195ea560b93d8aa6
+R050,13,split,split,자동,머리 행 되풀이,5da05e158ba269f5
+R050,38,split,split,자동,머리 행 되풀이,d937213fe4e75595
+R050,41,split,split,자동,머리 행 되풀이,b7ba8eb8db7117cc
+R050,47,split,split,자동,머리 행 되풀이,223fde8650cb25a0
+R050,52,split,split,자동,머리 행 되풀이,884103c2a097b635
+R050,53,split,split,자동,머리 행 되풀이,ab29a1dc99996f7e
+R050,54,split,split,자동,머리 행 되풀이,0b3fe0193ad77e3a
+R050,58,split,split,자동,머리 행 되풀이,05c7ad1af910eb0f
+R050,64,split,split,자동,낱말만 있는 머리 행,3d90e65011d94f4d
+R050,66,split,split,자동,머리 행 되풀이,2811c83211bbf4bf
+R050,67,split,split,자동,머리 행 되풀이,6800b3a252492b4c
+R050,69,split,split,자동,머리 행 되풀이,bc1289858b4c7d87
+R050,70,split,split,자동,머리 행 되풀이,88de1cf68a28fede
+R051,10,split,split,자동,머리 행 되풀이,7edf425a1f03eb7d
+R051,41,split,split,자동,낱말만 있는 머리 행,b4ebe718bfb6d65e
+R051,42,split,split,자동,머리 행 되풀이,6c68d9ba782766ee
+R051,43,split,split,자동,머리 행 되풀이,2d91e060168335d5
+R051,44,split,split,자동,머리 행 되풀이,bb54bedd0e1377b9
+R051,45,split,split,자동,머리 행 되풀이,34cf17845a656306
+R051,46,split,split,자동,머리 행 되풀이,dfd96102cc738510
+R051,56,split,join,검수,"근거 종합 이어짐(글 새 표, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 새 표, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 새 표, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 새 표, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 새 표, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 새 표, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 로마 숫자 제목 칸",5e9b6f06b89056c1
+R051,57,join,join,자동,새 표 신호 없음,a682113bce89bbed
+R052,35,split,join,검수,"근거 종합 이어짐(글 새 표, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 새 표, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 새 표, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 새 표, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 새 표, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 새 표, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 로마 숫자 제목 칸",66069e20c265af08
+R052,45,split,split,자동,칸 수 다름,92c7305672fa2ec5
+R052,48,split,split,자동,머리 행 되풀이,13dea345dd754c99
+R052,84,split,split,자동,머리 행 되풀이,74f6930a68cbc0c9
+R052,85,split,split,자동,머리 행 되풀이,5b05a79289099577
+R053,11,join,join,자동,새 표 신호 없음,a589b0ddbcafdb3b
+R053,52,join,join,자동,새 표 신호 없음,d536f705a709ddf7
+R053,78,join,join,자동,새 표 신호 없음,dc2a3859c0440e80
+R054,13,split,split,자동,요구사항 번호 두 표 모두 첫 칸,b9a91a265c13284c
+R054,14,split,split,자동,요구사항 번호 두 표 모두 첫 칸,430a48e6d617d989
+R054,15,split,split,자동,칸 수 다름,253e55fee81abcab
+R054,16,split,split,자동,요구사항 번호 두 표 모두 첫 칸,0ddbd61d5134b05f
+R054,19,split,split,자동,요구사항 번호 두 표 모두 첫 칸,3039efe2013007b1
+R054,22,split,split,자동,요구사항 번호 두 표 모두 첫 칸,05a5a70a996b12ae
+R054,24,split,split,자동,요구사항 번호 두 표 모두 첫 칸,de99d4f3a8a18bb1
+R054,25,split,split,자동,요구사항 번호 두 표 모두 첫 칸,ad3421cbe2e8c28f
+R054,26,split,split,자동,요구사항 번호 두 표 모두 첫 칸,0b9e2ffcc7402ef0
+R054,27,split,split,자동,요구사항 번호 두 표 모두 첫 칸,d5287d9bf7be0122
+R054,28,split,split,자동,요구사항 번호 두 표 모두 첫 칸,a7f486a4b1f642ae
+R054,29,split,split,자동,요구사항 번호 두 표 모두 첫 칸,01b069ce0f157e8a
+R054,31,split,split,자동,요구사항 번호 두 표 모두 첫 칸,0fe6051496f6f87e
+R054,33,split,split,자동,요구사항 번호 두 표 모두 첫 칸,17c5d4fc2d2a0748
+R054,34,split,split,자동,요구사항 번호 두 표 모두 첫 칸,0b1c3658df4da789
+R054,35,split,split,자동,요구사항 번호 두 표 모두 첫 칸,684c6ade8cee4db1
+R054,36,split,split,자동,요구사항 번호 두 표 모두 첫 칸,30dd0cc44017834c
+R054,37,split,split,자동,칸 수 다름,820d23d9cacd98d2
+R054,39,split,split,자동,요구사항 번호 두 표 모두 첫 칸,1f2fc8e45e2f86cb
+R054,40,split,split,자동,요구사항 번호 두 표 모두 첫 칸,4221bf0fe99e776e
+R054,41,split,split,자동,요구사항 번호 두 표 모두 첫 칸,97f1f82a1c0f2d4d
+R054,42,split,split,자동,요구사항 번호 두 표 모두 첫 칸,e953e6b2e3e47833
+R054,43,split,split,자동,칸 수 다름,bda4b91cf2d5cae8
+R054,44,split,split,자동,요구사항 번호 두 표 모두 첫 칸,c6dfbf730926bc3d
+R054,46,split,split,자동,요구사항 번호 두 표 모두 첫 칸,f8454f3bc04a8d0d
+R054,51,split,join,검수,"근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 로마 숫자 제목 칸",cb01229923f0f644
+R054,86,split,split,자동,머리 행 되풀이,ae4b7345c5701fe9
+R054,97,split,split,자동,머리 행 되풀이,ce2bc194785adde5
+R054,98,split,split,자동,머리 행 되풀이,0cbd971bd8497739
+R055,12,join,join,자동,새 표 신호 없음,65bc915a967480cc
+R055,21,split,split,자동,낱말만 있는 머리 행,a82bf920b3eee230
+R055,44,join,join,자동,새 표 신호 없음,cba5690a597f3d1a
+R055,50,split,split,자동,머리 행 되풀이,97fc12946f775302
+R056,86,join,join,자동,새 표 신호 없음,70aa8e501a8a5564
+R056,111,split,split,자동,머리 행 되풀이,7ec7863651cb857d
+R057,11,split,split,자동,머리 행 되풀이,24d93ef43ca0131f
+R057,50,split,split,자동,머리 행 되풀이,80ec9ec26ae83314
+R057,92,split,split,자동,머리 행 되풀이,a825229ecf662f49
+R057,93,split,split,자동,머리 행 되풀이,45d4e10b5512312e
+R057,95,split,split,자동,머리 행 되풀이,4f00d18d1293729e
+R057,96,split,split,자동,머리 행 되풀이,fe14ddd06d21c4ed
+R057,97,split,split,자동,머리 행 되풀이,cb20eb6c87b741f1
+R057,100,split,split,자동,머리 행 되풀이,10e7014ff2c4d270
+R058,29,split,split,자동,머리 행 되풀이,28ecfe67c0c4f83f
+R058,30,split,split,자동,머리 행 되풀이,0eef34b6ad9346e9
+R058,34,split,split,자동,머리 행 되풀이,026d46cc39a67fc8
+R058,35,split,split,자동,머리 행 되풀이,f44d1d766f742af0
+R058,37,split,split,자동,머리 행 되풀이,f07620db7f734acf
+R058,61,split,split,자동,머리 행 되풀이,75ad4114f30dfdc8
+R059,11,join,join,자동,새 표 신호 없음,674969c27edbe841
+R059,36,join,join,자동,새 표 신호 없음,ab87f93d2b2cc5c4
+R059,49,split,split,자동,머리 행 되풀이,3d433664e90e7728
+R059,50,split,split,자동,머리 행 되풀이,8e02306efacd4b2e
+R059,55,join,join,자동,새 표 신호 없음,54ecfe8d0d197485
+R059,56,join,join,자동,새 표 신호 없음,90f9989202ed1534
+R059,64,split,split,자동,머리 행 되풀이,6644b16d8348900f
+R060,14,split,split,자동,머리 행 글 칸 겹침,20c625fffc6b8248
+R060,15,split,split,자동,머리 행 글 칸 겹침,7f4f675821f0fe15
+R060,16,split,split,자동,머리 행 글 칸 겹침,466a3f9a3b4c772a
+R060,17,split,split,자동,머리 행 글 칸 겹침,686c894713a1044e
+R060,18,split,split,자동,머리 행 글 칸 겹침,27c602b915c02423
+R060,38,split,split,자동,머리 행 되풀이,2f8f4eab3c00183f
+R060,39,split,split,자동,머리 행 되풀이,279bd3757e304594
+R060,67,split,split,자동,머리 행 되풀이,6e44814911e7210b
+R060,76,split,split,자동,머리 행 되풀이,b379cbb919b20cc9
+R060,87,split,split,자동,머리 행 되풀이,de691b49e4d7a4a5
+R060,100,split,split,자동,칸 수 다름,e2521bec6cae87ba
+R060,112,join,join,자동,새 표 신호 없음,e90db133e0e76f29
+R061,12,split,split,자동,첫 칸이 요구사항…,83d78e9904804607
+R061,14,split,split,자동,첫 칸이 요구사항…,0311724fe87bbb6c
+R061,15,split,split,자동,한 행 표의 같은 이름 칸,f6bd1abee9f69100
+R061,16,split,split,자동,칸 수 다름,ee3ab0531204ffd5
+R061,17,split,split,자동,칸 수 다름,6fb65b3b1432e4c3
+R061,18,split,split,자동,칸 수 다름,616b60b581e6f8dc
+R061,19,split,split,자동,칸 수 다름,8b2f9815c7138f68
+R061,20,split,split,자동,한 행 표의 같은 이름 칸,d675332f3aedf8c1
+R061,21,split,split,자동,한 행 표의 같은 이름 칸,dd7857aed9a3c91a
+R061,24,split,split,자동,칸 수 다름,fa902cbeac068aa3
+R061,25,split,split,자동,한 행 표의 같은 이름 칸,dcd096025b9961ee
+R062,16,split,split,자동,머리 행 되풀이,855f64b95febf058
+R062,23,split,split,자동,머리 행 되풀이,beace1de096a6c59
+R062,30,split,split,자동,머리 행 되풀이,495127e4c60c57ee
+R062,58,join,join,자동,새 표 신호 없음,e8c5b56c138aa6db
+R062,64,split,split,자동,머리 행 되풀이,dfd96102cc738510
+R062,73,split,split,자동,머리 행 되풀이,886c78dad2293471
+R063,6,split,split,자동,칸 수 다름,62baf239c6a6af4d
+R063,36,split,split,자동,칸 수 다름,188db5232b9e8b83
+R063,45,split,split,자동,머리 행 되풀이,98dfd5d87e6ea847
+R063,46,split,split,자동,머리 행 되풀이,0a32e883561e185d
+R063,51,split,split,자동,머리 행 되풀이,f0d22be367c3b7c4
+R063,52,split,split,자동,머리 행 되풀이,e1f60efb48ad5c63
+R063,64,split,split,자동,낱말만 있는 머리 행,751cf7ab45afd4c7
+R063,66,split,split,자동,머리 행 되풀이,720287c2135119bc
+R063,67,split,split,자동,머리 행 되풀이,7a58f6c2e3732158
+R063,68,split,split,자동,머리 행 되풀이,1cc2f0108078ab65
+R063,69,split,split,자동,머리 행 되풀이,7b6aaf4522c09124
+R063,70,split,split,자동,머리 행 되풀이,eaf67d62dd32e415
+R063,84,split,split,자동,머리 행 되풀이,35800ca66a611a2c
+R064,44,split,split,자동,머리 행 되풀이,5aac47aaf0db05e9
+R064,45,split,split,자동,머리 행 되풀이,0d8126e944c72db3
+R064,51,split,split,자동,머리 행 되풀이,18ca383e226af3e0
+R064,52,split,split,자동,머리 행 되풀이,222afe338d2698ce
+R064,71,split,split,자동,낱말만 있는 머리 행,751cf7ab45afd4c7
+R064,73,split,split,자동,머리 행 되풀이,0bfa36645a538540
+R064,74,split,split,자동,머리 행 되풀이,63eeba09da2d31ba
+R064,75,split,split,자동,머리 행 되풀이,75507574db8b33a1
+R064,76,split,split,자동,머리 행 되풀이,660552d658da45cf
+R064,77,split,split,자동,머리 행 되풀이,36950f51e19c50c9
+R064,83,split,split,자동,머리 행 되풀이,35800ca66a611a2c
+R065,12,split,split,자동,머리 행 되풀이,489cb57cc7c99bed
+R066,12,split,split,자동,칸 수 다름,d1802a56e44d3c87
+R066,51,join,join,자동,새 표 신호 없음,c1e2998227a1b4cc
+R066,52,join,join,자동,새 표 신호 없음,32db1e5fb649f5b8
+R066,60,split,split,자동,머리 행 되풀이,0724e595aa6c4019
+R066,72,join,join,자동,새 표 신호 없음,7d0209a1e4f10b50
+R066,82,split,split,자동,낱말만 있는 머리 행,d65300751db1583d
+R066,84,split,split,자동,머리 행 되풀이,ebe5c8a71ea931f6
+R066,85,split,split,자동,칸 수 다름,5941878529ac3f35
+R066,87,split,split,자동,머리 행 되풀이,a3df72e77026477a
+R066,88,split,split,자동,머리 행 되풀이,1a534e5009dabc92
+R067,7,split,split,자동,머리 행 되풀이,b3e26317dfc04d6d
+R067,9,split,split,자동,머리 행 되풀이,5da4c50eeb740795
+R067,60,split,split,자동,칸 수 다름,683133c5bc501b6e
+R067,82,split,split,자동,칸 수 다름,14099faa2c3ba37f
+R068,13,split,split,자동,머리 행 되풀이,02552959f88b0b55
+R068,39,join,join,자동,새 표 신호 없음,f3da8bc847e7b262
+R068,74,split,split,자동,머리 행 되풀이,6947d627e8225bb2
+R068,78,split,split,자동,낱말만 있는 머리 행,b74c794843b64dfa
+R068,80,split,split,자동,머리 행 되풀이,e68c8f5e57853b83
+R068,81,split,split,자동,머리 행 되풀이,1bc6bc9d7c885f1b
+R068,83,split,split,자동,머리 행 되풀이,a26f589be252f58a
+R068,84,split,split,자동,머리 행 되풀이,96285c65e818c61e
+R069,35,split,split,자동,머리 행 되풀이,9570f7101e3d22cf
+R069,46,split,split,자동,낱말만 있는 머리 행,fe05fb3d06c9cf24
+R069,48,split,split,자동,머리 행 되풀이,ebe5c8a71ea931f6
+R069,50,split,split,자동,머리 행 되풀이,8af2eb94c584c795
+R069,51,split,split,자동,머리 행 되풀이,573ab6b50ba5c8e2
+R069,52,split,split,자동,머리 행 되풀이,1c2b9061009eb509
+R070,14,split,split,자동,머리 행 되풀이,a19341d1a0395c9b
+R070,15,split,split,자동,머리 행 되풀이,6c9561ab2aa58825
+R070,50,split,split,자동,머리 행 되풀이,f472c9fa31bfb640
+R070,62,split,split,자동,로마 숫자 제목 칸,58ed21564883904c
+R070,73,split,split,자동,머리 행 되풀이,516a49e50a50de6f
+R070,79,split,split,자동,낱말만 있는 머리 행,a2581c7345ed50c6
+R070,81,split,split,자동,머리 행 되풀이,b81028ae0273b107
+R070,82,split,split,자동,머리 행 되풀이,067e95d9c5881789
+R070,83,split,split,자동,머리 행 되풀이,01c6c75cb896e354
+R070,84,split,split,자동,머리 행 되풀이,99b11a3ee586dfa6
+R071,18,split,split,자동,머리 행 되풀이,bc17fe10460f260f
+R071,20,split,split,자동,머리 행 되풀이,43ce622ef1e76059
+R071,21,split,split,자동,머리 행 되풀이,046217abde42ff96
+R071,70,split,split,자동,머리 행 되풀이,e12ccecca8a72015
+R071,71,split,split,자동,머리 행 되풀이,1f71c1e1f0bc050e
+R071,76,split,split,자동,머리 행 되풀이,293667b4759ff719
+R071,77,split,split,자동,머리 행 되풀이,69decea95e43dd7a
+R071,101,split,split,자동,낱말만 있는 머리 행,93a0f6a86b92bfd3
+R071,103,split,split,자동,머리 행 되풀이,495c0955ada3801b
+R071,104,split,split,자동,머리 행 되풀이,677b77e233744988
+R071,105,split,split,자동,머리 행 되풀이,6c2d8eb236633f09
+R071,106,split,split,자동,머리 행 되풀이,ea0fd416afc52cc0
+R071,107,split,split,자동,머리 행 되풀이,8ddf7d10f7778495
+R071,108,split,split,자동,머리 행 되풀이,a58d5cdfc0b36b7c
+R071,110,split,split,자동,머리 행 되풀이,9ffe2e1bf78dce40
+R072,6,split,split,자동,낱말만 있는 머리 행,aa353e5ae76d2037
+R072,13,split,split,자동,머리 행 되풀이,a6be6826895380cb
+R072,62,split,split,자동,머리 행 되풀이,0a5e821335711ad0
+R072,63,split,split,자동,머리 행 되풀이,923955149d9da859
+R072,72,join,join,자동,새 표 신호 없음,20f780edfc3f58aa
+R072,73,join,join,자동,새 표 신호 없음,3a0fc8e0a63d12f4
+R072,91,join,join,자동,새 표 신호 없음,284aeb356fe3355e
+R073,40,split,split,자동,머리 행 되풀이,1bb833b874da3208
+R073,46,split,split,자동,로마 숫자 제목 칸,bad4901a5690237a
+R073,51,join,join,자동,새 표 신호 없음,1fd25acf8ab1e59e
+R073,73,split,split,자동,머리 행 되풀이,d61509adf63b0004
+R074,12,split,split,자동,머리 행 되풀이,cedae941d61c0cc1
+R074,13,split,split,자동,머리 행 되풀이,dab2d4b15ba7e3dd
+R074,56,split,split,자동,머리 행 되풀이,2fa382e2fceb55e7
+R074,74,split,split,자동,머리 행 되풀이,88ee798e588d56d7
+R074,75,split,split,자동,머리 행 되풀이,7df48be54a3db7c5
+R074,83,split,split,자동,머리 행 되풀이,6faf89ad00e259a4
+R076,9,split,split,자동,머리 행 되풀이,f20597c3c162b3a3
+R076,41,split,split,자동,머리 행 되풀이,ea40920ccf298c76
+R076,42,split,split,자동,머리 행 되풀이,3cb206dc5207211a
+R076,51,split,split,자동,로마 숫자 제목 칸,210d64bedb3cb6dc
+R076,56,split,split,자동,낱말만 있는 머리 행,a2581c7345ed50c6
+R076,58,split,split,자동,머리 행 되풀이,40555a20cec85fb1
+R076,59,split,split,자동,머리 행 되풀이,0168cf9f07483374
+R076,61,split,split,자동,머리 행 되풀이,a26f589be252f58a
+R076,62,split,split,자동,머리 행 되풀이,96285c65e818c61e
+R076,76,split,split,자동,머리 행 되풀이,39bbc1184a213731
+R077,13,join,join,자동,새 표 신호 없음,7bdc70708a336d4a
+R077,14,join,join,자동,새 표 신호 없음,cdb947c139cac18b
+R077,70,split,split,자동,머리 행 되풀이,903acfe69994d05b
+R077,71,split,split,자동,머리 행 되풀이,d2f913c17a07b1ef
+R077,76,split,split,자동,머리 행 되풀이,3ab0633d0e89f3ee
+R077,77,split,split,자동,머리 행 되풀이,51bfe6a00d19326c
+R077,93,split,split,자동,머리 행 되풀이,70903b2ae82587d1
+R077,101,split,split,자동,낱말만 있는 머리 행,b74c794843b64dfa
+R077,103,split,split,자동,머리 행 되풀이,e68c8f5e57853b83
+R077,104,split,split,자동,머리 행 되풀이,0168cf9f07483374
+R077,106,split,split,자동,머리 행 되풀이,5c4f8ea75987fe74
+R077,107,split,split,자동,머리 행 되풀이,96285c65e818c61e
+R077,109,split,split,자동,칸 수 다름,7de71c8beb4833fe
+R078,21,join,join,자동,새 표 신호 없음,b9d33c7ad0d71fcb
+R078,67,split,split,자동,머리 행 되풀이,e36d4a762a9efb63
+R079,13,split,split,자동,머리 행 되풀이,e8bd50895b8462be
+R079,47,split,split,자동,칸 수 다름,947d1f7af6552e4e
+R079,54,split,split,자동,머리 행 되풀이,4256fead58ee07b3
+R079,55,split,split,자동,머리 행 되풀이,fea186583e912cc4
+R079,59,join,join,자동,새 표 신호 없음,7e9bd7bb75b00cb4
+R079,77,split,split,자동,칸 수 다름,8d7089585f42ae0f
+R079,90,split,split,자동,낱말만 있는 머리 행,a5e00505d9dcdf12
+R079,91,split,split,자동,칸 수 다름,334d8661e853cd31
+R079,92,split,split,자동,머리 행 되풀이,e412754a0cd6e592
+R079,93,split,split,자동,머리 행 되풀이,9d332f1480f69a93
+R079,94,split,split,자동,머리 행 되풀이,358ee3775c0539d8
+R079,95,split,split,자동,머리 행 되풀이,4c221cfccf93a151
+R079,97,split,split,자동,칸 수 다름,4551d9159d0b774f
+R079,107,split,split,자동,머리 행 되풀이,de1e01f2179409cf
+R079,114,split,split,자동,머리 행 되풀이,c96a10d8390bc789
+R079,115,split,split,자동,머리 행 되풀이,2757987273d58a62
+R079,116,split,split,자동,머리 행 되풀이,0e3fb4bea586a458
+R080,8,split,split,자동,머리 행 되풀이,fb746b227d8091ad
+R080,18,join,join,자동,새 표 신호 없음,e80d8bbd7cb11ccd
+R081,10,split,split,자동,머리 행 되풀이,f302b2282664ff6a
+R081,65,join,join,자동,새 표 신호 없음,e2eae68e117574c6
+R081,68,split,split,자동,머리 행 되풀이,0829c7de074ec213
+R081,74,split,split,자동,머리 행 되풀이,27601e683887fabb
+R082,17,split,split,자동,머리 행 되풀이,aad187696725178b
+R082,19,split,split,자동,머리 행 되풀이,4a1b8042c5654f8d
+R082,20,split,split,자동,머리 행 되풀이,84137abd3b9c6c5b
+R082,89,join,join,자동,새 표 신호 없음,36343a6e10925cb8
+R082,93,split,split,자동,머리 행 되풀이,60094aefc3ddc27c
+R082,107,split,split,자동,머리 행 되풀이,4e867c0300d496ff
+R083,18,split,split,자동,머리 행 되풀이,3ffaac852e754e44
+R083,29,split,split,자동,칸 수 다름,29506572df207325
+R083,58,split,split,자동,칸 수 다름,36711486e3249422
+R083,60,split,split,자동,낱말만 있는 머리 행,2e799fa37f079c7d
+R083,61,split,split,자동,머리 행 글 칸 겹침,2885551952286017
+R083,63,split,split,자동,머리 행 되풀이,d065851deb3e2715
+R083,64,split,split,자동,머리 행 되풀이,79c6ea43b20ca1c1
+R083,65,split,split,자동,머리 행 되풀이,eb3fa042d4c051c9
+R083,66,split,split,자동,머리 행 되풀이,42c28347171afb16
+R083,67,split,split,자동,머리 행 되풀이,671271fcdac6eac6
+R083,69,split,split,자동,머리 행 되풀이,c135867fecc5fc6b
+R083,85,split,split,자동,머리 행 되풀이,ba67f16a66318c8a
+R084,17,join,join,자동,새 표 신호 없음,e364721d5af527d4
+R084,19,join,join,자동,새 표 신호 없음,e0bc473c30ebeb5b
+R084,21,split,split,자동,머리 행 되풀이,8033baa21bd0f667
+R084,60,split,split,자동,머리 행 되풀이,a1530fbf556227f9
+R084,63,split,split,자동,낱말만 있는 머리 행,0593ad355c7cdeb5
+R084,65,split,split,자동,머리 행 되풀이,833f62f8e0e17318
+R084,68,split,split,자동,머리 행 되풀이,9ab0af7c9f167293
+R084,69,split,split,자동,머리 행 되풀이,1f51da2fe480bc14
+R084,71,split,split,자동,칸 수 다름,4551d9159d0b774f
+R086,9,split,split,자동,머리 행 되풀이,6e1516e6c132454a
+R086,10,split,split,자동,머리 행 되풀이,9d2ad73d29092b70
+R086,13,split,split,자동,머리 행 되풀이,9ed62a4ebeaaeb28
+R086,52,split,split,자동,머리 행 되풀이,e40dd5ed118c8c34
+R086,60,split,split,자동,머리 행 되풀이,b88820bed4e6ba8c
+R086,81,split,split,자동,머리 행 되풀이,f08ab74f1c8b8f57
+R086,92,split,split,자동,머리 행 되풀이,7b7d8bad88f90443
+R087,28,split,split,자동,칸 수 다름,7aaf6e469a668e5d
+R087,58,split,split,자동,머리 행 되풀이,bab08fcf14a5cfa6
+R087,62,split,split,자동,칸 수 다름,20a5ed6926617646
+R087,72,split,split,자동,칸 수 다름,e47d23c81fc44bb8
+R088,14,split,split,자동,머리 행 되풀이,22a3f52dfc4a6996
+R088,52,split,split,자동,머리 행 되풀이,6c3c87acb622b5c9
+R088,74,split,split,자동,칸 수 다름,6e095d8ebce017b7
+R088,77,split,split,자동,낱말만 있는 머리 행,07d18d8eed145617
+R088,78,split,split,자동,칸 수 다름,2c512c634a2dd655
+R088,79,split,split,자동,머리 행 되풀이,6a4a1ab6dac2db5a
+R088,80,split,split,자동,머리 행 되풀이,9188a14bdfac85ad
+R088,81,split,split,자동,머리 행 되풀이,98ff7585dad4e09a
+R088,99,split,split,자동,머리 행 되풀이,ad18df780a874205
+R089,12,split,split,자동,머리 행 되풀이,c71d40a6616eb87f
+R089,14,split,split,자동,머리 행 되풀이,bbce7141cd15beca
+R089,18,split,split,자동,머리 행 되풀이,d96dea8179621191
+R089,19,split,split,자동,머리 행 되풀이,20617d3789aae260
+R089,37,split,split,자동,머리 행 되풀이,7ea8e4fa7a46da04
+R089,38,split,split,자동,머리 행 되풀이,fddea78e8535c273
+R089,47,split,split,자동,머리 행 되풀이,40a5eab6c633a59d
+R089,53,split,split,자동,머리 행 되풀이,46255e92d4550382
+R089,85,split,split,자동,칸 수 다름,f16165759ab89c30
+R090,43,split,split,자동,머리 행 되풀이,b4efef92fb06eca2
+R090,78,split,split,자동,머리 행 되풀이,1062036888c8d537
+R090,82,split,split,자동,낱말만 있는 머리 행,dc6824a1ccf4bc4b
+R090,83,split,split,자동,칸 수 다름,2c512c634a2dd655
+R090,84,split,split,자동,머리 행 되풀이,7f1307e5af1abc15
+R090,85,split,split,자동,머리 행 되풀이,f7825f489d49834a
+R090,86,split,split,자동,머리 행 되풀이,da503f3af3f8d201
+R090,87,split,split,자동,머리 행 되풀이,2d7b311f5710d40e
+R090,88,split,split,자동,머리 행 되풀이,8ab51ec7a299c889
+R091,30,split,split,자동,머리 행 되풀이,2f50f8889856034d
+R091,37,split,split,자동,머리 행 되풀이,f4c239d4fbcb9644
+R091,42,split,split,자동,머리 행 되풀이,002a32e091949df5
+R091,64,split,split,자동,머리 행 되풀이,f29d551655410581
+R092,13,join,join,자동,새 표 신호 없음,b8cb8ff6fdb50be1
+R092,27,join,split,검수,"근거 종합 새 표(글 새 표, 그림 이어짐, HWP 새 표); 규칙 판정 이유: 근거 종합 새 표(글 새 표, 그림 이어짐, HWP 새 표); 규칙 판정 이유: 근거 종합 새 표(글 새 표, 그림 이어짐, HWP 새 표); 규칙 판정 이유: 근거 종합 새 표(글 새 표, 그림 이어짐, HWP 새 표); 규칙 판정 이유: 근거 종합 새 표(글 새 표, 그림 이어짐, HWP 새 표); 규칙 판정 이유: 근거 종합 새 표(글 새 표, 그림 이어짐, HWP 새 표); 규칙 판정 이유: 새 표 신호 없음",3e08fe5f6f7d1d49
+R092,36,split,split,자동,머리 행 되풀이,3f4ea30557106117
+R092,41,split,split,자동,머리 행 되풀이,f7f93d421a83aaaf
+R092,86,split,split,자동,머리 행 되풀이,fe6027abdd585057
+R092,89,split,split,자동,낱말만 있는 머리 행,8f2eda6542c232e9
+R092,90,split,join,검수,"근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 근거 종합 이어짐(글 판단 불가, 그림 이어짐, HWP 이어짐); 규칙 판정 이유: 머리 행 글 칸 겹침",5e2ac9985d26ac48
+R092,91,split,split,자동,머리 행 되풀이,035d550b76072cf6
+R092,92,split,split,자동,머리 행 되풀이,e4392edee9a6774d
+R092,93,split,split,자동,머리 행 되풀이,b6d62b2d1c196a2f
+R092,94,split,split,자동,머리 행 되풀이,d1cf8cfeb824bd8e
+R092,95,split,split,자동,머리 행 되풀이,25375177efe81f57
+R092,96,split,split,자동,머리 행 되풀이,cf13f5ab5eaafab7
+R093,9,split,split,자동,머리 행 되풀이,d92d5ae5c9d64bd3
+R093,37,split,split,자동,머리 행 되풀이,0d796d742214bb23
+R093,42,split,split,자동,머리 행 되풀이,e733d0c28568e4ae
+R093,61,split,split,자동,머리 행 되풀이,0ca78f12d217c2c6
+R093,69,split,split,자동,낱말만 있는 머리 행,ee69475562bdac9e
+R093,71,split,split,자동,머리 행 되풀이,fed5783f757fd2b9
+R093,72,split,split,자동,머리 행 되풀이,c487434d54790ef3
+R093,73,split,split,자동,머리 행 되풀이,0cc4e9c74afbde13
+R093,74,split,split,자동,머리 행 되풀이,b78396220864db95
+R094,35,split,split,자동,머리 행 되풀이,6a90f11cf4329685
+R094,40,split,split,자동,머리 행 되풀이,16b15768a4e6d58c
+R094,41,split,split,자동,머리 행 되풀이,cfb41f131bd46083
+R094,42,split,split,자동,머리 행 되풀이,071241ff27cb5648
+R094,53,split,split,자동,로마 숫자 제목 칸,cb01229923f0f644
+R094,58,split,split,자동,칸 수 다름,8a5248ce59ec0c71
+R094,61,split,split,자동,낱말만 있는 머리 행,b74c794843b64dfa
+R094,63,split,split,자동,머리 행 되풀이,1cdf5e7aa8e5ecf3
+R094,64,split,split,자동,머리 행 되풀이,be3700d23fcef7e9
+R094,66,split,split,자동,머리 행 되풀이,6b18f71bd39ee056
+R094,67,split,split,자동,머리 행 되풀이,45e4d453ca167a9a
+R095,10,split,split,자동,머리 행 되풀이,8d8345cea85bcea5
+R095,12,split,split,자동,머리 행 되풀이,2bc63f00632078a8
+R095,15,split,split,자동,칸 수 다름,8d5ad5bc4ea53594
+R095,72,split,split,자동,머리 행 되풀이,3aad598d1c31fb6c
+R095,88,split,split,자동,머리 행 되풀이,4116f143b813b612
+R095,89,split,split,자동,머리 행 되풀이,a38ff42645f68b36
+R095,99,join,join,자동,새 표 신호 없음,c636769741ddd708
+R095,100,join,join,자동,새 표 신호 없음,95b4ff987e7d5674
+R096,9,split,split,자동,머리 행 되풀이,75aeb1df8053234a
+R096,11,join,join,자동,새 표 신호 없음,af69c1cd128039c2
+R096,12,join,join,자동,새 표 신호 없음,1121332dd831a535
+R096,104,split,split,자동,머리 행 되풀이,648bd7104b505d84
+R096,105,split,split,자동,머리 행 되풀이,3b47e3e555d348cc
+R096,111,split,split,자동,머리 행 되풀이,32dd42854f983f5a
+R096,112,split,split,자동,머리 행 되풀이,1c8cde771a1bd7ea
+R096,135,split,split,자동,머리 행 되풀이,d876137d7f1f538f
+R097,48,split,split,자동,머리 행 되풀이,3779c84c29cbb6c9
+R097,72,split,split,자동,머리 행 되풀이,7fb620d260dcfabc
+R099,40,split,split,자동,머리 행 되풀이,9737d44ce923923f
+R099,47,split,split,자동,머리 행 되풀이,95dfb8527eb95394
+R099,81,split,split,자동,머리 행 되풀이,20edb86c4ea0b951
+R099,91,split,split,자동,머리 행 되풀이,f83d721eaac238c5
+R100,12,split,split,자동,머리 행 되풀이,a56498ffc7207001
+R100,13,join,join,자동,새 표 신호 없음,eeb6ef5a6ad51ea3
+R100,17,split,split,자동,머리 행 되풀이,bea5a3cc9b011406
+R100,25,split,split,자동,머리 행 되풀이,2f89e84ee9e226ed
