@@ -113,6 +113,34 @@ def main(root: Path) -> dict:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
+    # 논리 표 묶음: 자동으로 이었거나 근거 종합이 '이어짐'인 경계를 쪽 순서대로 이어 한 묶음으로 만든다(청크에는 쓰지 않는 기록)
+    groups, cur = [], None
+    for r in sorted(rows, key=lambda r: (r["문서"], r["다음 쪽"])):
+        link = r["자동 판정"] == "이었음" or r["근거 종합"] == "이어짐"
+        if not link:
+            cur = None
+            continue
+        kind = "확정(자동 이음과 근거 종합이 모두 이어짐)" if r["자동 판정"] == "이었음" and r["근거 종합"] == "이어짐" else \
+               "후보(자동 이음만, 근거 종합은 미정)" if r["자동 판정"] == "이었음" and r["근거 종합"] == "미정" else \
+               "후보(근거 종합이 이어짐이지만 자동으로는 잇지 않음: 머리 행 반복 등)" if r["자동 판정"] != "이었음" else "충돌(자동 이음인데 근거 종합은 새 표)"
+        if cur and cur["문서"] == r["문서"] and cur["끝 쪽"] == r["앞 쪽"]:
+            cur["끝 쪽"] = r["다음 쪽"]
+            cur["경계 수"] += 1
+            cur["표 ID"] += [r["다음 표 ID"]]
+            cur["근거"].append(kind)
+        else:
+            cur = {"문서": r["문서"], "시작 쪽": r["앞 쪽"], "끝 쪽": r["다음 쪽"], "경계 수": 1, "표 ID": [r["앞 표 ID"], r["다음 표 ID"]], "근거": [kind]}
+            groups.append(cur)
+    per_doc = Counter()
+    for g in groups:
+        per_doc[g["문서"]] += 1
+        g["논리 표 ID"] = f"{g['문서']}_LT{per_doc[g['문서']]:03d}"
+        g["연결 근거"] = " / ".join(f"{k} {v}" for k, v in Counter(g.pop("근거")).items())
+        g["표 ID"] = ";".join(t for t in g["표 ID"] if t)
+    with open(root / "chunks" / "청킹_논리표.csv", "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["논리 표 ID", "문서", "시작 쪽", "끝 쪽", "경계 수", "표 ID", "연결 근거"])
+        w.writeheader()
+        w.writerows(groups)
     n = len(rows)
     auto_join = sum(r["자동 판정"] == "이었음" for r in rows)
     hw = Counter(r["HWP 대응"] for r in rows)
@@ -128,7 +156,7 @@ def main(root: Path) -> dict:
              "HWP 대응은 같은 글이 여러 표에 있거나 글이 서로 다르게 변환된 표에서는 정해지지 않으며(대응 실패·모호), HWP 원본이 없는 문서는 'HWP 없음'입니다."]
     (root / "chunks" / "청킹_경계검토.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     res = {"경계": n, "자동으로 이은 곳": auto_join, "오연결 후보": kinds[("이었음", "새 표")], "미연결 후보": kinds[("아니었음", "이어짐")], "머리 행 반복 없는 미연결 후보": rep[("아니었음", "이어짐", "아니오")],
-           "근거 종합 미정": sum(v for (a, b), v in kinds.items() if b == "미정"), "두 읽기 충돌": rel["판정 충돌"]}
+           "논리 표 묶음": len(groups), "근거 종합 미정": sum(v for (a, b), v in kinds.items() if b == "미정"), "두 읽기 충돌": rel["판정 충돌"]}
     print(res)
     return res
 
