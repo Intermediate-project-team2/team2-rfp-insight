@@ -76,6 +76,7 @@ team2-rfp-insight/
 ├── docs/                     # 기술 문서 및 개발 가이드
 │   ├── API.md                # API 계약 문서
 │   ├── ARCHITECTURE.md       # 기술 스택, 폴더 구조, 설계 결정
+│   ├── BACKLOG.md            # 개발 순서, 단계별 완료 기준과 테스트케이스
 │   ├── development.md        # 개발환경 및 개인 커널 안내
 │   └── environment-inspection.md # 읽기 전용 환경 정보 수집 안내
 │
