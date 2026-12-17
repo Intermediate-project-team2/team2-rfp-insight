@@ -129,6 +129,12 @@ def dedup(chunks: list) -> list:
     return list(seen.values())
 
 
+def read_jsonl(path: Path) -> list:
+    """jsonl 파일을 읽어 줄마다 dict 로 돌려준다 (파일을 바로 닫는다)."""
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f]
+
+
 def write(path: Path, chunks: list) -> str:
     path.parent.mkdir(exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
