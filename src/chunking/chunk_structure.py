@@ -64,22 +64,37 @@ def first_cell(line: str) -> str:
 
 def new_table_start(pages: dict, tbl: dict, first: str, seen_first: set) -> bool:
     """다음 쪽 표의 첫 행이 이어지는 행이 아니라 새 표(또는 새 요구사항)의 시작으로 보이는가.
+    먼저 '앞 쪽 마지막 행의 첫 칸과 같다'(같은 항목의 다음 행)면 이어지는 것으로 본다. 아니면 다음 중 하나라도 있으면 새 표의 시작이다.
     ① 앞에서 이미 나온 표의 첫 행(머리 행)이 되풀이되거나, 첫 행의 글 칸 둘 이상이 이미 머리 행에 나온 글임
     ② 첫 칸이 앞 표 첫 행의 첫 칸과 같거나 이 표의 앞선 행의 첫 칸으로 이미 나옴(새 기록), 또는 둘 다 요구사항 번호 모양
-    ③ 첫 행의 어느 칸이 로마 숫자 제목 모양."""
+    ③ 첫 행의 어느 칸이 로마 숫자 제목 모양(앞 쪽 마지막 행에 로마 숫자 칸이 없을 때만)
+    ④ 요구사항 번호 모양 칸이 같은 행에 되풀이됨, 첫 칸이 '요구사항…'으로 시작함, '[표 안의 표]' 자리표시."""
     p, s, e, _ = tbl["rows"][0]
     row0 = pages[p]["text"][s:e]
+    lp, ls, le, _ = tbl["rows"][-1]
+    last = pages[lp]["text"][ls:le]
     cell, cell0 = first_cell(first), first_cell(row0)
     cells = [c.strip() for c in first.strip().strip("|").split("|") if c.strip()]
+    squeeze = lambda t: "".join(t.split())
+    if "|".join(squeeze(c) for c in first.strip().strip("|").split("|")) in seen_first:
+        return True                                                  # 머리 행이 그대로 되풀이됨
+    if len(squeeze(cell)) >= 2 and squeeze(cell) == squeeze(first_cell(last)):
+        return False
     heads = {c for f in seen_first for c in f.split("|") if c}
-    earlier = {"".join(first_cell(pages[q]["text"][a:b]).split()) for q, a, b, _ in tbl["rows"][1:]}
-    key = "".join(cell.split())
-    return ("|".join("".join(c.split()) for c in first.strip().strip("|").split("|")) in seen_first
-            or (len(cells) >= 2 and sum("".join(c.split()) in heads for c in cells) >= 2)
+    earlier = {squeeze(first_cell(pages[q]["text"][a:b])) for q, a, b, _ in tbl["rows"][1:]}
+    key = squeeze(cell)
+    last_roman = any(ROMAN.match(c.strip()) or LATIN.match(c.strip()) or ROMAN_ONLY.match(c.strip())
+                     for c in last.strip().strip("|").split("|") if c.strip())
+    codes = [c for c in cells if CODE.fullmatch(c)]
+    return ("|".join(squeeze(c) for c in first.strip().strip("|").split("|")) in seen_first
+            or (len(cells) >= 2 and sum(squeeze(c) in heads for c in cells) >= 2)
             or (len(cell) >= 2 and cell == cell0)
             or (len(key) >= 3 and key in earlier and re.search(r"[가-힣]", key) is not None)
             or bool(CODE.fullmatch(cell) and CODE.fullmatch(cell0))
-            or any(ROMAN.match(c) or LATIN.match(c) or ROMAN_ONLY.match(c) for c in cells))
+            or (not last_roman and any(ROMAN.match(c) or LATIN.match(c) or ROMAN_ONLY.match(c) for c in cells))
+            or len(codes) >= 2 and len(set(codes)) < len(codes)
+            or bool(re.match(r"^요구\s*사항", cell))
+            or "[표 안의 표]" in first)
 
 
 def last_row(pages: dict, u: dict) -> str:
