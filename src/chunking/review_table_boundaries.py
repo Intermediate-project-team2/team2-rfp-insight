@@ -22,7 +22,7 @@ import chunk_structure as CS  # noqa: E402
 def boundaries(root: Path) -> list[dict]:
     rows = []
     for info, pages in C.load(root):
-        units = CS.collect(pages)
+        units = CS.collect(pages, info["doc_id"])
         where = {}
         for ui, u in enumerate(units):
             for p, s, e, _ in u["rows"]:
@@ -86,6 +86,17 @@ def main(root: Path) -> dict:
     if src.exists():
         reads = json.loads(src.read_text(encoding="utf-8"))
     rows = boundaries(root)
+    log = {}
+    logf = root / "chunks" / "chunk_table_boundary_log.csv"
+    if logf.exists():
+        with open(logf, encoding="utf-8-sig", newline="") as f:
+            log = {(x["doc_id"], int(x["next_page"])): x for x in csv.DictReader(f)}
+    for r in rows:                      # 자동 판정 = 검수 덮어쓰기를 적용하기 전 규칙의 판정, 최종 판정 = 실제로 청킹에 쓴 판정
+        x = log.get((r["문서"], r["다음 쪽"]), {})
+        r["판정 이유"], r["판정 출처"] = x.get("reason", "기록 없음"), x.get("source", "기록 없음")
+        r["최종 판정"] = r["자동 판정"]
+        if x:
+            r["자동 판정"] = "이었음" if x["auto"] == "join" else "아니었음"
     hwp = MH.judge(root, rows)
     names = {"continue": "이어짐", "new": "새 표", "unsure": "판단 불가"}
     kinds, rel, rep = Counter(), Counter(), Counter()
@@ -107,8 +118,13 @@ def main(root: Path) -> dict:
         kinds[(r["자동 판정"], r["근거 종합"])] += 1
         rep[(r["자동 판정"], r["근거 종합"], r["머리 행 반복"])] += 1
         rel[r["두 읽기 관계"]] += 1
+    pending = [r for r in rows if r["검토 필요"].startswith("예") and not (r["자동 판정"] != "이었음" and r["머리 행 반복"] == "예")]
+    with open(root / "chunks" / "chunk_boundary_pending.csv", "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["문서", "앞 쪽", "다음 쪽", "자동 판정", "판정 이유", "글 읽기", "그림 읽기", "HWP 대응", "근거 종합", "머리 행 반복", "검토 필요"], extrasaction="ignore")
+        w.writeheader()
+        w.writerows(pending)
     out = root / "chunks" / "chunk_boundary_review.csv"
-    cols = ["문서", "앞 쪽", "다음 쪽", "앞 표 ID", "다음 표 ID", "자동 판정", "글 읽기", "그림 읽기", "두 읽기 관계", "HWP 대응", "근거 종합", "머리 행 반복", "검토 필요", "조치"]
+    cols = ["문서", "앞 쪽", "다음 쪽", "앞 표 ID", "다음 표 ID", "자동 판정", "최종 판정", "판정 이유", "판정 출처", "글 읽기", "그림 읽기", "두 읽기 관계", "HWP 대응", "근거 종합", "머리 행 반복", "검토 필요", "조치"]
     with open(out, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
@@ -156,7 +172,7 @@ def main(root: Path) -> dict:
              "HWP 대응은 같은 글이 여러 표에 있거나 글이 서로 다르게 변환된 표에서는 정해지지 않으며(대응 실패·모호), HWP 원본이 없는 문서는 'HWP 없음'입니다."]
     (root / "chunks" / "chunk_boundary_review.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     res = {"경계": n, "자동으로 이은 곳": auto_join, "오연결 후보": kinds[("이었음", "새 표")], "미연결 후보": kinds[("아니었음", "이어짐")], "머리 행 반복 없는 미연결 후보": rep[("아니었음", "이어짐", "아니오")],
-           "논리 표 묶음": len(groups), "근거 종합 미정": sum(v for (a, b), v in kinds.items() if b == "미정"), "두 읽기 충돌": rel["판정 충돌"]}
+           "논리 표 묶음": len(groups), "검수 대기 경계": len(pending), "근거 종합 미정": sum(v for (a, b), v in kinds.items() if b == "미정"), "두 읽기 충돌": rel["판정 충돌"]}
     print(res)
     return res
 

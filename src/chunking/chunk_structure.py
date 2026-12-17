@@ -76,8 +76,8 @@ def next_code(last: str, first: str) -> bool:
     return bool(a and b and a[-1][0] == b[0][0] and int(b[0][1]) - int(a[-1][1]) == 1)
 
 
-def new_table_start(pages: dict, tbl: dict, first: str, seen_first: set) -> bool:
-    """다음 쪽 표의 첫 행이 이어지는 행이 아니라 새 표(또는 새 요구사항)의 시작으로 보이는가.
+def new_table_reason(pages: dict, tbl: dict, first: str, seen_first: set) -> str:
+    """다음 쪽 표의 첫 행이 이어지는 행이 아니라 새 표(또는 새 요구사항)의 시작이면 그 이유(규칙 이름), 이어지는 행이면 빈 문자열.
     먼저 '앞 쪽 마지막 행의 첫 칸과 같다'(같은 항목의 다음 행)면 이어지는 것으로 본다. 아니면 다음 중 하나라도 있으면 새 표의 시작이다.
     ① 앞에서 이미 나온 표의 첫 행(머리 행)이 되풀이되거나, 첫 행의 글 칸 둘 이상이 이미 머리 행에 나온 글임
     ② 첫 칸이 앞 표 첫 행의 첫 칸과 같거나 이 표의 앞선 행의 첫 칸으로 이미 나옴(새 기록), 또는 둘 다 요구사항 번호 모양
@@ -91,30 +91,37 @@ def new_table_start(pages: dict, tbl: dict, first: str, seen_first: set) -> bool
     cells = [c.strip() for c in first.strip().strip("|").split("|") if c.strip()]
     squeeze = lambda t: "".join(t.split())
     if next_code(last, first):
-        return False                                                 # 번호가 하나 이어서 늘어남: 같은 표
+        return ""                                                    # 번호가 하나 이어서 늘어남: 같은 표
     if RUNNING_HEAD.search(first) or FORM_TITLE.match(cell):
-        return True                                                  # 쪽 머리글 표, 서식 제목 칸: 앞 쪽 표의 이어진 행이 아니다
+        return "쪽 머리글·서식 제목"                                  # 앞 쪽 표의 이어진 행이 아니다
     if len(cells) >= 2 and all(squeeze(c) in HEADER_WORDS for c in cells):
-        return True                                                  # 낱말만으로 된 머리 행: 새 표의 머리 행
+        return "낱말만 있는 머리 행"                                  # 새 표의 머리 행
     if "|".join(squeeze(c) for c in first.strip().strip("|").split("|")) in seen_first:
-        return True                                                  # 머리 행이 그대로 되풀이됨
+        return "머리 행 되풀이"
     if len(squeeze(cell)) >= 2 and squeeze(cell) == squeeze(first_cell(last)):
-        return len(tbl["rows"]) == 1 and squeeze(cell) == squeeze(cell0)       # 한 행짜리 표(이름 칸+내용 칸)가 쪽마다 같은 이름 칸으로 시작하면 이어진 행이 아니라 새 표
+        # 한 행짜리 표(이름 칸+내용 칸)가 쪽마다 같은 이름 칸으로 시작하면 이어진 행이 아니라 새 표
+        return "한 행 표의 같은 이름 칸" if len(tbl["rows"]) == 1 and squeeze(cell) == squeeze(cell0) else ""
     heads = {c for f in seen_first for c in f.split("|") if c}
     earlier = {squeeze(first_cell(pages[q]["text"][a:b])) for q, a, b, _ in tbl["rows"][1:]}
     key = squeeze(cell)
     last_roman = any(ROMAN.match(c.strip()) or LATIN.match(c.strip()) or ROMAN_ONLY.match(c.strip())
                      for c in last.strip().strip("|").split("|") if c.strip())
     codes = [c for c in cells if CODE.fullmatch(c)]
-    return ("|".join(squeeze(c) for c in first.strip().strip("|").split("|")) in seen_first
-            or (len(cells) >= 2 and (hit := sum(squeeze(c) in heads for c in cells)) >= 2 and hit * 2 >= len(cells))
-            or (len(cell) >= 2 and cell == cell0)
-            or (len(key) >= 3 and key in earlier and re.search(r"[가-힣]", key) is not None)
-            or bool(CODE.fullmatch(cell) and CODE.fullmatch(cell0))
-            or (not last_roman and any(ROMAN.match(c) or LATIN.match(c) or ROMAN_ONLY.match(c) for c in cells))
-            or len(codes) >= 2 and len(set(codes)) < len(codes)
-            or bool(re.match(r"^요구\s*사항", cell) and squeeze(cell) != "요구사항")        # 이름 칸이 그냥 '요구사항'이면 앞 쪽에서 이어진 칸일 수 있다(예: 요구사항 | 이어지는 문장)
-            or "[표 안의 표]" in first)
+    checks = [
+        ("머리 행 글 칸 겹침", len(cells) >= 2 and (hit := sum(squeeze(c) in heads for c in cells)) >= 2 and hit * 2 >= len(cells)),
+        ("첫 칸이 앞 표 첫 칸과 같음", len(cell) >= 2 and cell == cell0),
+        ("첫 칸이 앞선 행에 이미 나옴", len(key) >= 3 and key in earlier and re.search(r"[가-힣]", key) is not None),
+        ("요구사항 번호 두 표 모두 첫 칸", bool(CODE.fullmatch(cell) and CODE.fullmatch(cell0))),
+        ("로마 숫자 제목 칸", not last_roman and any(ROMAN.match(c) or LATIN.match(c) or ROMAN_ONLY.match(c) for c in cells)),
+        ("같은 행에 요구사항 번호 되풀이", len(codes) >= 2 and len(set(codes)) < len(codes)),
+        ("첫 칸이 요구사항…", bool(re.match(r"^요구\s*사항", cell) and squeeze(cell) != "요구사항")),   # 이름 칸이 그냥 '요구사항'이면 앞 쪽에서 이어진 칸일 수 있다
+        ("표 안의 표 자리표시", "[표 안의 표]" in first),
+    ]
+    return next((name for name, hit_ in checks if hit_), "")
+
+
+def new_table_start(pages: dict, tbl: dict, first: str, seen_first: set) -> bool:
+    return bool(new_table_reason(pages, tbl, first, seen_first))
 
 
 def last_row(pages: dict, u: dict) -> str:
@@ -122,10 +129,53 @@ def last_row(pages: dict, u: dict) -> str:
     return pages[p]["text"][s:e]
 
 
+BOUNDARY_LOG: list[dict] = []          # 쪽을 넘는 일반 표 경계마다 판정(이음·분리)과 이유를 쌓는다. 실행기가 파일로 쓴다
+OVERRIDE_FILE = Path(__file__).resolve().parents[2] / "chunks" / "boundary_overrides.csv"
+
+
+def load_overrides(path: Path = OVERRIDE_FILE) -> dict:
+    """검수로 확정한 경계 판정. 열: doc_id, next_page, decision(join|split), input_sha256, reason. 파일이 없으면 비어 있다."""
+    import csv
+    if not path.exists():
+        return {}
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return {(r["doc_id"], int(r["next_page"])): r for r in csv.DictReader(f)}
+
+
+OVERRIDES = load_overrides()
+
+
+def boundary_hash(pages: dict, tbl: dict, first: str) -> str:
+    """검수한 두 행(앞 표 마지막 행, 다음 쪽 첫 행)의 글이 바뀌면 달라지는 값. 입력 판본이 바뀐 판정을 걸러낸다."""
+    import hashlib
+    return hashlib.sha256((last_row(pages, tbl) + "\n" + first).encode("utf-8")).hexdigest()[:16]
+
+
+def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, page: int, doc_id: str) -> str:
+    """쪽을 넘는 표 경계의 판정: 'join'(이음) 또는 'split'(분리). 근거는 BOUNDARY_LOG 에 남긴다.
+    ① 검수 판정(boundary_overrides.csv)이 있고 입력 해시가 같으면 그대로 따른다 ② 해시가 다르면 무시하고 재검수 대상으로 적는다
+    ③ 없으면 자동 규칙: 칸 수가 다르면 분리, 새 표 시작 신호가 있으면 분리, 아니면 이음."""
+    same_cols = first.count("|") == last_row(pages, tbl).count("|")
+    reason = new_table_reason(pages, tbl, first, seen_first) if same_cols else ""
+    auto = "join" if same_cols and not reason else "split"
+    why = "칸 수 다름" if not same_cols else (reason or "새 표 신호 없음")
+    digest = boundary_hash(pages, tbl, first)
+    decision, source = auto, "자동"
+    ov = OVERRIDES.get((doc_id, page))
+    if ov:
+        if ov["input_sha256"] == digest:
+            decision, source, why = ov["decision"], "검수", ov.get("reason", "")
+        else:
+            source = "재검수 필요(입력 바뀜)"
+    BOUNDARY_LOG.append({"doc_id": doc_id, "next_page": page, "auto": auto, "decision": decision,
+                         "source": source, "reason": why, "input_sha256": digest})
+    return decision
+
+
 UNIT_NOTE = re.compile(r"단위\s*[:：]|\(\s*단위|VAT|부가가치세|부가세")
 
 
-def collect(pages: dict) -> list[dict]:
+def collect(pages: dict, doc_id: str = "") -> list[dict]:
     """문서를 읽는 순서대로 덩어리(문단 묶음, 표, 요구사항)로 만든다."""
     units, path, section = [], [], []
     req, open_page = None, None          # 쪽 끝까지 이어진 요구사항 표와 그 쪽
@@ -154,8 +204,8 @@ def collect(pages: dict) -> list[dict]:
                     tbl = None
                 elif req is not None and i == 0 and open_page == p - 1 and "요구사항 분류" not in first:
                     req["rows"] += rows                     # 쪽을 넘어간 요구사항 표의 나머지
-                elif (tbl is not None and i == 0 and tbl_page == p - 1 and first.count("|") == last_row(pages, tbl).count("|")
-                      and not new_table_start(pages, tbl, first, seen_first)):
+                elif (tbl is not None and i == 0 and tbl_page == p - 1
+                      and decide_table_boundary(pages, tbl, first, seen_first, p, doc_id) == "join"):
                     tbl["rows"] += rows                     # 쪽을 넘어간 일반 표: 칸 수가 같고 새 표의 시작처럼 보이지 않으면 같은 표로 본다
                 else:
                     flush()
@@ -250,7 +300,7 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
             start = label
             while start < e and text[start].isspace():
                 start += 1
-            for a, b in C.cut_span(text, start, e, room - (label - s) - 2):
+            for a, b in C.cut_span(text, start, e, room - (label - s) - 2, even=True):
                 extra = [("\n", p, s, label), (" ", p, a, b)] if label > s else [("\n", p, a, b)]
                 parts.append(("done", (head + extra, sorted(head_ids | set(ids)))))
             continue
@@ -287,7 +337,7 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
 
 
 def split_section(pages: dict, rows: list, limit: int) -> list[tuple[list, list]]:
-    atoms = [(p, a, b) for p, s, e, _ in rows for a, b in C.cut_span(pages[p]["text"], s, e, limit)]
+    atoms = [(p, a, b) for p, s, e, _ in rows for a, b in C.cut_span(pages[p]["text"], s, e, limit, even=True)]
     parts, cur = [], []
     for p, a, b in atoms:                                       # 먼저 앞에서부터 채워 조각 수를 정한다
         if cur and C.size(cur) + 2 + b - a > limit:
@@ -342,7 +392,7 @@ def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 20
 def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> list:
     pieces = []
     number = Counter()
-    for u in collect(pages):
+    for u in collect(pages, info["doc_id"]):
         req = u["type"] == "requirement"
         limit = (mx_req if req else mx) - len(header(info, u["path"], u["codes"])) - 1
         rows = u["rows"]
@@ -406,8 +456,18 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
 
 def main(root: Path, mx: int = 1000, mx_req: int = 1800) -> Path:
     path = root / "chunks" / "structure_chunks.jsonl"
+    BOUNDARY_LOG.clear()
+    OVERRIDES.clear()
+    OVERRIDES.update(load_overrides())
     chunks = [c for info, pages in C.load(root) for c in chunk_doc(info, pages, mx, mx_req)]
     print(C.write(path, chunks), "| 유형", dict(Counter(c["chunk_type"] for c in chunks)))
+    import csv
+    log = root / "chunks" / "chunk_table_boundary_log.csv"
+    with open(log, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["doc_id", "next_page", "auto", "decision", "source", "reason", "input_sha256"])
+        w.writeheader()
+        w.writerows(BOUNDARY_LOG)
+    print("표 경계 판정", len(BOUNDARY_LOG), dict(Counter((r["decision"], r["source"]) for r in BOUNDARY_LOG)))
     return path
 
 
