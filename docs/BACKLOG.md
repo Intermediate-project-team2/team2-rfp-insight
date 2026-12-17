@@ -203,6 +203,8 @@ flowchart LR
 | TC-RUN-07 | 정상 | 앱 실행 중 | 1. `POST /conversations`<br/>2. `c_7`에 질문: "스마트 가로등 사업 예산 얼마야?" | 1. 201 `c_7`<br/>2. `accepted` → `status` 7개 → `result`가 0.3초 간격으로 도착 | Pass |
 | TC-RUN-08 | 정상 | 앱 실행 중 | 1. `GET /conversations`<br/>2. `GET /conversations/c_7/messages` | 1. 200 `c_7`, `c_5`<br/>2. 200 `m_101`, `m_102`, `has_more: false` | Pass |
 | TC-RUN-09 | 정상 | 앱 실행 중 | 1. `GET /documents/R023/raw`<br/>2. `GET /documents/R023/metadata`<br/>3. `GET /documents/R023/summary` | 1. 200 `application/pdf`, 화면에 표시(`inline`)<br/>2. 200 metadata<br/>3. 200 항목 7개 | Pass |
+| TC-RUN-10 | 정상 | `.env`에 `POSTGRES_*`, `RFP_LOG_LEVEL=DEBUG`, `RFP_DATA_DIR`을 기본값과 다르게 입력, DB volume 없음 | 1. `docker compose up -d --wait`<br/>2. `api` log 확인<br/>3. `api` 컨테이너에서 `/app/data` 조회, 파일 쓰기 | 1. 입력한 계정과 DB 이름으로 연결되어 healthy<br/>2. `log_level=DEBUG`가 표시되고 password는 없음<br/>3. 지정한 폴더가 보이고 쓰기는 실패 | Pass |
+| TC-RUN-11 | 예외 | 이미지 build 완료 | 1. `RFP_LOG_LEVEL=LOUD`로 시작<br/>2. `RFP_DATA_DIR`에 없는 폴더를 넣고 시작 | 1. 시작 실패, 쓸 수 있는 값 안내<br/>2. 시작 실패, 폴더를 새로 만들지 않음 | Pass |
 
 ### 2. 인증, conversation 생성
 
@@ -577,7 +579,7 @@ flowchart LR
 
 **완료 기준**
 - [ ] 브라우저에서 `#page=12`로 해당 page가 열린다.
-- [ ] `data/raw/PDF/`를 `api` 컨테이너에 읽기 전용으로 연결한다.
+- [x] `data/raw/PDF/`를 `api` 컨테이너에 읽기 전용으로 연결한다. 1단계에서 `RFP_DATA_DIR` 폴더 전체를 연결했다.
 
 ```mermaid
 ---

@@ -324,7 +324,7 @@ flowchart TD
 
 | 항목 | 결정 |
 | --- | --- |
-| 배포 | Docker Compose로 `api`와 `db` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, `data/raw/PDF/`는 `api`에 읽기 전용으로 연결 |
+| 배포 | Docker Compose로 `api`와 `db` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, 데이터 폴더(`RFP_DATA_DIR`, 기본값 `data/`)는 `api`의 `/app/data`에 읽기 전용으로 연결 |
 | DB | SQLAlchemy `AsyncSession`. 이미지는 `pgvector/pgvector`를 써서 벡터 DB를 pgvector로 정해도 그대로 사용 가능 |
 | DB 드라이버 | psycopg 3 하나로 통일. `AsyncPostgresSaver`에 필요하고 SQLAlchemy도 지원 |
 | 체크포인터 | `AsyncPostgresSaver`. 앱 테이블과 같은 데이터베이스에 저장하고, 서버를 켤 때 `setup()`으로 테이블을 준비 |

@@ -1,5 +1,7 @@
 """FastAPI 실행 기반(docs/BACKLOG.md 1단계). DB 없이 실행한다."""
 
+import logging
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
@@ -83,3 +85,22 @@ def test_settings_do_not_show_database_url(no_settings, monkeypatch):
 
 def test_environment_check_works_without_database_url(no_settings):
     assert load_settings().database_url is None
+
+
+def test_log_level_is_applied_when_server_starts(no_settings, monkeypatch):
+    # uvicorn으로 실행할 때처럼 root logger에 handler가 없는 상태로 만든다.
+    monkeypatch.setattr(logging.root, "handlers", [])
+    monkeypatch.setattr(logging.root, "level", logging.WARNING)
+    monkeypatch.setenv("RFP_LOG_LEVEL", "DEBUG")
+    with pytest.raises(ConfigurationError, match="RFP_DATABASE_URL"):
+        with TestClient(create_app()):
+            pass
+    assert logging.root.level == logging.DEBUG
+
+
+def test_server_does_not_start_without_data_dir(no_settings, monkeypatch):
+    monkeypatch.setenv("RFP_DATABASE_URL", "postgresql+psycopg://rfp:rfp@localhost:1/rfp_insight")
+    monkeypatch.setenv("RFP_DATA_DIR", "missing")
+    with pytest.raises(ConfigurationError, match="RFP_DATA_DIR"):
+        with TestClient(create_app()):
+            pass

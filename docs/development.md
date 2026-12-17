@@ -39,12 +39,31 @@ curl http://localhost:8080/api/health    # {"status":"ok"}
 | --- | --- |
 | `docker compose watch` | `src/`를 고치면 서버를 자동으로 다시 시작 |
 | `docker compose logs -f api` | 서버 log 확인 |
-| `docker compose exec db psql -U rfp -d rfp_insight` | DB 접속 |
+| `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` | DB 접속 |
 | `docker compose down` | 종료. DB 데이터는 volume에 남음 |
 | `docker compose down -v` | 종료하고 **DB 데이터까지 삭제** |
 
 8080이나 5432를 이미 쓰고 있으면 `.env`의 `RFP_API_PORT`, `RFP_DB_PORT`를 바꿉니다.
 `RFP_DB_PORT`를 바꾸면 `RFP_DATABASE_URL`의 port도 같은 값으로 바꿉니다.
+
+Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않으면 기본값을 씁니다.
+
+| 설정 | 기본값 | 용도 |
+| --- | --- | --- |
+| `RFP_API_PORT` | 8080 | 이 PC에서 API에 접속할 port |
+| `RFP_DB_PORT` | 5432 | 이 PC에서 DB에 접속할 port |
+| `POSTGRES_USER` | `rfp` | DB user |
+| `POSTGRES_PASSWORD` | `rfp` | DB password. 배포할 때는 반드시 변경 |
+| `POSTGRES_DB` | `rfp_insight` | DB 이름 |
+| `RFP_LOG_LEVEL` | `INFO` | 서버 log 수준. uvicorn의 접속 log에는 적용되지 않음 |
+| `RFP_DATA_DIR` | `data` | 이 PC의 데이터 폴더. 컨테이너의 `/app/data`에 읽기 전용으로 연결 |
+
+값을 바꾼 뒤에는 `docker compose up -d --wait`를 다시 실행해야 적용됩니다.
+
+- `POSTGRES_*`는 영문, 숫자, `-`, `_`만 씁니다. 연결 주소에 그대로 들어가므로 `@`, `:`, `/`가 있으면 연결되지 않습니다.
+- `POSTGRES_*`는 DB volume을 처음 만들 때만 적용됩니다. 이미 실행한 적이 있으면 `docker compose down -v`로 **DB 데이터를 지운 뒤** 다시 실행해야 합니다.
+- `.env`의 `RFP_DATABASE_URL`은 Docker 없이 서버를 실행할 때만 쓰입니다. Docker의 `api`는 위 값으로 만든 주소를 씁니다.
+- `RFP_DATA_DIR`의 폴더가 없으면 `api`가 시작하지 않습니다.
 
 DB 테스트는 `RFP_DATABASE_URL` 환경변수가 있을 때만 실행하고, 없으면 건너뜁니다.
 
@@ -87,7 +106,7 @@ GCP 인증정보 또는 비공개 RFP 데이터 없이 실행합니다. Fork PR�
 `.env.example`은 실제 인증정보가 없는 공통 설정 예제입니다.
 설정 우선순위는 프로세스 환경변수 → `.env` → 기본값입니다.
 `RFP_DATA_DIR`의 기본값은 저장소 루트 기준 `data`, `RFP_LOG_LEVEL`은 `INFO`입니다.
-로그 수준은 설정 유효성만 검사하며 아직 애플리케이션 로깅은 구성하지 않았습니다.
+로그 수준은 서버를 켤 때 적용합니다. `python -m src check`는 값이 올바른지만 검사합니다.
 `RFP_DATABASE_URL`은 서버를 켤 때만 필요하며 기본값이 없습니다. `python -m src check`는 DB 없이 실행합니다.
 
 다른 설정 파일은 `python -m src check --env-file <파일경로>`로 선택합니다.

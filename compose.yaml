@@ -5,8 +5,18 @@ services:
     build: .
     ports:
       - "127.0.0.1:${RFP_API_PORT:-8080}:8080"
+    # 컨테이너끼리는 db:5432로 연결하므로 .env의 RFP_DATABASE_URL(localhost)은 쓰지 않는다.
     environment:
-      RFP_DATABASE_URL: postgresql+psycopg://rfp:rfp@db:5432/rfp_insight
+      RFP_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-rfp}:${POSTGRES_PASSWORD:-rfp}@db:5432/${POSTGRES_DB:-rfp_insight}
+      RFP_LOG_LEVEL: ${RFP_LOG_LEVEL:-INFO}
+    # RFP_DATA_DIR은 이 PC의 경로이므로 환경변수로 넘기지 않고 폴더를 연결한다. 컨테이너에서는 항상 /app/data다.
+    volumes:
+      - type: bind
+        source: ${RFP_DATA_DIR:-data}
+        target: /app/data
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       db:
         condition: service_healthy
@@ -28,16 +38,16 @@ services:
     image: pgvector/pgvector:0.8.7-pg17
     ports:
       - "127.0.0.1:${RFP_DB_PORT:-5432}:5432"
-    # 로컬 전용 계정이다. 배포할 때는 password를 바꾼다.
+    # 기본값은 로컬 전용이다. 배포할 때는 .env에서 바꾼다. volume을 처음 만들 때만 적용된다.
     environment:
-      POSTGRES_USER: rfp
-      POSTGRES_PASSWORD: rfp
-      POSTGRES_DB: rfp_insight
+      POSTGRES_USER: ${POSTGRES_USER:-rfp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rfp}
+      POSTGRES_DB: ${POSTGRES_DB:-rfp_insight}
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
       # 초기화 중인 임시 서버는 TCP를 열지 않으므로 -h로 구분한다.
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rfp", "-d", "rfp_insight"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 3s
       retries: 10
