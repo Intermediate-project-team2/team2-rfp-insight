@@ -19,6 +19,7 @@ import check_rules  # noqa: E402
 import build_manifest  # noqa: E402
 import check_quality  # noqa: E402
 import check_tokens  # noqa: E402
+import explore_input  # noqa: E402
 import review_short_chunks  # noqa: E402
 import review_table_boundaries  # noqa: E402
 import sample_check  # noqa: E402
@@ -107,6 +108,7 @@ def main(root: Path) -> None:
     step("문서 만들기 (write_docs)", lambda: write_docs.main(root), log)
     step("품질 검사: 숫자·근거 보존 (check_quality)", lambda: check_quality.main(root), log)
     step("토큰 길이 (check_tokens)", lambda: check_tokens.main(root), log)
+    step("입력 탐색 (explore_input)", lambda: explore_input.main(root), log)
     step("실행 기록·문서 수치 대조 (build_manifest)", lambda: build_manifest.main(root), log)
     import pydantic
     out = ["# 청킹 실행 기록", "",
