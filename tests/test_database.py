@@ -14,7 +14,7 @@ DATABASE_URL = os.environ.get("RFP_DATABASE_URL")
 pytestmark = pytest.mark.skipif(DATABASE_URL is None, reason="RFP_DATABASE_URL이 없습니다.")
 
 
-def test_t1_6_session_runs_a_query():
+def test_session_runs_a_query():
     async def run():
         engine = create_engine(DATABASE_URL)
         try:
@@ -26,12 +26,12 @@ def test_t1_6_session_runs_a_query():
     assert asyncio.run(run()) == 1
 
 
-def test_t1_6_server_starts_with_database():
+def test_server_starts_with_database():
     with TestClient(create_app()) as client:
         assert client.get("/api/health").status_code == 200
 
 
-def test_t1_6_server_does_not_start_when_database_is_unreachable(monkeypatch):
+def test_server_does_not_start_when_database_is_unreachable(monkeypatch):
     monkeypatch.setenv("RFP_DATABASE_URL", "postgresql+psycopg://rfp:rfp@localhost:1/rfp_insight")
     with pytest.raises(Exception, match="connection"):
         with TestClient(create_app()):

@@ -37,21 +37,21 @@ def no_settings(tmp_path, monkeypatch):
     monkeypatch.delenv("RFP_DATABASE_URL", raising=False)
 
 
-def test_t1_1_health_returns_ok(client):
+def test_health_returns_ok(client):
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
 
 @pytest.mark.parametrize(("method", "path"), [("GET", "/api/none"), ("DELETE", "/api/health")])
-def test_t1_2_unknown_path_or_method_returns_not_found(client, method, path):
+def test_unknown_path_or_method_returns_not_found(client, method, path):
     response = client.request(method, path)
     assert response.status_code == 404
     assert response.json() == {"code": "NOT_FOUND", "message": "요청한 대상을 찾을 수 없습니다."}
 
 
 @pytest.mark.parametrize("body", [b"{}", b"not json", b"\xff"])
-def test_t1_3_invalid_input_returns_invalid_input(client, body):
+def test_invalid_input_returns_invalid_input(client, body):
     response = client.post(
         "/api/test/echo", content=body, headers={"Content-Type": "application/json"}
     )
@@ -59,7 +59,7 @@ def test_t1_3_invalid_input_returns_invalid_input(client, body):
     assert response.json() == {"code": "INVALID_INPUT", "message": "요청 값이 올바르지 않습니다."}
 
 
-def test_t1_4_unhandled_exception_hides_details(client):
+def test_unhandled_exception_hides_details(client):
     response = client.get("/api/test/crash")
     assert response.status_code == 500
     assert response.json() == {
@@ -68,18 +68,18 @@ def test_t1_4_unhandled_exception_hides_details(client):
     }
 
 
-def test_t1_5_server_does_not_start_without_database_url(no_settings):
+def test_server_does_not_start_without_database_url(no_settings):
     with pytest.raises(ConfigurationError, match="RFP_DATABASE_URL"):
         with TestClient(create_app()):
             pass
 
 
-def test_t1_5_settings_do_not_show_database_url(no_settings, monkeypatch):
+def test_settings_do_not_show_database_url(no_settings, monkeypatch):
     monkeypatch.setenv("RFP_DATABASE_URL", f"postgresql+psycopg://rfp:{SECRET}@localhost/rfp")
     settings = load_settings()
     assert SECRET in settings.database_url
     assert SECRET not in repr(settings)
 
 
-def test_t1_5_environment_check_works_without_database_url(no_settings):
+def test_environment_check_works_without_database_url(no_settings):
     assert load_settings().database_url is None

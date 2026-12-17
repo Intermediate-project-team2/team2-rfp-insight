@@ -43,13 +43,13 @@ def client(monkeypatch):
         (11, "**Case 1", "GET", "/api/documents/R023/summary", None, 200),
     ],
 )
-def test_t1_8_mock_matches_documented_example(client, number, case, method, path, body, status):
+def test_mock_matches_documented_example(client, number, case, method, path, body, status):
     response = client.request(method, path, json=body)
     assert response.status_code == status
     assert response.json() == json.loads(documented_example(number, case, "json"))
 
 
-def test_t1_9_message_stream_matches_documented_example(client):
+def test_message_stream_matches_documented_example(client):
     expected = parse_events(documented_example(6, "#### Stream 전체 예시", "text"))
     assert [event for event, _ in expected] == ["accepted", *["status"] * 7, "result"]
     for _ in range(2):
@@ -69,13 +69,13 @@ def test_t1_9_message_stream_matches_documented_example(client):
         ("GET", "/api/conversations/c_7/messages?limit=101", None),
     ],
 )
-def test_t1_3_mock_rejects_invalid_request(client, method, path, body):
+def test_mock_rejects_invalid_request(client, method, path, body):
     response = client.request(method, path, json=body)
     assert response.status_code == 422
     assert response.json()["code"] == "INVALID_INPUT"
 
 
-def test_t1_10_raw_document_is_inline_pdf(client):
+def test_raw_document_is_inline_pdf(client):
     response = client.get("/api/documents/R023/raw")
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
@@ -83,7 +83,7 @@ def test_t1_10_raw_document_is_inline_pdf(client):
     assert response.content.startswith(b"%PDF-")
 
 
-def test_t1_11_login_sets_session_cookie_and_logout_deletes_it(client):
+def test_login_sets_session_cookie_and_logout_deletes_it(client):
     attributes = client.post("/api/auth/login", json=LOGIN).headers["set-cookie"].split("; ")
     assert attributes[0].startswith("session=")
     assert {"HttpOnly", "SameSite=lax", "Path=/", "Max-Age=604800"} <= set(attributes)
