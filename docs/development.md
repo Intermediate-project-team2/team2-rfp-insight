@@ -2,8 +2,7 @@
 
 ## 공통 기준
 
-- Python 3.12 계열의 최신 보안 패치를 사용합니다.
-- 개인별 Git 작업 폴더와 그 안의 `.venv`를 사용합니다.
+- 개인별 Git 작업 폴더와 그 안의 `.venv`를 사용합니다. VM을 함께 쓸 때는 개인 Linux 계정 아래에 두기를 권장합니다.
 - 다른 팀원의 환경, VM 시스템 Python, JupyterHub 관리 환경에 패키지를 설치하지 않습니다.
 - `.venv`를 Git이나 다른 OS로 복사하지 않고 각 환경에서 다시 생성합니다.
 - LLM·Embedding·Vector DB와 관련 SDK는 선정 후 별도 PR로 추가합니다.
@@ -20,17 +19,12 @@
 직접 의존성은 검증한 버전으로 고정했습니다. 전이 의존성 전체를 잠근 파일은 아니므로
 다른 시점과 OS에서 완전히 동일한 환경이 보장되지는 않습니다.
 개인 환경의 `pip freeze`를 그대로 공통 requirements에 덮어쓰지 않습니다.
-추가·업데이트 시 깨끗한 Python 3.12 가상환경에서 설치하고 다음을 확인합니다.
+추가·업데이트 시 깨끗한 Python 3.12 가상환경에서 설치하고
+[README의 점검 명령](../README.md#configuration--local-check)을 실행합니다.
 
-```bash
-python -m pip check
-python -m src check
-python -m pytest
-```
-
-PR에 변경 이유와 설치·테스트 환경을 기록합니다. GCP OS·CPU 아키텍처가 확인되면
-Linux 설치 및 커널 동작을 추가 검증하고, 필요 시 플랫폼별 constraints로
-전이 의존성 재현성을 강화합니다. Scenario A의 GPU·CUDA·모델 의존성은 별도 관리합니다.
+PR에 변경 이유와 설치·테스트 환경을 기록합니다. GCP VM에서 Linux 설치 및 커널 동작을
+추가 검증하고, 필요 시 플랫폼별 constraints로 전이 의존성 재현성을 강화합니다.
+Scenario A의 GPU·CUDA·모델 의존성은 별도 관리합니다.
 
 ## PR 자동 점검
 
@@ -63,15 +57,23 @@ GCP 인증정보 또는 비공개 RFP 데이터 없이 실행합니다. Fork PR�
 ## 설정 및 데이터
 
 `.env.example`은 실제 인증정보가 없는 공통 설정 예제입니다.
+설정 우선순위는 프로세스 환경변수 → `.env` → 기본값입니다.
+`RFP_DATA_DIR`의 기본값은 저장소 루트 기준 `data`, `RFP_LOG_LEVEL`은 `INFO`입니다.
+로그 수준은 설정 유효성만 검사하며 아직 애플리케이션 로깅은 구성하지 않았습니다.
+
+다른 설정 파일은 `python -m src check --env-file <파일경로>`로 선택합니다.
 설정 파일을 읽어도 프로세스의 환경변수를 변경하지 않으며, 환경변수 치환은 수행하지 않습니다.
 따라서 경로에는 `${HOME}` 같은 표현 대신 실제 경로 또는 저장소 기준 상대경로를 씁니다.
 `.env`의 상대경로는 저장소 루트 기준이며, `--env-file` 인수의 상대경로는 실행 위치 기준입니다.
+
+정상 점검의 종료 코드는 `0`, 잘못된 설정이나 Python 버전의 종료 코드는 `1`입니다.
 명시한 환경파일이 없거나 데이터 디렉터리가 없으면 점검은 실패합니다.
 `RFP_DATA_DIR` 디렉터리는 미리 준비하며 점검 명령이 자동 생성하지 않습니다.
+점검 명령은 외부 API를 호출하거나 데이터·인덱스를 생성하지 않고, 설정값이나 인증정보를 출력하지 않습니다.
+RAG 처리와 모델 연결의 정상 동작을 검증하는 명령은 아닙니다.
 
 현재 점검에는 API Key가 필요 없습니다. 공급자를 선정하면 필요한 환경변수 이름과
 검증 로직을 추가하고, 실제 Key는 개인 환경이나 서버의 인증정보 관리 수단에서 주입합니다.
-`.gitignore`는 추적 중인 파일과 Notebook 출력 내부의 인증정보를 제거하지 않습니다.
 
 ## JupyterHub 개인 커널
 
@@ -109,9 +111,8 @@ subprocess.run([sys.executable, "-m", "src", "check"], check=True)
 가상환경이 있어야 하며, 호스트에만 등록한 커널은 동작하지 않을 수 있습니다.
 환경을 이동하거나 재생성하면 커널도 다시 등록합니다.
 
-GCP 서버 정보와 접근 권한은 아직 제공되지 않았습니다. VM 설치, JupyterHub 구성 변경,
-실제 서버 커널 실행은 수행하지 않았습니다. 로컬에서는 저장소 밖 검증용 prefix에 커널을
-등록하여 전역·개인 Jupyter 설정을 변경하지 않고 검증합니다.
+로컬에서는 저장소 밖 검증용 prefix에 커널을 등록하여
+전역·개인 Jupyter 설정을 변경하지 않고 검증합니다.
 
 참고: [IPython 커널 등록](https://ipython.readthedocs.io/en/stable/install/kernel_install.html),
 [JupyterHub 사용자 환경](https://jupyterhub.readthedocs.io/en/stable/reference/config-user-env.html).
