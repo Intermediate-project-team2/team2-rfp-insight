@@ -790,7 +790,7 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
 }
 ```
 
-**Case 12: tool 호출 한도(6회) 도달**
+**Case 12: tool 호출 한도 도달**
 
 ```json
 {
@@ -804,7 +804,7 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
 }
 ```
 
-**Case 13: citation 검사 2회 실패**
+**Case 13: citation 검사 실패**
 
 ```json
 {
@@ -1665,6 +1665,5 @@ Frontend에 추가로 필요한 작업입니다.
 ### RAG
 
 - [x] `doc_id` 형식: `R023`. 데이터 파트의 `023`에 적재할 때 한 번만 `R`을 붙임
-- [x] PDF 찾기: `doc_id`로 원본 파일명을 조회한 뒤, 확장자를 `.pdf`로 바꿔 `data/raw/PDF/`에서 찾음
 - [ ] chunk와 summary의 `page`는 화면에 표시하는 PDF의 page 번호(1부터)로 저장
 - [ ] `budget`의 VAT 포함 기준 확정

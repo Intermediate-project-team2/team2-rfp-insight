@@ -64,7 +64,7 @@ team2-rfp-insight/
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
 │
-├── data/                     # 실제 데이터는 각자의 개발환경에서 별도로 관리하며, Git에는 폴더 구조만 공유
+├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
 │   ├── processed/            # 파싱 및 전처리 결과
 │   └── vectorstore/          # 벡터 인덱스
@@ -75,6 +75,7 @@ team2-rfp-insight/
 ├── scripts/                  # 실행 및 자동화 스크립트
 ├── docs/                     # 기술 문서 및 개발 가이드
 │   ├── API.md                # API 계약 문서
+│   ├── ARCHITECTURE.md       # 기술 스택, 폴더 구조, 설계 결정
 │   ├── development.md        # 개발환경 및 개인 커널 안내
 │   └── environment-inspection.md # 읽기 전용 환경 정보 수집 안내
 │
@@ -310,10 +311,9 @@ flowchart TD
 | 사용자의 대화 이력 | PostgreSQL에 저장. 서버를 재시작해도 유지 |
 | service 객체 | `auth_service`, `document_service`는 `deps.py`가 요청마다 DB 세션을 넣어 생성. `chat_service`는 `main.py`가 서버를 켤 때 한 번 생성하고, DB 세션은 필요할 때 직접 엶 |
 | 답변 중인 대화 | 대화 번호만 `chat_service`의 메모리에 기록. 따라서 **uvicorn worker는 1개로 고정** |
-| `doc_id` | 형식: `R{숫자}`. 예시: `R023`. |
 | PDF 찾기 | `documents.file_name`의 확장자를 `.pdf`로 바꿔 `data/raw/PDF/`에서 찾음. 적재할 때 파일명을 NFC로 맞추고 누락을 검사 |
 | `documents` 컬럼 이름 | API 이름(`title`, `organization` 등). 적재할 때 한 번만 변환 |
 | 미정 | 벡터 DB, 임베딩 모델, 로컬 LLM과 서빙 도구 |
 
 ## 8. 논의 필요 사항
-1. `evalutations/` 폴더의 존재 의의. 코드가 들어가는 지, 평가 결과가 들어가는 지 논의 필요. 평가 코드는 `pipelines/`에 통합할 수 있을 것 같음. 
+1. `evaluation/` 폴더의 존재 의의. 코드가 들어가는 지, 평가 결과가 들어가는 지 논의 필요. 평가 코드는 `pipelines/`에 통합할 수 있을 것 같음.

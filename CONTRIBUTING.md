@@ -5,7 +5,6 @@
 - Organization: `Intermediate-project-team2`
 - AI Repository: `team2-rfp-insight` (Public)
 - 팀원 6명
-- 패키지 관리 도구는 pip로 통일한다. Python 3.12와 개인별 `.venv`를 사용한다.
 
 ## 2. Branch 전략
 
@@ -63,7 +62,7 @@ flowchart LR
 
 - 제목은 Commit Convention과 동일하게 작성한다.
 - 일반 작업 PR은 `base: develop`, `compare: 작업 Branch`로 설정되었는지 확인한다.
-- PR 양식에 작업 목적, 주요 변경 사항, 테스트 방법 및 결과, 실행 환경 및 의존성 변경, 관련 Issue, 리뷰 요청 사항 및 체크리스트를 작성한다.
+- PR 양식의 모든 항목을 작성한다.
 - 테스트하지 않았다면 미실행 사실과 이유를 명시한다. 해당 없는 항목은 해당 없음으로 표시한다.
 - **PR 작성자가 관련 팀원에게 직접 리뷰를 요청**하거나 팀 채팅을 통해 PR을 알린다.
 - `develop` 및 `main` 대상 PR은 PR 작성자 외 **팀원 최소 1명의 승인**이 필요하다. 보호 Ruleset의 필수 승인 인원은 1명으로 운영한다.
@@ -149,9 +148,7 @@ git branch -D feat/pdf-parser
 
 ## 7. 개발 환경 및 보안
 
-- pip를 사용하며, 실행 의존성은 `requirements.txt`, 개발·커널 의존성은 `requirements-dev.txt`로 공유한다.
 - 설치, 검증 및 JupyterHub 개인 커널 운영은 [개발환경 가이드](docs/development.md)를 따른다.
-- VM을 함께 사용하더라도 개인 Linux 계정 아래 독립적인 Git 작업 폴더와 가상환경을 사용하도록 권장한다.
 - 패키지, 모델, 환경변수가 변경되면 PR에 변경 사항을 명시한다.
 - Public Repository이므로 API Key, 비밀번호, SSH 개인키, 개인정보, 비공개 RFP 원본을 커밋하지 않는다.
 - 환경변수, 가상환경, 원본 데이터, 전처리 데이터, 벡터 인덱스, 모델 가중치 및 인증정보 관련 파일은 .gitignore 규칙에 따라 제외한다.
