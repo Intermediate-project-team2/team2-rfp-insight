@@ -23,6 +23,9 @@ CODE_ROW = re.compile(r"요구\s*사항\s*(고유\s*)?번호|고유\s*번호|요
 CODE = re.compile(r"(?<![A-Za-z])(?:[A-Z]{2,5}(?:\s?[-_]\s?[가-힣A-Z]{1,12})?\s?[-_]\s?[A-Z]?\d{1,4}|[A-Z]{3}\d{3})(?!\d)")
 ROMAN = re.compile(r"^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+[.\s]|^제\s*\d+\s*장")
 NUM = re.compile(r"^\d{1,2}\.\s*\S")
+LATIN = re.compile(r"^(?:I{1,3}|IV|VI{0,3}|IX|X)\s*\.\s*\S|^(?:I{1,3}|IV|VI{0,3}|IX|X)\s+[가-힣]")     # 'IV. 제안요청', 'II 현황'
+NUM_NODOT = re.compile(r"^\d{1,2}\s+[가-힣](?![^.。]*[다요음함]$)[^.。]*$")                           # '1 추진배경' (점 없는 번호)
+NOT_TITLE = re.compile(r"^\d{1,2}\s*(?:년|월|일|명|개|건|원|점|회|인|부|쪽|장|항|호)(?![가-힣])")        # '20 년 월 일', '3 명'
 
 
 def codes_in(line: str) -> list[str]:
@@ -98,9 +101,11 @@ def collect(pages: dict) -> list[dict]:
                 continue
             req = tbl = None
             head = text[lines[0][0]:lines[0][1]].strip()
-            if len(head) < 50 and "…" not in head and (ROMAN.match(head) or NUM.match(head)):
+            top = ROMAN.match(head) or LATIN.match(head)
+            sub = NUM.match(head) or (len(head) < 30 and NUM_NODOT.match(head) and not NOT_TITLE.match(head))
+            if len(head) < 50 and "…" not in head and (top or sub):
                 flush()
-                path[:] = path[:0 if ROMAN.match(head) else 1] + [head]
+                path[:] = path[:0 if top else 1] + [head]
             section.append((p, lines[0][0], lines[-1][1], []))
     flush()
     return units
