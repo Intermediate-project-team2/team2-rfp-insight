@@ -1,6 +1,6 @@
 # 제출 안내
 
-만든 시각 2026-12-18 00:19:45 · 검수 상태 **팀원 확인 전** · 제출 방식(어디에 무엇을 내는지) **미확정**
+만든 시각 2026-12-18 01:15:27 · 검수 상태 **팀원 확인 전** · 제출 방식(어디에 무엇을 내는지) **미확정**
 
 원본은 `src/`, `notebooks/`, `docs/`에 한 곳으로 두며 이 폴더에는 복사하지 않고 링크만 둡니다. 별도 제출 패키지는 `python -I -X utf8 scripts/build_submission.py --data-root <데이터 폴더>`가 `dist/`에 만듭니다(git 추적 제외).
 
@@ -21,7 +21,7 @@ HWP·PDF 원본 → 쪽 단위 글·표(파싱 최종본). 보고서, 노트북,
 파싱 최종본 → 청크(기준 1000/200, 구조 기반). 노트북, 청킹 코드, 청킹 검증 결과
 
 - [docs/chunking/](../docs/chunking/)
-- [notebooks/청킹_단계별.ipynb](../notebooks/청킹_단계별.ipynb)
+- [notebooks/chunking_step_by_step.ipynb](../notebooks/chunking_step_by_step.ipynb)
 - [src/chunking/](../src/chunking/)
 
 ## metadata
@@ -53,7 +53,7 @@ HWP·PDF 원본 → 쪽 단위 글·표(파싱 최종본). 보고서, 노트북,
 - parsed_final_sha256_16: 24938e41c30d3b7f
 - tables: 11401
 - chunks_baseline: 13260
-- chunks_structure: 14569
+- chunks_structure: 14568
 - metadata_rows: 98
 - metadata_sha256_16: 09b01d41905c1ece
 - improvement_log_rows: 18

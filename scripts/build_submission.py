@@ -48,22 +48,22 @@ FILES = [
     ("d:parsed/표검증.md", "parsing", "validation", "table_check.md", "표 글자 대조 검증"),
     ("r:docs/chunking/README.md", "chunking", "report", "chunking_readme.md", "청킹 결과 설명"),
     ("d:chunks/README.md", "chunking", "report", "chunks_readme.md", "청크 파일 설명(데이터 폴더판)"),
-    ("d:chunks/청킹_검증.md", "chunking", "validation", "chunk_validation.md", "청킹 전수 검사 결과"),
-    ("d:chunks/청킹_품질검사.md", "chunking", "validation", "chunk_quality_check.md", "숫자·근거 보존 품질 검사"),
-    ("d:chunks/청킹_품질검사.json", "chunking", "validation", "chunk_quality_check.json", "품질 검사 수치"),
-    ("d:chunks/청킹_검사.json", "chunking", "validation", "chunk_check.json", "전수 검사 수치"),
-    ("d:chunks/청킹_규칙확인.json", "chunking", "validation", "chunk_rule_check.json", "청킹 규칙 확인 수치"),
-    ("d:chunks/청킹_경계검토.md", "chunking", "validation", "chunk_boundary_review.md", "쪽 경계 표 검토 요약"),
-    ("d:chunks/청킹_경계검토표.csv", "chunking", "validation", "chunk_boundary_review.csv", "쪽 경계 표 검토표"),
-    ("d:chunks/청킹_스키마검증.md", "chunking", "validation", "chunk_schema_check.md", "청크 스키마 검증"),
-    ("d:chunks/청킹_토큰.json", "chunking", "validation", "chunk_token_length.json", "토큰 길이"),
-    ("d:chunks/청킹_실행기록.md", "chunking", "validation", "chunk_run_log.md", "청킹 실행 기록"),
-    ("d:chunks/청킹_매니페스트.json", "chunking", "validation", "chunk_manifest.json", "입력·코드·결과 해시와 핵심 수치"),
-    ("d:chunks/청킹_짧은청크.md", "chunking", "validation", "chunk_short_review.md", "짧은 청크 분류"),
-    ("d:chunks/청킹_입력점검.md", "chunking", "validation", "chunk_input_check.md", "청킹 입력 점검"),
-    ("d:chunks/청킹_눈검수_메모.md", "chunking", "validation", "chunk_visual_review_notes.md", "눈으로 읽은 점검 메모"),
-    ("d:chunks/청킹_표본대조.md", "chunking", "validation", "chunk_sample_check.md", "표본 대조 결과"),
-    ("r:notebooks/청킹_단계별.ipynb", "chunking", "notebooks", "chunking_step_by_step.ipynb", "청킹 단계별 노트북"),
+    ("d:chunks/chunk_validation.md", "chunking", "validation", "chunk_validation.md", "청킹 전수 검사 결과"),
+    ("d:chunks/chunk_quality_check.md", "chunking", "validation", "chunk_quality_check.md", "숫자·근거 보존 품질 검사"),
+    ("d:chunks/chunk_quality_check.json", "chunking", "validation", "chunk_quality_check.json", "품질 검사 수치"),
+    ("d:chunks/chunk_check.json", "chunking", "validation", "chunk_check.json", "전수 검사 수치"),
+    ("d:chunks/chunk_rule_check.json", "chunking", "validation", "chunk_rule_check.json", "청킹 규칙 확인 수치"),
+    ("d:chunks/chunk_boundary_review.md", "chunking", "validation", "chunk_boundary_review.md", "쪽 경계 표 검토 요약"),
+    ("d:chunks/chunk_boundary_review.csv", "chunking", "validation", "chunk_boundary_review.csv", "쪽 경계 표 검토표"),
+    ("d:chunks/chunk_schema_validation.md", "chunking", "validation", "chunk_schema_check.md", "청크 스키마 검증"),
+    ("d:chunks/chunk_tokens.json", "chunking", "validation", "chunk_token_length.json", "토큰 길이"),
+    ("d:chunks/chunk_run_log.md", "chunking", "validation", "chunk_run_log.md", "청킹 실행 기록"),
+    ("d:chunks/chunk_manifest.json", "chunking", "validation", "chunk_manifest.json", "입력·코드·결과 해시와 핵심 수치"),
+    ("d:chunks/chunk_short_chunks.md", "chunking", "validation", "chunk_short_review.md", "짧은 청크 분류"),
+    ("d:chunks/chunk_input_check.md", "chunking", "validation", "chunk_input_check.md", "청킹 입력 점검"),
+    ("d:chunks/chunk_manual_review_notes.md", "chunking", "validation", "chunk_visual_review_notes.md", "눈으로 읽은 점검 메모"),
+    ("d:chunks/chunk_sample_check.md", "chunking", "validation", "chunk_sample_check.md", "표본 대조 결과"),
+    ("r:notebooks/chunking_step_by_step.ipynb", "chunking", "notebooks", "chunking_step_by_step.ipynb", "청킹 단계별 노트북"),
     ("r:docs/data/1_메타데이터_필드.md", "metadata", "report", "metadata_fields.md", "메타데이터 필드 설명"),
     ("r:docs/data/2_공고요약_스키마.md", "metadata", "report", "summary_schema.md", "공고 요약 스키마"),
     ("r:docs/data/데이터_설계서_최종.md", "metadata", "report", "data_design.md", "데이터 설계서"),
@@ -79,7 +79,7 @@ CODE_DIRS = [("src/parsers", "parsing", "parsers"), ("src/compare", "parsing", "
 META_CODE = ("build_metadata.py", "apply_team_decisions.py")
 LOCAL = [("d:파싱_최종본/rfp_parsed_final.jsonl", "parsing", "rfp_parsed_final.jsonl"), ("d:파싱_최종본/tables.jsonl", "parsing", "tables.jsonl"),
          ("d:chunks/baseline_1000_200.jsonl", "chunking", "baseline_1000_200.jsonl"), ("d:chunks/structure_chunks.jsonl", "chunking", "structure_chunks.jsonl"),
-         ("d:chunks/검수용_청크_표본.md", "chunking", "review_chunk_samples.md"), ("d:공유자료/최종/메타데이터_98건.csv", "metadata", "metadata_98.csv"),
+         ("d:chunks/chunk_review_sample.md", "chunking", "review_chunk_samples.md"), ("d:공유자료/최종/메타데이터_98건.csv", "metadata", "metadata_98.csv"),
          ("d:공유자료/최종/메타데이터_98건.xlsx", "metadata", "metadata_98.xlsx"), ("d:공유자료/최종/메타데이터_100건.csv", "metadata", "metadata_100.csv")]
 
 
@@ -280,6 +280,8 @@ def main():
         for _, k in sc.scan_bytes(p.name, p.read_bytes()):
             if k.startswith("image") and rel.endswith("pipeline_flow.png"):
                 continue
+            if k == "image_output" and rel.endswith(".ipynb"):
+                continue  # 그래프만 그리는 셀의 그림(sanitize_notebook 이 셀 코드로 이미 판정, 개수는 manifest 의 images_kept)
             if not k.startswith("binary_"):
                 fails.append((rel, k))
     # ---- git 에 올리는 안내(submission/) ----
@@ -291,7 +293,7 @@ def main():
     (sub / "notion_upload_list.md").write_text("\n".join(nl) + "\n", encoding="utf-8")
     ORIG = {"parsing": ["docs/data/RFP_파싱_검증_보고서.md", "docs/parsing/parsing_notebook_outline.md", "notebooks/parsing_step_by_step.ipynb", "notebooks/01_hwp_direct_extraction.ipynb",
                         "notebooks/02_pdf_direct_extraction.ipynb", "notebooks/03_hwp_pdf_comparison.ipynb", "src/parsers/"],
-            "chunking": ["docs/chunking/", "notebooks/청킹_단계별.ipynb", "src/chunking/"],
+            "chunking": ["docs/chunking/", "notebooks/chunking_step_by_step.ipynb", "src/chunking/"],
             "metadata": ["docs/data/1_메타데이터_필드.md", "docs/data/2_공고요약_스키마.md", "docs/data/데이터_설계서_최종.md", "src/parsers/build_metadata.py", "src/parsers/apply_team_decisions.py"],
             "pipeline": ["src/pipeline/", "docs/pipeline/", "scripts/"]}
     rd = ["# 제출 안내", "", f"만든 시각 {t0} · 검수 상태 **팀원 확인 전** · 제출 방식(어디에 무엇을 내는지) **미확정**", "",

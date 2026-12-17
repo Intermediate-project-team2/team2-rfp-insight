@@ -1,5 +1,5 @@
 {
- "made_at": "2026-12-18 00:19:45",
+ "made_at": "2026-12-18 01:15:27",
  "status": "팀원 확인 전",
  "numbers": {
   "parsed_pages": 9455,
@@ -7,7 +7,7 @@
   "parsed_final_sha256_16": "24938e41c30d3b7f",
   "tables": 11401,
   "chunks_baseline": 13260,
-  "chunks_structure": 14569,
+  "chunks_structure": 14568,
   "metadata_rows": 98,
   "metadata_sha256_16": "09b01d41905c1ece",
   "improvement_log_rows": 18,
@@ -18,8 +18,8 @@
    "path": "chunking/README.md",
    "stage": "chunking",
    "description": "chunking 단계 안내",
-   "sha256": "b86029998bd875f4a3eab8d67b3268c1f36cd4546e23197d9c9ad55303a8422e",
-   "bytes": 3973
+   "sha256": "b7a4e945db537c64c62ecfb2877a4ec1e138e7b3449f12c318caff45bcc9d9f1",
+   "bytes": 4167
   },
   {
    "path": "chunking/code\\chunking/__init__.py",
@@ -34,48 +34,48 @@
    "stage": "chunking",
    "description": "코드 src/chunking/build_manifest.py",
    "origin": "src/chunking/build_manifest.py",
-   "sha256": "592364e27ac59a8dfd41de5f8829e8c015fad1a2cdef97840e363ad58085727a",
-   "bytes": 2973
+   "sha256": "5a1b59e989ca39235207a24f37c6b5669938cd0a3ad986606b4a0c8dd1951a9d",
+   "bytes": 3011
   },
   {
    "path": "chunking/code\\chunking/check_chunks.py",
    "stage": "chunking",
    "description": "코드 src/chunking/check_chunks.py",
    "origin": "src/chunking/check_chunks.py",
-   "sha256": "1e768fab1cf68e721c4a909484b97554ccd41c6a97066d8b2a84c48980243da0",
-   "bytes": 10087
+   "sha256": "ae7faf9cbe4efc9f187afd7144729fa1abf1f0abf1353b1febcdcea40d27a924",
+   "bytes": 10083
   },
   {
    "path": "chunking/code\\chunking/check_input.py",
    "stage": "chunking",
    "description": "코드 src/chunking/check_input.py",
    "origin": "src/chunking/check_input.py",
-   "sha256": "7df0bcf1ff045713a0f208aa4f2e961930686ae5fb5f2a2796c376cce7453466",
-   "bytes": 5586
+   "sha256": "20036e73381a5a961cbf5581b26d6dccf3e6057a0559ce6cdf2211d19af6726c",
+   "bytes": 5678
   },
   {
    "path": "chunking/code\\chunking/check_quality.py",
    "stage": "chunking",
    "description": "코드 src/chunking/check_quality.py",
    "origin": "src/chunking/check_quality.py",
-   "sha256": "bd9026ea9c771e8c2345d392ac3b617d9dcc6c484491cfacdf7e52502ba7ebec",
-   "bytes": 11660
+   "sha256": "627bb995f10024173997de59ceea14a67b6da17e86dc9534497a8c125c2e25e8",
+   "bytes": 23226
   },
   {
    "path": "chunking/code\\chunking/check_rules.py",
    "stage": "chunking",
    "description": "코드 src/chunking/check_rules.py",
    "origin": "src/chunking/check_rules.py",
-   "sha256": "7ee61431e4fcd80692c221607b8b8f8a656ac8374b7ab73a091243900946ed50",
-   "bytes": 7094
+   "sha256": "7c02435348dc1ea2d8de02e8d68786b44a42e845d57d9cded5e7111fed9fdf59",
+   "bytes": 7103
   },
   {
    "path": "chunking/code\\chunking/check_tokens.py",
    "stage": "chunking",
    "description": "코드 src/chunking/check_tokens.py",
    "origin": "src/chunking/check_tokens.py",
-   "sha256": "5ccf49e39a9a5cf3821173e9d793a02061f8b47aa9a06b2b6f4b58f919311efb",
-   "bytes": 2951
+   "sha256": "bf37d85170df94d59da63080a70e3237b21e9f551eba6b5570e619e8047adc9e",
+   "bytes": 2949
   },
   {
    "path": "chunking/code\\chunking/chunk_baseline.py",
@@ -90,16 +90,24 @@
    "stage": "chunking",
    "description": "코드 src/chunking/chunk_common.py",
    "origin": "src/chunking/chunk_common.py",
-   "sha256": "168ebeeb7a2dbf222be915091387d64357c82e83818802a1ab8a9a73fec5ab97",
-   "bytes": 8015
+   "sha256": "e00a87f5060674e1fff2b647ade261a5b8565aeb2975289491968ab6c1ebd24e",
+   "bytes": 7835
   },
   {
    "path": "chunking/code\\chunking/chunk_structure.py",
    "stage": "chunking",
    "description": "코드 src/chunking/chunk_structure.py",
    "origin": "src/chunking/chunk_structure.py",
-   "sha256": "24467a401169a2eeeee24de4b4f9cf1f681c75d3fb2b6525724c7bba6d28fdfb",
-   "bytes": 18946
+   "sha256": "456edd13b7d301cfcd63d51074cf1e5dc18343e8f6faad026159e365ba4bc9a7",
+   "bytes": 22802
+  },
+  {
+   "path": "chunking/code\\chunking/explore_input.py",
+   "stage": "chunking",
+   "description": "코드 src/chunking/explore_input.py",
+   "origin": "src/chunking/explore_input.py",
+   "sha256": "4cf3ad8e5485a1510ef0a6078190ca4a1e82c588c42666b7f4641a9691caa61b",
+   "bytes": 5779
   },
   {
    "path": "chunking/code\\chunking/match_hwp_tables.py",
@@ -110,94 +118,102 @@
    "bytes": 3906
   },
   {
+   "path": "chunking/code\\chunking/notebook_stats.py",
+   "stage": "chunking",
+   "description": "코드 src/chunking/notebook_stats.py",
+   "origin": "src/chunking/notebook_stats.py",
+   "sha256": "cfec8f378e9e0b9023bc48b310cbf38975c13db73af4f8697c0a27fec95e442d",
+   "bytes": 7158
+  },
+  {
    "path": "chunking/code\\chunking/review_short_chunks.py",
    "stage": "chunking",
    "description": "코드 src/chunking/review_short_chunks.py",
    "origin": "src/chunking/review_short_chunks.py",
-   "sha256": "41cef7c62c79335318284105a7b12c87482b600dfe3b693bb06a3e6442250bdb",
-   "bytes": 4151
+   "sha256": "36ebbd2dbbca3739409117e6d0b41913d19026716e40d80d0c13bca99696b729",
+   "bytes": 4146
   },
   {
    "path": "chunking/code\\chunking/review_table_boundaries.py",
    "stage": "chunking",
    "description": "코드 src/chunking/review_table_boundaries.py",
    "origin": "src/chunking/review_table_boundaries.py",
-   "sha256": "55034c09a770eff1a181164881cdb58f3572e2ab06651dadb8e72303f8d54c95",
-   "bytes": 9425
+   "sha256": "77eed29e6c579a72d6c5bdb5386d025c0c77d463f1f4630ce6f0edeaf990bc39",
+   "bytes": 11521
   },
   {
    "path": "chunking/code\\chunking/run_chunking.py",
    "stage": "chunking",
    "description": "코드 src/chunking/run_chunking.py",
    "origin": "src/chunking/run_chunking.py",
-   "sha256": "c42fe3fb9c097912067e5a141e7d550d3f8c61563990244d6748c3416b2f931e",
-   "bytes": 8618
+   "sha256": "81e9b489039ecbdae7085e37f6777a0200c13cf81a25e8319423d2ca111b2eff",
+   "bytes": 8728
   },
   {
    "path": "chunking/code\\chunking/sample_check.py",
    "stage": "chunking",
    "description": "코드 src/chunking/sample_check.py",
    "origin": "src/chunking/sample_check.py",
-   "sha256": "d9ff67c5fef33cb62bfe10067766aee508c909d8321ec046284d0a9a0c0e16f8",
-   "bytes": 15793
+   "sha256": "2f028560b3654cff1e54572fc923e92c28f3cce1c895e873e658cccc8b46bddb",
+   "bytes": 15783
   },
   {
    "path": "chunking/code\\chunking/write_docs.py",
    "stage": "chunking",
    "description": "코드 src/chunking/write_docs.py",
    "origin": "src/chunking/write_docs.py",
-   "sha256": "d9abc880aa06a0233943ac598393a039dd8fffa3ea3a3c32e2e77f51cb4a8683",
-   "bytes": 16623
+   "sha256": "8f929c823406d91eadc9bb772eb64ce93a6846bb0717862ef187e4de80a36845",
+   "bytes": 16585
   },
   {
    "path": "chunking/notebooks/chunking_step_by_step.ipynb",
    "stage": "chunking",
    "description": "청킹 단계별 노트북",
-   "origin": "notebooks/청킹_단계별.ipynb",
-   "sha256": "5e4dcdd26e699892a90a858b2759d39b04ff88686df7f35f417aea872560ebfc",
-   "bytes": 240696,
-   "outputs_kept": 29,
-   "outputs_dropped": 0,
-   "images_kept": 0
+   "origin": "notebooks/chunking_step_by_step.ipynb",
+   "sha256": "e297a901c7809ebfce02fd0441fcba10f1919bb9fa986e0109affbf0d75d8aa2",
+   "bytes": 1046073,
+   "outputs_kept": 91,
+   "outputs_dropped": 1,
+   "images_kept": 18
   },
   {
    "path": "chunking/report/chunking_readme.md",
    "stage": "chunking",
    "description": "청킹 결과 설명",
    "origin": "docs/chunking/README.md",
-   "sha256": "3433bd5d6ab3e726788a3a74a4e20deaddaa3ebae5481f829a4c862e5b006901",
-   "bytes": 3075
+   "sha256": "beb0bc569c6b1c7d1743773864904b4d7b8f241535c52b1294a5dbdb260eab47",
+   "bytes": 3059
   },
   {
    "path": "chunking/report/chunks_readme.md",
    "stage": "chunking",
    "description": "청크 파일 설명(데이터 폴더판)",
    "origin": "",
-   "sha256": "7cef6487eff02916b8e92cfbc71096ed94a9127c12e37a6075d5b8c0b8fa16e8",
-   "bytes": 3075
+   "sha256": "beb0bc569c6b1c7d1743773864904b4d7b8f241535c52b1294a5dbdb260eab47",
+   "bytes": 3059
   },
   {
    "path": "chunking/validation/chunk_boundary_review.csv",
    "stage": "chunking",
    "description": "쪽 경계 표 검토표",
    "origin": "",
-   "sha256": "6d4d51edb1aac6a2f65ab81dfe992208b541e82f7c71bd51f2a2e6512ed83af5",
-   "bytes": 128264
+   "sha256": "26fc7196ea01d5993bfc432f93b89ba90b2d3799d78a1dbd48a5c0d5334617f3",
+   "bytes": 128052
   },
   {
    "path": "chunking/validation/chunk_boundary_review.md",
    "stage": "chunking",
    "description": "쪽 경계 표 검토 요약",
    "origin": "",
-   "sha256": "081cf621ac1d1837e26dc839165ca3137cbcba5ded82377ed8683689285607cd",
-   "bytes": 2215
+   "sha256": "cecc39ebbbfd114f42f3c0b9e7e9a7c712a06bdb6a4b2416a2205a4c155b0496",
+   "bytes": 2213
   },
   {
    "path": "chunking/validation/chunk_check.json",
    "stage": "chunking",
    "description": "전수 검사 수치",
    "origin": "",
-   "sha256": "409a083b0c40303f482ada6d67dc128422c18e9e995f840af23077929fa7f195",
+   "sha256": "cc8c6a9c9ba30c38a60992ff560efa2876c0dd58c037ffcf3c22871c698d274b",
    "bytes": 3523
   },
   {
@@ -213,31 +229,31 @@
    "stage": "chunking",
    "description": "입력·코드·결과 해시와 핵심 수치",
    "origin": "",
-   "sha256": "661b92e7a437df25fba79c539fbcc16933eefceeef113f95cee799497bf56a0b",
-   "bytes": 4667
+   "sha256": "db2c0e48235422e8bfa4a26b08c2cc22c0807cae75d946c5f8d426a404ffe150",
+   "bytes": 4554
   },
   {
    "path": "chunking/validation/chunk_quality_check.json",
    "stage": "chunking",
    "description": "품질 검사 수치",
    "origin": "",
-   "sha256": "1cb7fc5d374247d00e8fa8832180f2e09ae286c5f7004be5fac0d7a8e59968a0",
-   "bytes": 6917
+   "sha256": "4262cb8565acc09def45e9646de7fe5243ec68255427f6f4cc661aeb03c8146e",
+   "bytes": 7238
   },
   {
    "path": "chunking/validation/chunk_quality_check.md",
    "stage": "chunking",
    "description": "숫자·근거 보존 품질 검사",
    "origin": "",
-   "sha256": "afb20e412c290907b8fadc1c448a79b3c1a0860c6881451c765c55478cb6941b",
-   "bytes": 7078
+   "sha256": "0a813ee00a037e766588766e6f866548b1b532be93f5011cdd2885ae07ff9ecf",
+   "bytes": 7382
   },
   {
    "path": "chunking/validation/chunk_rule_check.json",
    "stage": "chunking",
    "description": "청킹 규칙 확인 수치",
    "origin": "",
-   "sha256": "6c919246aa82915c144c45ae4def31c38c36414a68ce8d16d37cba049861efa3",
+   "sha256": "3d5bb836c232b3d5f9bd13bfc688ae42cc8e737a8e620c11655475a3258cb308",
    "bytes": 2211
   },
   {
@@ -245,39 +261,39 @@
    "stage": "chunking",
    "description": "청킹 실행 기록",
    "origin": "",
-   "sha256": "257d33a07e65dd5784bcc012d0fe4338898992c895ecd7ec07e9459634d80f50",
-   "bytes": 1618
+   "sha256": "e8d83a399f45c064bc6d73bac4522d7a48f7b0ced6531acbd9c993c1d1d8c516",
+   "bytes": 1617
   },
   {
    "path": "chunking/validation/chunk_sample_check.md",
    "stage": "chunking",
    "description": "표본 대조 결과",
    "origin": "",
-   "sha256": "bc5d8a50f20227f4b8d565380f9c1c3459de371150e859b4ceba6651ee315ca5",
-   "bytes": 8342
+   "sha256": "61a46295cc5212e6e02785e3a70477216c7c88015421def621a0e1b06a4ef1f2",
+   "bytes": 8333
   },
   {
    "path": "chunking/validation/chunk_schema_check.md",
    "stage": "chunking",
    "description": "청크 스키마 검증",
    "origin": "",
-   "sha256": "7cbe3960c0d474d8e758aa5bf7f1005b0699c627b5b77b50f2d3d1a6cdf9bf93",
-   "bytes": 1398
+   "sha256": "6931daae7f5968e7fce9df373d0e61322f408255a2b589ecb6b939cdb547123c",
+   "bytes": 1400
   },
   {
    "path": "chunking/validation/chunk_short_review.md",
    "stage": "chunking",
    "description": "짧은 청크 분류",
    "origin": "",
-   "sha256": "d71a65614ca4d69036bb2c2b9066f97b7ca4f7ce08fa731a1ccc15aa5870cd55",
-   "bytes": 1178
+   "sha256": "f7101b1ed9f55c67567b1e0584144b11bd6b3bbd5513f48df3fd1b8d8e64bc99",
+   "bytes": 1177
   },
   {
    "path": "chunking/validation/chunk_token_length.json",
    "stage": "chunking",
    "description": "토큰 길이",
    "origin": "",
-   "sha256": "77269ec3d0d1dbcb142d1bc43768e80a1c513763893069b066bf9f5d959f3e76",
+   "sha256": "723108a292f3943c85cf62e46f6c0791ad715817c246063d2d857aeb6e458806",
    "bytes": 823
   },
   {
@@ -285,22 +301,22 @@
    "stage": "chunking",
    "description": "청킹 전수 검사 결과",
    "origin": "",
-   "sha256": "9a4cca94744583a9a635fc6763ecea595ba29b5b908b30cc3151fd65205e78e8",
-   "bytes": 6701
+   "sha256": "f8075283ca8259fcaa881eb3fe4545628fd9458ce13365c2a2db95f2aa3f683e",
+   "bytes": 6695
   },
   {
    "path": "chunking/validation/chunk_visual_review_notes.md",
    "stage": "chunking",
    "description": "눈으로 읽은 점검 메모",
    "origin": "",
-   "sha256": "e032d7b165ecdc208627bd3bdb2aa3097178909b0db710b7887b3d6a58cd6f43",
-   "bytes": 4386
+   "sha256": "58f3b5178cf19419588d4585a11bc5a8da5563f82b11ed06c860187b6c02b14f",
+   "bytes": 4399
   },
   {
    "path": "metadata/README.md",
    "stage": "metadata",
    "description": "metadata 단계 안내",
-   "sha256": "4a6d0a6a8305d4a567df052d5b49700a169fbd7629edff3b349045f5fae4de30",
+   "sha256": "a4b9055f4590b300ea874e33442f59b2b86fda9ff64f35e4e2ccaef069fc75f8",
    "bytes": 1185
   },
   {
@@ -355,7 +371,7 @@
    "path": "parsing/README.md",
    "stage": "parsing",
    "description": "parsing 단계 안내",
-   "sha256": "82844f33aab3b547ff88442bb6ebecf04e6c9d9f66d020a8ab5006576f92b714",
+   "sha256": "d56929d2817abc7b941a3037fe654a4d668d7fe50b788bda6b3527d97511f21f",
    "bytes": 6759
   },
   {
@@ -419,8 +435,8 @@
    "stage": "parsing",
    "description": "코드 src/parsers/README.md",
    "origin": "src/parsers/README.md",
-   "sha256": "9d4c9a225a51307c100974d96430f70e097e9a97c004614dc72b87e947152829",
-   "bytes": 4330
+   "sha256": "651af71844ba5e481bff610b57ea76f84b0d8a68d76ea9270cf9fcad7a96110e",
+   "bytes": 6186
   },
   {
    "path": "parsing/code\\parsers/__init__.py",
@@ -815,8 +831,8 @@
    "stage": "parsing",
    "description": "파싱 전체 이야기 노트북(본체)",
    "origin": "notebooks/parsing_step_by_step.ipynb",
-   "sha256": "d4975afe1153acda7774e391871095ae51f0fef896bc6964fc58b3223254c42a",
-   "bytes": 95055,
+   "sha256": "5e3910cd78f2cbd91a6436878807d9baad99db0e5fd46ff56af04887248fa580",
+   "bytes": 89767,
    "outputs_kept": 0,
    "outputs_dropped": 0,
    "images_kept": 0
@@ -826,8 +842,8 @@
    "stage": "parsing",
    "description": "표 HTML 결과 확인 노트북",
    "origin": "notebooks/표_HTML_결과_확인.ipynb",
-   "sha256": "b44d2e1a740f425b5c0c17621ec2fe2b62ee4c359d4acf3493c298aa66c2de21",
-   "bytes": 41160,
+   "sha256": "54e21dfd796ccc0b816533c045251a6fac49b5698186bf7e7f47af5890138df9",
+   "bytes": 42381,
    "outputs_kept": 9,
    "outputs_dropped": 1,
    "images_kept": 0
@@ -845,8 +861,8 @@
    "stage": "parsing",
    "description": "파싱·청킹·메타데이터 검증 보고서(청킹 과정에서 발견한 파싱 오류와 개선 절 포함)",
    "origin": "docs/data/RFP_파싱_검증_보고서.md",
-   "sha256": "c93fbc8afbd07cfab6b0f02c1b9df0abd70246455594d15ac7b1239294f1e25b",
-   "bytes": 58651
+   "sha256": "b63009ae6c8ee2c823c9f102e295bc0cd2bf6cc1f30a22e469f6a04f33807847",
+   "bytes": 63558
   },
   {
    "path": "parsing/validation/parsing_final_validation.md",
@@ -876,8 +892,8 @@
    "path": "pipeline/README.md",
    "stage": "pipeline",
    "description": "pipeline 단계 안내",
-   "sha256": "04d41b8ca9d7fc45f28bfd470ca67622b266d1f415d2fbb2ce4655b7b8d87804",
-   "bytes": 2002
+   "sha256": "006ba063d62a29566c9795723781a58b481e4178b9014a53cc876b5a248059b9",
+   "bytes": 2306
   },
   {
    "path": "pipeline/code/rerun.py",
@@ -931,8 +947,32 @@
    "stage": "pipeline",
    "description": "코드 scripts/build_submission.py",
    "origin": "scripts/build_submission.py",
-   "sha256": "0afd62c6afd7512746a364ed3ee427d0fe9c64bea5ec3053e9887e5475528018",
-   "bytes": 23907
+   "sha256": "931dfb78b6cef52eed8df8d0978d51e190c968f3facb7d19d08c8d8d7d0f9705",
+   "bytes": 24113
+  },
+  {
+   "path": "pipeline/code\\scripts/check_consistency.py",
+   "stage": "pipeline",
+   "description": "코드 scripts/check_consistency.py",
+   "origin": "scripts/check_consistency.py",
+   "sha256": "3cb96a16dc6636bde46edda98f271f24f01d9ffd37e571d5da25785a1f51c06c",
+   "bytes": 3356
+  },
+  {
+   "path": "pipeline/code\\scripts/check_duplicate_files.py",
+   "stage": "pipeline",
+   "description": "코드 scripts/check_duplicate_files.py",
+   "origin": "scripts/check_duplicate_files.py",
+   "sha256": "64a8ef32f5f8d508e8ac60a6aa8f0c101a4006d4acab4f4702678a8897f1c512",
+   "bytes": 4644
+  },
+  {
+   "path": "pipeline/code\\scripts/check_public_files.py",
+   "stage": "pipeline",
+   "description": "코드 scripts/check_public_files.py",
+   "origin": "scripts/check_public_files.py",
+   "sha256": "0ff48487a1bf8b13c576f0c14e5c181dbb85d67672ded9ce02172283add12542",
+   "bytes": 11767
   },
   {
    "path": "pipeline/code\\scripts/inspect_environment.py",
@@ -987,10 +1027,6 @@
   {
    "name": "metadata/key_info_pages.csv",
    "reason": "scan: name,source_text"
-  },
-  {
-   "name": "pipeline/check_public_files.py",
-   "reason": "scan: secret:path"
   }
  ]
 }

@@ -1,6 +1,6 @@
 # 노션 업로드 목록
 
-`dist/rfp_data_pipeline_submission/` 안의 파일만 올립니다(원문이 든 파일은 없음, 검사 통과분). 만든 시각 2026-12-18 00:19:45.
+`dist/rfp_data_pipeline_submission/` 안의 파일만 올립니다(원문이 든 파일은 없음, 검사 통과분). 만든 시각 2026-12-18 01:15:27.
 
 | 파일(영어 이름) | 설명 |
 |---|---|
@@ -15,7 +15,9 @@
 | `chunking/code\chunking/chunk_baseline.py` | 코드 src/chunking/chunk_baseline.py |
 | `chunking/code\chunking/chunk_common.py` | 코드 src/chunking/chunk_common.py |
 | `chunking/code\chunking/chunk_structure.py` | 코드 src/chunking/chunk_structure.py |
+| `chunking/code\chunking/explore_input.py` | 코드 src/chunking/explore_input.py |
 | `chunking/code\chunking/match_hwp_tables.py` | 코드 src/chunking/match_hwp_tables.py |
+| `chunking/code\chunking/notebook_stats.py` | 코드 src/chunking/notebook_stats.py |
 | `chunking/code\chunking/review_short_chunks.py` | 코드 src/chunking/review_short_chunks.py |
 | `chunking/code\chunking/review_table_boundaries.py` | 코드 src/chunking/review_table_boundaries.py |
 | `chunking/code\chunking/run_chunking.py` | 코드 src/chunking/run_chunking.py |
@@ -115,6 +117,9 @@
 | `pipeline/code\pipeline/run_pipeline.py` | 코드 src/pipeline/run_pipeline.py |
 | `pipeline/code\pipeline/trace_anomalies.py` | 코드 src/pipeline/trace_anomalies.py |
 | `pipeline/code\scripts/build_submission.py` | 코드 scripts/build_submission.py |
+| `pipeline/code\scripts/check_consistency.py` | 코드 scripts/check_consistency.py |
+| `pipeline/code\scripts/check_duplicate_files.py` | 코드 scripts/check_duplicate_files.py |
+| `pipeline/code\scripts/check_public_files.py` | 코드 scripts/check_public_files.py |
 | `pipeline/code\scripts/inspect_environment.py` | 코드 scripts/inspect_environment.py |
 | `pipeline/code\scripts/rerun_template.py` | 코드 scripts/rerun_template.py |
 | `pipeline/report/notebook_chapter_feedback_loop.md` | 노트북 장 조각(청킹 노트북용) |
