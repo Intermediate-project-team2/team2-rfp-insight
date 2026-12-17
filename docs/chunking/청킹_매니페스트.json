@@ -1,5 +1,5 @@
 {
- "만든 때": "2026-12-17 22:32:32",
+ "만든 때": "2026-12-17 22:52:45",
  "입력 해시": {
   "파싱_최종본/rfp_parsed_final.jsonl": "24938e41c30d3b7f78e7b2c34f50df82ce13c8d4eb42215fb8c82175977fb9b7",
   "공유자료/최종/메타데이터_98건.csv": "9618b83267b8eaebbca72b8c4a7deca60bd528cf9fb6dee8a1d1a8713c93dbae"
@@ -8,15 +8,16 @@
   "build_manifest.py": "592364e27ac59a8dfd41de5f8829e8c015fad1a2cdef97840e363ad58085727a",
   "check_chunks.py": "1e768fab1cf68e721c4a909484b97554ccd41c6a97066d8b2a84c48980243da0",
   "check_input.py": "7df0bcf1ff045713a0f208aa4f2e961930686ae5fb5f2a2796c376cce7453466",
+  "check_quality.py": "bd9026ea9c771e8c2345d392ac3b617d9dcc6c484491cfacdf7e52502ba7ebec",
   "check_rules.py": "7ee61431e4fcd80692c221607b8b8f8a656ac8374b7ab73a091243900946ed50",
-  "check_tokens.py": "388afe4c20a66a9ab7c451fafd83a9b40e48ff70d5e55da3bf6efb70672c0ef7",
+  "check_tokens.py": "5ccf49e39a9a5cf3821173e9d793a02061f8b47aa9a06b2b6f4b58f919311efb",
   "chunk_baseline.py": "8d186bcafe5cdbb886eb273561b49a486653248cf5bdba08814bab6dfda910dc",
   "chunk_common.py": "168ebeeb7a2dbf222be915091387d64357c82e83818802a1ab8a9a73fec5ab97",
   "chunk_structure.py": "24467a401169a2eeeee24de4b4f9cf1f681c75d3fb2b6525724c7bba6d28fdfb",
   "match_hwp_tables.py": "66851babc6abd837a2a41b3e9bcc0f9959e061ff5af2a6b6336fc85a9392c8f9",
   "review_short_chunks.py": "41cef7c62c79335318284105a7b12c87482b600dfe3b693bb06a3e6442250bdb",
   "review_table_boundaries.py": "55034c09a770eff1a181164881cdb58f3572e2ab06651dadb8e72303f8d54c95",
-  "run_chunking.py": "23d6b7a9ffd477ada752b6442565d228e40ca9350558ceb56d3300e201c42af7",
+  "run_chunking.py": "c42fe3fb9c097912067e5a141e7d550d3f8c61563990244d6748c3416b2f931e",
   "sample_check.py": "d9ff67c5fef33cb62bfe10067766aee508c909d8321ec046284d0a9a0c0e16f8",
   "write_docs.py": "d9abc880aa06a0233943ac598393a039dd8fffa3ea3a3c32e2e77f51cb4a8683"
  },
@@ -26,7 +27,7 @@
   "structure_chunks.jsonl": "29803f89e8eb4ea5aef6bfa97a2da4a96cc496467c61f03ab59762f414a4f056",
   "검수용_청크_표본.md": "09dc6831834dcd6855d14493e05b91bd29e922d02ed5f7d89dfa59b8eafac647",
   "청킹_검사.json": "8898fceb43664964ac6846cd7bf185af88cc52b0d03647a5fa0e13bfdf414d17",
-  "청킹_검증.md": "dab81025411bc28f926bcffaa784143fb14faa386977039af6fd5ca06b80e1c4",
+  "청킹_검증.md": "7d4cadbcd04b40d8d4db6395da8ed072ae0c2bb07384e337b390ceac569d14a7",
   "청킹_경계검토.md": "081cf621ac1d1837e26dc839165ca3137cbcba5ded82377ed8683689285607cd",
   "청킹_경계검토표.csv": "6d4d51edb1aac6a2f65ab81dfe992208b541e82f7c71bd51f2a2e6512ed83af5",
   "청킹_경계읽기_입력.json": "ddd6dbaa832384bd6f234b7420dcbbb58a8beb3c3f265b9f39d275ea4fa15e5a",
@@ -34,7 +35,7 @@
   "청킹_눈검수_메모.md": "e032d7b165ecdc208627bd3bdb2aa3097178909b0db710b7887b3d6a58cd6f43",
   "청킹_스키마_실패.csv": "94500a7862fb162afb6e55b37f32ea0d6a9bfec2082e61535ac8bf706e0713fd",
   "청킹_스키마검증.md": "9a8ff59c039c23bc46c156067ba27b80bd6300f03d3dfecda21ee1b16f71d929",
-  "청킹_실행기록.md": "5a12dc850399d0840eab5222e36df62271de176dcccbbc04fcaaabfbd0337bb4",
+  "청킹_실행기록.md": "bc1f56af430b87ee54d951c7c02e3e60b9d71556055a770716de11d61378b49c",
   "청킹_유형별표본.json": "c7d355290090aa2a31cb167c52d3f70933c63900275d28275f2066c219344a17",
   "청킹_입력점검.md": "0f0a6c6576efc376ed3ff95982c8e642a0890cef47380ced697b9de0dbd776f1",
   "청킹_점검목록.csv": "7f8b0e3163b486d937ce82711c1086f564ae72da64bf33bc071582ee67062a14",
@@ -42,7 +43,9 @@
   "청킹_짧은청크.md": "fb8f8a1634a216799d84acdf1599a21a8e98f1298fbe924d79e19a2b502ab65a",
   "청킹_토큰.json": "5eafac4a5fdb7a8280c0d28e1e6b3b4b14a5bfa461872eb3044af2a5821b7bb9",
   "청킹_표본대조.json": "66da6d786b03e484d3185643de45d05dbdc7814265dbc75451c4df947f4aafa6",
-  "청킹_표본대조.md": "b695b7e8d5ca5ecfb83b1d6cdc29910440618148e923de20b0b8ab50bea5d18e"
+  "청킹_표본대조.md": "b695b7e8d5ca5ecfb83b1d6cdc29910440618148e923de20b0b8ab50bea5d18e",
+  "청킹_품질검사.json": "1aca3a91c35c702c1b53a30ed22403faf16a5d3db058b12ce6665bb429257afc",
+  "청킹_품질검사.md": "7847faa994e5103cb8772db43989b72c6903dffa33a9e7891ffc819145af072d"
  },
  "핵심 수치": {
   "기준 청크": 13260,
