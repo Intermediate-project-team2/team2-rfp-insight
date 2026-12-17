@@ -275,7 +275,7 @@ def write_readme(root: Path, info: dict) -> None:
 - 같은 문서 안에서 글이 똑같은 청크는 하나로 합치고 합친 쪽을 `also_pages`·`also_spans`에 남겼다.
 - 쪽 번호는 원본 PDF 쪽 번호(1부터)다.
 - 코드: `src/chunking/` (check_input → chunk_baseline → chunk_structure → check_chunks → check_rules → sample_check → write_docs, 공통 함수 chunk_common). 한 번에 실행: `python -I -X utf8 src/chunking/run_chunking.py`
-- 한계: 검색 성능 미측정. 제목 경로·요구사항 인식은 글 모양으로 추정한 값이라 정확도를 재지 않았다. 일반 표는 쪽을 넘어 잇지 않는다. 자세한 것은 `청킹_검증.md`.
+- 한계: 검색 성능 미측정. 제목 경로·요구사항 인식은 글 모양으로 추정한 값이라 정확도를 재지 않았다. 일반 표는 칸 수가 같고 머리 행이 다시 나오지 않을 때만 쪽을 넘어 잇고, 잘못 잇는 곳이 있을 수 있다. 자세한 것은 `청킹_검증.md`.
 """
     (root / "chunks" / "README.md").write_text(s, encoding="utf-8")
 

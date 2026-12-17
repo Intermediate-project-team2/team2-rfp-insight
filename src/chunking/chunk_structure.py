@@ -1,6 +1,8 @@
 """구조 기반 청킹: 요구사항 1개 = 청크 1개, 그 밖의 본문은 제목 경계에서 끊고, 표는 되도록 쪼개지 않는다.
 
 - 요구사항 표: '요구사항 번호' 행이 있는 표. 쪽을 넘어가면 이어 붙이고, 한 표에 여럿이면 번호마다 나눈다.
+- 일반 표: 앞 쪽이 표로 끝나고 다음 쪽이 표로 시작하며 칸 수가 같고 앞 표의 머리 행이 되풀이되지 않으면 같은 표로 잇는다.
+- 본문이 같아도 제목 경로나 요구사항 번호가 다르면 청크를 합치지 않는다(chunk_common.dedup).
 - 모든 청크 앞에 '[문서번호 | 기관 | 사업명 | 제목 경로 | 요구사항 번호]' 머리를 붙인다. 길이 상한은 머리를 포함한다.
 - 상한보다 긴 표·요구사항은 행 단위로 나누고 조각마다 머리 행(표 첫 행 / 요구사항 번호·명칭 행)을 반복한다.
   한 행이 상한보다 길면 그 행 안에서 자르고 앞쪽 칸(항목 이름)을 반복한다. 조각은 parent_id 로 묶는다.
@@ -51,10 +53,16 @@ def split_requirements(pages: dict, rows: list) -> list[tuple[list, list]]:
     return [(rows[a:b], c) for a, b, c in zip(starts, starts[1:] + [len(rows)], codes)]
 
 
+def last_row(pages: dict, u: dict) -> str:
+    p, s, e, _ = u["rows"][-1]
+    return pages[p]["text"][s:e]
+
+
 def collect(pages: dict) -> list[dict]:
     """문서를 읽는 순서대로 덩어리(문단 묶음, 표, 요구사항)로 만든다."""
     units, path, section = [], [], []
     req, open_page = None, None          # 쪽 끝까지 이어진 요구사항 표와 그 쪽
+    tbl, tbl_page = None, None           # 쪽 끝까지 이어진 일반 표와 그 쪽
 
     def flush():
         if section:
@@ -74,16 +82,21 @@ def collect(pages: dict) -> list[dict]:
                     for part, codes in split_requirements(pages, rows):
                         req = unit("requirement", part, path, codes)
                         units.append(req)
+                    tbl = None
                 elif req is not None and i == 0 and open_page == p - 1 and "요구사항 분류" not in first:
                     req["rows"] += rows                     # 쪽을 넘어간 요구사항 표의 나머지
+                elif (tbl is not None and i == 0 and tbl_page == p - 1 and first.count("|") == last_row(pages, tbl).count("|")
+                      and "".join(first.split()) != "".join(pages[tbl["rows"][0][0]]["text"][tbl["rows"][0][1]:tbl["rows"][0][2]].split())):
+                    tbl["rows"] += rows                     # 쪽을 넘어간 일반 표: 칸 수가 같고 머리 행이 다시 나오지 않으면 같은 표로 본다
                 else:
                     flush()
-                    units.append(unit("table", rows, path))
+                    tbl = unit("table", rows, path)
+                    units.append(tbl)
                     req = None
                 if i == len(blocks) - 1:
-                    open_page = p
+                    open_page = tbl_page = p
                 continue
-            req = None
+            req = tbl = None
             head = text[lines[0][0]:lines[0][1]].strip()
             if len(head) < 50 and "…" not in head and (ROMAN.match(head) or NUM.match(head)):
                 flush()
@@ -106,7 +119,8 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
     def emit():
         nonlocal cur, used
         if cur:
-            parts.append((segs_of(keep + cur, "\n"), sorted({t for r in keep + cur for t in r[3]})))
+            rows_in = sorted(keep + cur, key=lambda r: (r[0], r[1]))        # 원문 순서 (첫 조각에서 분류 행이 번호 행 뒤로 밀리지 않게)
+            parts.append((segs_of(rows_in, "\n"), sorted({t for r in rows_in for t in r[3]})))
         cur, used = [], 0
 
     for r in rows:

@@ -19,6 +19,12 @@ METHODS = {"기준(1000/200)": ("baseline_1000_200.jsonl", lambda c: 1000),
 squeeze = lambda s: "".join(s.split())
 
 
+def tail_table(text: str) -> tuple:
+    """쪽의 마지막 덩어리가 표면 그 (시작, 끝), 아니면 (0, 0)."""
+    blocks = C.blocks_of(text)
+    return (blocks[-1][1][0][0], blocks[-1][1][-1][1]) if blocks and blocks[-1][0] == "table" else (0, 0)
+
+
 def check(docs, chunks, limit):
     by_doc = defaultdict(list)
     for c in chunks:
@@ -33,6 +39,7 @@ def check(docs, chunks, limit):
         covered = {p: bytearray(len(page["text"])) for p, page in pages.items()}
         where = defaultdict(list)                     # 쪽 -> [(청크 번호, 시작, 끝)]
         texts = Counter()
+        prev = None
         for n, c in enumerate(mine):
             head, body = c["text"].split("\n", 1) if c["method"].startswith("structure") else ("", c["text"])
             r["길이 상한 초과"] += len(c["text"]) > limit(c)
@@ -40,7 +47,11 @@ def check(docs, chunks, limit):
             r["원문과 다른 청크"] += squeeze(body) != squeeze("".join(pages[p]["text"][s:e] for _, p, s, e in c["spans"]))
             used = sorted({p for _, p, _, _ in c["spans"]})
             r["쪽 번호가 틀린 청크"] += c["pages"] != used or (c["page_start"], c["page_end"]) != (used[0], used[-1])
-            texts[squeeze(body)] += 1
+            texts[squeeze(c["text"])] += 1                # 구조 기반은 머리(제목 경로·번호)까지 같아야 같은 청크
+            pos = [(p, s) for _, p, s, _ in c["spans"]]
+            r["청크 안 원문 위치가 거꾸로인 청크"] += any(a >= b for a, b in zip(pos, pos[1:]))
+            r["앞 청크보다 시작 위치가 앞서는 청크"] += prev is not None and pos[0] < prev
+            prev = pos[0]
             for _, p, s, e in c["spans"] + c.get("also_spans", []):
                 covered[p][s:e] = b"\1" * (e - s)
                 where[p].append((n, s, e))
@@ -83,6 +94,11 @@ def check(docs, chunks, limit):
                     for n, v in near.items():
                         if any(a <= first[0] and first[1] <= b for a, b in v) or any(
                                 codes_in(pages[q]["text"][a:b].split("\n")[0]) for _, q, a, b in mine[n]["spans"]):
+                            continue
+                        # 앞 쪽에서 이어진 표: 같은 청크에 앞 쪽 표의 첫 행(머리 행)이 들어 있으면 머리 행이 있는 것으로 센다
+                        if mine[n]["method"].startswith("structure") and p - 1 in pages and lines[0] == C.blocks_of(text)[0][1][0] and any(
+                                q == p - 1 and a < tail_end and tail_start < b for _, q, a, b in mine[n]["spans"]
+                                for tail_start, tail_end in [tail_table(pages[p - 1]["text"])]):
                             continue
                         r["머리 행·번호 행 없는 표 조각"] += 1
                         r["그중 첫 행이 250자 이하"] += first[1] - first[0] <= 250

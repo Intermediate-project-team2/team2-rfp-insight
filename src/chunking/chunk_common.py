@@ -62,18 +62,28 @@ def bare(s: str) -> Counter:
     return Counter(c for c in s if c.isalnum())
 
 
-def table_ids(page: dict, blocks: list) -> dict[int, list[str]]:
-    """덩어리 번호 -> 표 ID 목록. HTML 표의 글자가 가장 많이 들어 있는 마크다운 표에 잇는다(같으면 순서가 가까운 쪽)."""
+def table_links(page: dict, blocks: list) -> list[tuple[str, int, float, bool]]:
+    """[(표 ID, 이은 덩어리 번호, 일치 점수, 동점 여부)]. HTML 표의 글자가 가장 많이 들어 있는 마크다운 표에 잇는다.
+    일치 점수 = HTML 표 글자(글자·숫자) 중 그 마크다운 표에 있는 비율. 동점이면 순서가 가까운 쪽."""
     where = [i for i, (k, _) in enumerate(blocks) if k == "table"]
-    out: dict[int, list[str]] = {}
     if not where:
-        return out
+        return []
     have = {i: bare(" ".join(page["text"][s:e] for s, e in blocks[i][1]).replace("<br>", " ")) for i in where}
+    out = []
     for n, t in enumerate(page["tables"]):
         want = bare(re.sub(r"<[^>]+>", " ", t["html"]))
         total = sum(want.values()) or 1
-        best = max(where, key=lambda i: (round(sum((have[i] & want).values()) / total, 3), -abs(where.index(i) - n)))
-        out.setdefault(best, []).append(t["table_id"])
+        score = {i: round(sum((have[i] & want).values()) / total, 3) for i in where}
+        best = max(where, key=lambda i: (score[i], -abs(where.index(i) - n)))
+        out.append((t["table_id"], best, score[best], sum(v == score[best] for v in score.values()) > 1))
+    return out
+
+
+def table_ids(page: dict, blocks: list) -> dict[int, list[str]]:
+    """덩어리 번호 -> 표 ID 목록 (table_links 의 결과를 덩어리별로 모은 것)."""
+    out: dict[int, list[str]] = {}
+    for tid, best, _, _ in table_links(page, blocks):
+        out.setdefault(best, []).append(tid)
     return out
 
 
@@ -115,10 +125,11 @@ def record(info: dict, pages: dict, segs: list, extra: dict) -> dict:
 
 
 def dedup(chunks: list) -> list:
-    """문서 안에서 본문이 똑같은 청크는 하나로 합치고, 나온 쪽과 위치를 남긴다. chunks = [(본문, 기록)]"""
-    seen: dict[str, dict] = {}
+    """문서 안에서 본문과 맥락(제목 경로·요구사항 번호)이 똑같은 청크만 하나로 합치고, 나온 쪽과 위치를 남긴다.
+    본문이 같아도 제목 경로나 요구사항 번호가 다르면 합치지 않는다(맥락이 사라지지 않게). chunks = [(본문, 기록)]"""
+    seen: dict[tuple, dict] = {}
     for body, c in chunks:
-        key = "".join(body.split())
+        key = ("".join(body.split()), tuple(c.get("heading_path", ())), tuple(c.get("req_codes", ())))
         first = seen.get(key)
         if first is None:
             seen[key] = c

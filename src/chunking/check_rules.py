@@ -66,8 +66,14 @@ def main(root: Path) -> dict:
                 first_row = pages[p]["text"][c:d].split("\n")[0]
                 if last_row.count("|") == first_row.count("|"):
                     r["그중 칸 수가 앞 쪽 표의 마지막 행과 같음(이어진 표일 가능성, 사람이 판단해야 함)"] += 1
-    r["그중 한 청크로 이어지지 않은 곳(일반 표는 쪽을 넘어 잇지 않음)"] = r["앞 쪽이 표로 끝나고 이 쪽이 표로 시작하는 곳"] - r["그중 한 청크에 함께 든 곳"]
+    r["그중 한 청크로 이어지지 않은 곳"] = r["앞 쪽이 표로 끝나고 이 쪽이 표로 시작하는 곳"] - r["그중 한 청크에 함께 든 곳"]
     out["쪽을 넘는 표"] = dict(r)
+
+    # 표 ID 연결 점수: HTML 표의 글자 중 이은 마크다운 표에 있는 비율
+    links = [x for _, pages in docs for page in pages.values() for x in C.table_links(page, C.blocks_of(page["text"]))]
+    sc = sorted(x[2] for x in links)
+    out["표 ID 연결 점수"] = {"표 ID": len(links), "최저": sc[0], "0.9 미만": sum(v < 0.9 for v in sc), "0.8 미만": sum(v < 0.8 for v in sc),
+                          "1·2위 동점": sum(x[3] for x in links), "점수 1.0": sum(v == 1.0 for v in sc)}
 
     # 긴 표·긴 행
     t = Counter()
