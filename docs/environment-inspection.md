@@ -110,9 +110,8 @@ Spawner 패키지가 설치되어 있어도 활성 구성이라고 판단하지 
 | 통신 | GitHub·PyPI·승인된 API로의 통신 가능 여부. 프록시 인증정보 제외 |
 | GPU | Scenario A에 필요하면 모델·드라이버·CUDA 버전만 별도 제공 |
 
-실제 서버 정보와 접근 권한은 아직 제공되지 않았습니다. 이 도구의 로컬 실행과 모의 Linux
-검증을 실제 GCP·JupyterHub 검증 결과로 간주하지 않습니다. 기존 [개발환경 운영](development.md)의
-Python 3.12 설치·커널 연동 검증은 수집 결과를 확인한 뒤 별도로 진행합니다.
+이 도구의 로컬 실행과 모의 Linux 검증을 실제 GCP·JupyterHub 검증 결과로 간주하지 않습니다.
+기존 [개발환경 운영](development.md)의 Python 3.12 설치·커널 연동 검증은 수집 결과를 확인한 뒤 별도로 진행합니다.
 
 참고: [Python 배포 메타데이터](https://docs.python.org/3.12/library/importlib.metadata.html),
 [JupyterHub 사용자 환경](https://jupyterhub.readthedocs.io/en/stable/reference/config-user-env.html),
