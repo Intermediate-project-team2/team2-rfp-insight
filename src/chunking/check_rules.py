@@ -72,8 +72,18 @@ def main(root: Path) -> dict:
     # 표 ID 연결 점수: HTML 표의 글자 중 이은 마크다운 표에 있는 비율
     links = [x for _, pages in docs for page in pages.values() for x in C.table_links(page, C.blocks_of(page["text"]))]
     sc = sorted(x[2] for x in links)
+    weak = Counter()                         # 점수가 0.9 미만이거나 동점인 연결이 '쪽의 표 순서대로 짝지은 것'과 같은지
+    for _, pages in docs:
+        for page in pages.values():
+            blocks = C.blocks_of(page["text"])
+            order = [i for i, (k, _) in enumerate(blocks) if k == "table"]
+            for n, (_, best, score, tie) in enumerate(C.table_links(page, blocks)):
+                if score < 0.9 or tie:
+                    weak["낮은 점수·동점 연결"] += 1
+                    weak["그중 쪽의 HTML 표 수와 마크다운 표 수가 같음"] += len(order) == len(page["tables"])
+                    weak["그중 n번째 HTML 표를 n번째 마크다운 표에 이은 것과 같음"] += n < len(order) and order[n] == best
     out["표 ID 연결 점수"] = {"표 ID": len(links), "최저": sc[0], "0.9 미만": sum(v < 0.9 for v in sc), "0.8 미만": sum(v < 0.8 for v in sc),
-                          "1·2위 동점": sum(x[3] for x in links), "점수 1.0": sum(v == 1.0 for v in sc)}
+                          "1·2위 동점": sum(x[3] for x in links), "점수 1.0": sum(v == 1.0 for v in sc), **weak}
 
     # 긴 표·긴 행
     t = Counter()
