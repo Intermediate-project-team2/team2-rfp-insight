@@ -1,11 +1,11 @@
 # 청크 스키마 검증
 
-도구: Pydantic v2 (extra=forbid, strict). 형식 검사이며 내용 정확성은 보장하지 않음. 내용 대조는 `청킹_검증.md`(전수)와 `청킹_표본대조.md`(표본).
+도구: Pydantic v2 (extra=forbid, strict). 형식 검사이며 내용 정확성은 보장하지 않음. 내용 대조는 `chunk_validation.md`(전수)와 `chunk_sample_check.md`(표본).
 
 | 파일 | 레코드 | 형식 통과 |
 |---|---|---|
 | baseline_1000_200.jsonl | 13,260 | 13,260 |
-| structure_chunks.jsonl | 14,569 | 14,569 |
+| structure_chunks.jsonl | 14,568 | 14,568 |
 
 형식 실패 항목: **0건**
 
