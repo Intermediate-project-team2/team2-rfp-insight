@@ -50,6 +50,26 @@ python -I -X utf8 src/parsers/run_all.py <데이터 폴더> [RapidOCR 폴더]
 - OCR 폴더: 환경 변수 `RAPIDOCR_LIB`에 `rapidocr` 패키지가 들어 있는 폴더를 지정 (그 안의 `rapidocr/models/`에 `korean_PP-OCRv5_rec_mobile.onnx`가 있어야 함)
 - `01` 노트북은 팀원이 작성한 HWP 직접 추출 노트북이고, 데이터 파트가 저장소에 함께 올렸습니다
 
+## 본체 노트북(`parsing_step_by_step.ipynb`) 실행
+
+저장된 결과를 읽기만 하며 추출을 다시 돌리지 않습니다. 입력은 팀이 승인한 방법으로 받아 `data/raw/`(Git 제외)에 두며, 저장소에는 없습니다.
+
+생성 순서는 `파서 실행(run_all.py)` → `02` → `03` → `표_HTML_결과_확인.ipynb` → 본체입니다. `변환검사표.csv`는 HWP→PDF 변환 단계의 별도 산출물이고, `parsed/`의 추출 직후 파일(`pages.jsonl`, `tables.jsonl`)은 OCR·HWP 보정 전 판본입니다(최종본과 판본이 다름).
+
+| 입력(`data/raw/` 기준) | 만드는 곳 |
+|---|---|
+| `파싱_최종본/rfp_parsed_final.jsonl` | 파서 실행 마지막 단계 |
+| `parsed/pages.jsonl`, `tables.jsonl`, `추출요약.csv` | 파서: 본문·표 추출 직후 |
+| `parsed/정제_삭제상세.csv`, `OCR_적용쪽.csv`, `OCR_그림쪽.csv`, `표검증.*`, `스키마검증.md` | 파서: 정제·OCR·검증 |
+| `변환검사표.csv` | HWP→PDF 변환 단계 |
+| `notebooks/중간결과/02_pdf/결과/02_문서별_집계.csv` | 노트북 02 |
+| `notebooks/중간결과/03_비교/*.csv` | 노트북 03 |
+| `notebooks/중간결과/표본대조/표본_판정.csv` | 표_HTML_결과_확인 노트북 |
+| `공유자료/최종/검수표_쪽단위.csv`, `검증_결과.md` | 검수 기록(로컬) |
+| `PDF/` | 비교 셀이 PDF 기본 추출을 직접 읽음 |
+
+첫 셀들이 입력의 단계, 수정 시각, sha256과 없는 파일을 한 번에 표시합니다. 입력 판본이 바뀌면 본문의 고정 값 검사(assert)가 멈추며, 이는 같은 판본에서 숫자가 달라졌는지 보는 회귀 검사입니다. 새 판본의 값은 검사 값을 갱신한 뒤 해석을 다시 읽어야 합니다.
+
 ## 파일
 
 | 파일 | 하는 일 |
