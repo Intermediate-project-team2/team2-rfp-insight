@@ -1,6 +1,6 @@
 """청크의 토큰 길이를 로컬에서 잰다 (API 호출 없음, tiktoken 의 cl100k_base = text-embedding-3-small 의 인코딩).
 
-팀에서 허용한 임베딩 모델 text-embedding-3-small 기준의 예비 측정이며, 최종 모델이 정해지면 그 모델의 토크나이저로 다시 재야 한다.
+단가표에 허용으로 적힌 text-embedding-3-small 의 인코딩으로 잰 근삿값이다. 팀의 임베딩 모델은 확정 전이므로, 정해지면 그 모델의 토크나이저와 입력 제한(LIMIT)으로 다시 재야 한다.
 tiktoken 이 없으면 건너뛴다(chunks/청킹_토큰.json 을 만들지 않음).
 측정: 청크 전체(머리말 포함)와 본문(구조 기반의 첫 줄 머리말 제외)의 토큰 수, 방식별 분포, 입력 제한 8,191 초과 수, 머리말이 더한 토큰.
 사용: python -I -X utf8 src/chunking/check_tokens.py <프로젝트 루트>
@@ -10,7 +10,7 @@ import statistics
 import sys
 from pathlib import Path
 
-LIMIT = 8191                      # text-embedding-3-small 의 입력 토큰 제한
+LIMIT = 8191                      # text-embedding-3-small 의 알려진 입력 토큰 제한(프로젝트에서 확인한 값이 아님)
 
 
 def pct(v: list, q: float) -> int:
