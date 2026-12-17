@@ -9,6 +9,9 @@ GCP VM 및 Hugging Face 모델 기반 실행(Scenario A)으로 확장합니다.
 LLM, Embedding 모델, Vector DB는 아직 선정하지 않았습니다.
 현재 실행 범위는 API Key가 필요 없는 로컬 개발환경 점검입니다.
 
+작업 브랜치 → `develop`은 **Merge commit**으로 개별 커밋과 병합 이력을 보존합니다.
+`develop` → `main`은 검증 후 **Squash merge**로 결과를 통합합니다.
+
 ## 설치
 
 Python 3.12의 최신 보안 패치 버전을 준비하고 저장소 루트에서 실행합니다.
@@ -65,5 +68,7 @@ RAG 처리와 모델 연결의 정상 동작을 검증하는 명령은 아닙니
 GitHub Actions 구성을 제공합니다. 실행 범위는 [PR 자동 점검](docs/development.md#pr-자동-점검)을 참고하세요.
 
 작업 브랜치는 최신 `develop`에서 생성하며, `main`과 `develop`에 직접 Push하지 않습니다.
+`develop`·`main` 대상 PR은 작성자 외 팀원 최소 1명의 승인 후 병합합니다.
+승인 후 새 커밋을 추가하면 기존 승인이 무효화되므로 다시 리뷰를 받아야 합니다.
 API Key, 인증정보, 비공개 RFP 문서 및 Notebook의 민감한 실행 출력은 커밋하지 않습니다.
 GCP VM 및 JupyterHub 서버에서의 실제 동작 검증은 서버 정보 제공 후 진행합니다.
