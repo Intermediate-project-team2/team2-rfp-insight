@@ -1,11 +1,15 @@
 # RFP Insight Architecture
-
-2026-12-16 · FastAPI와 LangGraph를 구현하기 위한 `src/` 구조입니다. API 형식은 [API.md](API.md)를 따릅니다.
+**변경 이력**
+| 날짜 | 목적 |
+| -- | -- |
+|2026-12-16 | 최초 생성. FastAPI와 LangGraph를 구현하기 위한 `src/` 구조 추가. API 형식은 [API.md](API.md)를 따릅니다. | 
 
 ## 1. 기술 스택
 
 | 구분 | 역할 | 스택 |
 | --- | --- | --- |
+| **환경** | 패키지 관리 | pip |
+|  | 가상환경 | 개인별 venv, requirements.txt |
 | **BE** | 언어 | Python 3.12 |
 | | API | FastAPI, Pydantic 2 |
 | | 에이전트 | LangGraph 1.x, LangChain 1.x |
@@ -18,16 +22,89 @@
 | | 벡터 DB | 미정 (유력 후보: pgvector) |
 | | 실행 기록 관리 | Langfuse Cloud |
 
-## 2. 폴더와 의존 방향
+## 2. 개념적 시스템 구성
 
-그림에서 **파란색은 새로 만들 파일**, **회색은 이미 있는 폴더와 데이터·검색 파트가 맡은 부분**입니다.
+```mermaid
+flowchart TD
+    A[RFP Document] --> B[Document Parsing]
+    B --> C[Text Chunking]
+    C --> D[Embedding]
+    D --> E[(Vector Store)]
+    F[User Query] --> G[Retrieval]
+    E --> G
+    G --> H[LLM / Agent]
+    H --> I[Response]
+``` 
+- TODO: 가로 레이아웃으로 정리하기.
+
+## 3. 폴더 구조
+
+> 폴더 및 파일이 추가되거나 수정되면 이 아키텍처를 수정해야합니다. 
+
+```text
+team2-rfp-insight/
+├── .github/                  # GitHub 협업 설정
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   └── workflows/
+│       └── python-ci.yml      # PR 자동 점검
+│
+├── src/                      # 재사용 가능한 핵심 기능 및 모듈을 관리
+│   ├── __main__.py           # 로컬 환경 점검 CLI
+│   ├── config.py             # 설정 로딩
+│   ├── parsers/              # 문서 파싱
+│   ├── chunking/             # 텍스트 분할
+│   ├── embeddings/           # 임베딩 모델 연동
+│   ├── vectorstore/          # 벡터 데이터 저장 및 관리
+│   ├── retrieval/            # 관련 문서 검색
+│   ├── llm/                  # LLM 연동 및 응답 생성
+│   ├── agents/               # Agent 구현
+│   │   └── tools/            # Agent 도구
+│   ├── pipelines/            # 각 모듈의 기능을 하나의 실행 흐름으로 연결
+│   └── utils/                # 공통 유틸리티
+│
+├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
+│
+├── data/                     # 실제 데이터는 각자의 개발환경에서 별도로 관리하며, Git에는 폴더 구조만 공유
+│   ├── raw/                  # 원본 문서
+│   ├── processed/            # 파싱 및 전처리 결과
+│   └── vectorstore/          # 벡터 인덱스
+│
+├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
+├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
+├── evaluation/               # 검색 및 응답 생성 성능을 평가
+├── scripts/                  # 실행 및 자동화 스크립트
+├── docs/                     # 기술 문서 및 개발 가이드
+│   ├── API.md                # API 계약 문서
+│   ├── development.md        # 개발환경 및 개인 커널 안내
+│   └── environment-inspection.md # 읽기 전용 환경 정보 수집 안내
+│
+├── .gitignore                # Git 추적 제외 규칙
+├── .python-version           # Python 버전 기준
+├── .env.example              # 인증정보 없는 설정 예제
+├── requirements.txt          # 실행 의존성
+├── requirements-dev.txt      # 개발 및 커널 의존성
+├── pytest.ini                # 테스트 설정
+├── CONTRIBUTING.md           # 프로젝트 협업 가이드
+└── README.md                 # 프로젝트 소개
+```
+
+**참고사항**
+- `pipelines/`:
+    - 문서 파싱 → 청킹 → 임베딩 → 적재 → 검색 → (평가) → 생성 → (평가) 시퀀스를  적절히 조립한 코드가 위치한다. 
+- 기능 코드:
+  - `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/`에서 호출 가능한 모듈 형식으로 개발한다.
+
+## 4. 의존 방향
+
+### 4.1.FastAPI & Agent
 
 - 실선 화살표: import 방향.
 - 점선 화살표: `main.py`가 서버를 켤 때 한 번 객체를 만들어 연결하는 관계. 
 - `공통`은 모든 폴더가 import하므로 화살표를 생략했습니다. 
-- 새로 만드는 폴더는 `api/`, `schemas/`, `services/`, `db/` 4개입니다.
 
-> 새로 만들 파일 및 폴더는 실제 구현이 진행되면 회색으로 칠합니다.
+> 새로 만드는 폴더는 `api/`, `schemas/`, `services/`, `db/` 4개입니다.
+> 
+> FastAPI & Agent 담당자가 새로 만들 파일 및 폴더에 실제 구현이 진행되면 회색으로 칠하고 `3. 폴더 구조`에 추가합니다. 
 
 ```mermaid
 ---
@@ -122,7 +199,15 @@ flowchart TB
 
 1. `src/__main__.py`는 개발환경 점검용 '명령'이며 서버 코드와는 관계없습니다. `src/main.py`는 FastAPI 앱을 만드는 진입점입니다. 
 
-## 3. 사용자 질문이 처리되는 흐름
+### 4.2. RAG pipeline
+
+> TODO: 파싱 -> 청킹 -> 임베딩 -> 적재 -> 검색 -> [평가] -> 생성 -> [평가] 
+파이프라인이 완성되면 여기에 mermaid Flowchart & Subgraph로 표현합니다. 
+> 
+> TODO: `pipelines/`는 `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/` 등 개별 기능을 가져와 사용하되, 개별 기능에서는 `pipelines/`를 역으로 import하지 않는 구조를 사용한다. 
+
+
+## 5. 사용자 질문 하나가 처리되는 흐름
 
 답변은 HTTP 연결과 분리된 별도 task에서 만듭니다. 사용자와 SSE 연결이 끊겨도 run은 끝까지 실행하고 저장할 수 있게 하기 위함입니다.
 
@@ -166,7 +251,9 @@ flowchart LR
   classDef old fill:#F3F4F6,stroke:#9CA3AF,color:#374151
 ```
 
-## 4. 에이전트 그래프와 파일
+## 6. 에이전트 그래프
+
+> 설계가 변경되면 이 그래프를 수정해야합니다. 
 
 동그라미는 `nodes.py`의 node 함수, 마름모는 `graph.py`의 분기 함수입니다.
 
@@ -212,7 +299,7 @@ flowchart TD
   classDef new fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
 ```
 
-## 5. 결정
+## 7. 결정
 
 | 항목 | 결정 |
 | --- | --- |
@@ -228,6 +315,5 @@ flowchart TD
 | `documents` 컬럼 이름 | API 이름(`title`, `organization` 등). 적재할 때 한 번만 변환 |
 | 미정 | 벡터 DB, 임베딩 모델, 로컬 LLM과 서빙 도구 |
 
-## 6. 논의 필요 사항
-
-1. `pipelines/` 폴더의 존재 의의와 역할. 홍식님께서 처음에 레포 구조 만드실 때 어떤 목적으로 이 폴더를 만드셨는 지에 대해서 의견 공유가 필요. 이 폴더의 역할에 따라 다른 폴더가 `pipelines/`를 import해도 되는 지, 그 의존 구조를 정할 수 있다. 
+## 8. 논의 필요 사항
+1. `evalutations/` 폴더의 존재 의의. 코드가 들어가는 지, 평가 결과가 들어가는 지 논의 필요. 평가 코드는 `pipelines/`에 통합할 수 있을 것 같음. 
