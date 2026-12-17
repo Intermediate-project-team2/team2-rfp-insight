@@ -27,7 +27,7 @@ def tail(pages: dict, segs: list, n: int) -> list:
             out.append((SEP, p, s, e))
             need -= e - s + len(SEP)
             continue
-        text, k = pages[p]["text"], e - need
+        text, k = pages[p]["text"], max(e - need, s)  # 조각 시작보다 앞으로 가지 않게
         while k < e and not text[k - 1].isspace():
             k += 1
         while k < e and text[k].isspace():
