@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chunk_common as C  # noqa: E402
 from chunk_structure import codes_in  # noqa: E402
+import chunk_structure as CS  # noqa: E402
 
 METHODS = {"기준(1000/200)": ("baseline_1000_200.jsonl", lambda c: 1000),
            "구조 기반": ("structure_chunks.jsonl", lambda c: 1800 if c["chunk_type"] == "requirement" else 1000)}
@@ -106,6 +107,30 @@ def check(docs, chunks, limit):
                     for code in codes_in(text[a:b]):
                         r["요구사항 번호 행"] += 1
                         r["청크에 없는 요구사항 번호"] += not any(code in "".join(mine[n]["text"].split()) for n in near)
+
+        # 표 단위(쪽을 이어 붙인 표 전체, 요구사항 표는 번호마다)로 본 잘림: 쪽마다 따로 세는 위 지표와 달리 이어 붙인 표를 한 덩어리로 본다.
+        # 두 방식 모두 같은 단위(구조 기반 규칙이 정한 표 덩어리)로 센다.
+        for u in CS.collect(pages):
+            if u["type"] not in ("table", "requirement"):
+                continue
+            rows = u["rows"]
+            touch = lambda p, s0, e0: {n for n, a, b in where[p] if a < e0 and s0 < b}
+            whole_in = lambda p, s0, e0: {n for n, a, b in where[p] if a <= s0 and e0 <= b}
+            pieces = set().union(*(touch(p, s0, e0) for p, s0, e0, _ in rows))
+            together = set.intersection(*(whole_in(p, s0, e0) for p, s0, e0, _ in rows))
+            r["표 단위(이은 표 전체)"] += 1
+            r["표 단위 중 한 청크에 든 것"] += bool(together)
+            length = sum(e0 - s0 for _, s0, e0, _ in rows)
+            if not together:
+                r["표 단위 중 여러 청크로 나뉜 것"] += 1
+                r["그중 800자 이하"] += length <= 800
+                p0, a0, b0, _ = rows[0]
+                for n in pieces:
+                    r["나뉜 표 단위의 조각"] += 1
+                    has = any(a <= a0 and b0 <= b for m, a, b in where[p0] if m == n) or any(
+                        codes_in(pages[q]["text"][a:b].split("\n")[0]) for _, q, a, b in mine[n]["spans"])
+                    r["그중 표 머리 행·번호 행이 없는 조각"] += not has
+                    r["그중 머리 행이 250자 이하인데 없는 조각"] += not has and b0 - a0 <= 250
 
         # 요구사항 조각마다 번호가 있는가
         for c in mine:

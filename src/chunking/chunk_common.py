@@ -125,11 +125,12 @@ def record(info: dict, pages: dict, segs: list, extra: dict) -> dict:
 
 
 def dedup(chunks: list) -> list:
-    """문서 안에서 본문과 맥락(제목 경로·요구사항 번호)이 똑같은 청크만 하나로 합치고, 나온 쪽과 위치를 남긴다.
+    """문서 안에서 본문과 맥락(제목 경로·요구사항 번호)이 똑같은 청크만(나뉜 표·요구사항의 조각은 제외) 하나로 합치고, 나온 쪽과 위치를 남긴다.
     본문이 같아도 제목 경로나 요구사항 번호가 다르면 합치지 않는다(맥락이 사라지지 않게). chunks = [(본문, 기록)]"""
     seen: dict[tuple, dict] = {}
     for body, c in chunks:
-        key = ("".join(body.split()), tuple(c.get("heading_path", ())), tuple(c.get("req_codes", ())))
+        key = ("".join(body.split()), tuple(c.get("heading_path", ())), tuple(c.get("req_codes", ())),
+               c.get("parent_id"), c.get("part"), c.get("n_parts"))        # 나뉜 조각은 합치지 않아 조각 번호가 끊기지 않는다
         first = seen.get(key)
         if first is None:
             seen[key] = c

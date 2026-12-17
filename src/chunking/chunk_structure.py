@@ -23,6 +23,7 @@ CODE_ROW = re.compile(r"요구\s*사항\s*(고유\s*)?번호|고유\s*번호|요
 CODE = re.compile(r"(?<![A-Za-z])(?:[A-Z]{2,5}(?:\s?[-_]\s?[가-힣A-Z]{1,12})?\s?[-_]\s?[A-Z]?\d{1,4}|[A-Z]{3}\d{3})(?!\d)")
 ROMAN = re.compile(r"^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+[.\s]|^제\s*\d+\s*장")
 NUM = re.compile(r"^\d{1,2}\.\s*\S")
+ROMAN_ONLY = re.compile(r"^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+$")
 LATIN = re.compile(r"^(?:I{1,3}|IV|VI{0,3}|IX|X)\s*\.\s*\S|^(?:I{1,3}|IV|VI{0,3}|IX|X)\s+[가-힣]")     # 'IV. 제안요청', 'II 현황'
 NUM_NODOT = re.compile(r"^\d{1,2}\s+[가-힣](?![^.。]*[다요음함]$)[^.。]*$")                           # '1 추진배경' (점 없는 번호)
 NOT_TITLE = re.compile(r"^\d{1,2}\s*(?:년|월|일|명|개|건|원|점|회|인|부|쪽|장|항|호)(?![가-힣])")        # '20 년 월 일', '3 명'
@@ -56,6 +57,31 @@ def split_requirements(pages: dict, rows: list) -> list[tuple[list, list]]:
     return [(rows[a:b], c) for a, b, c in zip(starts, starts[1:] + [len(rows)], codes)]
 
 
+def first_cell(line: str) -> str:
+    cells = [c.strip() for c in line.strip().strip("|").split("|")]
+    return cells[0] if cells else ""
+
+
+def new_table_start(pages: dict, tbl: dict, first: str, seen_first: set) -> bool:
+    """다음 쪽 표의 첫 행이 이어지는 행이 아니라 새 표(또는 새 요구사항)의 시작으로 보이는가.
+    ① 앞에서 이미 나온 표의 첫 행(머리 행)이 되풀이되거나, 첫 행의 글 칸 둘 이상이 이미 머리 행에 나온 글임
+    ② 첫 칸이 앞 표 첫 행의 첫 칸과 같거나 이 표의 앞선 행의 첫 칸으로 이미 나옴(새 기록), 또는 둘 다 요구사항 번호 모양
+    ③ 첫 행의 어느 칸이 로마 숫자 제목 모양."""
+    p, s, e, _ = tbl["rows"][0]
+    row0 = pages[p]["text"][s:e]
+    cell, cell0 = first_cell(first), first_cell(row0)
+    cells = [c.strip() for c in first.strip().strip("|").split("|") if c.strip()]
+    heads = {c for f in seen_first for c in f.split("|") if c}
+    earlier = {"".join(first_cell(pages[q]["text"][a:b]).split()) for q, a, b, _ in tbl["rows"][1:]}
+    key = "".join(cell.split())
+    return ("|".join("".join(c.split()) for c in first.strip().strip("|").split("|")) in seen_first
+            or (len(cells) >= 2 and sum("".join(c.split()) in heads for c in cells) >= 2)
+            or (len(cell) >= 2 and cell == cell0)
+            or (len(key) >= 3 and key in earlier and re.search(r"[가-힣]", key) is not None)
+            or bool(CODE.fullmatch(cell) and CODE.fullmatch(cell0))
+            or any(ROMAN.match(c) or LATIN.match(c) or ROMAN_ONLY.match(c) for c in cells))
+
+
 def last_row(pages: dict, u: dict) -> str:
     p, s, e, _ = u["rows"][-1]
     return pages[p]["text"][s:e]
@@ -66,6 +92,7 @@ def collect(pages: dict) -> list[dict]:
     units, path, section = [], [], []
     req, open_page = None, None          # 쪽 끝까지 이어진 요구사항 표와 그 쪽
     tbl, tbl_page = None, None           # 쪽 끝까지 이어진 일반 표와 그 쪽
+    seen_first = set()                   # 지금까지 나온 표의 첫 행(공백 뺀 글자): 머리 행이 다시 나오는지 보려고
 
     def flush():
         if section:
@@ -89,13 +116,14 @@ def collect(pages: dict) -> list[dict]:
                 elif req is not None and i == 0 and open_page == p - 1 and "요구사항 분류" not in first:
                     req["rows"] += rows                     # 쪽을 넘어간 요구사항 표의 나머지
                 elif (tbl is not None and i == 0 and tbl_page == p - 1 and first.count("|") == last_row(pages, tbl).count("|")
-                      and "".join(first.split()) != "".join(pages[tbl["rows"][0][0]]["text"][tbl["rows"][0][1]:tbl["rows"][0][2]].split())):
-                    tbl["rows"] += rows                     # 쪽을 넘어간 일반 표: 칸 수가 같고 머리 행이 다시 나오지 않으면 같은 표로 본다
+                      and not new_table_start(pages, tbl, first, seen_first)):
+                    tbl["rows"] += rows                     # 쪽을 넘어간 일반 표: 칸 수가 같고 새 표의 시작처럼 보이지 않으면 같은 표로 본다
                 else:
                     flush()
                     tbl = unit("table", rows, path)
                     units.append(tbl)
                     req = None
+                seen_first.add("|".join("".join(c.split()) for c in first.strip().strip("|").split("|")))
                 if i == len(blocks) - 1:
                     open_page = tbl_page = p
                 continue
