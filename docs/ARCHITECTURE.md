@@ -67,11 +67,11 @@ team2-rfp-insight/
 ├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
 │   ├── processed/            # 파싱 및 전처리 결과
-│   └── vectorstore/          # 벡터 인덱스
+│   ├── vectorstore/          # 벡터 인덱스
+|   └── evaluation/           # 평가용 데이터 세트
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
-├── evaluation/               # 검색 및 응답 생성 성능을 평가
 ├── scripts/                  # 실행 및 자동화 스크립트
 ├── docs/                     # 기술 문서 및 개발 가이드
 │   ├── API.md                # API 계약 문서
@@ -316,4 +316,3 @@ flowchart TD
 | 미정 | 벡터 DB, 임베딩 모델, 로컬 LLM과 서빙 도구 |
 
 ## 8. 논의 필요 사항
-1. `evaluation/` 폴더의 존재 의의. 코드가 들어가는 지, 평가 결과가 들어가는 지 논의 필요. 평가 코드는 `pipelines/`에 통합할 수 있을 것 같음.
