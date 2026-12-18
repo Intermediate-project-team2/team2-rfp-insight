@@ -1,23 +1,73 @@
 """Local configuration without provider selection or credential output."""
 
 import os
-from dataclasses import dataclass
+import tomllib
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import dotenv_values
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+DEFAULT_CONFIG_FILE = "configs/baseline.toml"
 
 
 class ConfigurationError(ValueError):
     """A configuration error safe to display without its supplied value."""
 
 
+class _FileSection(BaseModel):
+    # 모르는 key는 오타로 보고 거부한다. 읽은 뒤에는 바꿀 수 없다.
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class RetrievalConfig(_FileSection):
+    # strict: "4", 4.0, true를 정수로 바꾸지 않는다.
+    top_k: int = Field(ge=1, le=20, strict=True)
+
+
+class FileConfig(_FileSection):
+    """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 모든 key가 필수다."""
+
+    retrieval: RetrievalConfig
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
     log_level: str
+    config_file: Path
+    retrieval: RetrievalConfig
+    # 서버를 켤 때만 필요하다. password가 들어 있으므로 repr에서 숨긴다.
+    database_url: str | None = field(default=None, repr=False)
+
+
+def _describe(error: dict) -> str:
+    location = ".".join(str(part) for part in error["loc"])
+    if error["type"] == "missing":
+        return f"{location}: 항목이 없음"
+    if error["type"] == "extra_forbidden":
+        return f"{location}: 알 수 없는 항목"
+    return f"{location}: {error['msg']}"
+
+
+def load_config_file(path: Path) -> FileConfig:
+    """configs/의 TOML 파일을 읽고 검증한다. 값은 message에 넣지 않는다."""
+    try:
+        with path.open("rb") as file:
+            raw = tomllib.load(file)
+    except FileNotFoundError:
+        raise ConfigurationError(f"설정 파일이 없습니다: {path.name} (RFP_CONFIG_FILE 확인)") from None
+    except tomllib.TOMLDecodeError:
+        raise ConfigurationError(f"설정 파일({path.name})의 TOML 형식이 잘못되었습니다.") from None
+    except (OSError, UnicodeError):
+        raise ConfigurationError(f"설정 파일({path.name})을 읽을 수 없습니다.") from None
+    try:
+        return FileConfig.model_validate(raw)
+    except ValidationError as error:
+        details = ", ".join(_describe(item) for item in error.errors())
+        raise ConfigurationError(f"설정 파일({path.name})을 확인하세요: {details}") from None
 
 
 def load_settings(env_file: Path | None = None) -> Settings:
@@ -42,4 +92,16 @@ def load_settings(env_file: Path | None = None) -> Settings:
     data_dir = Path(read("RFP_DATA_DIR", "data"))
     if not data_dir.is_absolute():
         data_dir = PROJECT_ROOT / data_dir
-    return Settings(data_dir=data_dir, log_level=level)
+    config_file = Path(read("RFP_CONFIG_FILE", DEFAULT_CONFIG_FILE))
+    if not config_file.is_absolute():
+        config_file = PROJECT_ROOT / config_file
+    file_config = load_config_file(config_file)
+    has_database_url = "RFP_DATABASE_URL" in os.environ or "RFP_DATABASE_URL" in values
+    database_url = read("RFP_DATABASE_URL", "") if has_database_url else None
+    return Settings(
+        data_dir=data_dir,
+        log_level=level,
+        config_file=config_file,
+        retrieval=file_config.retrieval,
+        database_url=database_url,
+    )

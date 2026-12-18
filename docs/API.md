@@ -1,6 +1,6 @@
 # RFP Insight API Contract
 
-Draft v3 · 2026-12-16 · 예시의 공고와 계정은 모두 가상입니다.
+Draft v4 · 2026-12-18 · 예시의 공고와 계정은 모두 가상입니다.
 
 ## 공통 규칙
 
@@ -16,7 +16,7 @@ Draft v3 · 2026-12-16 · 예시의 공고와 계정은 모두 가상입니다.
 | 6 | [POST /conversations/{conversation_id}/messages](#6-post-conversationsconversation_idmessages) | 질문 전송 (SSE) | M2 |
 | 7 | [GET /documents/{doc_id}/raw](#7-get-documentsdoc_idraw) | PDF 조회 | M2 |
 | 8 | [GET /conversations](#8-get-conversations) | conversation 목록 | M3 |
-| 9 | [GET /conversations/{conversation_id}/messages](#9-get-conversationsconversation_idmessages) | 지난 message 조회 | M3 |
+| 9 | [GET /conversations/{conversation_id}/messages](#9-get-conversationsconversation_idmessages) | 지난 message 조회 | M2 |
 | 10 | [GET /documents/{doc_id}/metadata](#10-get-documentsdoc_idmetadata) | 공고 metadata | M2 |
 | 11 | [GET /documents/{doc_id}/summary](#11-get-documentsdoc_idsummary) | 공고 summary | M2 |
 
@@ -1452,7 +1452,7 @@ sequenceDiagram
 | organization | 발주기관 | String | ❌ | 가온시청 |
 | budget | 사업 금액(원). 0, 1 같은 무효값은 null | Integer | ⭕ | 350000000 |
 | published_at | 공고일. 시각 없이 날짜만 | String | ⭕ | 2026-12-01 |
-| deadline_at | 입찰 마감 시각 | String | ⭕ | 2027-01-05T17:00:00+09:00 |
+| deadline_at | 입찰 마감 시각. 원문에 날짜만 있으면 `YYYY-MM-DD` | String | ⭕ | 2027-01-05T17:00:00+09:00 |
 
 **Case 1: 성공 (200 OK)**
 
@@ -1468,7 +1468,21 @@ sequenceDiagram
 }
 ```
 
-**Case 2: 일부 값이 없는 공고 (200 OK)**
+**Case 2: 마감 시각을 모르는 공고 (200 OK)** 원문에 날짜만 있으면 `deadline_at`도 날짜만 보냅니다.
+
+```json
+{
+  "doc_id": "R031",
+  "notice_number": "20261203456",
+  "title": "스마트 가로등 유지보수",
+  "organization": "가온시청",
+  "budget": 120000000,
+  "published_at": "2026-12-03",
+  "deadline_at": "2027-01-07"
+}
+```
+
+**Case 3: 일부 값이 없는 공고 (200 OK)**
 
 ```json
 {
@@ -1482,7 +1496,7 @@ sequenceDiagram
 }
 ```
 
-**Case 3: 공고 없음 (404 Not Found)**
+**Case 4: 공고 없음 (404 Not Found)**
 
 ```json
 {

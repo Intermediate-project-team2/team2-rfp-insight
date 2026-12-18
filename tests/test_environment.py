@@ -13,7 +13,7 @@ from src.config import ConfigurationError, load_settings
 
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch):
-    for name in ("RFP_DATA_DIR", "RFP_LOG_LEVEL"):
+    for name in ("RFP_DATA_DIR", "RFP_LOG_LEVEL", "RFP_CONFIG_FILE"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -49,6 +49,17 @@ def test_cli_does_not_print_supplied_values(tmp_path, capsys):
 def test_missing_explicit_env_file_fails(tmp_path, capsys):
     assert main(["check", "--env-file", str(tmp_path / "missing.env")]) == 1
     assert "FAIL" in capsys.readouterr().err
+
+
+def test_wrong_config_file_fails_without_printing_it(tmp_path, capsys):
+    config_file = tmp_path / "wrong.toml"
+    config_file.write_text("[retrieval]\ntop_k = 0\n", encoding="utf-8")
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"RFP_CONFIG_FILE={config_file}\n", encoding="utf-8")
+    assert main(["check", "--env-file", str(env_file)]) == 1
+    output = capsys.readouterr()
+    assert "FAIL" in output.err
+    assert str(tmp_path) not in output.out + output.err
 
 
 def test_missing_data_directory_fails(tmp_path, capsys):

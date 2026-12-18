@@ -1,0 +1,6 @@
+# 필요한 것만 이미지에 넣는다. .env와 data/의 비공개 문서는 들어가지 않는다.
+*
+!requirements.txt
+!src
+!configs
+**/__pycache__
