@@ -16,7 +16,7 @@
 | 구분 | 내용 |
 |---|---|
 | 인풋 | 원본 RFP 파일(HWP, PDF) 100개(중복 2개 포함), 문서 정보(doc_id 대조표) |
-| 실행 | `src/parsers/run_all.py` (단계별 코드는 `src/parsers/README.md`) |
+| 실행 | `python -I -X utf8 src/parsers/run_all.py <프로젝트 루트> <RapidOCR 라이브러리 폴더>` (단계별 코드는 `src/parsers/README.md`) |
 | 아웃풋 1 | `rfp_parsed_final.jsonl` — 한 줄이 한 쪽, 9,455줄 |
 | 아웃풋 2 | `tables.jsonl` — 한 줄이 표 하나, 11,401개 |
 | 아웃풋 3 | `메타데이터_100건.csv` — 한 줄이 문서 하나 (`src/parsers/build_metadata.py`, 규칙 기반) |
@@ -49,7 +49,7 @@
 | 구분 | 내용 |
 |---|---|
 | 인풋 | `rfp_parsed_final.jsonl` (중복 2건을 뺀 98개 문서, 9,276쪽), `tables.jsonl` |
-| 실행 | `python src/chunking/run_chunking.py <프로젝트 루트>` (API 호출 없음) |
+| 실행 | `python -I -X utf8 src/chunking/run_chunking.py` (프로젝트 루트에서 실행, API 호출 없음) |
 | 아웃풋 | `structure_chunks.jsonl`(구조 기반 14,564개), `baseline_1000_200.jsonl`(기준 13,260개) |
 | 핵심 함수 | `chunk_structure.chunk_doc(info, pages, mx=1000, mx_req=1800)`, `chunk_baseline.chunk_doc(info, pages, limit, overlap)` |
 | 보조 함수 | `chunk_common.load`, `blocks_of`, `table_ids`, `read_jsonl`, `write` |
