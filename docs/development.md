@@ -101,7 +101,9 @@ docker compose exec api python -m src add-consultant --email consultant1@example
 | 테이블 | 관리 | 버전 기록 |
 | --- | --- | --- |
 | `consultants`, `conversations` 등 앱 테이블 | `src/db/migrations/versions/`의 revision | `alembic_version` |
-| `checkpoints` 등 LangGraph 테이블(3단계) | `AsyncPostgresSaver.setup()` | `checkpoint_migrations` |
+| `checkpoints`, `checkpoint_blobs`, `checkpoint_writes` (LangGraph) | `AsyncPostgresSaver.setup()`. `api`가 시작할 때 실행 | `checkpoint_migrations` |
+
+LangGraph 테이블의 구조와 저장 형식은 라이브러리가 정하므로 직접 고치지 않습니다. `requirements.txt`의 `langgraph`, `langgraph-checkpoint`, `langgraph-checkpoint-postgres` 버전을 올릴 때는 세 개를 함께 올리고, 기존 DB에서 되묻기에 이어서 답하기(BACKLOG TC-MSG-05)가 되는지 확인합니다. `conversations`와 FK는 없고 `thread_id`가 `c_7` 형식의 conversation ID입니다.
 
 **테이블을 바꿀 때**
 
