@@ -166,3 +166,37 @@ def test_fake_judge_returns_in_order_and_records_prompts():
     with pytest.raises(JudgeCallError):
         fake.judge("b")
     assert fake.prompts == ["a", "b"]
+
+
+# --- 검토 후 추가: 잘린 응답, 안전 필터 ---
+
+def _cut_completion(finish_reason: str, usage=None):
+    """finish_reason이 length(최대 길이에서 잘림)나 content_filter(안전 필터)인 지어낸 응답."""
+    from openai.types.chat import ChatCompletion
+
+    data = {"id": "x", "object": "chat.completion", "created": 0, "model": "gpt-6.1-terra",
+            "choices": [{"index": 0, "finish_reason": finish_reason,
+                         "message": {"role": "assistant", "content": '{"reason": "'}}]}
+    if usage is not None:
+        data["usage"] = usage
+    return ChatCompletion.model_validate(data)
+
+
+def test_length_cut_is_format_error_with_usage():
+    # 응답이 max_output_tokens에서 잘리면 openai가 LengthFinishReasonError를 던진다(APIError 아님)
+    usage = {"prompt_tokens": 900, "completion_tokens": 1000, "total_tokens": 1900}
+    err = openai.LengthFinishReasonError(completion=_cut_completion("length", usage))
+    r = _judge_with(err).judge("p")
+    assert r.verdict is None and "LengthFinishReasonError" in r.error
+    assert (r.input_tokens, r.output_tokens) == (900, 1000)  # 쓴 토큰은 비용에 넣는다
+
+
+def test_content_filter_is_format_error():
+    err = openai.ContentFilterFinishReasonError()
+    r = _judge_with(err).judge("p")
+    assert r.verdict is None and "ContentFilterFinishReasonError" in r.error and r.input_tokens == 0
+
+
+def test_length_cut_without_usage_counts_zero():
+    err = openai.LengthFinishReasonError(completion=_cut_completion("length"))
+    assert _judge_with(err).judge("p").output_tokens == 0

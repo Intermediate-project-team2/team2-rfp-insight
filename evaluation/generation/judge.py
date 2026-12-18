@@ -101,6 +101,18 @@ class OpenAIJudge:
             result = self.chat.invoke(prompt)
         except openai.APIError as error:
             raise _classify(error) from None
+        except (openai.LengthFinishReasonError, openai.ContentFilterFinishReasonError) as error:
+            # 응답이 max_output_tokens에서 잘렸거나(Length) 안전 필터에 걸린(ContentFilter) 경우.
+            # API 오류가 아니라 "형식에 맞는 답을 못 받음"이므로 형식 오류로 돌려준다 → 한 번 더 부른다.
+            # 토큰은 이미 썼으므로 오류 안의 사용량을 읽어 비용에 넣는다.
+            completion = getattr(error, "completion", None)
+            usage = getattr(completion, "usage", None)
+            return JudgeResult(
+                None,
+                f"심판 응답 형식 오류: {type(error).__name__}",
+                getattr(usage, "prompt_tokens", 0) or 0,
+                getattr(usage, "completion_tokens", 0) or 0,
+            )
 
         # result 모양: {"raw": 원래 응답, "parsed": Verdict 또는 None, "parsing_error": 오류 또는 None}
         usage = getattr(result.get("raw"), "usage_metadata", None) or {}
@@ -123,4 +135,5 @@ def _classify(error: openai.APIError) -> RuntimeError:
     # 429 오류 중 "insufficient_quota"는 한도를 다 쓴 것(기다려도 안 풀림), 나머지는 잠깐 바쁜 것
     if isinstance(error, openai.RateLimitError) and getattr(error, "code", None) == "insufficient_quota":
         return JudgeFatalError(f"OpenAI 사용 한도를 넘어 멈춥니다({kind}).")
-    return JudgeCallError(f"심판 호출 실패({kind})")
+    # 메시지는 오류 종류 이름만. 채점 결과에 "API 오류: {종류}"로 적힌다
+    return JudgeCallError(kind)

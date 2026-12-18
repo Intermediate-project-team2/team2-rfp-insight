@@ -1,0 +1,268 @@
+"""채점 실행 흐름 테스트. 모두 가짜 심판(FakeJudge)을 쓰므로 API를 부르지 않는다."""
+
+from dataclasses import replace
+
+import pytest
+
+from evaluation.generation.cost import Budget
+from evaluation.generation.files import load_judgments, load_questions, run_paths
+from evaluation.generation.judge import JudgeCallError, JudgeFatalError, JudgeResult
+from evaluation.generation.runner import (
+    VersionMismatchError,
+    calls_needed,
+    check_existing,
+    estimate_run,
+    score_run,
+    select_qids,
+)
+from evaluation.generation.schema import EvalInputError
+from generation_eval_helpers import V1_PATH, FakeJudge, make_answer, make_config, make_question, make_verdict
+
+# 지어낸 문항 2개와 답변
+QS = {"T-F-01": make_question(qid="T-F-01"), "T-F-02": make_question(qid="T-F-02")}
+ANSWERS = {qid: make_answer(qid=qid) for qid in QS}
+CONFIG = make_config()
+
+
+def ok_result(**verdict_overrides) -> JudgeResult:
+    """정상 심판 응답(입력 100, 출력 20토큰)."""
+    return JudgeResult(make_verdict(**verdict_overrides), None, 100, 20)
+
+
+def paths_for(tmp_path):
+    return run_paths(tmp_path, "exp-001")
+
+
+def run(tmp_path, *, judge, qids, answers=None, overrides=None, budget=None, config=None, call=True):
+    """score_run을 짧게 부르는 도우미. 실행 폴더는 tmp_path 안에 만든다."""
+    paths = paths_for(tmp_path)
+    paths.dir.mkdir(parents=True, exist_ok=True)
+    return score_run(
+        paths=paths, questions=QS, answers=answers or ANSWERS, overrides=overrides or {},
+        judge=judge, config=config or CONFIG, budget=budget or Budget(1.0), qids=qids, call=call,
+        now=lambda: "2026-12-18T10:00:00",
+    )
+
+
+def judgments(tmp_path):
+    return load_judgments(paths_for(tmp_path).judgments)[0]
+
+
+# --- 문항 고르기 ---
+
+def test_select_qids_round_robin():
+    # 유형을 돌아가며 하나씩: F, S, M, N, C
+    assert select_qids(load_questions(V1_PATH), 5) == ["V1-F-01", "V1-S-01", "V1-M-01", "V1-N-01", "V1-C-01"]
+
+
+def test_select_qids_continues_round_robin_past_one_round():
+    assert select_qids(load_questions(V1_PATH), 7)[5:] == ["V1-F-02", "V1-S-02"]
+
+
+def test_select_qids_none_means_all_in_order():
+    qs = load_questions(V1_PATH)
+    assert select_qids(qs, None) == list(qs)
+
+
+def test_select_qids_limit_larger_than_set():
+    assert select_qids(QS, 10) == ["T-F-01", "T-F-02"]
+
+
+# --- 채점 ---
+
+def test_scores_and_writes_one_line_per_question(tmp_path):
+    report = run(tmp_path, judge=FakeJudge([ok_result(), ok_result()]), qids=["T-F-01", "T-F-02"])
+    js = judgments(tmp_path)
+    assert report.scored == 2 and report.called == 2
+    assert js["T-F-01"].accuracy == 2 and js["T-F-01"].success
+    assert js["T-F-01"].judge_model == "gpt-6.1-terra" and js["T-F-01"].judge_prompt_version == "judge-v1"
+    assert js["T-F-01"].judge_reasoning_effort == "low" and js["T-F-01"].scored_at == "2026-12-18T10:00:00"
+    # 비용: (100 × $1 + 20 × $5) / 1,000,000
+    assert js["T-F-01"].judge_cost_usd == pytest.approx(0.0002)
+    assert report.spent_usd == pytest.approx(0.0004)
+
+
+def test_failed_answer_is_scored_as_failure(tmp_path):
+    run(tmp_path, judge=FakeJudge([ok_result(matched_key_facts=[], must_not_hit=True)]), qids=["T-F-01"])
+    j = judgments(tmp_path)["T-F-01"]
+    assert j.status == "scored" and j.accuracy == 0 and j.success is False
+
+
+def test_resume_does_not_call_again(tmp_path):
+    run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
+    judge = FakeJudge([])
+    report = run(tmp_path, judge=judge, qids=["T-F-01"])
+    assert judge.prompts == [] and report.skipped == 1
+
+
+def test_unscored_question_is_called_again_on_resume(tmp_path):
+    run(tmp_path, judge=FakeJudge([JudgeCallError("InternalServerError")]), qids=["T-F-01"])
+    report = run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
+    assert report.scored == 1 and judgments(tmp_path)["T-F-01"].status == "scored"
+
+
+def test_generation_error_is_failure_without_call(tmp_path):
+    judge = FakeJudge([])
+    report = run(tmp_path, judge=judge, answers={"T-F-01": make_answer(answer=None, error="timeout")}, qids=["T-F-01"])
+    j = judgments(tmp_path)["T-F-01"]
+    assert judge.prompts == [] and j.status == "generation_error" and j.success is False and j.accuracy == 0
+    assert report.generation_errors == 1
+
+
+def test_generation_error_for_no_answer_has_no_accuracy(tmp_path):
+    qs_no = {"T-N-01": make_question(qid="T-N-01", expected_behavior="no_answer", answerable="no")}
+    paths = paths_for(tmp_path)
+    paths.dir.mkdir(parents=True)
+    score_run(paths=paths, questions=qs_no, answers={"T-N-01": make_answer(qid="T-N-01", answer=None, error="x")},
+              overrides={}, judge=FakeJudge([]), config=CONFIG, budget=Budget(1.0), qids=["T-N-01"])
+    j = load_judgments(paths.judgments)[0]["T-N-01"]
+    assert j.accuracy is None and j.success is False
+
+
+def test_generation_error_not_written_twice(tmp_path):
+    answers = {"T-F-01": make_answer(answer=None, error="timeout")}
+    run(tmp_path, judge=FakeJudge([]), answers=answers, qids=["T-F-01"])
+    run(tmp_path, judge=FakeJudge([]), answers=answers, qids=["T-F-01"])
+    assert len(paths_for(tmp_path).judgments.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_bad_format_retries_once_then_unscored(tmp_path):
+    bad = JudgeResult(None, "parse", 10, 5)
+    judge = FakeJudge([bad, bad])
+    report = run(tmp_path, judge=judge, qids=["T-F-01"])
+    j = judgments(tmp_path)["T-F-01"]
+    assert len(judge.prompts) == 2 and j.status == "unscored" and j.unscored_reason == "심판 응답 형식 오류"
+    # 토큰과 비용은 두 번의 호출을 합친 값
+    assert j.judge_input_tokens == 20 and j.judge_output_tokens == 10 and report.called == 2
+
+
+def test_invalid_verdict_counts_as_bad_format(tmp_path):
+    judge = FakeJudge([ok_result(matched_key_facts=[9]), ok_result()])
+    run(tmp_path, judge=judge, qids=["T-F-01"])
+    j = judgments(tmp_path)["T-F-01"]
+    assert len(judge.prompts) == 2 and j.status == "scored" and j.judge_input_tokens == 200
+
+
+def test_saved_verdict_is_the_cleaned_one(tmp_path):
+    run(tmp_path, judge=FakeJudge([ok_result(matched_key_facts=[1, 1])]), qids=["T-F-01"])
+    assert judgments(tmp_path)["T-F-01"].verdict.matched_key_facts == [1]
+
+
+# --- 상한, 오류 ---
+
+def test_budget_stops_before_exceeding(tmp_path):
+    report = run(tmp_path, judge=FakeJudge([ok_result()] * 3), budget=Budget(0.0), qids=["T-F-01"])
+    assert report.stopped_by_budget and report.called == 0
+
+
+def test_budget_checked_before_retry(tmp_path):
+    # 첫 호출 뒤 남은 돈이 다음 호출의 최대 비용보다 적으면 다시 부르지 않고 멈춘다
+    one_call_max = estimate_run(["T-F-01"], QS, ANSWERS, CONFIG).max_total_usd
+    # 첫 호출이 $0.006(입력 1000 × $1 + 출력 1000 × $5)을 써서, 남은 돈으로는 두 번째 호출의 최대 비용이 안 된다
+    judge = FakeJudge([JudgeResult(None, "parse", 1000, 1000), ok_result()])
+    report = run(tmp_path, judge=judge, budget=Budget(one_call_max * 1.5), qids=["T-F-01"])
+    assert report.stopped_by_budget and len(judge.prompts) == 1
+
+
+def test_fatal_error_stops_run(tmp_path):
+    judge = FakeJudge([JudgeFatalError("AuthenticationError"), ok_result()])
+    report = run(tmp_path, judge=judge, qids=["T-F-01", "T-F-02"])
+    assert report.fatal_error and len(judge.prompts) == 1 and not paths_for(tmp_path).judgments.exists()
+
+
+def test_call_error_marks_unscored_and_continues(tmp_path):
+    report = run(tmp_path, judge=FakeJudge([JudgeCallError("InternalServerError"), ok_result()]),
+                 qids=["T-F-01", "T-F-02"])
+    assert report.unscored == 1 and report.scored == 1
+    assert judgments(tmp_path)["T-F-01"].unscored_reason == "API 오류: InternalServerError"
+
+
+def test_too_long_input_not_sent(tmp_path):
+    judge = FakeJudge([])
+    run(tmp_path, judge=judge, config=replace(CONFIG, max_input_tokens=10), qids=["T-F-01"])
+    assert judge.prompts == [] and judgments(tmp_path)["T-F-01"].unscored_reason == "입력이 너무 김"
+
+
+def test_no_call_mode_does_not_call(tmp_path):
+    judge = FakeJudge([])
+    report = run(tmp_path, judge=judge, qids=["T-F-01"], call=False)
+    assert judge.prompts == [] and report.called == 0 and not paths_for(tmp_path).judgments.exists()
+
+
+# --- 사람이 고친 값 ---
+
+def test_override_replaces_judge(tmp_path):
+    judge = FakeJudge([])
+    report = run(tmp_path, judge=judge, overrides={"T-F-01": make_verdict()}, qids=["T-F-01"])
+    j = judgments(tmp_path)["T-F-01"]
+    assert judge.prompts == [] and j.overridden and j.status == "scored" and j.judge_cost_usd == 0
+    assert report.overridden == 1
+
+
+def test_override_replaces_existing_judge_result(tmp_path):
+    run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
+    run(tmp_path, judge=FakeJudge([]), overrides={"T-F-01": make_verdict(matched_key_facts=[])}, qids=["T-F-01"])
+    j = judgments(tmp_path)["T-F-01"]
+    assert j.overridden and j.accuracy == 0
+
+
+def test_same_override_not_written_twice(tmp_path):
+    overrides = {"T-F-01": make_verdict()}
+    run(tmp_path, judge=FakeJudge([]), overrides=overrides, qids=["T-F-01"])
+    run(tmp_path, judge=FakeJudge([]), overrides=overrides, qids=["T-F-01"])
+    assert len(paths_for(tmp_path).judgments.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_invalid_override_stops_with_input_error(tmp_path):
+    with pytest.raises(EvalInputError, match="overrides.jsonl의 T-F-01"):
+        run(tmp_path, judge=FakeJudge([]), overrides={"T-F-01": make_verdict(matched_key_facts=[5])}, qids=["T-F-01"])
+
+
+def test_removed_override_is_judged_again(tmp_path):
+    # overrides.jsonl에서 줄을 지우면 그 문항은 다시 심판이 채점한다
+    run(tmp_path, judge=FakeJudge([]), overrides={"T-F-01": make_verdict()}, qids=["T-F-01"])
+    judge = FakeJudge([ok_result()])
+    run(tmp_path, judge=judge, qids=["T-F-01"])
+    assert len(judge.prompts) == 1 and not judgments(tmp_path)["T-F-01"].overridden
+
+
+# --- 기존 결과 확인, 호출할 문항, 예상 비용 ---
+
+def test_version_mismatch_detected(tmp_path):
+    run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
+    existing = judgments(tmp_path)
+    check_existing(existing, CONFIG)  # 같은 설정이면 통과
+    with pytest.raises(VersionMismatchError):
+        check_existing(existing, replace(CONFIG, reasoning_effort="high"))
+
+
+def test_version_mismatch_ignores_overrides(tmp_path):
+    run(tmp_path, judge=FakeJudge([]), overrides={"T-F-01": make_verdict()}, qids=["T-F-01"])
+    check_existing(judgments(tmp_path), replace(CONFIG, judge_model="gpt-6-luna"))
+
+
+def test_calls_needed_skips_override_error_and_scored(tmp_path):
+    run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
+    qs3 = {**QS, "T-F-03": make_question(qid="T-F-03"), "T-F-04": make_question(qid="T-F-04")}
+    answers = {**ANSWERS, "T-F-03": make_answer(qid="T-F-03", answer=None, error="x"),
+               "T-F-04": make_answer(qid="T-F-04")}
+    needed = calls_needed(list(qs3), answers, judgments(tmp_path), {"T-F-02": make_verdict()})
+    assert needed == ["T-F-04"]
+
+
+def test_estimate_counts_only_needed_calls():
+    est = estimate_run(["T-F-01"], QS, ANSWERS, CONFIG)
+    assert est.count == 1 and est.avg_input_tokens > 0
+    # 출력은 최대치(1000토큰 × $5)로 가정하므로 적어도 $0.005
+    assert est.max_total_usd >= 0.005
+
+
+def test_estimate_skips_generation_errors_and_too_long():
+    answers = {"T-F-01": make_answer(answer=None, error="x"), "T-F-02": make_answer(qid="T-F-02")}
+    assert estimate_run(["T-F-01", "T-F-02"], QS, answers, CONFIG).count == 1
+    assert estimate_run(["T-F-02"], QS, ANSWERS, replace(CONFIG, max_input_tokens=10)).count == 0
+
+
+def test_estimate_needs_judge_price():
+    with pytest.raises(EvalInputError, match="단가"):
+        estimate_run(["T-F-01"], QS, ANSWERS, replace(CONFIG, prices={}))
