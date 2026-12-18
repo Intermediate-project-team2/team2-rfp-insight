@@ -30,8 +30,7 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-F-02",
@@ -62,8 +61,7 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-F-03",
@@ -95,8 +93,7 @@
         "section": "사업 안내"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-F-04",
@@ -127,8 +124,7 @@
         "section": "사업개요"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-F-05",
@@ -159,8 +155,7 @@
         "section": "과업 일반"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-F-06",
@@ -192,8 +187,7 @@
         "section": "사업개요"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-F-07",
@@ -224,8 +218,7 @@
         "section": "사업개요"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-F-08",
@@ -263,8 +256,7 @@
         "section": "사업범위"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-F-09",
@@ -295,8 +287,7 @@
         "section": "사업개요"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-F-10",
@@ -329,8 +320,7 @@
         "section": "사업개요"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-S-01",
@@ -392,8 +382,7 @@
         "section": "사업범위"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-S-02",
@@ -448,8 +437,7 @@
         "section": "사업내용"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-S-03",
@@ -512,8 +500,7 @@
         "section": "사업범위"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-S-04",
@@ -576,8 +563,7 @@
         "section": "사업 주요내용"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-S-05",
@@ -646,8 +632,7 @@
         "section": "과업 목적 및 범위"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-S-06",
@@ -701,8 +686,7 @@
         "section": "사업범위"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-S-07",
@@ -763,8 +747,7 @@
         "section": "사업기간 및 사업예산"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-S-08",
@@ -811,8 +794,7 @@
         "section": "사업개요"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-S-09",
@@ -876,8 +858,7 @@
         "section": "공동도급에 관한 사항"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-S-10",
@@ -939,8 +920,7 @@
         "section": "추진배경 및 사업목적, 기대효과"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-M-01",
@@ -994,8 +974,7 @@
         "section": "사업개요"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-M-02",
@@ -1055,8 +1034,7 @@
         "section": "사업 목적 및 배경"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-M-03",
@@ -1102,8 +1080,7 @@
         "section": "사업목적"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-M-04",
@@ -1157,8 +1134,7 @@
         "section": "일반사항"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-M-05",
@@ -1225,8 +1201,7 @@
         "section": "추진배경 및 사업목적"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-M-06",
@@ -1286,8 +1261,7 @@
         "section": "사업개요"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-M-07",
@@ -1327,8 +1301,7 @@
         "section": "사업개요"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-M-08",
@@ -1376,8 +1349,7 @@
         "section": "사업개요"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-M-09",
@@ -1439,8 +1411,7 @@
         "section": "사업개요"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-M-10",
@@ -1494,8 +1465,7 @@
         "section": "사업개요"
       }
     ],
-    "absence_check": null,
-    "source": "initial_draft"
+    "absence_check": null
   },
   {
     "qid": "V1-N-01",
@@ -1540,8 +1510,7 @@
           "quote": "4. 사업 예산 : 220,000천원(VAT 포함)"
         }
       ]
-    },
-    "source": "newly_written"
+    }
   },
   {
     "qid": "V1-N-02",
@@ -1590,8 +1559,7 @@
           "quote": "홈페이지, 모바일웹/앱 등에서 채팅상담 서비스 지원"
         }
       ]
-    },
-    "source": "newly_written"
+    }
   },
   {
     "qid": "V1-N-03",
@@ -1638,8 +1606,7 @@
           "quote": "ii) 극저온시스템의 주요 수치를 기록 및 분석하며"
         }
       ]
-    },
-    "source": "course_example"
+    }
   },
   {
     "qid": "V1-N-04",
@@ -1683,8 +1650,7 @@
           "quote": "대량 동시접속 시 안정성, 콘텐츠 탑재 수용성 및 호환성 확보"
         }
       ]
-    },
-    "source": "newly_written"
+    }
   },
   {
     "qid": "V1-N-05",
@@ -1728,8 +1694,7 @@
           "quote": "위약금 비중 | 부정당업자 등록 | 건당 500만원 | 300만원 | 100만원"
         }
       ]
-    },
-    "source": "newly_written"
+    }
   },
   {
     "qid": "V1-N-06",
@@ -1786,8 +1751,7 @@
           "quote": "기초금액 또는 추정가격이 15억원인 입찰"
         }
       ]
-    },
-    "source": "newly_written"
+    }
   },
   {
     "qid": "V1-N-07",
@@ -1833,8 +1797,7 @@
           "quote": "이에 소요되는 제반비용은 선정업체에서 부담한다."
         }
       ]
-    },
-    "source": "newly_written"
+    }
   },
   {
     "qid": "V1-N-08",
@@ -1876,8 +1839,7 @@
           "quote": "국정원 검증필 암호화 알고리즘을 적용하여 안전한 데이터 전송이 가능하여야 한다."
         }
       ]
-    },
-    "source": "newly_written"
+    }
   },
   {
     "qid": "V1-N-09",
@@ -1911,8 +1873,7 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "newly_written"
+    "absence_check": null
   },
   {
     "qid": "V1-N-10",
@@ -1960,8 +1921,7 @@
       ],
       "near_miss": "올해 사업비만 있음",
       "near_miss_evidence": []
-    },
-    "source": "newly_written"
+    }
   },
   {
     "qid": "V1-C-01",
@@ -2041,8 +2001,7 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "course_example"
+    "absence_check": null
   },
   {
     "qid": "V1-C-02",
@@ -2116,8 +2075,7 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "course_example"
+    "absence_check": null
   },
   {
     "qid": "V1-C-03",
@@ -2165,8 +2123,7 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "course_example_modified"
+    "absence_check": null
   },
   {
     "qid": "V1-C-04",
@@ -2214,8 +2171,7 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "newly_written"
+    "absence_check": null
   },
   {
     "qid": "V1-C-05",
@@ -2256,8 +2212,7 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "newly_written"
+    "absence_check": null
   },
   {
     "qid": "V1-C-06",
@@ -2312,8 +2267,7 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "newly_written"
+    "absence_check": null
   },
   {
     "qid": "V1-C-07",
@@ -2353,8 +2307,7 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "newly_written"
+    "absence_check": null
   },
   {
     "qid": "V1-C-08",
@@ -2410,8 +2363,7 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "newly_written"
+    "absence_check": null
   },
   {
     "qid": "V1-C-09",
@@ -2468,8 +2420,7 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "newly_written"
+    "absence_check": null
   },
   {
     "qid": "V1-C-10",
@@ -2517,7 +2468,6 @@
         "section": null
       }
     ],
-    "absence_check": null,
-    "source": "newly_written"
+    "absence_check": null
   }
 ]
