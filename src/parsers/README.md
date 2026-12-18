@@ -95,5 +95,5 @@ python -I -X utf8 src/parsers/run_all.py <데이터 폴더> [RapidOCR 폴더]
 ## 알려진 한계
 
 - 모든 쪽을 사람이 확인하지 않았으므로 정확도를 수치로 말하지 않음
-- 검수 판정은 AI가 했고 팀원 확인 전
+- 검수 상태: 팀원 확인 전
 - PyMuPDF는 AGPL-3.0 또는 상용 라이선스
