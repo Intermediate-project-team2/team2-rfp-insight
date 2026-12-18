@@ -6,10 +6,12 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from src.config import ConfigurationError, load_settings
+from src.config import PROJECT_ROOT, ConfigurationError, load_settings
 from src.main import create_app
 
 SECRET = "example-secret-value"
+# fixture가 PROJECT_ROOT를 바꾸기 전의 저장소 경로로 잡아 둔다.
+BASELINE_CONFIG = PROJECT_ROOT / "configs" / "baseline.toml"
 
 
 class Echo(BaseModel):
@@ -34,9 +36,10 @@ def client():
 
 @pytest.fixture
 def no_settings(tmp_path, monkeypatch):
-    """개발자의 환경변수와 .env에 영향받지 않게 한다."""
+    """개발자의 환경변수와 .env에 영향받지 않게 한다. 설정 파일은 저장소의 baseline을 쓴다."""
     monkeypatch.setattr("src.config.PROJECT_ROOT", tmp_path)
     monkeypatch.delenv("RFP_DATABASE_URL", raising=False)
+    monkeypatch.setenv("RFP_CONFIG_FILE", str(BASELINE_CONFIG))
 
 
 def test_health_returns_ok(client):
@@ -96,6 +99,15 @@ def test_log_level_is_applied_when_server_starts(no_settings, monkeypatch):
         with TestClient(create_app()):
             pass
     assert logging.root.level == logging.DEBUG
+
+
+def test_server_does_not_start_with_wrong_config_file(no_settings, tmp_path, monkeypatch):
+    config_file = tmp_path / "wrong.toml"
+    config_file.write_text("[retrieval]\ntop_k = 0\n", encoding="utf-8")
+    monkeypatch.setenv("RFP_CONFIG_FILE", str(config_file))
+    with pytest.raises(ConfigurationError, match="retrieval.top_k"):
+        with TestClient(create_app()):
+            pass
 
 
 def test_server_does_not_start_without_data_dir(no_settings, monkeypatch):

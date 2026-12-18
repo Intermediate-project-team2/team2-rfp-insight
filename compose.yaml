@@ -9,6 +9,8 @@ services:
     environment:
       RFP_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-rfp}:${POSTGRES_PASSWORD:-rfp}@db:5432/${POSTGRES_DB:-rfp_insight}
       RFP_LOG_LEVEL: ${RFP_LOG_LEVEL:-INFO}
+      # 컨테이너에는 configs/만 복사되므로 저장소 기준 상대경로(configs/...)만 쓴다.
+      RFP_CONFIG_FILE: ${RFP_CONFIG_FILE:-configs/baseline.toml}
     # RFP_DATA_DIR은 이 PC의 경로이므로 환경변수로 넘기지 않고 폴더를 연결한다. 컨테이너에서는 항상 /app/data다.
     volumes:
       - type: bind
@@ -25,12 +27,15 @@ services:
       interval: 10s
       timeout: 3s
       start_period: 10s
-    # docker compose watch: src를 고치면 서버를 다시 시작하고, requirements.txt를 고치면 다시 build한다.
+    # docker compose watch: src, configs를 고치면 서버를 다시 시작하고, requirements.txt를 고치면 다시 build한다.
     develop:
       watch:
         - action: sync+restart
           path: ./src
           target: /app/src
+        - action: sync+restart
+          path: ./configs
+          target: /app/configs
         - action: rebuild
           path: requirements.txt
 

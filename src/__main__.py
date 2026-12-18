@@ -23,10 +23,10 @@ def main(argv: list[str] | None = None) -> int:
             raise ConfigurationError("RFP_DATA_DIR에 해당하는 디렉터리가 없습니다.")
     except (ConfigurationError, OSError, ValueError):
         # Do not print values, paths, or raw exception details from local settings.
-        print("FAIL: 로컬 설정을 확인하세요 (환경파일, RFP_DATA_DIR, RFP_LOG_LEVEL).", file=sys.stderr)
+        print("FAIL: 로컬 설정을 확인하세요 (환경파일, RFP_DATA_DIR, RFP_LOG_LEVEL, RFP_CONFIG_FILE과 설정 파일).", file=sys.stderr)
         return 1
 
-    print("OK: Python 3.12 / 로컬 설정 / 데이터 디렉터리")
+    print("OK: Python 3.12 / 로컬 설정 / 설정 파일 / 데이터 디렉터리")
     print("외부 API 및 모델 연결: 검증 대상 아님")
     return 0
 

@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
+from src.config import load_settings
 from src.db.database import create_engine, create_session_factory
 from src.main import create_app
 
@@ -29,6 +30,11 @@ def test_session_runs_a_query():
 def test_server_starts_with_database():
     with TestClient(create_app()) as client:
         assert client.get("/api/health").status_code == 200
+
+
+def test_server_keeps_settings_for_later_use():
+    with TestClient(create_app()) as client:
+        assert client.app.state.settings.retrieval == load_settings().retrieval
 
 
 def test_server_does_not_start_when_database_is_unreachable(monkeypatch):

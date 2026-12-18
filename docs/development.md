@@ -57,6 +57,7 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 | `POSTGRES_DB` | `rfp_insight` | DB 이름 |
 | `RFP_LOG_LEVEL` | `INFO` | 서버 log 수준. uvicorn의 접속 log에는 적용되지 않음 |
 | `RFP_DATA_DIR` | `data` | 이 PC의 데이터 폴더. 컨테이너의 `/app/data`에 읽기 전용으로 연결 |
+| `RFP_CONFIG_FILE` | `configs/baseline.toml` | 읽을 설정 파일(`top_k` 등). 저장소 기준 상대경로만 사용 |
 
 값을 바꾼 뒤에는 `docker compose up -d --wait`를 다시 실행해야 적용됩니다.
 
@@ -106,6 +107,7 @@ GCP 인증정보 또는 비공개 RFP 데이터 없이 실행합니다. Fork PR�
 `.env.example`은 실제 인증정보가 없는 공통 설정 예제입니다.
 설정 우선순위는 프로세스 환경변수 → `.env` → 기본값입니다.
 `RFP_DATA_DIR`의 기본값은 저장소 루트 기준 `data`, `RFP_LOG_LEVEL`은 `INFO`입니다.
+`top_k` 같은 기능 설정은 `.env`가 아니라 `configs/`의 파일에 둡니다. 역할과 주의할 점은 [ARCHITECTURE.md 4절](ARCHITECTURE.md#4-서버-및-모델rag-설정-적용)을 참고합니다.
 로그 수준은 서버를 켤 때 적용합니다. `python -m src check`는 값이 올바른지만 검사합니다.
 `RFP_DATABASE_URL`은 서버를 켤 때만 필요하며 기본값이 없습니다. `python -m src check`는 DB 없이 실행합니다.
 

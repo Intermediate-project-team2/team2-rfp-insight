@@ -22,10 +22,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         raise ConfigurationError("RFP_DATABASE_URL이 없습니다. .env.example을 참고해 설정하세요.")
     if not settings.data_dir.is_dir():
         raise ConfigurationError("RFP_DATA_DIR에 해당하는 디렉터리가 없습니다.")
-    logger.info("설정: log_level=%s, data_dir=%s", settings.log_level, settings.data_dir)
+    logger.info(
+        "설정: log_level=%s, data_dir=%s, config_file=%s, top_k=%d",
+        settings.log_level,
+        settings.data_dir,
+        settings.config_file.name,
+        settings.retrieval.top_k,
+    )
     engine = create_engine(settings.database_url)
     try:
         await check_connection(engine)
+        # 설정은 여기서 한 번만 읽는다. 이후 코드는 app.state.settings에서 필요한 값만 인자로 받는다.
+        app.state.settings = settings
         app.state.session_factory = create_session_factory(engine)
         yield
     finally:
