@@ -40,10 +40,15 @@ class RunPaths:
     summary: Path       # 숫자만 든 요약 (공유 가능)
 
 
+def runs_dir(data_dir: Path) -> Path:
+    """모든 실험 폴더가 들어 있는 곳(data/evaluation/runs/)."""
+    # Path의 / 는 폴더 경로를 이어 붙인다
+    return data_dir / "evaluation" / "runs"
+
+
 def run_paths(data_dir: Path, run_id: str) -> RunPaths:
     """실험 이름으로 파일 위치를 정한다. 경로는 여기서만 만든다."""
-    # Path의 / 는 폴더 경로를 이어 붙인다
-    folder = data_dir / "evaluation" / "runs" / run_id
+    folder = runs_dir(data_dir) / run_id
     return RunPaths(
         dir=folder,
         answers=folder / "answers.jsonl",
