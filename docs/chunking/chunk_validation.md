@@ -1,6 +1,6 @@
 # 청킹 검증
 
-만든 시각 12-18 08:49 · 입력 `파싱_최종본/rfp_parsed_final.jsonl` (12-17 07:26 판) · 다시 만들기: `python -I -X utf8 src/chunking/run_chunking.py`
+만든 시각 12-18 09:20 · 입력 `파싱_최종본/rfp_parsed_final.jsonl` (12-17 07:26 판) · 다시 만들기: `python -I -X utf8 src/chunking/run_chunking.py`
 
 ## 방식
 
@@ -93,8 +93,8 @@
 
 - 파싱_최종본/rfp_parsed_final.jsonl: 24938e41c30d3b7f (12-17 07:26)
 - 공유자료/최종/메타데이터_98건.csv: 09b01d41905c1ece
-- chunks/baseline_1000_200.jsonl: 7f90909680d08aec (12-18 08:48)
-- chunks/structure_chunks.jsonl: 06ca5dc697610419 (12-18 08:48)
-- chunks/chunk_check.json: ee1402b127b7545c (12-18 08:48)
-- chunks/chunk_sample_check.json: 060af3d3659fd339 (12-18 08:49)
+- chunks/baseline_1000_200.jsonl: 7f90909680d08aec (12-18 09:20)
+- chunks/structure_chunks.jsonl: 06ca5dc697610419 (12-18 09:20)
+- chunks/chunk_check.json: ee1402b127b7545c (12-18 09:20)
+- chunks/chunk_sample_check.json: 060af3d3659fd339 (12-18 09:20)
 - 같은 입력으로 다시 돌리면 같은 청크가 나온다(무작위 요소 없음). 다시 돌릴 때 해시가 바뀌면 입력이 바뀐 것이다.

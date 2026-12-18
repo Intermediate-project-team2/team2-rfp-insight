@@ -17,7 +17,6 @@
 | `chunk_review_list.csv` | 사람이 볼 청크 목록 (번호·쪽·길이만, 원문 없음) |
 | `chunk_review_sample.md` | **눈으로 검사용.** 표본 쪽의 청크 전문. 원문이 있다 |
 | `chunk_check.json` | 검사 수치 (다른 문서가 이 값을 읽는다) |
-| `chunk_evaluation_metrics.md` | 평가지표 정의·기준 대비 값·한계와 진행 현황 한 장 요약 |
 | `_수정전/` | 예전 청크. 쓰지 않는다 |
 
 - 청크 1개 = 1줄. 공통 필드: chunk_id(`R001#0000`), doc_id, doc, file_name, org, biz, duplicate_doc_ids, duplicate_file_names, page_start, page_end, pages, table_ids, text, n_chars, method, spans(원문 쪽 위치).
