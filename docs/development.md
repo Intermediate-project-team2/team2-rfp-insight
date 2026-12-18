@@ -94,6 +94,13 @@ docker compose exec api python -m src add-consultant --email consultant1@example
 - script에서 실행할 때는 비밀번호를 표준 입력 한 줄로 넘깁니다: `echo "$PASSWORD" | docker compose exec -T api python -m src add-consultant ...`
 - Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`에 등록합니다.
 
+## Postman으로 확인
+
+`tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message 조회까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
+
+- collection 변수 `email`, `password`에는 [계정 등록](#계정-등록)으로 만든 값을 넣습니다. 값을 넣은 채로 export해 commit하지 않습니다.
+- API를 바꾸면 이 파일도 같은 PR에서 고칩니다.
+
 ## DB 구조 버전
 
 테이블 구조는 [Alembic](https://alembic.sqlalchemy.org/) revision으로 관리합니다. `api`가 시작할 때 `upgrade head`를 실행하므로, `git pull` 뒤 `docker compose up`만 해도 DB가 최신 구조가 됩니다.
