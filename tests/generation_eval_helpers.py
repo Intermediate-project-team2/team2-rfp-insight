@@ -6,6 +6,7 @@
 from pathlib import Path
 
 from evaluation.generation.schema import Answer, Context, Question, Verdict
+from evaluation.generation.settings import JudgeConfig, Price
 
 # 이 파일은 tests/ 안에 있으므로 한 단계 위가 저장소 폴더다
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -73,3 +74,25 @@ def make_verdict(**overrides) -> Verdict:
     }
     values.update(overrides)
     return Verdict(**values)
+
+
+def make_config(**overrides) -> JudgeConfig:
+    """테스트용 심판 설정.
+
+    저장소의 configs/generation_judge.json 대신 이 값을 쓴다.
+    설정 파일의 단가나 날짜를 나중에 고쳐도 테스트가 깨지지 않게 하려는 것이다.
+    """
+    values = {
+        "judge_model": "gpt-6.1-terra",
+        "reasoning_effort": "low",
+        "temperature": None,
+        "max_output_tokens": 1000,
+        "max_input_tokens": 100000,
+        "default_budget_usd": 1.0,
+        "v1_pass_margin": 1,
+        "prices": {"gpt-6.1-terra": Price(1.0, 5.0), "gpt-6-luna": None},
+        "prices_checked_at": None,
+        "prices_source": "테스트",
+    }
+    values.update(overrides)
+    return JudgeConfig(**values)
