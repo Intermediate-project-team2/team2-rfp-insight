@@ -40,7 +40,7 @@ for s in range(1, 101, 8):
 run("그림 쪽 찾기", P / "audit_graphics.py", root)
 if lib:
     run("그림 속 글자 OCR", P / "ocr_figures.py", root, lib)
-# PDF 만 읽은 결과를 따로 남긴다. HWP 원본으로 고친 뒤에는 HWP 직접 파싱과 견줄 수 없다(notebooks/03)
+# PDF 만 읽은 결과를 따로 남긴다. HWP 원본으로 고친 뒤에는 HWP 직접 파싱과 견줄 수 없다
 for name in ("pages_clean", "tables"):
     shutil.copy2(root / f"parsed/{name}.jsonl", root / f"parsed/{name}_pdf_only.jsonl")
 # HWP 원본이 있는 96개 문서는 원본 글로 띄어쓰기·줄바꿈을 되돌리고, 한 칸에 뭉친 행을 원본의 칸 배치대로 나눈다

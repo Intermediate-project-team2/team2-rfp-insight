@@ -7,7 +7,6 @@
 | `run_pipeline.py` | 진입점. 단계별 입출력 경로·시작 시각·소요 시간·건수·오류 수를 `improvement/runs/`에 JSON과 표로 남기고, 실패하면 어느 단계(원인 단계)인지 알리고 멈춤 |
 | `trace_anomalies.py` | 청킹 검증이 남긴 결과에서 이상 사례 건수를 다시 재서 `improvement/anomaly_measures.json`, `anomaly_trace.md`를 만듦 |
 | `check_history.py` | `improvement/improvement_log.csv`의 수정 후 실측값이 지금 잰 값과 같은지 점검 |
-| `draw_flow.py` | 피드백 루프 흐름도 PNG |
 
 ```bash
 python -I -X utf8 src/pipeline/run_pipeline.py                        # 저장된 파싱 결과를 읽고 검증·청킹·점검 (기본)

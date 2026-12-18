@@ -37,15 +37,9 @@ python -I -X utf8 src/parsers/run_all.py <데이터 폴더> [RapidOCR 폴더]
 - 고친 오류의 회귀 시험 파일은 원문이 들어 있어 저장소에 올리지 않음 (없으면 그 단계를 건너뜀)
 - 결과: `파싱_최종본/rfp_parsed_final.jsonl` (1줄 = 1쪽: `doc_id`, `doc`, `page`, `text`, `tables`)
 
-## 노트북 실행 순서
+## 실행에 필요한 것
 
-`01 → 02 → 03`. 위 데이터 폴더의 비공개 입력이 있어야 하며, 저장소에는 없습니다.
-
-| 노트북 | 필요한 것 | 만드는 것 |
-|---|---|---|
-| `01_hwp_direct_extraction.ipynb` | HWP 원본, `data_list.csv` | `data/processed/hwp_direct.jsonl` |
-| `02_pdf_direct_extraction.ipynb` | PDF, 원본, `변환검사표.csv`, `공유자료/doc_id_대조표.csv`, OCR 폴더 | `data/raw/notebooks/중간결과/02_pdf/` |
-| `03_hwp_pdf_comparison.ipynb` | 01·02의 결과, `파싱_최종본/` | 비교 수치와 요약 |
+위 데이터 폴더의 비공개 입력이 있어야 하며, 저장소에는 없습니다.
 
 - OCR 폴더: 환경 변수 `RAPIDOCR_LIB`에 `rapidocr` 패키지가 들어 있는 폴더를 지정 (그 안의 `rapidocr/models/`에 `korean_PP-OCRv5_rec_mobile.onnx`가 있어야 함)
 - `01` 노트북은 팀원이 작성한 HWP 직접 추출 노트북이고, 데이터 파트가 저장소에 함께 올렸습니다
@@ -62,8 +56,6 @@ python -I -X utf8 src/parsers/run_all.py <데이터 폴더> [RapidOCR 폴더]
 | `parsed/pages.jsonl`, `tables.jsonl`, `추출요약.csv` | 파서: 본문·표 추출 직후 |
 | `parsed/정제_삭제상세.csv`, `OCR_적용쪽.csv`, `OCR_그림쪽.csv`, `표검증.*`, `스키마검증.md` | 파서: 정제·OCR·검증 |
 | `변환검사표.csv` | HWP→PDF 변환 단계 |
-| `notebooks/중간결과/02_pdf/결과/02_문서별_집계.csv` | 노트북 02 |
-| `notebooks/중간결과/03_비교/*.csv` | 노트북 03 |
 | `notebooks/중간결과/표본대조/표본_판정.csv` | 표_HTML_결과_확인 노트북 |
 | `공유자료/최종/검수표_쪽단위.csv`, `검증_결과.md` | 검수 기록(로컬) |
 | `PDF/` | 비교 셀이 PDF 기본 추출을 직접 읽음 |
@@ -86,11 +78,9 @@ python -I -X utf8 src/parsers/run_all.py <데이터 폴더> [RapidOCR 폴더]
 ## 함께 있는 것
 
 - 단계별 노트북: [`notebooks/parsing_step_by_step.ipynb`](../../notebooks/parsing_step_by_step.ipynb) (실행 출력에 원문이 담기므로 커밋 전 삭제)
-- 청킹 노트북: [`notebooks/chunking_step_by_step.ipynb`](../../notebooks/청킹_단계별.ipynb) (기준·구조 기반 청킹을 한 문서씩 실행하고 두 방식을 비교, 입력은 `data/raw`)
-- 설계 문서: [`docs/data/`](../../docs/data/)
+- 청킹 노트북: [`notebooks/chunking_step_by_step.ipynb`](../../notebooks/chunking_step_by_step.ipynb) (기준·구조 기반 청킹을 한 문서씩 실행하고 두 방식을 비교, 입력은 `data/raw`)
 - 파싱·검증 보고서: [`docs/parsing/parsing_validation_report.md`](../../docs/parsing/parsing_validation_report.md)
-- 비교·청킹·대조 코드: `src/compare/`, `src/chunking/`, `src/review/` (`<데이터 폴더>`는 위와 같음)
-- 노트북: `notebooks/01_hwp_direct_extraction.ipynb`, `02_pdf_direct_extraction.ipynb`, `03_hwp_pdf_comparison.ipynb` (출력 삭제본)
+- 청킹 코드: `src/chunking/` (`<데이터 폴더>`는 위와 같음)
 
 ## 알려진 한계
 
