@@ -32,11 +32,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             f"RFP_SESSION_SECRET이 없거나 {MIN_SESSION_SECRET_LENGTH}자보다 짧습니다. .env.example을 참고해 설정하세요."
         )
     logger.info(
-        "설정: log_level=%s, data_dir=%s, config_file=%s, top_k=%d",
+        "설정: log_level=%s, data_dir=%s, config_file=%s, top_k=%d, max_question_length=%d",
         settings.log_level,
         settings.data_dir,
         settings.config_file.name,
         settings.retrieval.top_k,
+        settings.max_question_length,
     )
     engine = create_engine(settings.database_url)
     try:

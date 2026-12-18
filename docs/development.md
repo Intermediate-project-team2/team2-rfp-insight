@@ -58,6 +58,7 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 | `RFP_LOG_LEVEL` | `INFO` | 서버 log 수준. uvicorn의 접속 log에는 적용되지 않음 |
 | `RFP_DATA_DIR` | `data` | 이 PC의 데이터 폴더. 컨테이너의 `/app/data`에 읽기 전용으로 연결 |
 | `RFP_CONFIG_FILE` | `configs/baseline.toml` | 읽을 설정 파일(`top_k` 등). 저장소 기준 상대경로만 사용 |
+| `RFP_MAX_QUESTION_LENGTH` | 4000 | 질문 한 건의 최대 글자 수. 1 이상의 정수. 모델의 입력 한도에 맞춰 조절 |
 | `RFP_SESSION_SECRET` | 없음 (필수) | login cookie의 서명 key. 32자 이상. PC와 서버마다 따로 만듦 |
 
 값을 바꾼 뒤에는 `docker compose up -d --wait`를 다시 실행해야 적용됩니다.
