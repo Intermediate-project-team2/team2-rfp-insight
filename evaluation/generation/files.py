@@ -65,6 +65,14 @@ def _read_text(path: Path) -> str:
     except OSError:
         # from None: Python의 긴 오류 기록을 숨기고 우리 메시지만 보여 준다
         raise EvalInputError(f"파일을 읽을 수 없습니다: {path.name}") from None
+    except UnicodeDecodeError:
+        # Excel 등으로 저장하면 cp949(한국어 Windows 기본 인코딩)가 될 수 있다
+        raise EvalInputError(not_utf8_message(path)) from None
+
+
+def not_utf8_message(path: Path) -> str:
+    """UTF-8이 아닌 파일을 만났을 때의 안내. settings.py에서도 같은 문장을 쓴다."""
+    return f"{path.name}이(가) UTF-8이 아닙니다. 편집기에서 UTF-8로 다시 저장해 주세요."
 
 
 def _numbered_lines(path: Path) -> list[tuple[int, str]]:
@@ -88,9 +96,32 @@ def read_jsonl(path: Path) -> list[dict]:
     return [_parse_line(path, n, line) for n, line in _numbered_lines(path)]
 
 
+def _fix_unfinished_tail(path: Path) -> None:
+    """파일이 줄바꿈으로 끝나지 않으면 덧붙이기 전에 끝을 정리한다.
+
+    우리는 항상 "한 줄 + 줄바꿈"을 한 번에 쓰므로, 줄바꿈 없이 끝난 마지막 줄은
+    - JSON으로 읽히지 않으면: Ctrl+C로 쓰다가 멈춘 반쪽 줄이다 → 지운다(그 문항은 다시 채점한다)
+    - JSON으로 읽히면: 편집기가 마지막 줄바꿈만 지운 것이다 → 줄바꿈만 더한다
+    이렇게 하지 않으면 새 줄이 반쪽 줄 뒤에 붙어 둘 다 깨진다.
+    """
+    if not path.exists():
+        return
+    data = path.read_bytes()
+    if not data or data.endswith(b"\n"):
+        return
+    cut = data.rfind(b"\n") + 1  # 마지막 줄이 시작하는 위치 (줄바꿈이 없으면 0)
+    try:
+        json.loads(data[cut:].decode("utf-8-sig"))
+        path.write_bytes(data + b"\n")
+    except ValueError:  # JSON 오류와 인코딩 오류 둘 다 ValueError의 한 종류다
+        path.write_bytes(data[:cut])
+
+
 def append_jsonl(path: Path, record: dict) -> None:
     """한 줄을 덧붙이고 바로 디스크에 쓴다. 중간에 멈춰도 이미 쓴 줄은 남는다."""
-    with path.open("a", encoding="utf-8") as f:  # "a": 기존 내용 뒤에 덧붙이기
+    _fix_unfinished_tail(path)
+    # "a": 기존 내용 뒤에 덧붙이기. newline="\n": Windows에서도 줄바꿈을 LF로 저장한다
+    with path.open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")  # ensure_ascii=False: 한글을 그대로 저장
         f.flush()
 
@@ -120,6 +151,8 @@ def load_questions(path: Path) -> dict[str, Question]:
         raw = json.loads(path.read_text(encoding="utf-8-sig"))
     except OSError:
         raise EvalInputError(f"질문셋 파일을 읽을 수 없습니다: {path.name}") from None
+    except UnicodeDecodeError:
+        raise EvalInputError(not_utf8_message(path)) from None
     except json.JSONDecodeError:
         raise EvalInputError(f"질문셋 파일의 JSON 형식이 잘못되었습니다: {path.name}") from None
     if not isinstance(raw, list):
@@ -130,11 +163,25 @@ def load_questions(path: Path) -> dict[str, Question]:
         question = Question.from_dict(item)
         if question.qid in questions:
             raise EvalInputError(f"질문셋에 같은 qid가 두 번 있습니다: {question.qid}")
-        # 값은 쓰지 않지만 계산해 본다. required_key_facts가 key_facts에 없으면
-        # 채점 도중이 아니라 지금(돈을 쓰기 전에) 오류가 난다.
-        question.required_indices
+        _check_scoring_fields(question)
         questions[question.qid] = question
     return questions
+
+
+def _check_scoring_fields(question: Question) -> None:
+    """점수 계산이 조용히 틀어지는 값을 채점 전에(돈을 쓰기 전에) 잡는다."""
+    # 값은 쓰지 않지만 계산해 본다. required_key_facts가 key_facts에 없으면 여기서 오류가 난다.
+    question.required_indices
+    if question.expected_behavior == "no_answer":
+        return  # no_answer 문항은 정확성을 재지 않는다
+    count = len(question.key_facts)
+    if count == 0:
+        # 비어 있으면 아무것도 맞히지 못해도 "필요한 개수(0개)"를 채워 2점이 된다
+        raise EvalInputError(f"질문셋의 {question.qid}: 답해야 하는 문항인데 key_facts가 비어 있습니다")
+    minimum = question.min_key_facts
+    if minimum is not None and not 1 <= minimum <= count:
+        # 0이면 항상 2점, key_facts 개수보다 크면 절대 2점이 안 된다
+        raise EvalInputError(f"질문셋의 {question.qid}: min_key_facts는 1부터 {count}(key_facts 개수)까지여야 합니다")
 
 
 # --- 답변 파일 (홍식 님) ---
@@ -147,6 +194,9 @@ def _parse_contexts(raw, where: str) -> tuple[Context, ...]:
     for i, item in enumerate(raw, start=1):
         if not isinstance(item, dict) or "doc_id" not in item or "text" not in item:
             raise EvalInputError(f"{where}: contexts의 {i}번째 항목에 doc_id나 text가 없습니다")
+        # null이나 숫자면 프롬프트에 "None" 같은 글자가 들어가므로 막는다
+        if not isinstance(item["doc_id"], str) or not isinstance(item["text"], str):
+            raise EvalInputError(f"{where}: contexts의 {i}번째 항목의 doc_id와 text는 글자여야 합니다")
         # chunk_id는 메타데이터·요약 도구 결과면 없거나 null이다
         contexts.append(Context(chunk_id=item.get("chunk_id"), doc_id=item["doc_id"], text=item["text"]))
     return tuple(contexts)

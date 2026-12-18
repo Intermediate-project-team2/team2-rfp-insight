@@ -255,3 +255,47 @@ def test_load_judgments_broken_middle_line_is_error(tmp_path):
     path.write_text(good + '\n{"qid": "T-F-02", "sta\n' + good + "\n", encoding="utf-8")
     with pytest.raises(EvalInputError, match="2번째 줄"):
         load_judgments(path)
+
+
+# --- 검토 후 추가: 끊긴 줄 뒤에 이어서 쓰기, 인코딩, 근거 형식 ---
+
+def test_append_after_broken_tail_keeps_file_readable(tmp_path):
+    # Ctrl+C로 마지막 줄이 반쯤 쓰인 뒤 이어서 채점해도, 새 결과가 반쪽 줄에 붙지 않아야 한다
+    path = tmp_path / "judgments.jsonl"
+    path.write_text(json.dumps(judgment_dict(), ensure_ascii=False) + '\n{"qid": "T-F-02", "sta', encoding="utf-8")
+    append_jsonl(path, judgment_dict("T-F-02"))
+    append_jsonl(path, judgment_dict("T-X-03"))
+    judgments, warnings = load_judgments(path)
+    assert list(judgments) == ["T-F-01", "T-F-02", "T-X-03"] and warnings == []
+
+
+def test_append_after_complete_line_without_newline_keeps_it(tmp_path):
+    # 편집기가 마지막 줄바꿈을 지운 경우: 멀쩡한 줄은 지우지 않고 줄바꿈만 더한다
+    path = tmp_path / "judgments.jsonl"
+    path.write_text(json.dumps(judgment_dict(), ensure_ascii=False), encoding="utf-8")
+    append_jsonl(path, judgment_dict("T-F-02"))
+    judgments, _ = load_judgments(path)
+    assert list(judgments) == ["T-F-01", "T-F-02"]
+
+
+def test_append_jsonl_writes_lf_only(tmp_path):
+    # Windows에서도 줄바꿈을 LF(\n)로 저장한다
+    path = tmp_path / "out.jsonl"
+    append_jsonl(path, {"a": 1})
+    append_jsonl(path, {"a": 2})
+    assert path.read_bytes() == b'{"a": 1}\n{"a": 2}\n'
+
+
+def test_load_answers_non_utf8_file_is_error(tmp_path):
+    # Excel 등으로 저장해 cp949가 된 파일은 긴 오류 기록 대신 한 줄 안내
+    path = tmp_path / "answers.jsonl"
+    path.write_bytes(json.dumps(answer_line(answer="팔개월"), ensure_ascii=False).encode("cp949"))
+    with pytest.raises(EvalInputError, match="UTF-8"):
+        load_answers(path, QS)
+
+
+def test_load_answers_context_text_must_be_string(tmp_path):
+    path = write_lines(tmp_path / "answers.jsonl",
+                       [answer_line(contexts=[{"chunk_id": None, "doc_id": "D001", "text": None}])])
+    with pytest.raises(EvalInputError, match="1번째 줄"):
+        load_answers(path, QS)

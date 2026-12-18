@@ -64,3 +64,37 @@ def test_judgment_round_trip():
                  judge_input_tokens=10, judge_output_tokens=5, judge_cost_usd=0.001,
                  scored_at="2026-12-19T10:00:00")
     assert Judgment.from_dict(j.to_dict()) == j
+
+
+# --- 검토 후 추가: 점수가 조용히 틀어지는 질문셋 값 ---
+
+def _write_set(tmp_path, **changes):
+    """V1 첫 문항(답해야 하는 문항)을 일부만 바꾼 질문셋 파일."""
+    import json
+
+    raw = json.loads(V1_PATH.read_text(encoding="utf-8"))[0]
+    raw.update(changes)
+    path = tmp_path / "set.json"
+    path.write_text(json.dumps([raw], ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def test_answerable_question_without_key_facts_is_error(tmp_path):
+    # key_facts가 비면 아무것도 맞히지 못해도 2점이 되므로 막는다
+    with pytest.raises(EvalInputError, match="V1-F-01.*key_facts"):
+        load_questions(_write_set(tmp_path, key_facts=[], min_key_facts=None, required_key_facts=[]))
+
+
+@pytest.mark.parametrize("value", [0, 3])
+def test_min_key_facts_out_of_range_is_error(tmp_path, value):
+    # 0이면 항상 2점, key_facts 개수보다 크면 절대 2점이 안 된다
+    path = _write_set(tmp_path, key_facts=["a", "b"], min_key_facts=value, required_key_facts=[])
+    with pytest.raises(EvalInputError, match="V1-F-01.*min_key_facts"):
+        load_questions(path)
+
+
+def test_question_set_non_utf8_is_error(tmp_path):
+    path = tmp_path / "set.json"
+    path.write_bytes('[{"qid": "가"}]'.encode("cp949"))
+    with pytest.raises(EvalInputError, match="UTF-8"):
+        load_questions(path)
