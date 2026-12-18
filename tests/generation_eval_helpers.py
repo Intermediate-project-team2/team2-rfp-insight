@@ -5,6 +5,7 @@
 
 from pathlib import Path
 
+from evaluation.generation.judge import JudgeResult
 from evaluation.generation.schema import Answer, Context, Question, Verdict
 from evaluation.generation.settings import JudgeConfig, Price
 
@@ -96,3 +97,22 @@ def make_config(**overrides) -> JudgeConfig:
     }
     values.update(overrides)
     return JudgeConfig(**values)
+
+
+class FakeJudge:
+    """진짜 심판 대신 쓰는 가짜. 미리 정한 응답을 차례대로 돌려준다(API를 부르지 않는다).
+
+    예: FakeJudge([JudgeResult(make_verdict(), None, 100, 20), JudgeCallError("서버 오류")])
+    → 첫 호출은 정상 응답, 두 번째 호출은 오류를 던진다.
+    """
+
+    def __init__(self, responses: list):
+        self.responses = list(responses)
+        self.prompts: list[str] = []  # 받은 프롬프트 기록. 테스트에서 몇 번 불렸는지 확인할 때 쓴다
+
+    def judge(self, prompt: str) -> JudgeResult:
+        self.prompts.append(prompt)
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
