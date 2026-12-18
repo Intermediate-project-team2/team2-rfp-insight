@@ -1,6 +1,6 @@
 # RFP Insight API Contract
 
-Draft v4 · 2026-12-18 · 예시의 공고와 계정은 모두 가상입니다.
+Draft v5 · 2026-12-18 · 예시의 공고와 계정은 모두 가상입니다.
 
 ## 공통 규칙
 
@@ -59,7 +59,7 @@ FastAPI의 기본 error 형식(`{"detail": ...}`)은 쓰지 않습니다. `Reque
 
 
 
-모든 endpoint에서 발생할 수 있는 error는 아래 2가지이며, 이후 endpoint별 Case에서는 6번([POST /conversations/{conversation_id}/messages](#6-post-conversationsconversation_idmessages))을 제외하고 생략합니다.
+모든 endpoint에서 발생할 수 있는 error는 아래 2가지이며, 이후 endpoint별 Case에서는 생략합니다. 다만 401을 받았을 때 화면 처리가 다른 3번([POST /auth/logout](#3-post-authlogout)), 4번([GET /auth/me](#4-get-authme))과 모든 경우를 적는 6번([POST /conversations/{conversation_id}/messages](#6-post-conversationsconversation_idmessages))에는 적습니다.
 
 **401 Unauthorized** (`/health`, `/auth/login` 제외)
 
@@ -290,6 +290,17 @@ body 없음
 Set-Cookie: session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0
 ```
 
+**Case 2: cookie가 없거나 만료됨 (401 Unauthorized)**
+
+이미 logout된 상태입니다. Web은 실패로 표시하지 않고 login 화면으로 이동합니다.
+
+```json
+{
+  "code": "NOT_AUTHENTICATED",
+  "message": "로그인이 필요합니다."
+}
+```
+
 ### Sequence Diagram
 
 ```mermaid
@@ -305,7 +316,11 @@ sequenceDiagram
   participant API as FastAPI
   User->>Web: logout 클릭
   Web->>API: POST /auth/logout
-  API-->>Web: 204 No Content + cookie 삭제
+  alt 유효한 cookie
+    API-->>Web: 204 No Content + cookie 삭제
+  else cookie 없음, 위조, 만료
+    API-->>Web: 401 NOT_AUTHENTICATED
+  end
   Web-->>User: login 화면
 ```
 
@@ -1674,6 +1689,7 @@ Frontend에 추가로 필요한 작업입니다.
 ### 배포
 
 - [ ] cookie: FE와 BE를 같은 출처로 연결(`/api`). HTTPS를 쓰면 `Secure` 추가
+- [ ] cookie 서명 key: 서버의 `.env`에 개발 PC와 다른 `RFP_SESSION_SECRET`을 새로 만들어 설정
 - [ ] SSE buffering: FastAPI 0.135.0 이상의 `EventSourceResponse` 사용 (`X-Accel-Buffering: no`, 15초 간격 `: ping` 자동 전송)
 
 ### RAG

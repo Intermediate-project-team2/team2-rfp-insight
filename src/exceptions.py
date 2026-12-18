@@ -6,12 +6,36 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 
+INVALID_INPUT_MESSAGE = "요청 값이 올바르지 않습니다."
+# API.md에서 endpoint마다 따로 정한 422 문구. 없으면 INVALID_INPUT_MESSAGE.
+# key의 경로는 route에 등록된 경로이므로 앞의 /api가 없다.
+INVALID_INPUT_MESSAGES = {
+    ("POST", "/auth/login"): "이메일과 비밀번호를 입력해 주세요.",
+}
+
+
+class AppError(Exception):
+    """API.md에 정한 error. handler가 {code, message}로 응답한다."""
+
+    def __init__(self, status_code: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+
+
 def error_response(status_code: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"code": code, "message": message}, status_code=status_code)
 
 
+async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
+    return error_response(exc.status_code, exc.code, exc.message)
+
+
 async def handle_invalid_input(request: Request, exc: Exception) -> JSONResponse:
-    return error_response(422, "INVALID_INPUT", "요청 값이 올바르지 않습니다.")
+    route_path = getattr(request.scope.get("route"), "path", None)
+    message = INVALID_INPUT_MESSAGES.get((request.method, route_path), INVALID_INPUT_MESSAGE)
+    return error_response(422, "INVALID_INPUT", message)
 
 
 async def handle_http_exception(request: Request, exc: HTTPException) -> JSONResponse:
@@ -31,6 +55,7 @@ async def handle_unexpected_error(request: Request, exc: Exception) -> JSONRespo
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(AppError, handle_app_error)
     app.add_exception_handler(RequestValidationError, handle_invalid_input)
     app.add_exception_handler(HTTPException, handle_http_exception)
     app.add_exception_handler(Exception, handle_unexpected_error)

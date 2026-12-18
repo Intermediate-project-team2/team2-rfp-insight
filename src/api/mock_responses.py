@@ -5,10 +5,8 @@ endpoint를 실제로 구현하면 해당 값을 지우고, 모두 바꾸면 이
 
 from pathlib import Path
 
-from src.schemas.auth import Consultant
 from src.schemas.chat import (
     Citation,
-    ConversationCreated,
     ConversationList,
     ConversationSummary,
     Message,
@@ -16,10 +14,6 @@ from src.schemas.chat import (
     Status,
 )
 from src.schemas.documents import DocumentMetadata, DocumentSummary, SummaryItem
-
-CONSULTANT = Consultant(consultant_id=1, name="김입찰", email="consultant1@example.com")
-
-CONVERSATION_CREATED = ConversationCreated(conversation_id="c_7")
 
 CONVERSATIONS = ConversationList(
     conversations=[

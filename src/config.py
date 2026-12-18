@@ -41,6 +41,8 @@ class Settings:
     retrieval: RetrievalConfig
     # 서버를 켤 때만 필요하다. password가 들어 있으므로 repr에서 숨긴다.
     database_url: str | None = field(default=None, repr=False)
+    # session cookie의 서명 key. 서버를 켤 때만 필요하다.
+    session_secret: str | None = field(default=None, repr=False)
 
 
 def _describe(error: dict) -> str:
@@ -96,12 +98,17 @@ def load_settings(env_file: Path | None = None) -> Settings:
     if not config_file.is_absolute():
         config_file = PROJECT_ROOT / config_file
     file_config = load_config_file(config_file)
-    has_database_url = "RFP_DATABASE_URL" in os.environ or "RFP_DATABASE_URL" in values
-    database_url = read("RFP_DATABASE_URL", "") if has_database_url else None
+
+    def read_optional(name: str) -> str | None:
+        return read(name, "") if name in os.environ or name in values else None
+
+    database_url = read_optional("RFP_DATABASE_URL")
+    session_secret = read_optional("RFP_SESSION_SECRET")
     return Settings(
         data_dir=data_dir,
         log_level=level,
         config_file=config_file,
         retrieval=file_config.retrieval,
         database_url=database_url,
+        session_secret=session_secret,
     )
