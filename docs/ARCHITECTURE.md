@@ -15,7 +15,7 @@
 | | 에이전트 | LangGraph 1.x, LangChain 1.x |
 | | DB | PostgreSQL 17, SQLAlchemy 2.x, psycopg 3, AsyncPostgresSaver |
 | | 배포 | Docker Compose, GCP VM (g2-standard-4), x86_64 |
-| **AI** | LLM | OpenAI API. 로컬 모델은 미정 |
+| **AI** | LLM | Qwen3.5-9B |
 | | LLM 호출 규격 | `ChatOpenAI` |
 | | 로컬 서빙 프레임워크 | 미정 (유력 후보: vLLM) |
 | | 임베딩 모델 | 미정 |
