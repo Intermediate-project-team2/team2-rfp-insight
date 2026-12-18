@@ -95,7 +95,7 @@ def main(root: Path) -> None:
     step("입력 점검 (check_input)", lambda: check_input.main(root), log)
     step("기준 청킹 (chunk_baseline)", lambda: chunk_baseline.main(root), log)
     step("표 경계 검수 판정 (make_boundary_overrides)", lambda: make_boundary_overrides.main(root), log)
-    step("구조 기반 청킹 (chunk_structure)", lambda: chunk_structure.main(root), log)
+    step("구조 기반 청킹 (chunk_structure)", lambda: chunk_structure.main(root, require_overrides=True), log)
     result = step("전수 검사 (check_chunks)", lambda: check_chunks.main(root), log)
     step("규칙 확인 (check_rules)", lambda: check_rules.main(root), log)
     step("표본 대조 (sample_check)", lambda: sample_check.main(root), log)

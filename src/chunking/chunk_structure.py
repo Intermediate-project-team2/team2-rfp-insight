@@ -133,8 +133,28 @@ BOUNDARY_LOG: list[dict] = []          # 쪽을 넘는 일반 표 경계마다 �
 OVERRIDE_FILE = Path(__file__).resolve().parents[2] / "chunks" / "boundary_overrides.csv"
 
 
+def find_override_file(root: Path | None = None, explicit: Path | None = None) -> Path | None:
+    """검수 판정 파일의 실제 위치를 찾는다.
+    ① 명시한 경로(인자 또는 환경변수 RFP_OVERRIDE_FILE)가 있으면 그 파일만 쓰고, 없으면 FileNotFoundError.
+    ② 없으면 <root>/chunks, <root>/docs/chunking, 코드 옆 기본 위치를 훑는다. 두 곳 이상에 있고 내용(SHA-256)이 다르면 ValueError(어느 쪽을 쓸지 명시하라).
+    ③ 어디에도 없으면 None."""
+    import hashlib
+    import os
+    exp = explicit or os.environ.get("RFP_OVERRIDE_FILE")
+    if exp:
+        pth = Path(exp).expanduser().resolve()
+        if not pth.is_file():
+            raise FileNotFoundError(f"지정한 판정 파일이 없음: {pth.name}")
+        return pth
+    cands = ([root / "chunks" / "boundary_overrides.csv", root / "docs" / "chunking" / "boundary_overrides.csv"] if root else []) + [OVERRIDE_FILE]
+    found = list(dict.fromkeys(c.resolve() for c in cands if c.is_file()))
+    if len({hashlib.sha256(c.read_bytes()).hexdigest() for c in found}) > 1:
+        raise ValueError("서로 다른 boundary_overrides.csv 가 여러 곳에 있음: RFP_OVERRIDE_FILE 로 사용할 파일을 지정하라")
+    return found[0] if found else None
+
+
 def load_overrides(path: Path = OVERRIDE_FILE) -> dict:
-    """검수로 확정한 경계 판정. 열: doc_id, next_page, decision(join|split), input_sha256, reason. 파일이 없으면 비어 있다."""
+    """검수로 확정한 경계 판정. 열: doc_id, next_page, decision(join|split), input_sha256, reason. 파일이 없으면 비어 있다(기본)."""
     import csv
     if not path.exists():
         return {}
@@ -454,11 +474,16 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
     return chunks
 
 
-def main(root: Path, mx: int = 1000, mx_req: int = 1800) -> Path:
+def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool = True, override_file: Path | None = None) -> Path:
+    """기본은 판정 파일이 필수: 못 찾으면 FileNotFoundError(판정 없이 다른 청크가 조용히 만들어지는 것을 막는다). 판정 없는 실험 실행은 require_overrides=False 를 명시할 때만."""
     path = root / "chunks" / "structure_chunks.jsonl"
     BOUNDARY_LOG.clear()
     OVERRIDES.clear()
-    OVERRIDES.update(load_overrides())
+    found = find_override_file(root, override_file)
+    if found is None and require_overrides:
+        raise FileNotFoundError("boundary_overrides.csv 를 찾지 못함: RFP_OVERRIDE_FILE, <root>/chunks, <root>/docs/chunking 확인")
+    OVERRIDES.update(load_overrides(found) if found else {})
+    print("검수 판정 파일:", found.name if found else "없음", "| 판정", len(OVERRIDES), "건")
     chunks = [c for info, pages in C.load(root) for c in chunk_doc(info, pages, mx, mx_req)]
     print(C.write(path, chunks), "| 유형", dict(Counter(c["chunk_type"] for c in chunks)))
     import csv
