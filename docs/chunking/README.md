@@ -2,6 +2,8 @@
 
 입력은 `파싱_최종본/rfp_parsed_final.jsonl` (중복 문서 R075·R098 제외, 98개 문서). **원문이 들어 있어 GitHub에 올리지 않는다.** 팀원 확인 전.
 
+> **저장소에는 이 폴더의 `README.md`, `chunk_validation.md`, `chunk_evaluation_metrics.md`, `boundary_overrides.csv`만 올렸다.** 아래 표의 나머지 파일은 `run_chunking.py`를 실행하면 데이터 폴더의 `chunks/`에 만들어진다. 임베딩 담당용 설명은 `notebooks/parsing_chunking_embedding_handoff.ipynb`에 있다.
+
 | 파일 | 내용 |
 |---|---|
 | `baseline_1000_200.jsonl` | **기준.** 1000자, 겹침 200자. 청크 13,260개 |
