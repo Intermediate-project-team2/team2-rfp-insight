@@ -14,8 +14,9 @@ from evaluation.generation.cost import (
     count_tokens,
     estimate_input_tokens,
     price_warning,
+    response_format_tokens,
 )
-from evaluation.generation.schema import EvalInputError
+from evaluation.generation.schema import EvalInputError, Verdict
 from evaluation.generation.settings import DEFAULT_CONFIG_PATH, Price, load_judge_config
 from generation_eval_helpers import make_config
 
@@ -90,8 +91,20 @@ def test_count_tokens_counts_korean():
 
 
 def test_estimate_adds_margin():
+    # 프롬프트의 10%(메시지 포장 몫) + 응답 형식(JSON 스키마) 몫
     text = "안녕하세요 " * 100
-    assert estimate_input_tokens(text) == math.ceil(count_tokens(text) * 1.1)
+    assert estimate_input_tokens(text) == math.ceil(count_tokens(text) * 1.1) + response_format_tokens()
+
+
+def test_response_format_share_covers_schema():
+    # OpenAI가 strict 형식으로 바꾸면 스키마가 더 길어지므로, 스키마 토큰보다 넉넉해야 한다
+    schema_tokens = count_tokens(json.dumps(Verdict.model_json_schema(), ensure_ascii=False))
+    assert response_format_tokens() > schema_tokens
+
+
+def test_estimate_of_empty_prompt_still_counts_response_format():
+    # 프롬프트가 짧아도 응답 형식 몫은 늘 보내진다
+    assert estimate_input_tokens("") == response_format_tokens() > 0
 
 
 # --- 상한 ---

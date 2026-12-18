@@ -4,17 +4,22 @@
 보내는 중에도 상한을 넘기 전에 멈춘다(설계 5-9).
 """
 
+import json
 import math
 from functools import lru_cache
 
 import tiktoken
 
+from .schema import Verdict
 from .settings import JudgeConfig, Price
 
 # gpt-6.1-terra 전용 인코딩 이름을 몰라서, 최근 OpenAI 모델이 쓰는 o200k_base로 센다
 ENCODING_NAME = "o200k_base"
-# 응답 형식(JSON 스키마)이 프롬프트에 더해지는 몫. 넉넉히 10%를 더한다
+# 메시지 포장(역할 표시 등) 몫으로 프롬프트 토큰에 10%를 더한다
 SCHEMA_MARGIN = 1.1
+# 응답 형식(Verdict의 JSON 스키마)은 프롬프트와 함께 보내진다. OpenAI가 strict 형식으로 바꾸면서
+# 더 길어지므로(측정: 247 → 352토큰) 스키마 토큰의 2배를 잡는다
+RESPONSE_FORMAT_FACTOR = 2
 
 
 @lru_cache(maxsize=1)  # 인코딩은 한 번만 불러와서 다시 쓴다
@@ -28,9 +33,19 @@ def count_tokens(text: str) -> int:
     return len(_encoding().encode(text))
 
 
+@lru_cache(maxsize=1)
+def response_format_tokens() -> int:
+    """응답 형식(JSON 스키마) 몫의 토큰. 문항마다 같으므로 한 번만 센다."""
+    schema = json.dumps(Verdict.model_json_schema(), ensure_ascii=False)
+    return count_tokens(schema) * RESPONSE_FORMAT_FACTOR
+
+
 def estimate_input_tokens(prompt: str) -> int:
-    """심판에게 보낼 입력 토큰의 예상값. 응답 형식 몫을 더하고 올림한다."""
-    return math.ceil(count_tokens(prompt) * SCHEMA_MARGIN)
+    """심판에게 보낼 입력 토큰의 예상값(넉넉하게).
+
+    프롬프트 토큰 × 1.1(올림) + 응답 형식 몫. 프롬프트가 짧아도 응답 형식 몫은 늘 들어간다.
+    """
+    return math.ceil(count_tokens(prompt) * SCHEMA_MARGIN) + response_format_tokens()
 
 
 def call_cost_usd(price: Price, input_tokens: int, output_tokens: int) -> float:
