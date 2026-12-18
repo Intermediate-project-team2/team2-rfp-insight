@@ -1,2 +1,6 @@
 # Runtime dependencies; Python 3.12.
 python-dotenv==1.2.4
+langchain-core==1.9.5
+langchain-openai==1.8.10
+pydantic==2.14.4
+tiktoken==0.14.0

@@ -1,0 +1,67 @@
+"""생성 평가 테스트에서 같이 쓰는 도우미.
+
+여기 있는 문항, 답변, 근거는 모두 지어낸 값이다. RFP 원문을 넣지 않는다.
+"""
+
+from pathlib import Path
+
+from evaluation.generation.schema import Answer, Context, Question, Verdict
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+V1_PATH = REPO_ROOT / "data" / "evaluation" / "v1" / "v1_questions_50.json"
+
+
+def make_question(**overrides) -> Question:
+    """지어낸 문항 하나. 바꾸고 싶은 필드만 넘긴다."""
+    raw = {
+        "qid": "T-F-01",
+        "version": "V1",
+        "status": "draft",
+        "category": "simple_fact",
+        "history": [],
+        "question": "사업 기간은?",
+        "answerable": "yes",
+        "expected_behavior": "answer",
+        "reference_answer": "계약일로부터 8개월입니다.",
+        "key_facts": ["사업 기간 8개월"],
+        "must_not": ["12개월이라고 답함"],
+        "min_key_facts": None,
+        "required_key_facts": [],
+        "scoring_note": "",
+        "review_note": "",
+        "evidence": [],
+        "absence_check": None,
+    }
+    raw.update({k: list(v) if isinstance(v, tuple) else v for k, v in overrides.items()})
+    return Question.from_dict(raw)
+
+
+def make_answer(**overrides) -> Answer:
+    """지어낸 답변 하나."""
+    values = {
+        "qid": "T-F-01",
+        "answer": "사업 기간은 8개월입니다.",
+        "contexts": (Context("D001#0001", "D001", "사업기간: 계약일로부터 8개월"),),
+        "model": "gpt-6-luna",
+        "latency_sec": 1.0,
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "error": None,
+    }
+    values.update(overrides)
+    return Answer(**values)
+
+
+def make_verdict(**overrides) -> Verdict:
+    """정답이고 충실하며 거절하지 않은 심판 응답."""
+    values = {
+        "reason": "필요한 내용을 모두 말했습니다.",
+        "refused": False,
+        "must_not_hit": False,
+        "matched_key_facts": [1],
+        "faithful": True,
+        "unsupported_claims": [],
+        "context_kept": None,
+    }
+    values.update(overrides)
+    return Verdict(**values)
