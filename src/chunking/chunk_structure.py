@@ -158,7 +158,7 @@ def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, p
     same_cols = first.count("|") == last_row(pages, tbl).count("|")
     reason = new_table_reason(pages, tbl, first, seen_first) if same_cols else ""
     auto = "join" if same_cols and not reason else "split"
-    why = "칸 수 다름" if not same_cols else (reason or "새 표 신호 없음")
+    why = auto_why = "칸 수 다름" if not same_cols else (reason or "새 표 신호 없음")      # auto_why = 규칙이 판정한 이유(검수 판정이 덮어써도 남는다)
     digest = boundary_hash(pages, tbl, first)
     decision, source = auto, "자동"
     ov = OVERRIDES.get((doc_id, page))
@@ -168,7 +168,7 @@ def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, p
         else:
             source = "재검수 필요(입력 바뀜)"
     BOUNDARY_LOG.append({"doc_id": doc_id, "next_page": page, "auto": auto, "decision": decision,
-                         "source": source, "reason": why, "input_sha256": digest})
+                         "source": source, "reason": why, "auto_reason": auto_why, "input_sha256": digest})
     return decision
 
 
@@ -464,7 +464,7 @@ def main(root: Path, mx: int = 1000, mx_req: int = 1800) -> Path:
     import csv
     log = root / "chunks" / "chunk_table_boundary_log.csv"
     with open(log, "w", encoding="utf-8-sig", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["doc_id", "next_page", "auto", "decision", "source", "reason", "input_sha256"])
+        w = csv.DictWriter(f, fieldnames=["doc_id", "next_page", "auto", "decision", "source", "reason", "auto_reason", "input_sha256"])
         w.writeheader()
         w.writerows(BOUNDARY_LOG)
     print("표 경계 판정", len(BOUNDARY_LOG), dict(Counter((r["decision"], r["source"]) for r in BOUNDARY_LOG)))

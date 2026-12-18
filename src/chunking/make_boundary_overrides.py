@@ -26,10 +26,10 @@ def main(root: Path) -> int:
     for r in review:
         x = log.get((r["문서"], r["다음 쪽"]))
         want = {"이어짐": "join", "새 표": "split"}.get(r["근거 종합"])
-        if not x or not want or want == x["auto"] or x["reason"] == "머리 행 되풀이" or (want == "join" and r["머리 행 반복"] == "예"):
+        if not x or not want or want == x["auto"] or x.get("auto_reason", x["reason"]) == "머리 행 되풀이" or (want == "join" and r["머리 행 반복"] == "예"):
             continue
         out.append({"doc_id": r["문서"], "next_page": r["다음 쪽"], "decision": want, "input_sha256": x["input_sha256"],
-                    "reason": f"근거 종합 {r['근거 종합']}(글 {r['글 읽기']}, 그림 {r['그림 읽기']}, HWP {r['HWP 대응']}); 규칙 판정 이유: {x['reason']}"})
+                    "reason": f"근거 종합 {r['근거 종합']}(글 {r['글 읽기']}, 그림 {r['그림 읽기']}, HWP {r['HWP 대응']}); 규칙 판정 이유: {x.get("auto_reason", x["reason"])}"})
     old_file = ch / "boundary_overrides.csv"
     keep = []
     if old_file.exists():                      # 이미 확정한 판정은 근거가 이번에 없어도(예: HWP 원본이 없는 곳에서 다시 실행) 지우지 않는다. 입력이 바뀐 것은 chunk_structure 가 재검수 대상으로 적는다
