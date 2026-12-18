@@ -40,13 +40,14 @@ async def ask_user(state: AgentState) -> AgentState:
     return {"messages": [HumanMessage(reply)]}
 
 
-def build_mock_graph(
-    checkpointer: BaseCheckpointSaver, status_interval: float = DEFAULT_STATUS_INTERVAL_SECONDS
-) -> CompiledStateGraph:
+def build_mock_graph(checkpointer: BaseCheckpointSaver, status_interval: float | None = None) -> CompiledStateGraph:
+    """status_interval을 주지 않으면 DEFAULT_STATUS_INTERVAL_SECONDS를 쓴다."""
+
     async def respond(state: AgentState) -> AgentState:
+        interval = DEFAULT_STATUS_INTERVAL_SECONDS if status_interval is None else status_interval
         for step in get_args(Step):
             send_status(step)
-            await asyncio.sleep(status_interval)
+            await asyncio.sleep(interval)
         return {"result": ANSWER}
 
     graph = StateGraph(AgentState)

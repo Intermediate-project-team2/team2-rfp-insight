@@ -482,9 +482,9 @@ sequenceDiagram
 
 | 필드 명 | 타입 | 필수 여부 | 설명 |
 | --- | --- | --- | --- |
-| content | String | O | 1~4,000자 |
+| content | String | O | 1~4,000자. 공백만 있으면 빈 질문으로 봄 |
 
-`gpt-6-luna`의 최대 입력은 922,000 token이므로, 4,000자는 thread에 쌓인 이전 message를 모두 고려해도 공고 2~3쪽을 붙여 넣을 수 있는 크기입니다. 로컬 모델(미정)이 추가되면 config 환경변수 `RFP_MAX_QUESTION_LENGTH`로 상한을 조절하며, 422 `message`의 숫자도 함께 바뀝니다.
+`gpt-6-luna`의 최대 입력은 922,000 token이므로, 4,000자는 thread에 쌓인 이전 message를 모두 고려해도 공고 2~3쪽을 붙여 넣을 수 있는 크기입니다. 상한은 환경변수 `RFP_MAX_QUESTION_LENGTH`(기본값 4000)로 조절하며, 422 `message`의 숫자도 함께 바뀝니다. 로컬 모델(미정)이 추가되면 그 모델의 입력 한도에 맞춰 낮춥니다.
 
 ### Response
 

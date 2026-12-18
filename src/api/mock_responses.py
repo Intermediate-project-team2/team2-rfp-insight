@@ -5,14 +5,7 @@ endpoint를 실제로 구현하면 해당 값을 지우고, 모두 바꾸면 이
 
 from pathlib import Path
 
-from src.schemas.chat import (
-    Citation,
-    ConversationList,
-    ConversationSummary,
-    Message,
-    MessageList,
-    Status,
-)
+from src.schemas.chat import ConversationList, ConversationSummary
 from src.schemas.documents import DocumentMetadata, DocumentSummary, SummaryItem
 
 CONVERSATIONS = ConversationList(
@@ -29,41 +22,6 @@ CONVERSATIONS = ConversationList(
         ),
     ]
 )
-
-QUESTION = Message(
-    message_id="m_101",
-    role="user",
-    type=None,
-    content="스마트 가로등 사업 예산 얼마야?",
-    citations=[],
-    options=[],
-    created_at="2026-12-19T10:00:00+09:00",
-)
-
-STATUSES = [
-    Status(step="analyze", message="질문을 분석하는 중입니다"),
-    Status(step="find", message="공고를 찾는 중입니다"),
-    Status(step="summary", message="공고 요약을 확인하는 중입니다"),
-    Status(step="search", message="공고 본문을 검색하는 중입니다"),
-    Status(step="calculate", message="계산하는 중입니다"),
-    Status(step="answer", message="답변을 작성하는 중입니다"),
-    Status(step="verify", message="출처를 확인하는 중입니다"),
-]
-
-ANSWER = Message(
-    message_id="m_102",
-    role="assistant",
-    type="answer",
-    content="예산은 3억 5천만 원입니다. [1]",
-    citations=[
-        Citation(number=1, doc_id="R023", title="스마트 가로등 통합관제", page=12, quote=None)
-    ],
-    options=[],
-    created_at="2026-12-19T10:00:05+09:00",
-)
-
-# has_more가 true이면 같은 응답이 반복되어 Frontend가 이전 page를 끝없이 요청한다.
-MESSAGES = MessageList(messages=[QUESTION, ANSWER], has_more=False, is_answering=False)
 
 # 쪽 번호만 적은 가상 문서. SUMMARY의 page(최대 40)로 이동할 수 있게 40쪽이다.
 PDF_PATH = Path(__file__).with_name("mock.pdf")
