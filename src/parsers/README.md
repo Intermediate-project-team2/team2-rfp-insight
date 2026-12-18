@@ -86,9 +86,9 @@ python -I -X utf8 src/parsers/run_all.py <데이터 폴더> [RapidOCR 폴더]
 ## 함께 있는 것
 
 - 단계별 노트북: [`notebooks/parsing_step_by_step.ipynb`](../../notebooks/parsing_step_by_step.ipynb) (실행 출력에 원문이 담기므로 커밋 전 삭제)
-- 청킹 노트북: [`notebooks/청킹_단계별.ipynb`](../../notebooks/청킹_단계별.ipynb) (기준·구조 기반 청킹을 한 문서씩 실행하고 두 방식을 비교, 입력은 `data/raw`)
+- 청킹 노트북: [`notebooks/chunking_step_by_step.ipynb`](../../notebooks/청킹_단계별.ipynb) (기준·구조 기반 청킹을 한 문서씩 실행하고 두 방식을 비교, 입력은 `data/raw`)
 - 설계 문서: [`docs/data/`](../../docs/data/)
-- 파싱·검증 보고서: [`docs/data/RFP_파싱_검증_보고서.md`](../../docs/data/RFP_파싱_검증_보고서.md)
+- 파싱·검증 보고서: [`docs/parsing/parsing_validation_report.md`](../../docs/parsing/parsing_validation_report.md)
 - 비교·청킹·대조 코드: `src/compare/`, `src/chunking/`, `src/review/` (`<데이터 폴더>`는 위와 같음)
 - 노트북: `notebooks/01_hwp_direct_extraction.ipynb`, `02_pdf_direct_extraction.ipynb`, `03_hwp_pdf_comparison.ipynb` (출력 삭제본)
 
