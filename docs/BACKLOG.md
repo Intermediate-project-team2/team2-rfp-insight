@@ -321,7 +321,7 @@ sequenceDiagram
 | TC-AUTH-01 | 정상 | `python -m src add-consultant`로 계정 등록, logout 상태 | 1. 등록된 email, password로 `POST /auth/login`<br/>2. 받은 cookie로 `GET /auth/me` | 1. 200, `session` cookie 발급(`HttpOnly`, 7일)<br/>2. 200, 1과 같은 consultant | Pass |
 | TC-AUTH-02 | 예외 | 등록된 계정 존재, logout 상태 | 1. 틀린 password로 `POST /auth/login`<br/>2. 없는 email로 `POST /auth/login` | 둘 다 401 `INVALID_CREDENTIALS`, 같은 문구, cookie 없음 | Pass |
 | TC-AUTH-03 | 경계/공백 | logout 상태 | 1. email을 비우고 `POST /auth/login`<br/>2. password를 비우고 `POST /auth/login` | 둘 다 422 "이메일과 비밀번호를 입력해 주세요." | Pass |
-| TC-AUTH-04 | 예외 | 등록된 계정 존재 | 1. cookie 없이 `GET /auth/me`<br/>2. 서명을 바꾼 cookie로 `GET /auth/me`<br/>3. 발급한 지 7일 지난 cookie로 `GET /auth/me`<br/>4. cookie 없이 `POST /conversations` | 모두 401 `NOT_AUTHENTICATED` | Pass |
+| TC-AUTH-04 | 예외 | 등록된 계정 존재 | 1. cookie 없이 `GET /auth/me`<br/>2. 서명을 바꾼 cookie로 `GET /auth/me`<br/>3. 발급한 지 7일 지난 cookie로 `GET /auth/me`<br/>4. cookie 없이 `POST /conversations`<br/>5. cookie 없이 `POST /auth/logout` | 모두 401 `NOT_AUTHENTICATED` | Pass |
 | TC-AUTH-05 | 정상 | login 상태 | `POST /conversations` 두 번 | 둘 다 201, 서로 다른 `conversation_id` | Pass |
 | TC-AUTH-06 | 정상 | login 상태 | 1. `POST /auth/logout`<br/>2. `GET /auth/me` | 1. 204, cookie 삭제<br/>2. 401 `NOT_AUTHENTICATED` | Pass |
 | TC-AUTH-07 | 예외 | login 상태 | 1. `db` 컨테이너 중지<br/>2. `POST /conversations`<br/>3. `db`를 다시 시작하고 `POST /conversations` | 1. -<br/>2. 500 `INTERNAL_ERROR`, DB 정보 없음<br/>3. 201 | Pass |
