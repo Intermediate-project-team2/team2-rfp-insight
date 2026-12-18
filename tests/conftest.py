@@ -9,7 +9,14 @@ from sqlalchemy import inspect, make_url, text
 
 from src.db.models import Base
 
+TEST_SESSION_SECRET = "test-session-secret-0123456789abcdef"
 BASE_DATABASE_URL = os.environ.get("RFP_DATABASE_URL")
+
+
+@pytest.fixture(autouse=True)
+def session_secret(monkeypatch):
+    """개발자의 .env와 관계없이 같은 secret으로 cookie를 만든다."""
+    monkeypatch.setenv("RFP_SESSION_SECRET", TEST_SESSION_SECRET)
 
 
 @pytest.fixture(scope="session")

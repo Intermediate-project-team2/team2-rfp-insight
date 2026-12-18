@@ -116,3 +116,23 @@ def test_server_does_not_start_without_data_dir(no_settings, monkeypatch):
     with pytest.raises(ConfigurationError, match="RFP_DATA_DIR"):
         with TestClient(create_app()):
             pass
+
+
+@pytest.mark.parametrize("secret", [None, "too-short-secret"])
+def test_server_does_not_start_without_long_session_secret(no_settings, tmp_path, monkeypatch, secret):
+    monkeypatch.setenv("RFP_DATABASE_URL", "postgresql+psycopg://rfp:rfp@localhost:1/rfp_insight")
+    monkeypatch.setenv("RFP_DATA_DIR", str(tmp_path))
+    if secret is None:
+        monkeypatch.delenv("RFP_SESSION_SECRET")
+    else:
+        monkeypatch.setenv("RFP_SESSION_SECRET", secret)
+    with pytest.raises(ConfigurationError, match="RFP_SESSION_SECRET"):
+        with TestClient(create_app()):
+            pass
+
+
+def test_settings_do_not_show_session_secret(no_settings, monkeypatch):
+    monkeypatch.setenv("RFP_SESSION_SECRET", SECRET * 3)
+    settings = load_settings()
+    assert settings.session_secret == SECRET * 3
+    assert SECRET not in repr(settings)
