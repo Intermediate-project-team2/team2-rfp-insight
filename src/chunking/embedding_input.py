@@ -20,30 +20,68 @@ META_KEYS = ("chunk_id", "doc_id", "org", "biz", "pages", "page_start", "page_en
 
 
 def read_chunks(path) -> list[dict]:
-    """청크 JSONL(한 줄이 청크 하나, UTF-8)을 읽어 dict 목록으로 돌려준다."""
-    with open(Path(path), encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+    """청크 JSONL(한 줄이 청크 하나, UTF-8)을 읽어 dict 목록으로 돌려준다.
+
+    JSON이 깨졌거나(ValueError) 객체가 아닌 줄(TypeError)이 있으면 행 번호와 함께 예외를 낸다.
+    """
+    out = []
+    with open(Path(path), encoding="utf-8-sig") as f:
+        for no, line in enumerate(f, start=1):
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError as e:
+                raise ValueError(f"JSONL {no}행: JSON 형식 오류") from e
+            if not isinstance(row, dict):
+                raise TypeError(f"JSONL {no}행: 객체(dict)가 필요함")
+            out.append(row)
+    return out
 
 
 def to_records(chunks: list[dict], skip_empty: bool = True) -> list[dict]:
     """청크마다 {"id", "text", "metadata"} 로 바꾼다.
 
-    id        : chunk_id (벡터 저장소의 키로 쓴다)
+    id        : chunk_id (벡터 저장소의 키로 쓴다. 비어 있지 않은 str, 중복 불가)
     text      : 청크의 text 그대로 (구조 기반은 맨 앞에 출처 꼬리표가 이미 붙어 있다)
     metadata  : META_KEYS 에 든 항목 (값이 없으면 None 또는 빈 목록)
+
+    chunk_id·text 키가 없거나(KeyError), 타입이 틀렸거나(TypeError/ValueError), chunk_id가 겹치면(ValueError)
+    조용히 넘어가지 않고 예외를 낸다. skip_empty=True면 공백뿐인 text만 건너뛴다.
     """
-    out = []
-    for c in chunks:
-        text = c.get("text", "")
+    if not isinstance(skip_empty, bool):
+        raise TypeError("skip_empty는 bool이어야 함")
+    out, seen = [], set()
+    for i, c in enumerate(chunks):
+        if not isinstance(c, dict):
+            raise TypeError(f"청크 {i}: dict가 필요함")
+        for k in ("chunk_id", "text"):
+            if k not in c:
+                raise KeyError(f"청크 {i}: {k} 없음")
+        cid, text = c["chunk_id"], c["text"]
+        if not isinstance(cid, str) or not cid.strip():
+            raise ValueError(f"청크 {i}: chunk_id가 비어 있거나 str이 아님")
+        if not isinstance(text, str):
+            raise TypeError(f"청크 {i}: text는 str이어야 함")
+        if cid in seen:
+            raise ValueError(f"청크 {i}: chunk_id 중복 {cid}")
+        seen.add(cid)
         if skip_empty and not text.strip():
             continue
-        out.append({"id": c["chunk_id"], "text": text,
+        out.append({"id": cid, "text": text,
                     "metadata": {k: c.get(k) for k in META_KEYS}})
     return out
 
 
 def batches(records: list[dict], size: int) -> Iterator[list[dict]]:
-    """records 를 size 개씩 묶어 차례로 돌려준다 (임베딩 요청 단위로 쓴다)."""
+    """records 를 size 개씩 묶어 차례로 돌려준다 (임베딩 요청 단위로 쓴다).
+
+    size는 1 이상의 int(bool 제외)여야 한다. 아니면 순회를 시작할 때 TypeError/ValueError.
+    """
+    if type(size) is not int:
+        raise TypeError("size는 int여야 함")
+    if size <= 0:
+        raise ValueError("size는 1 이상이어야 함")
     for i in range(0, len(records), size):
         yield records[i:i + size]
 

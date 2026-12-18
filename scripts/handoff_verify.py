@@ -24,6 +24,9 @@ import embedding_input as E  # noqa: E402
 SCHEMAS = REPO / "docs" / "handoff" / "schemas"
 
 
+FAILS = []  # 필수 검증 실패 목록(비어 있어야 종료 코드 0)
+
+
 def rd(path):
     with open(path, encoding="utf-8") as f:
         return [json.loads(x) for x in f if x.strip()]
@@ -34,6 +37,7 @@ def schema_check(label, recs, name):
     v = Draft202012Validator(json.loads((SCHEMAS / name).read_text(encoding="utf-8")))
     bad = [i for i, r in enumerate(recs) if next(v.iter_errors(r), None) is not None]
     print(f"  {label}: {len(recs):,}건 중 스키마 위반 {len(bad)}건 ({name})" + (f", 첫 위반 줄 {bad[0] + 1}" if bad else ""))
+    if bad: FAILS.append(f"스키마 위반 {label} {len(bad)}건")
     return bad
 
 
@@ -112,6 +116,7 @@ def main(root):
             par[c["parent_id"]].append(c)
     split = {k: g for k, g in par.items() if any(x["part"] for x in g)}
     bad_par = sum(1 for g in split.values() if sorted(x["part"] or 0 for x in g) != list(range(1, len(g) + 1)) or {x["n_parts"] for x in g} != {len(g)})
+    if bad_par: FAILS.append(f"나뉜 묶음 조각 번호 오류 {bad_par}")
     print(f"  parent_id 있는 청크 {sum(len(g) for g in par.values()):,}개/묶음 {len(par):,}개 중, 나뉜 묶음(part 있음) {len(split):,}개(조각 {sum(len(g) for g in split.values()):,}개), part가 1..n_parts로 이어지지 않는 나뉜 묶음 {bad_par}, part·n_parts 한쪽만 있는 청크 {sum(1 for c in sc if bool(c['part']) != bool(c['n_parts']))}")
     print(f"  parent_id 있으나 part 없는 청크(요구사항 1개짜리) {sum(1 for c in sc if c['parent_id'] and not c['part'])}, 제목 경로 빈 청크 {sum(not c['heading_path'] for c in sc)}, 번호 있는 requirement {sum(bool(c['req_codes']) for c in sc if c['chunk_type'] == 'requirement')}/{sum(c['chunk_type'] == 'requirement' for c in sc)}")
     print(f"  duplicate_doc_ids가 있는 청크 {sum(bool(c['duplicate_doc_ids']) for c in sc)} (문서 {sorted({c['doc_id'] for c in sc if c['duplicate_doc_ids']})})")
@@ -123,6 +128,7 @@ def main(root):
         pg_by_doc[p["doc_id"]][p["page"]] = p
     bad_s = sum(c["text"] != S.header({"doc_id": c["doc_id"], "org": c["org"], "biz": c["biz"]}, c["heading_path"], c["req_codes"]) + "\n" + C.render(pg_by_doc[c["doc_id"]], c["spans"]) for c in sc)
     bad_b = sum(c["text"] != C.render(pg_by_doc[c["doc_id"]], c["spans"]) for c in bc)
+    if bad_s or bad_b: FAILS.append(f"text 재구성 불일치 구조 {bad_s}, 기준 {bad_b}")
     print(f"  text 재구성: 구조 기반 text != header()+'\\n'+render(spans) 인 청크 {bad_s}, 기준 text != render(spans) 인 청크 {bad_b}")
     print(f"  pages가 page_start..page_end의 연속 범위가 아닌 청크: 구조 기반 {sum(c['pages'] != list(range(c['page_start'], c['page_end'] + 1)) for c in sc)}, 기준 {sum(c['pages'] != list(range(c['page_start'], c['page_end'] + 1)) for c in bc)}; spans의 쪽 집합 == pages 인 청크: 구조 기반 {sum(sorted({x[1] for x in c['spans']}) == c['pages'] for c in sc):,}, 기준 {sum(sorted({x[1] for x in c['spans']}) == c['pages'] for c in bc):,}")
 
@@ -174,6 +180,7 @@ def main(root):
     print("[7] embedding_input 실행")
     ch = E.read_chunks(root / "chunks/structure_chunks.jsonl")
     rec = E.to_records(ch)
+    if not ch or not rec: FAILS.append("임베딩 검증 대상 레코드 없음"); print("  레코드 없음"); return
     bt = list(E.batches(rec, 100))
     pg = E.parent_group(ch)
     print(f"  read_chunks {len(ch):,}, to_records {len(rec):,}(키 {sorted(rec[0])}, metadata 키 {len(rec[0]['metadata'])}개), batches(100) {len(bt)}묶음(마지막 {len(bt[-1])}개), parent_group {len(pg):,}묶음")
@@ -196,3 +203,5 @@ def main(root):
 
 if __name__ == "__main__":
     main(sys.argv[1])
+    print("필수 검증 실패:", FAILS or "없음")
+    raise SystemExit(1 if FAILS else 0)
