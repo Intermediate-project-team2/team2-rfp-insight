@@ -89,3 +89,14 @@ def test_alternate_spans_and_ambiguous_quote():
         result = run(example([quote]), [row], source_pages=pages)
         assert result.review[0]
         assert result.missing_groups == ["G1"]
+
+
+def test_first_complete_rank_with_repeated_header():
+    from evaluation.scoring import score_question
+
+    result = run(example(["헤더", "값"]), [
+        chunk(0, "헤더"), chunk(1, "헤더"), chunk(2, "헤더 값"),
+    ])
+    assert result.citation_ranks == {0: 1, 1: 3}
+    assert score_question("Q", result, 2).evidence_hit == 0
+    assert score_question("Q", result, 3).evidence_rr == 1 / 3
