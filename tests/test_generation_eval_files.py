@@ -1,0 +1,257 @@
+"""답변 파일, 실험 설정, 사람이 고친 값, 채점 결과 파일 읽기 테스트. 자료는 모두 지어낸 값이다."""
+
+import json
+
+import pytest
+
+from evaluation.generation.files import (
+    append_jsonl,
+    load_answers,
+    load_judgments,
+    load_overrides,
+    load_run_info,
+    read_jsonl,
+    run_paths,
+)
+from evaluation.generation.schema import Context, EvalInputError, Judgment
+from generation_eval_helpers import make_question, make_verdict
+
+Q1 = make_question(qid="T-F-01")
+Q2 = make_question(qid="T-F-02")
+QS = {"T-F-01": Q1, "T-F-02": Q2}
+
+
+def answer_line(qid="T-F-01", **overrides):
+    line = {
+        "qid": qid,
+        "answer": "사업 기간은 8개월입니다.",
+        "contexts": [{"chunk_id": "D001#0001", "doc_id": "D001", "text": "사업기간: 8개월"}],
+        "model": "gpt-6-luna",
+        "latency_sec": 2.5,
+        "input_tokens": 300,
+        "output_tokens": 40,
+        "error": None,
+    }
+    line.update(overrides)
+    return line
+
+
+def write_lines(path, lines):
+    path.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n", encoding="utf-8")
+    return path
+
+
+def judgment_dict(qid="T-F-01", **overrides):
+    j = Judgment(qid=qid, category="simple_fact", expected_behavior="answer", status="scored",
+                 verdict=make_verdict(), overridden=False, accuracy=2, success=True, unscored_reason=None,
+                 judge_model="gpt-6.1-terra", judge_prompt_version="judge-v1", judge_reasoning_effort="low",
+                 judge_input_tokens=10, judge_output_tokens=5, judge_cost_usd=0.001,
+                 scored_at="2026-12-19T10:00:00").to_dict()
+    j.update(overrides)
+    return j
+
+
+# --- 공통 ---
+
+def test_run_paths_layout(tmp_path):
+    p = run_paths(tmp_path, "exp-001")
+    assert p.dir == tmp_path / "evaluation" / "runs" / "exp-001"
+    assert (p.answers.name, p.run_info.name, p.judgments.name) == ("answers.jsonl", "run_info.json", "judgments.jsonl")
+    assert (p.overrides.name, p.failures.name, p.summary.name) == ("overrides.jsonl", "failures.md", "summary.json")
+
+
+def test_read_jsonl_skips_blank_lines_and_names_bad_line(tmp_path):
+    path = tmp_path / "x.jsonl"
+    path.write_text('{"a": 1}\n\n{"a": 2}\n', encoding="utf-8")
+    assert read_jsonl(path) == [{"a": 1}, {"a": 2}]
+    path.write_text('{"a": 1}\n{oops\n', encoding="utf-8")
+    with pytest.raises(EvalInputError, match="2번째 줄"):
+        read_jsonl(path)
+
+
+def test_append_jsonl_keeps_korean(tmp_path):
+    path = tmp_path / "x.jsonl"
+    append_jsonl(path, {"a": "한글"})
+    append_jsonl(path, {"a": "둘"})
+    assert path.read_text(encoding="utf-8") == '{"a": "한글"}\n{"a": "둘"}\n'
+
+
+# --- 답변 파일 ---
+
+def test_load_answers_reads_fields(tmp_path):
+    path = write_lines(tmp_path / "answers.jsonl", [answer_line(), answer_line("T-F-02")])
+    answers, warnings = load_answers(path, QS)
+    a = answers["T-F-01"]
+    assert a.answer == "사업 기간은 8개월입니다."
+    assert a.contexts == (Context("D001#0001", "D001", "사업기간: 8개월"),)
+    assert (a.model, a.latency_sec, a.input_tokens, a.output_tokens, a.error) == ("gpt-6-luna", 2.5, 300, 40, None)
+    assert warnings == []
+
+
+def test_load_answers_keeps_question_set_order(tmp_path):
+    path = write_lines(tmp_path / "answers.jsonl", [answer_line("T-F-02"), answer_line("T-F-01")])
+    answers, _ = load_answers(path, QS)
+    assert list(answers) == ["T-F-01", "T-F-02"]
+
+
+def test_load_answers_optional_fields_default_to_none(tmp_path):
+    line = answer_line()
+    for name in ("model", "latency_sec", "input_tokens", "output_tokens"):
+        del line[name]
+    answers, _ = load_answers(write_lines(tmp_path / "answers.jsonl", [line, answer_line("T-F-02")]), QS)
+    a = answers["T-F-01"]
+    assert (a.model, a.latency_sec, a.input_tokens, a.output_tokens) == (None, None, None, None)
+
+
+def test_load_answers_unknown_qid_is_error(tmp_path):
+    path = write_lines(tmp_path / "answers.jsonl", [answer_line("T-X-99")])
+    with pytest.raises(EvalInputError, match="T-X-99"):
+        load_answers(path, QS)
+
+
+def test_load_answers_duplicate_qid_is_error(tmp_path):
+    path = write_lines(tmp_path / "answers.jsonl", [answer_line(), answer_line()])
+    with pytest.raises(EvalInputError, match="T-F-01"):
+        load_answers(path, QS)
+
+
+def test_load_answers_missing_field_names_line(tmp_path):
+    bad = answer_line("T-F-02")
+    del bad["contexts"]
+    path = write_lines(tmp_path / "answers.jsonl", [answer_line(), bad])
+    with pytest.raises(EvalInputError, match="2번째 줄.*contexts"):
+        load_answers(path, QS)
+
+
+def test_load_answers_context_without_text_is_error(tmp_path):
+    path = write_lines(tmp_path / "answers.jsonl", [answer_line(contexts=[{"chunk_id": None, "doc_id": "D001"}])])
+    with pytest.raises(EvalInputError, match="1번째 줄"):
+        load_answers(path, QS)
+
+
+def test_load_answers_error_message_has_no_answer_text(tmp_path):
+    bad = answer_line(answer="비밀문구가 든 답변")
+    del bad["error"]
+    path = write_lines(tmp_path / "answers.jsonl", [bad])
+    with pytest.raises(EvalInputError) as info:
+        load_answers(path, QS)
+    assert "비밀문구" not in str(info.value)
+
+
+def test_load_answers_missing_question_becomes_generation_error(tmp_path):
+    path = write_lines(tmp_path / "answers.jsonl", [answer_line()])
+    answers, warnings = load_answers(path, QS)
+    assert answers["T-F-02"].error == "답변 파일에 없음"
+    assert answers["T-F-02"].answer is None and answers["T-F-02"].contexts == ()
+    assert any("T-F-02" in w for w in warnings)
+
+
+def test_load_answers_null_answer_without_error_gets_message(tmp_path):
+    path = write_lines(tmp_path / "answers.jsonl", [answer_line(answer=None), answer_line("T-F-02")])
+    answers, _ = load_answers(path, QS)
+    assert answers["T-F-01"].error == "답변이 비어 있음"
+
+
+def test_load_answers_accepts_bom(tmp_path):
+    line = answer_line()
+    path = tmp_path / "answers.jsonl"
+    path.write_bytes(b"\xef\xbb\xbf" + json.dumps(line, ensure_ascii=False).encode("utf-8"))
+    answers, _ = load_answers(path, QS)
+    assert answers["T-F-01"].answer == line["answer"]
+
+
+def test_load_answers_missing_file_is_error(tmp_path):
+    with pytest.raises(EvalInputError, match="answers.jsonl"):
+        load_answers(tmp_path / "answers.jsonl", QS)
+
+
+# --- 실험 설정 ---
+
+RUN_INFO = {"run_id": "exp-001", "created_at": "2026-12-19T14:00:00", "question_set": "V1",
+            "context_mode": "retrieved", "changed": "첫 기준 실험", "generation": {"temperature": 0}}
+
+
+def test_load_run_info_reads_required_and_keeps_raw(tmp_path):
+    path = tmp_path / "run_info.json"
+    path.write_text(json.dumps(RUN_INFO, ensure_ascii=False), encoding="utf-8")
+    info = load_run_info(path)
+    assert (info.run_id, info.question_set, info.context_mode, info.changed) == ("exp-001", "V1", "retrieved", "첫 기준 실험")
+    assert info.raw["generation"] == {"temperature": 0}
+
+
+def test_load_run_info_requires_fields(tmp_path):
+    path = tmp_path / "run_info.json"
+    path.write_text(json.dumps({k: v for k, v in RUN_INFO.items() if k != "changed"}), encoding="utf-8")
+    with pytest.raises(EvalInputError, match="changed"):
+        load_run_info(path)
+
+
+def test_load_run_info_rejects_unknown_context_mode(tmp_path):
+    path = tmp_path / "run_info.json"
+    path.write_text(json.dumps({**RUN_INFO, "context_mode": "oracle"}), encoding="utf-8")
+    with pytest.raises(EvalInputError, match="context_mode"):
+        load_run_info(path)
+
+
+# --- 사람이 고친 값 ---
+
+OVERRIDE = {"qid": "T-F-01", "refused": False, "must_not_hit": False, "matched_key_facts": [1],
+            "faithful": True, "context_kept": None, "by": "재원", "note": "심판 JSON 오류 2회"}
+
+
+def test_load_overrides_missing_file_is_empty(tmp_path):
+    assert load_overrides(tmp_path / "overrides.jsonl", QS) == {}
+
+
+def test_load_overrides_fills_defaults(tmp_path):
+    path = write_lines(tmp_path / "overrides.jsonl", [OVERRIDE])
+    v = load_overrides(path, QS)["T-F-01"]
+    assert v.reason == "사람이 고침" and v.unsupported_claims == [] and v.matched_key_facts == [1]
+
+
+def test_load_overrides_unknown_qid_is_error(tmp_path):
+    path = write_lines(tmp_path / "overrides.jsonl", [{**OVERRIDE, "qid": "T-X-99"}])
+    with pytest.raises(EvalInputError, match="T-X-99"):
+        load_overrides(path, QS)
+
+
+def test_load_overrides_duplicate_qid_is_error(tmp_path):
+    path = write_lines(tmp_path / "overrides.jsonl", [OVERRIDE, OVERRIDE])
+    with pytest.raises(EvalInputError):
+        load_overrides(path, QS)
+
+
+def test_load_overrides_missing_required_field_is_error(tmp_path):
+    path = write_lines(tmp_path / "overrides.jsonl", [{k: v for k, v in OVERRIDE.items() if k != "faithful"}])
+    with pytest.raises(EvalInputError, match="faithful"):
+        load_overrides(path, QS)
+
+
+# --- 채점 결과 ---
+
+def test_load_judgments_missing_file_is_empty(tmp_path):
+    assert load_judgments(tmp_path / "judgments.jsonl") == ({}, [])
+
+
+def test_load_judgments_last_line_wins(tmp_path):
+    path = write_lines(tmp_path / "judgments.jsonl",
+                       [judgment_dict(status="unscored", verdict=None, accuracy=None, success=None,
+                                      unscored_reason="심판 응답 형식 오류"),
+                        judgment_dict()])
+    judgments, warnings = load_judgments(path)
+    assert judgments["T-F-01"].status == "scored" and warnings == []
+
+
+def test_load_judgments_ignores_broken_last_line(tmp_path):
+    path = tmp_path / "judgments.jsonl"
+    path.write_text(json.dumps(judgment_dict(), ensure_ascii=False) + '\n{"qid": "T-F-02", "sta', encoding="utf-8")
+    judgments, warnings = load_judgments(path)
+    assert list(judgments) == ["T-F-01"] and warnings
+
+
+def test_load_judgments_broken_middle_line_is_error(tmp_path):
+    path = tmp_path / "judgments.jsonl"
+    good = json.dumps(judgment_dict(), ensure_ascii=False)
+    path.write_text(good + '\n{"qid": "T-F-02", "sta\n' + good + "\n", encoding="utf-8")
+    with pytest.raises(EvalInputError, match="2번째 줄"):
+        load_judgments(path)

@@ -1,13 +1,108 @@
-"""생성 평가의 파일 읽기·쓰기와 검사."""
+"""생성 평가의 파일 읽기·쓰기와 검사.
+
+원칙: 잘못된 파일은 채점(돈이 드는 단계)을 시작하기 전에 멈추고,
+몇 번째 줄의 어느 필드가 문제인지 알려 준다. 오류 메시지에는 답변 글이나 근거 조각을 넣지 않는다.
+"""
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
-from .schema import EvalInputError, Question
+from pydantic import ValidationError
 
-# 질문셋 버전 → data 폴더 안의 위치
+from .schema import Answer, Context, EvalInputError, Judgment, Question, RunInfo, Verdict
+
+# 질문셋 버전 → data 폴더 안의 위치. V2를 만들면 여기에 한 줄 추가한다.
 QUESTION_SET_FILES = {"V1": ("evaluation", "v1", "v1_questions_50.json")}
 
+# answers.jsonl: 꼭 있어야 하는 필드와, 없으면 None으로 두는 필드
+ANSWER_REQUIRED = ("qid", "answer", "contexts", "error")
+ANSWER_OPTIONAL = ("model", "latency_sec", "input_tokens", "output_tokens")
+# run_info.json: 채점 코드가 읽으므로 이름을 정해 둔 필드
+RUN_INFO_REQUIRED = ("run_id", "created_at", "question_set", "context_mode", "changed")
+CONTEXT_MODES = ("gold", "retrieved")
+# overrides.jsonl: 사람이 꼭 적어야 하는 필드 (reason, unsupported_claims는 없으면 기본값)
+OVERRIDE_REQUIRED = ("qid", "refused", "must_not_hit", "matched_key_facts", "faithful", "context_kept")
+
+
+# --- 실험 폴더의 파일 위치 ---
+
+@dataclass(frozen=True)
+class RunPaths:
+    """실험 하나(data/evaluation/runs/{run_id}/)의 파일 위치."""
+
+    dir: Path
+    answers: Path       # 답변 (홍식 님)
+    run_info: Path      # 실험 설정 (홍식 님)
+    judgments: Path     # 문항별 채점 결과 (RFP 내용 포함, 공유 안 함)
+    overrides: Path     # 사람이 고친 값
+    failures: Path      # 실패한 답변 모음 (RFP 내용 포함, 공유 안 함)
+    summary: Path       # 숫자만 든 요약 (공유 가능)
+
+
+def run_paths(data_dir: Path, run_id: str) -> RunPaths:
+    """실험 이름으로 파일 위치를 정한다. 경로는 여기서만 만든다."""
+    # Path의 / 는 폴더 경로를 이어 붙인다
+    folder = data_dir / "evaluation" / "runs" / run_id
+    return RunPaths(
+        dir=folder,
+        answers=folder / "answers.jsonl",
+        run_info=folder / "run_info.json",
+        judgments=folder / "judgments.jsonl",
+        overrides=folder / "overrides.jsonl",
+        failures=folder / "failures.md",
+        summary=folder / "summary.json",
+    )
+
+
+# --- 공통 도우미 (이름 앞의 _ 는 이 파일 안에서만 쓴다는 뜻) ---
+
+def _read_text(path: Path) -> str:
+    """BOM이 있어도 읽는다. 파일이 없으면 파일 이름만 알려 준다."""
+    try:
+        # utf-8-sig: 메모장 등이 파일 맨 앞에 붙이는 BOM을 무시하고 읽는다
+        return path.read_text(encoding="utf-8-sig")
+    except OSError:
+        # from None: Python의 긴 오류 기록을 숨기고 우리 메시지만 보여 준다
+        raise EvalInputError(f"파일을 읽을 수 없습니다: {path.name}") from None
+
+
+def _numbered_lines(path: Path) -> list[tuple[int, str]]:
+    """(줄 번호, 내용) 목록. 빈 줄은 뺀다. 줄 번호는 1부터."""
+    return [(n, line) for n, line in enumerate(_read_text(path).splitlines(), start=1) if line.strip()]
+
+
+def _parse_line(path: Path, n: int, line: str) -> dict:
+    """JSONL의 한 줄을 dict로 바꾼다. 깨졌으면 몇 번째 줄인지 알려 준다."""
+    try:
+        record = json.loads(line)
+    except json.JSONDecodeError:
+        raise EvalInputError(f"{path.name} {n}번째 줄: JSON 형식 오류") from None
+    if not isinstance(record, dict):
+        raise EvalInputError(f"{path.name} {n}번째 줄: JSON 객체여야 합니다")
+    return record
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    """JSONL을 읽는다. 깨진 줄이 있으면 몇 번째 줄인지 알려 준다."""
+    return [_parse_line(path, n, line) for n, line in _numbered_lines(path)]
+
+
+def append_jsonl(path: Path, record: dict) -> None:
+    """한 줄을 덧붙이고 바로 디스크에 쓴다. 중간에 멈춰도 이미 쓴 줄은 남는다."""
+    with path.open("a", encoding="utf-8") as f:  # "a": 기존 내용 뒤에 덧붙이기
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")  # ensure_ascii=False: 한글을 그대로 저장
+        f.flush()
+
+
+def _require(record: dict, names: tuple[str, ...], where: str) -> None:
+    """필수 필드가 다 있는지 검사한다. where에는 "answers.jsonl 3번째 줄" 같은 위치가 들어간다."""
+    for name in names:
+        if name not in record:
+            raise EvalInputError(f"{where}: '{name}' 필드가 없습니다")
+
+
+# --- 질문셋 ---
 
 def question_set_path(data_dir: Path, question_set: str) -> Path:
     """run_info.json의 question_set 값으로 질문셋 파일 위치를 찾는다."""
@@ -17,7 +112,10 @@ def question_set_path(data_dir: Path, question_set: str) -> Path:
 
 
 def load_questions(path: Path) -> dict[str, Question]:
-    """질문셋 JSON을 읽어 qid → Question으로 돌려준다(파일 순서 유지)."""
+    """질문셋 JSON을 읽어 qid → Question으로 돌려준다(파일 순서 유지).
+
+    답변 파일의 qid로 문항을 바로 찾을 수 있도록 dict로 돌려준다.
+    """
     try:
         raw = json.loads(path.read_text(encoding="utf-8-sig"))
     except OSError:
@@ -32,6 +130,148 @@ def load_questions(path: Path) -> dict[str, Question]:
         question = Question.from_dict(item)
         if question.qid in questions:
             raise EvalInputError(f"질문셋에 같은 qid가 두 번 있습니다: {question.qid}")
-        question.required_indices  # 대응하지 않는 required_key_facts를 미리 잡는다
+        # 값은 쓰지 않지만 계산해 본다. required_key_facts가 key_facts에 없으면
+        # 채점 도중이 아니라 지금(돈을 쓰기 전에) 오류가 난다.
+        question.required_indices
         questions[question.qid] = question
     return questions
+
+
+# --- 답변 파일 (홍식 님) ---
+
+def _parse_contexts(raw, where: str) -> tuple[Context, ...]:
+    """answers.jsonl의 contexts 리스트를 Context 목록으로 바꾼다."""
+    if not isinstance(raw, list):
+        raise EvalInputError(f"{where}: 'contexts'는 리스트여야 합니다")
+    contexts = []
+    for i, item in enumerate(raw, start=1):
+        if not isinstance(item, dict) or "doc_id" not in item or "text" not in item:
+            raise EvalInputError(f"{where}: contexts의 {i}번째 항목에 doc_id나 text가 없습니다")
+        # chunk_id는 메타데이터·요약 도구 결과면 없거나 null이다
+        contexts.append(Context(chunk_id=item.get("chunk_id"), doc_id=item["doc_id"], text=item["text"]))
+    return tuple(contexts)
+
+
+def load_answers(path: Path, questions: dict[str, Question]) -> tuple[dict[str, Answer], list[str]]:
+    """답변 파일을 읽는다. 홍식 님과 형식이 바뀌면 이 함수만 고친다.
+
+    돌려주는 dict는 질문셋 순서이고, 파일에 없는 문항은 생성 실패로 채운다.
+    두 번째 값은 사용자에게 보여 줄 경고 문장 목록이다.
+    """
+    # 1단계: 파일의 줄을 하나씩 검사해서 found에 모은다
+    found: dict[str, Answer] = {}
+    for n, line in _numbered_lines(path):
+        record = _parse_line(path, n, line)
+        where = f"{path.name} {n}번째 줄"
+        _require(record, ANSWER_REQUIRED, where)
+        qid = record["qid"]
+        if qid not in questions:
+            raise EvalInputError(f"{where}: 질문셋에 없는 qid입니다: {qid}")
+        if qid in found:
+            raise EvalInputError(f"{where}: 같은 qid가 두 번 있습니다: {qid}")
+        error = record["error"]
+        if record["answer"] is None and error is None:
+            # 답변도 오류도 없으면 생성 실패로 본다
+            error = "답변이 비어 있음"
+        found[qid] = Answer(
+            qid=qid,
+            answer=record["answer"],
+            contexts=_parse_contexts(record["contexts"], where),
+            error=error,
+            # 선택 필드는 record.get으로 읽어서 없으면 None이 된다
+            # (** 는 dict를 model=..., latency_sec=... 같은 인자로 풀어 넘긴다)
+            **{name: record.get(name) for name in ANSWER_OPTIONAL},
+        )
+
+    # 2단계: 질문셋 순서로 다시 줄 세우고, 파일에 없는 문항은 생성 실패로 채운다.
+    # 빠진 줄을 조용히 건너뛰면 45문항만 채점해도 멀쩡해 보이기 때문이다.
+    answers: dict[str, Answer] = {}
+    missing = []
+    for qid in questions:
+        if qid in found:
+            answers[qid] = found[qid]
+        else:
+            missing.append(qid)
+            answers[qid] = Answer(qid=qid, answer=None, contexts=(), model=None, latency_sec=None,
+                                  input_tokens=None, output_tokens=None, error="답변 파일에 없음")
+    warnings = [f"답변이 없는 문항 {len(missing)}개: {', '.join(missing)}"] if missing else []
+    return answers, warnings
+
+
+# --- 실험 설정 (홍식 님) ---
+
+def load_run_info(path: Path) -> RunInfo:
+    """실험 설정을 읽는다. 이름을 정해 둔 5개 필드만 검사하고 나머지는 raw에 그대로 둔다."""
+    try:
+        raw = json.loads(_read_text(path))
+    except json.JSONDecodeError:
+        raise EvalInputError(f"{path.name}: JSON 형식 오류") from None
+    if not isinstance(raw, dict):
+        raise EvalInputError(f"{path.name}: JSON 객체여야 합니다")
+    _require(raw, RUN_INFO_REQUIRED, path.name)
+    if raw["context_mode"] not in CONTEXT_MODES:
+        raise EvalInputError(f"{path.name}: context_mode는 gold 또는 retrieved여야 합니다")
+    return RunInfo(raw=raw, **{name: raw[name] for name in RUN_INFO_REQUIRED})
+
+
+# --- 사람이 고친 값 ---
+
+def load_overrides(path: Path, questions: dict[str, Question]) -> dict[str, Verdict]:
+    """사람이 고친 값(overrides.jsonl)을 읽는다. 파일이 없으면 빈 dict.
+
+    "채점 못 함"을 사람이 채우거나, 사람과 심판의 점수가 다를 때 사람 점수를 쓰기 위한 파일이다.
+    """
+    if not path.exists():
+        return {}
+    overrides: dict[str, Verdict] = {}
+    for n, line in _numbered_lines(path):
+        record = _parse_line(path, n, line)
+        where = f"{path.name} {n}번째 줄"
+        _require(record, OVERRIDE_REQUIRED, where)
+        qid = record["qid"]
+        if qid not in questions:
+            raise EvalInputError(f"{where}: 질문셋에 없는 qid입니다: {qid}")
+        if qid in overrides:
+            raise EvalInputError(f"{where}: 같은 qid가 두 번 있습니다: {qid}")
+        try:
+            overrides[qid] = Verdict(
+                # 사람이 빠뜨리기 쉬운 값은 기본값을 넣어 준다
+                reason=record.get("reason", "사람이 고침"),
+                unsupported_claims=record.get("unsupported_claims", []),
+                **{name: record[name] for name in OVERRIDE_REQUIRED if name != "qid"},
+            )
+        except ValidationError:
+            # 예: "faithful": "yes" 처럼 형식이 틀린 값
+            raise EvalInputError(f"{where}: 값의 형식이 잘못되었습니다") from None
+    return overrides
+
+
+# --- 채점 결과 ---
+
+def load_judgments(path: Path) -> tuple[dict[str, Judgment], list[str]]:
+    """채점 결과를 읽는다. 같은 qid가 여러 줄이면 마지막 줄을 쓴다.
+
+    중간에 멈춰 마지막 줄만 반쯤 쓰였다면 그 줄은 경고와 함께 버린다.
+    """
+    if not path.exists():
+        return {}, []
+    lines = _numbered_lines(path)
+    judgments: dict[str, Judgment] = {}
+    warnings: list[str] = []
+    for i, (n, line) in enumerate(lines):
+        try:
+            record = _parse_line(path, n, line)
+        except EvalInputError:
+            if i == len(lines) - 1:
+                # 마지막 줄만 깨짐 = Ctrl+C로 쓰다가 멈춤. 그 줄만 버리면 이어서 채점할 수 있다.
+                warnings.append(f"{path.name}의 마지막 줄({n}번째)이 깨져 있어 무시했습니다. 그 문항은 다시 채점합니다.")
+                break
+            # 중간 줄이 깨짐 = 파일이 망가짐. 멈춘다.
+            raise
+        try:
+            judgment = Judgment.from_dict(record)
+        except (TypeError, ValidationError):
+            raise EvalInputError(f"{path.name} {n}번째 줄: 채점 결과의 형식이 잘못되었습니다") from None
+        # 같은 qid로 다시 넣으면 값이 바뀌므로 "마지막 줄이 이긴다"가 자동으로 된다
+        judgments[judgment.qid] = judgment
+    return judgments, warnings
