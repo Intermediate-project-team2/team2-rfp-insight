@@ -1,6 +1,6 @@
 # RFP Insight API Contract
 
-Draft v2 · 2026-12-16 · 예시의 공고와 계정은 모두 가상입니다.
+Draft v5 · 2026-12-18 · 예시의 공고와 계정은 모두 가상입니다.
 
 ## 공통 규칙
 
@@ -16,7 +16,7 @@ Draft v2 · 2026-12-16 · 예시의 공고와 계정은 모두 가상입니다.
 | 6 | [POST /conversations/{conversation_id}/messages](#6-post-conversationsconversation_idmessages) | 질문 전송 (SSE) | M2 |
 | 7 | [GET /documents/{doc_id}/raw](#7-get-documentsdoc_idraw) | PDF 조회 | M2 |
 | 8 | [GET /conversations](#8-get-conversations) | conversation 목록 | M3 |
-| 9 | [GET /conversations/{conversation_id}/messages](#9-get-conversationsconversation_idmessages) | 지난 message 조회 | M3 |
+| 9 | [GET /conversations/{conversation_id}/messages](#9-get-conversationsconversation_idmessages) | 지난 message 조회 | M2 |
 | 10 | [GET /documents/{doc_id}/metadata](#10-get-documentsdoc_idmetadata) | 공고 metadata | M2 |
 | 11 | [GET /documents/{doc_id}/summary](#11-get-documentsdoc_idsummary) | 공고 summary | M2 |
 
@@ -29,6 +29,7 @@ Draft v2 · 2026-12-16 · 예시의 공고와 계정은 모두 가상입니다.
 | 인증 | `session` cookie. `/health`, `/auth/login` 외 모두 필수 | `Cookie: session=...` |
 | JSON key | snake_case | `message_id` |
 | 시각 | ISO 8601, KST | `2026-12-19T10:00:05+09:00` |
+| 날짜 | 시각을 모르는 값. `YYYY-MM-DD` | `2026-12-01` |
 | 금액 | 원 단위 Integer | `350000000` |
 | SSE | `data`는 한 줄 JSON. `:`로 시작하는 줄은 연결 유지용이므로 무시 | `data: {"step": "search", ...}`, `: ping` |
 
@@ -58,7 +59,7 @@ FastAPI의 기본 error 형식(`{"detail": ...}`)은 쓰지 않습니다. `Reque
 
 
 
-모든 endpoint에서 발생할 수 있는 error는 아래 2가지이며, 이후 endpoint별 Case에서는 6번([POST /conversations/{conversation_id}/messages](#6-post-conversationsconversation_idmessages))을 제외하고 생략합니다.
+모든 endpoint에서 발생할 수 있는 error는 아래 2가지이며, 이후 endpoint별 Case에서는 생략합니다. 다만 401을 받았을 때 화면 처리가 다른 3번([POST /auth/logout](#3-post-authlogout)), 4번([GET /auth/me](#4-get-authme))과 모든 경우를 적는 6번([POST /conversations/{conversation_id}/messages](#6-post-conversationsconversation_idmessages))에는 적습니다.
 
 **401 Unauthorized** (`/health`, `/auth/login` 제외)
 
@@ -217,12 +218,12 @@ sequenceDiagram
   actor User
   participant Web
   participant API as FastAPI
-  participant SQLite@{ "type": "database" }
+  participant PostgreSQL@{ "type": "database" }
   User->>Web: email, password 입력
   Web->>API: POST /auth/login
   activate API
-  API->>SQLite: consultant 조회
-  SQLite-->>API: consultant
+  API->>PostgreSQL: consultant 조회
+  PostgreSQL-->>API: consultant
   alt 일치
     API->>API: id, 발급 시각을<br/>secret key로 서명
     API-->>Web: 200 OK + Set-Cookie: session=...
@@ -289,6 +290,17 @@ body 없음
 Set-Cookie: session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0
 ```
 
+**Case 2: cookie가 없거나 만료됨 (401 Unauthorized)**
+
+이미 logout된 상태입니다. Web은 실패로 표시하지 않고 login 화면으로 이동합니다.
+
+```json
+{
+  "code": "NOT_AUTHENTICATED",
+  "message": "로그인이 필요합니다."
+}
+```
+
 ### Sequence Diagram
 
 ```mermaid
@@ -304,7 +316,11 @@ sequenceDiagram
   participant API as FastAPI
   User->>Web: logout 클릭
   Web->>API: POST /auth/logout
-  API-->>Web: 204 No Content + cookie 삭제
+  alt 유효한 cookie
+    API-->>Web: 204 No Content + cookie 삭제
+  else cookie 없음, 위조, 만료
+    API-->>Web: 401 NOT_AUTHENTICATED
+  end
   Web-->>User: login 화면
 ```
 
@@ -422,10 +438,10 @@ sequenceDiagram
   actor User
   participant Web
   participant API as FastAPI
-  participant SQLite@{ "type": "database" }
+  participant PostgreSQL@{ "type": "database" }
   User->>Web: 새 채팅에서 첫 질문 입력
   Web->>API: POST /conversations
-  API->>SQLite: conversation 저장
+  API->>PostgreSQL: conversation 저장
   API-->>Web: 201 conversation_id: c_7
   Web->>API: POST /conversations/c_7/messages
 ```
@@ -789,7 +805,7 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
 }
 ```
 
-**Case 12: tool 호출 한도(6회) 도달**
+**Case 12: tool 호출 한도 도달**
 
 ```json
 {
@@ -803,7 +819,7 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
 }
 ```
 
-**Case 13: citation 검사 2회 실패**
+**Case 13: citation 검사 실패**
 
 ```json
 {
@@ -900,7 +916,7 @@ sequenceDiagram
   participant Web
   participant API as FastAPI
   participant Agent as LangGraph
-  participant SQLite@{ "type": "database" }
+  participant PostgreSQL@{ "type": "database" }
   User->>Web: 질문 입력
   Web->>API: POST /conversations/c_7/messages
   activate API
@@ -908,7 +924,7 @@ sequenceDiagram
     API-->>Web: 401, 404, 409, 422, 500 JSON
     Web-->>User: error message 표시
   else stream 시작
-    API->>SQLite: user message 저장
+    API->>PostgreSQL: user message 저장
     API-->>Web: event: accepted (user message)
     API->>Agent: run (thread_id = c_7)
     loop node 또는 tool이 바뀔 때마다
@@ -918,17 +934,17 @@ sequenceDiagram
     end
     alt answer
       Agent-->>API: verify를 통과한 답변, citations
-      API->>SQLite: assistant message 저장
+      API->>PostgreSQL: assistant message 저장
       API-->>Web: event: result (answer)
       Web-->>User: 답변과 [1] 표시
     else clarification
       Agent-->>API: interrupt (question, options)
-      API->>SQLite: assistant message 저장
+      API->>PostgreSQL: assistant message 저장
       API-->>Web: event: result (clarification)
       Web-->>User: 질문과 options button 표시
     else abstain
       Agent-->>API: abstain
-      API->>SQLite: assistant message 저장
+      API->>PostgreSQL: assistant message 저장
       API-->>Web: event: result (abstain)
       Web-->>User: 안내 문구 표시
     else 답변 생성 실패
@@ -939,7 +955,7 @@ sequenceDiagram
       Web--xAPI: disconnect
       Note over API,Agent: run은 끝까지 실행
       Agent-->>API: 답변, citations
-      API->>SQLite: assistant message 저장
+      API->>PostgreSQL: assistant message 저장
     end
   end
   deactivate API
@@ -959,16 +975,16 @@ sequenceDiagram
   participant Web
   participant API as FastAPI
   participant Agent as LangGraph
-  participant SQLite@{ "type": "database" }
+  participant PostgreSQL@{ "type": "database" }
   User->>Web: 질문 재시도
   Web->>API: POST /conversations/c_7/messages<br/>같은 content
-  API->>SQLite: 마지막 message 조회
-  SQLite-->>API: m_125 (답변 없는 질문, 같은 content)
-  Note over API,SQLite: 새로 저장하지 않고 m_125를 재사용
+  API->>PostgreSQL: 마지막 message 조회
+  PostgreSQL-->>API: m_125 (답변 없는 질문, 같은 content)
+  Note over API,PostgreSQL: 새로 저장하지 않고 m_125를 재사용
   API-->>Web: event: accepted (m_125)
   API->>Agent: 다시 실행
   Agent-->>API: 답변, citations
-  API->>SQLite: assistant message 저장
+  API->>PostgreSQL: assistant message 저장
   API-->>Web: event: result (answer)
   Web-->>User: 답변과 [1] 표시
 ```
@@ -1141,11 +1157,11 @@ sequenceDiagram
   actor User
   participant Web
   participant API as FastAPI
-  participant SQLite@{ "type": "database" }
+  participant PostgreSQL@{ "type": "database" }
   User->>Web: 채팅 화면 접속
   Web->>API: GET /conversations
-  API->>SQLite: 내 conversation 조회
-  SQLite-->>API: 최대 50개
+  API->>PostgreSQL: 내 conversation 조회
+  PostgreSQL-->>API: 최대 50개
   API-->>Web: 200 OK
   Web-->>User: sidebar에 표시
 ```
@@ -1375,18 +1391,18 @@ sequenceDiagram
   actor User
   participant Web
   participant API as FastAPI
-  participant SQLite@{ "type": "database" }
+  participant PostgreSQL@{ "type": "database" }
   User->>Web: sidebar에서 conversation 선택
   Web->>API: GET /conversations/c_7/messages
-  API->>SQLite: 최신 message 조회
-  SQLite-->>API: messages
+  API->>PostgreSQL: 최신 message 조회
+  PostgreSQL-->>API: messages
   API-->>Web: 200 m_85 ~ m_104, has_more: true
   Web-->>User: 최신 message 표시
   loop has_more가 true인 동안
     User->>Web: 맨 위로 scroll
     Web->>API: GET /conversations/c_7/messages?before=m_85
-    API->>SQLite: before보다 오래된 message 조회
-    SQLite-->>API: messages
+    API->>PostgreSQL: before보다 오래된 message 조회
+    PostgreSQL-->>API: messages
     API-->>Web: 200 m_65 ~ m_84, has_more
     Web-->>User: 목록 위에 추가
   end
@@ -1405,15 +1421,15 @@ sequenceDiagram
   actor User
   participant Web
   participant API as FastAPI
-  participant SQLite@{ "type": "database" }
+  participant PostgreSQL@{ "type": "database" }
   User->>Web: 답변을 기다리다 새로고침
-  Note over API,SQLite: run은 끝까지 실행
+  Note over API,PostgreSQL: run은 끝까지 실행
   loop is_answering이 true인 동안
     Web->>API: GET /conversations/c_7/messages
     API-->>Web: 200 is_answering: true
     Web-->>User: 답변 생성 중 표시
   end
-  Note over API,SQLite: run 종료
+  Note over API,PostgreSQL: run 종료
   Web->>API: GET /conversations/c_7/messages
   API-->>Web: 200 is_answering: false
   alt 마지막이 답변 (성공)
@@ -1450,8 +1466,8 @@ sequenceDiagram
 | title | 사업명 | String | ❌ | 스마트 가로등 통합관제 |
 | organization | 발주기관 | String | ❌ | 가온시청 |
 | budget | 사업 금액(원). 0, 1 같은 무효값은 null | Integer | ⭕ | 350000000 |
-| published_at | 공개 시각 | String | ❌ | 2026-12-01T09:30:00+09:00 |
-| deadline_at | 입찰 마감 시각 | String | ⭕ | 2027-01-05T17:00:00+09:00 |
+| published_at | 공고일. 시각 없이 날짜만 | String | ⭕ | 2026-12-01 |
+| deadline_at | 입찰 마감 시각. 원문에 날짜만 있으면 `YYYY-MM-DD` | String | ⭕ | 2027-01-05T17:00:00+09:00 |
 
 **Case 1: 성공 (200 OK)**
 
@@ -1462,12 +1478,26 @@ sequenceDiagram
   "title": "스마트 가로등 통합관제",
   "organization": "가온시청",
   "budget": 350000000,
-  "published_at": "2026-12-01T09:30:00+09:00",
+  "published_at": "2026-12-01",
   "deadline_at": "2027-01-05T17:00:00+09:00"
 }
 ```
 
-**Case 2: 일부 값이 없는 공고 (200 OK)**
+**Case 2: 마감 시각을 모르는 공고 (200 OK)** 원문에 날짜만 있으면 `deadline_at`도 날짜만 보냅니다.
+
+```json
+{
+  "doc_id": "R031",
+  "notice_number": "20261203456",
+  "title": "스마트 가로등 유지보수",
+  "organization": "가온시청",
+  "budget": 120000000,
+  "published_at": "2026-12-03",
+  "deadline_at": "2027-01-07"
+}
+```
+
+**Case 3: 일부 값이 없는 공고 (200 OK)**
 
 ```json
 {
@@ -1476,12 +1506,12 @@ sequenceDiagram
   "title": "학사정보시스템 고도화",
   "organization": "나래대학교",
   "budget": null,
-  "published_at": "2026-12-03T00:00:00+09:00",
+  "published_at": null,
   "deadline_at": null
 }
 ```
 
-**Case 3: 공고 없음 (404 Not Found)**
+**Case 4: 공고 없음 (404 Not Found)**
 
 ```json
 {
@@ -1503,11 +1533,11 @@ sequenceDiagram
   actor User
   participant Web
   participant API as FastAPI
-  participant SQLite@{ "type": "database" }
+  participant PostgreSQL@{ "type": "database" }
   User->>Web: 공고 화면 열기
   Web->>API: GET /documents/R023/metadata
-  API->>SQLite: metadata 조회
-  SQLite-->>API: metadata
+  API->>PostgreSQL: metadata 조회
+  PostgreSQL-->>API: metadata
   API-->>Web: 200 OK
   Web-->>User: 공고 기본 정보 표시
 ```
@@ -1614,20 +1644,20 @@ sequenceDiagram
   actor User
   participant Web
   participant API as FastAPI
-  participant SQLite@{ "type": "database" }
+  participant PostgreSQL@{ "type": "database" }
   User->>Web: 공고 화면 열기
   par metadata
     Web->>API: GET /documents/R023/metadata
     API-->>Web: 200 OK
   and summary
     Web->>API: GET /documents/R023/summary
-    API->>SQLite: summary 조회
+    API->>PostgreSQL: summary 조회
     alt summary 있음
-      SQLite-->>API: items
+      PostgreSQL-->>API: items
       API-->>Web: 200 OK
       Web-->>User: 왼쪽 summary, 오른쪽 PDF
     else summary 없음
-      SQLite-->>API: 없음
+      PostgreSQL-->>API: 없음
       API-->>Web: 404 SUMMARY_NOT_FOUND
       Web-->>User: metadata와 PDF만 표시
     end
@@ -1659,11 +1689,11 @@ Frontend에 추가로 필요한 작업입니다.
 ### 배포
 
 - [ ] cookie: FE와 BE를 같은 출처로 연결(`/api`). HTTPS를 쓰면 `Secure` 추가
+- [ ] cookie 서명 key: 서버의 `.env`에 개발 PC와 다른 `RFP_SESSION_SECRET`을 새로 만들어 설정
 - [ ] SSE buffering: FastAPI 0.135.0 이상의 `EventSourceResponse` 사용 (`X-Accel-Buffering: no`, 15초 간격 `: ping` 자동 전송)
 
 ### RAG
 
-- [ ] `doc_id` 형식 확정 (예: `R023`)
-- [ ] `doc_id`로 PDF 파일을 찾는 규칙 확정
+- [x] `doc_id` 형식: `R023`. 데이터 파트의 `023`에 적재할 때 한 번만 `R`을 붙임
 - [ ] chunk와 summary의 `page`는 화면에 표시하는 PDF의 page 번호(1부터)로 저장
 - [ ] `budget`의 VAT 포함 기준 확정

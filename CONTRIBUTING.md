@@ -5,25 +5,31 @@
 - Organization: `Intermediate-project-team2`
 - AI Repository: `team2-rfp-insight` (Public)
 - 팀원 6명
-- 시나리오 B(API 기반 RAG)를 먼저 구현하고 시나리오 A(GCP 모델 실행 기반)로 확장한다.
-- 패키지 관리 도구는 pip로 통일한다. Python 3.12와 개인별 `.venv`를 사용한다. 모델 관련 라이브러리는 별도 확정한다.
 
 ## 2. Branch 전략
 
-| Branch | 목적 |
-|---|---|
-| `main` | 검증된 코드 및 마일스톤 결과물 관리 |
-| `develop` | 기능 통합 및 테스트(Default Branch) |
-| 작업 Branch | 최신 develop에서 분기하여 작업별 개발 |
+| Branch | 구분 | 목적 |
+|---|---|---|
+| `main` | 프로젝트 종료 후 default | 검증된 코드 및 마일스톤 결과물 관리 |
+| `develop` | 프로젝트 중 default | 기능 통합 및 테스트(Default Branch) |
+| 작업 branch | | 최신 develop에서 분기하여 작업별 개발 |
+
+**참고사항**
 
 - 프로젝트 개발 기간에는 `develop`을 Default Branch로 설정한다.
 - `main`, `develop`에 직접 Push하지 않는다. Force push 및 삭제를 금지한다.
+- 병합된 작업 branch는 삭제한다. main과 develop은 삭제하지 않는다.
+- 일반 작업 PR의 base는 `develop`으로 지정한다.
+- 마일스톤별로 테스트로 검증된 코드를 main에 병합하고 VM에서 운영 테스트를 진행한다. 
+- 프로젝트 종료 후 default branch를 main으로 변경한다.
+
+```mermaid
+flowchart LR
+    A[Task Branch] -->|Merge commit| B[develop]
+    B -->|Squash merge| C[main]
+```
 - 작업 Branch → develop: PR 및 Merge commit(Create a merge commit)
 - develop → main: 통합 테스트 후 PR 및 Squash merge(Squash and merge)
-- 주로 개발하는 develop에는 작업별 개별 커밋과 병합 이력을 보존하고, main에는 검증된 결과를 통합 커밋으로 반영한다.
-- 병합된 작업 Branch는 삭제한다. main과 develop은 삭제하지 않는다.
-- 일반 작업 PR의 base는 `develop`으로 지정한다.
-- 프로젝트 종료 시 최종 검증을 거쳐 develop의 변경 사항을 main에 병합하고 Default Branch를 main으로 변경한다.
 
 ## 3. Commit Convention
 
@@ -47,26 +53,24 @@
 - 기본: `type/task-name`
 - Issue 번호 선택 사용: `type/12-task-name`
 - Commit Type 8개를 동일하게 사용한다. 신규 기능은 `feat/`로 시작한다.
-- 영어 소문자, 하이픈으로 단어 구분, 공백 금지
-- 팀원별이 아닌 작업별로 생성한다.
-
-예: `feat/pdf-parser`, `feat/agent-tools`, `fix/retrieval-error`, `docs/collaboration-guide`
+- kebab-case로 작명한다. 
+    - 예: `feat/pdf-parser`, `feat/agent-tools`, `fix/retrieval-error`, `docs/collaboration-guide`
+    - 영어 소문자, 하이픈으로 단어 구분, 공백 금지
+- 브랜치는 팀원별이 아닌 **작업별로 생성**한다.
 
 ## 5. Pull Request Convention
 
 - 제목은 Commit Convention과 동일하게 작성한다.
-- 일반 작업 PR은 base: develop, compare: 작업 Branch로 설정되었는지 확인한다.
-- PR 양식에 작업 목적, 주요 변경 사항, 테스트 방법 및 결과, 실행 환경 및 의존성 변경, 관련 Issue, 리뷰 요청 사항 및 체크리스트를 작성한다.
+- 일반 작업 PR은 `base: develop`, `compare: 작업 Branch`로 설정되었는지 확인한다.
+- PR 양식의 모든 항목을 작성한다.
 - 테스트하지 않았다면 미실행 사실과 이유를 명시한다. 해당 없는 항목은 해당 없음으로 표시한다.
-- PR 작성자가 관련 팀원에게 직접 리뷰를 요청하거나 팀 채팅을 통해 PR을 알린다.
-- `develop` 및 `main` 대상 PR은 PR 작성자 외 팀원 최소 1명의 승인이 필요하다. 보호 Ruleset의 필수 승인 인원은 1명으로 운영한다.
+- **PR 작성자가 관련 팀원에게 직접 리뷰를 요청**하거나 팀 채팅을 통해 PR을 알린다.
+- `develop` 및 `main` 대상 PR은 PR 작성자 외 **팀원 최소 1명의 승인**이 필요하다. 보호 Ruleset의 필수 승인 인원은 1명으로 운영한다.
 - 승인 후 검토 대상 변경 내용이 달라지면 기존 승인이 무효화되어 재승인이 필요하다.
 - 미해결 리뷰 대화를 해결한 후 병합한다.
 - 미귀속 Copilot PR에는 추가 승인 1명이 필요하다.
 - 조건 충족 후 모든 팀원이 Merge할 수 있다(PR 작성자도 가능).
 - 관리자에게도 동일한 보호 규칙을 적용한다(우회 권한 없음).
-- 작업 Branch → develop PR은 Create a merge commit으로 병합하여 개별 커밋을 유지한다.
-- develop → main PR은 Squash and merge로 병합하며, PR 제목을 통합 커밋 제목으로 사용한다.
 
 ## 6. 실제 작업 순서 (터미널 예시)
 
@@ -144,13 +148,11 @@ git branch -D feat/pdf-parser
 
 ## 7. 개발 환경 및 보안
 
-- pip를 사용하며, 실행 의존성은 `requirements.txt`, 개발·커널 의존성은 `requirements-dev.txt`로 공유한다.
 - 설치, 검증 및 JupyterHub 개인 커널 운영은 [개발환경 가이드](docs/development.md)를 따른다.
-- VM을 함께 사용하더라도 개인 Linux 계정 아래 독립적인 Git 작업 폴더와 가상환경을 사용하도록 권장한다.
 - 패키지, 모델, 환경변수가 변경되면 PR에 변경 사항을 명시한다.
 - Public Repository이므로 API Key, 비밀번호, SSH 개인키, 개인정보, 비공개 RFP 원본을 커밋하지 않는다.
 - 환경변수, 가상환경, 원본 데이터, 전처리 데이터, 벡터 인덱스, 모델 가중치 및 인증정보 관련 파일은 .gitignore 규칙에 따라 제외한다.
-- data 폴더는 .gitkeep을 통해 폴더 구조만 공유한다. 실제 데이터는 개인 PC 또는 GCP VM에서 별도로 관리한다.
+- data 폴더는 원칙적으로 .gitkeep을 통해 폴더 구조만 공유한다. 팀에서 공개하기로 합의한 V1 평가 질문 JSON과 설명 문서(README)는 `data/evaluation/v1/`에서 예외적으로 공유한다. 그 외 실제 데이터는 개인 PC 또는 GCP VM에서 별도로 관리한다.
 - Python 코드, 설정 파일 및 Jupyter Notebook의 실행 결과에 민감정보가 포함되지 않도록 주의한다.
 - .gitignore는 이미 추적 중인 파일이나 소스 코드 내부에 작성된 민감정보를 보호하지 못하므로 커밋 전에 반드시 변경 파일과 내용을 확인한다.
 
