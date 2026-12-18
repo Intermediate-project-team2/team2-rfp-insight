@@ -7,12 +7,19 @@ from pathlib import Path
 
 from evaluation.generation.schema import Answer, Context, Question, Verdict
 
+# 이 파일은 tests/ 안에 있으므로 한 단계 위가 저장소 폴더다
 REPO_ROOT = Path(__file__).resolve().parents[1]
+# 실제 V1 질문셋. GitHub에 공개된 파일이라 테스트에서 읽어도 된다
 V1_PATH = REPO_ROOT / "data" / "evaluation" / "v1" / "v1_questions_50.json"
 
 
 def make_question(**overrides) -> Question:
-    """지어낸 문항 하나. 바꾸고 싶은 필드만 넘긴다."""
+    """지어낸 문항 하나. 바꾸고 싶은 필드만 넘긴다.
+
+    예: make_question(key_facts=("a", "b"), min_key_facts=1)
+    """
+    # 질문셋 JSON과 같은 모양의 dict를 만들고 Question.from_dict로 바꾼다
+    # (그래서 from_dict도 함께 검사된다)
     raw = {
         "qid": "T-F-01",
         "version": "V1",
@@ -32,6 +39,7 @@ def make_question(**overrides) -> Question:
         "evidence": [],
         "absence_check": None,
     }
+    # 넘겨받은 tuple은 JSON처럼 list로 바꿔서 덮어쓴다
     raw.update({k: list(v) if isinstance(v, tuple) else v for k, v in overrides.items()})
     return Question.from_dict(raw)
 
