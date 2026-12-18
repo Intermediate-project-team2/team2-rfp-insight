@@ -58,6 +58,7 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 | `RFP_LOG_LEVEL` | `INFO` | 서버 log 수준. uvicorn의 접속 log에는 적용되지 않음 |
 | `RFP_DATA_DIR` | `data` | 이 PC의 데이터 폴더. 컨테이너의 `/app/data`에 읽기 전용으로 연결 |
 | `RFP_CONFIG_FILE` | `configs/baseline.toml` | 읽을 설정 파일(`top_k` 등). 저장소 기준 상대경로만 사용 |
+| `RFP_SESSION_SECRET` | 없음 (필수) | login cookie의 서명 key. 32자 이상. PC와 서버마다 따로 만듦 |
 
 값을 바꾼 뒤에는 `docker compose up -d --wait`를 다시 실행해야 적용됩니다.
 
@@ -65,12 +66,68 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 - `POSTGRES_*`는 DB volume을 처음 만들 때만 적용됩니다. 이미 실행한 적이 있으면 `docker compose down -v`로 **DB 데이터를 지운 뒤** 다시 실행해야 합니다.
 - `.env`의 `RFP_DATABASE_URL`은 Docker 없이 서버를 실행할 때만 쓰입니다. Docker의 `api`는 위 값으로 만든 주소를 씁니다.
 - `RFP_DATA_DIR`의 폴더가 없으면 `api`가 시작하지 않습니다.
+- `RFP_SESSION_SECRET`은 기본값이 없습니다. `.env`에 없으면 `docker compose down`, `logs`를 포함한 모든 `docker compose` 명령이 설정 안내를 표시하고 실행되지 않습니다. 아래 명령으로 만든 값을 `.env`에 넣습니다.
+
+  ```bash
+  python -c "import secrets; print(secrets.token_urlsafe(32))"
+  ```
 
 DB 테스트는 `RFP_DATABASE_URL` 환경변수가 있을 때만 실행하고, 없으면 건너뜁니다.
 
 ```bash
 RFP_DATABASE_URL=postgresql+psycopg://rfp:rfp@localhost:5432/rfp_insight python -m pytest
 ```
+
+- 테스트는 지정한 DB가 아니라 이름 뒤에 `_test`를 붙인 DB(`rfp_insight_test`)에서 실행합니다. 테스트를 시작할 때마다 이 DB를 지우고 새로 만들며, 개발 DB의 데이터는 건드리지 않습니다.
+- `RFP_SESSION_SECRET`은 테스트가 정해진 값을 쓰므로 따로 설정하지 않아도 됩니다.
+
+## 계정 등록
+
+회원가입 API는 없습니다. 실행 중인 `api` 컨테이너에서 계정을 등록합니다. 비밀번호는 화면에 표시되지 않게 두 번 입력받고, 8자 이상이어야 합니다.
+
+```bash
+docker compose exec api python -m src add-consultant --email consultant1@example.com --name 김입찰
+```
+
+- email은 앞뒤 공백을 지우고 소문자로 저장합니다. 대소문자만 다른 email은 이미 등록된 것으로 봅니다.
+- script에서 실행할 때는 비밀번호를 표준 입력 한 줄로 넘깁니다: `echo "$PASSWORD" | docker compose exec -T api python -m src add-consultant ...`
+- Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`에 등록합니다.
+
+## DB 구조 버전
+
+테이블 구조는 [Alembic](https://alembic.sqlalchemy.org/) revision으로 관리합니다. `api`가 시작할 때 `upgrade head`를 실행하므로, `git pull` 뒤 `docker compose up`만 해도 DB가 최신 구조가 됩니다.
+
+| 테이블 | 관리 | 버전 기록 |
+| --- | --- | --- |
+| `consultants`, `conversations` 등 앱 테이블 | `src/db/migrations/versions/`의 revision | `alembic_version` |
+| `checkpoints` 등 LangGraph 테이블(3단계) | `AsyncPostgresSaver.setup()` | `checkpoint_migrations` |
+
+**테이블을 바꿀 때**
+
+1. `src/db/models.py`를 고칩니다.
+2. 로컬 DB를 최신으로 맞춘 상태에서 revision을 만듭니다. 번호는 4자리 순번입니다.
+
+   ```bash
+   alembic revision --autogenerate --rev-id 0003 -m "add_documents"   # 0003_add_documents.py
+   ```
+
+3. 만들어진 파일을 반드시 읽고 고칩니다. 컬럼 이름 변경은 "삭제 + 추가"로 만들어지므로 `op.alter_column`으로 바꿉니다. `downgrade`도 확인합니다.
+4. revision 파일은 `models.py`를 import하지 않고 `op.create_table` 등을 직접 씁니다. model이 나중에 바뀌어도 옛 revision의 결과가 달라지지 않게 하기 위함입니다.
+5. `models.py`와 revision은 같은 PR에 넣습니다. `tests/test_migrations.py`가 둘의 차이와 head 개수를 검사합니다.
+
+**지킬 것**
+
+- develop에 병합된 revision은 고치지 않습니다. 바꿀 것이 있으면 새 revision을 만듭니다.
+- PR을 연 동안 다른 revision이 develop에 병합되면, rebase한 뒤 번호와 `down_revision`을 다시 맞춥니다. 맞추지 않으면 head가 2개가 되어 테스트가 실패합니다.
+- 다른 branch로 바꿨는데 DB가 코드보다 최신이면 `api`가 시작하지 않고 log에 모르는 revision 번호를 표시합니다. 원래 branch에서 `alembic downgrade <돌아갈 revision>`을 실행하거나, `docker compose down -v`로 **DB 데이터를 지운 뒤** 다시 시작합니다.
+
+| 명령 | 용도 |
+| --- | --- |
+| `alembic upgrade head` | 수동 적용. 서버를 켤 때 자동으로 실행되므로 보통은 필요 없음 |
+| `alembic downgrade -1` | 한 단계 되돌리기 |
+| `alembic current`, `alembic history` | 현재 버전과 이력 확인 |
+
+`alembic` 명령은 저장소 루트의 `.venv`에서 실행하고, DB 주소는 서버와 같이 `.env`의 `RFP_DATABASE_URL`에서 읽습니다. Docker의 DB에 연결하려면 `RFP_DB_PORT`와 port가 같아야 합니다.
 
 ## PR 자동 점검
 
@@ -109,7 +166,7 @@ GCP 인증정보 또는 비공개 RFP 데이터 없이 실행합니다. Fork PR�
 `RFP_DATA_DIR`의 기본값은 저장소 루트 기준 `data`, `RFP_LOG_LEVEL`은 `INFO`입니다.
 `top_k` 같은 기능 설정은 `.env`가 아니라 `configs/`의 파일에 둡니다. 역할과 주의할 점은 [ARCHITECTURE.md 4절](ARCHITECTURE.md#4-서버-및-모델rag-설정-적용)을 참고합니다.
 로그 수준은 서버를 켤 때 적용합니다. `python -m src check`는 값이 올바른지만 검사합니다.
-`RFP_DATABASE_URL`은 서버를 켤 때만 필요하며 기본값이 없습니다. `python -m src check`는 DB 없이 실행합니다.
+`RFP_DATABASE_URL`, `RFP_SESSION_SECRET`은 서버를 켤 때만 필요하며 코드에 기본값이 없습니다. `python -m src check`는 DB 없이 실행합니다.
 
 다른 설정 파일은 `python -m src check --env-file <파일경로>`로 선택합니다.
 설정 파일을 읽어도 프로세스의 환경변수를 변경하지 않으며, 환경변수 치환은 수행하지 않습니다.

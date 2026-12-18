@@ -1674,6 +1674,7 @@ Frontend에 추가로 필요한 작업입니다.
 ### 배포
 
 - [ ] cookie: FE와 BE를 같은 출처로 연결(`/api`). HTTPS를 쓰면 `Secure` 추가
+- [ ] cookie 서명 key: 서버의 `.env`에 개발 PC와 다른 `RFP_SESSION_SECRET`을 새로 만들어 설정
 - [ ] SSE buffering: FastAPI 0.135.0 이상의 `EventSourceResponse` 사용 (`X-Accel-Buffering: no`, 15초 간격 `: ping` 자동 전송)
 
 ### RAG
