@@ -1,0 +1,63 @@
+name: rfp-insight
+
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:${RFP_API_PORT:-8080}:8080"
+    # 컨테이너끼리는 db:5432로 연결하므로 .env의 RFP_DATABASE_URL(localhost)은 쓰지 않는다.
+    environment:
+      RFP_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-rfp}:${POSTGRES_PASSWORD:-rfp}@db:5432/${POSTGRES_DB:-rfp_insight}
+      RFP_LOG_LEVEL: ${RFP_LOG_LEVEL:-INFO}
+      # 컨테이너에는 configs/만 복사되므로 저장소 기준 상대경로(configs/...)만 쓴다.
+      RFP_CONFIG_FILE: ${RFP_CONFIG_FILE:-configs/baseline.toml}
+      # login cookie의 서명 key. 기본값이 없으므로 .env에 없으면 docker compose 명령이 실행되지 않는다.
+      RFP_SESSION_SECRET: ${RFP_SESSION_SECRET:?.env에 RFP_SESSION_SECRET을 설정하세요 (.env.example 참고)}
+    # RFP_DATA_DIR은 이 PC의 경로이므로 환경변수로 넘기지 않고 폴더를 연결한다. 컨테이너에서는 항상 /app/data다.
+    volumes:
+      - type: bind
+        source: ${RFP_DATA_DIR:-data}
+        target: /app/data
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/health')"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+    # docker compose watch: src, configs를 고치면 서버를 다시 시작하고, requirements.txt를 고치면 다시 build한다.
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./src
+          target: /app/src
+        - action: sync+restart
+          path: ./configs
+          target: /app/configs
+        - action: rebuild
+          path: requirements.txt
+
+  db:
+    image: pgvector/pgvector:0.8.7-pg17
+    ports:
+      - "127.0.0.1:${RFP_DB_PORT:-5432}:5432"
+    # 기본값은 로컬 전용이다. 배포할 때는 .env에서 바꾼다. volume을 처음 만들 때만 적용된다.
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rfp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rfp}
+      POSTGRES_DB: ${POSTGRES_DB:-rfp_insight}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # 초기화 중인 임시 서버는 TCP를 열지 않으므로 -h로 구분한다.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
