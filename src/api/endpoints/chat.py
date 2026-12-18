@@ -1,24 +1,27 @@
-"""conversation과 message. 지금은 mock이라 무엇을 보내도 같은 응답을 반환한다."""
+"""conversation과 message. conversation 생성 외에는 아직 mock이라 무엇을 보내도 같은 응답을 반환한다."""
 
 import asyncio
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from src.api import mock_responses
+from src.api.deps import ChatServiceDep, CurrentConsultantId, current_consultant_id
 from src.schemas.chat import ConversationCreated, ConversationList, MessageList, MessageRequest
+from src.utils.ids import format_conversation_id
 
 # 한꺼번에 보내면 Frontend가 진행 문구와 stream 읽기를 확인할 수 없다.
 MOCK_EVENT_INTERVAL_SECONDS = 0.3
 
-router = APIRouter(prefix="/conversations", tags=["chat"])
+router = APIRouter(prefix="/conversations", tags=["chat"], dependencies=[Depends(current_consultant_id)])
 
 
 @router.post("", status_code=201)
-async def create_conversation() -> ConversationCreated:
-    return mock_responses.CONVERSATION_CREATED
+async def create_conversation(consultant_id: CurrentConsultantId, chat: ChatServiceDep) -> ConversationCreated:
+    conversation_id = await chat.create_conversation(consultant_id)
+    return ConversationCreated(conversation_id=format_conversation_id(conversation_id))
 
 
 @router.get("")

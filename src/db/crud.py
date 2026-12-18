@@ -3,7 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.db.models import Consultant
+from src.db.models import Consultant, Conversation
 
 
 async def get_consultant(session: AsyncSession, consultant_id: int) -> Consultant | None:
@@ -20,3 +20,9 @@ async def add_consultant(session: AsyncSession, email: str, name: str, password_
     await session.flush()
     return consultant
 
+
+async def add_conversation(session: AsyncSession, consultant_id: int) -> Conversation:
+    conversation = Conversation(consultant_id=consultant_id)
+    session.add(conversation)
+    await session.flush()
+    return conversation

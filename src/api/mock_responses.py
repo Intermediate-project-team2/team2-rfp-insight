@@ -7,7 +7,6 @@ from pathlib import Path
 
 from src.schemas.chat import (
     Citation,
-    ConversationCreated,
     ConversationList,
     ConversationSummary,
     Message,
@@ -15,8 +14,6 @@ from src.schemas.chat import (
     Status,
 )
 from src.schemas.documents import DocumentMetadata, DocumentSummary, SummaryItem
-
-CONVERSATION_CREATED = ConversationCreated(conversation_id="c_7")
 
 CONVERSATIONS = ConversationList(
     conversations=[

@@ -29,10 +29,17 @@ def login_days_ago(client: TestClient, days: int, monkeypatch) -> None:
     [
         ("GET", "/api/auth/me"),
         ("POST", "/api/auth/logout"),
+        ("POST", "/api/conversations"),
+        ("GET", "/api/conversations"),
+        ("POST", "/api/conversations/c_7/messages"),
+        ("GET", "/api/conversations/c_7/messages"),
+        ("GET", "/api/documents/R023/raw"),
+        ("GET", "/api/documents/R023/metadata"),
+        ("GET", "/api/documents/R023/summary"),
     ],
 )
 def test_endpoints_need_session_cookie(method, path):
-    # TC-AUTH-04 1번
+    # TC-AUTH-04 4번. 아직 mock인 endpoint도 login을 확인한다.
     response = TestClient(create_app()).request(method, path, json={"content": "안녕"})
     assert response.status_code == 401
     assert response.json() == NOT_AUTHENTICATED

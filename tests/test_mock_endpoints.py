@@ -1,4 +1,7 @@
-"""모든 endpoint의 mock 응답(docs/BACKLOG.md 1단계). 기대값은 docs/API.md의 예시를 읽어 쓴다."""
+"""아직 mock인 endpoint의 응답(docs/BACKLOG.md 1단계). 기대값은 docs/API.md의 예시를 읽어 쓴다.
+
+login 확인은 dependency_overrides로 통과시켜 DB 없이 실행한다. 실제로 구현한 endpoint는 여기서 지운다.
+"""
 
 import json
 import re
@@ -7,6 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from src.api.deps import current_consultant_id
 from src.main import create_app
 
 API_MD = (Path(__file__).resolve().parents[1] / "docs" / "API.md").read_text(encoding="utf-8")
@@ -26,13 +30,14 @@ def parse_events(text: str) -> list[tuple[str, dict]]:
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setattr("src.api.endpoints.chat.MOCK_EVENT_INTERVAL_SECONDS", 0)
-    return TestClient(create_app())
+    app = create_app()
+    app.dependency_overrides[current_consultant_id] = lambda: 1
+    return TestClient(app)
 
 
 @pytest.mark.parametrize(
     ("number", "case", "method", "path", "body", "status"),
     [
-        (5, "**Case 1", "POST", "/api/conversations", None, 201),
         (8, "**Case 1", "GET", "/api/conversations", None, 200),
         # Case 1은 has_more가 true라서 mock으로 쓰면 이전 page 요청이 끝나지 않는다.
         (9, "**Case 2", "GET", "/api/conversations/c_7/messages", None, 200),

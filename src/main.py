@@ -11,6 +11,7 @@ from src.config import ConfigurationError, load_settings
 from src.db.database import check_connection, create_engine, create_session_factory
 from src.db.migrate import upgrade_to_head
 from src.exceptions import register_exception_handlers
+from src.services.chat_service import ChatService
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await upgrade_to_head(engine)
         # 설정은 여기서 한 번만 읽는다. 이후 코드는 app.state.settings에서 필요한 값만 인자로 받는다.
         app.state.settings = settings
-        app.state.session_factory = create_session_factory(engine)
+        session_factory = create_session_factory(engine)
+        app.state.session_factory = session_factory
+        app.state.chat_service = ChatService(session_factory)
         yield
     finally:
         await engine.dispose()
