@@ -1,24 +1,25 @@
-"""Run with python -m src check from the repository root."""
+"""Run with python -m src check from the repository root.
+
+계정 등록: python -m src add-consultant --email consultant1@example.com --name 김입찰
+"""
 
 import argparse
+import asyncio
+import getpass
 import sys
 from pathlib import Path
 
+from sqlalchemy.exc import OperationalError
+
 from .config import ConfigurationError, load_settings
+from .db.database import create_engine, create_session_factory
+from .db.migrate import upgrade_to_head
+from .services.auth_service import AuthService, DuplicateEmailError, InvalidPasswordError
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="RFP Insight 로컬 환경 점검 (외부 API 호출 없음)")
-    commands = parser.add_subparsers(dest="command", required=True)
-    check = commands.add_parser("check", help="Python 버전과 로컬 설정 확인")
-    check.add_argument("--env-file", type=Path, help="선택할 환경변수 파일 경로")
-    args = parser.parse_args(argv)
-
-    if sys.version_info[:2] != (3, 12):
-        print("FAIL: Python 3.12 가상환경에서 실행하세요.", file=sys.stderr)
-        return 1
+def check(env_file: Path | None) -> int:
     try:
-        settings = load_settings(args.env_file)
+        settings = load_settings(env_file)
         if not settings.data_dir.is_dir():
             raise ConfigurationError("RFP_DATA_DIR에 해당하는 디렉터리가 없습니다.")
     except (ConfigurationError, OSError, ValueError):
@@ -29,6 +30,73 @@ def main(argv: list[str] | None = None) -> int:
     print("OK: Python 3.12 / 로컬 설정 / 설정 파일 / 데이터 디렉터리")
     print("외부 API 및 모델 연결: 검증 대상 아님")
     return 0
+
+
+def read_password() -> str | None:
+    """화면에서 실행하면 두 번 입력받고, 아니면 표준 입력 한 줄을 읽는다. 다르게 입력하면 None."""
+    if not sys.stdin.isatty():
+        return sys.stdin.readline().rstrip("\r\n")
+    password = getpass.getpass("비밀번호: ")
+    return password if getpass.getpass("비밀번호 확인: ") == password else None
+
+
+async def register(database_url: str, email: str, name: str, password: str) -> tuple[int, str]:
+    # 서버와 같은 순서로 DB 구조를 최신으로 맞춘 뒤 등록한다.
+    engine = create_engine(database_url)
+    try:
+        await upgrade_to_head(engine)
+        async with create_session_factory(engine)() as session:
+            consultant = await AuthService(session).add_consultant(email, name, password)
+            return consultant.id, consultant.email
+    finally:
+        await engine.dispose()
+
+
+def add_consultant(email: str, name: str, env_file: Path | None) -> int:
+    if "@" not in email or not name.strip():
+        print("FAIL: email과 이름을 확인하세요.", file=sys.stderr)
+        return 1
+    password = read_password()
+    if password is None:
+        print("FAIL: 두 비밀번호가 다릅니다.", file=sys.stderr)
+        return 1
+    try:
+        settings = load_settings(env_file)
+    except ConfigurationError:
+        print("FAIL: 로컬 설정을 확인하세요 (환경파일, RFP_LOG_LEVEL, RFP_CONFIG_FILE과 설정 파일).", file=sys.stderr)
+        return 1
+    if settings.database_url is None:
+        print("FAIL: RFP_DATABASE_URL이 없습니다. .env.example을 참고해 설정하세요.", file=sys.stderr)
+        return 1
+    try:
+        consultant_id, saved_email = asyncio.run(register(settings.database_url, email, name, password))
+    except (DuplicateEmailError, InvalidPasswordError) as error:
+        print(f"FAIL: {error}", file=sys.stderr)
+        return 1
+    except (OperationalError, OSError):
+        print("FAIL: DB에 연결할 수 없습니다 (RFP_DATABASE_URL 확인).", file=sys.stderr)
+        return 1
+    print(f"OK: consultant_id={consultant_id} {saved_email} 등록")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="RFP Insight 로컬 환경 점검 (외부 API 호출 없음)")
+    commands = parser.add_subparsers(dest="command", required=True)
+    check_parser = commands.add_parser("check", help="Python 버전과 로컬 설정 확인")
+    check_parser.add_argument("--env-file", type=Path, help="선택할 환경변수 파일 경로")
+    add_parser = commands.add_parser("add-consultant", help="login할 consultant 계정 등록. 비밀번호는 실행 후 입력")
+    add_parser.add_argument("--email", required=True)
+    add_parser.add_argument("--name", required=True)
+    add_parser.add_argument("--env-file", type=Path, help="선택할 환경변수 파일 경로")
+    args = parser.parse_args(argv)
+
+    if sys.version_info[:2] != (3, 12):
+        print("FAIL: Python 3.12 가상환경에서 실행하세요.", file=sys.stderr)
+        return 1
+    if args.command == "add-consultant":
+        return add_consultant(args.email, args.name, args.env_file)
+    return check(args.env_file)
 
 
 if __name__ == "__main__":
