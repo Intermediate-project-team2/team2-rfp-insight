@@ -5,6 +5,7 @@ import json
 import pytest
 
 from evaluation.generation.files import (
+    spent_judge_cost,
     append_jsonl,
     load_answers,
     load_judgments,
@@ -299,3 +300,35 @@ def test_load_answers_context_text_must_be_string(tmp_path):
                        [answer_line(contexts=[{"chunk_id": None, "doc_id": "D001", "text": None}])])
     with pytest.raises(EvalInputError, match="1번째 줄"):
         load_answers(path, QS)
+
+
+# --- 검토 3(Task 10 뒤)에서 찾은 문제 ---
+
+def test_load_run_info_rejects_non_iso_created_at(tmp_path):
+    # compare가 날짜순으로 기준 실행을 정하므로, 날짜 형식이 섞이면 판정이 조용히 틀린다
+    path = tmp_path / "run_info.json"
+    path.write_text(json.dumps({**RUN_INFO, "created_at": "2026/12/20 15:00"}), encoding="utf-8")
+    with pytest.raises(EvalInputError, match="created_at"):
+        load_run_info(path)
+
+
+def test_load_run_info_accepts_date_and_datetime(tmp_path):
+    path = tmp_path / "run_info.json"
+    for value in ("2026-12-20", "2026-12-20T15:00:00", "2026-12-20T15:00:00+09:00"):
+        path.write_text(json.dumps({**RUN_INFO, "created_at": value}), encoding="utf-8")
+        assert load_run_info(path).created_at == value
+
+
+def test_spent_judge_cost_counts_every_line_and_backup(tmp_path):
+    # 같은 문항을 다시 채점한 줄, --rescore 백업 파일의 비용까지 모두 더한다
+    paths = run_paths(tmp_path, "exp-001")
+    paths.dir.mkdir(parents=True)
+    line = lambda qid, cost: json.dumps({"qid": qid, "judge_cost_usd": cost}) + "\n"
+    paths.judgments.write_text(line("T-F-01", 0.25) + line("T-F-01", 0.5) + '{"qid": "T-F-02", "judge_co',
+                               encoding="utf-8")  # 마지막 줄은 끊김 → 무시
+    (paths.dir / "judgments.20261218-100000.bak.jsonl").write_text(line("T-F-01", 0.125), encoding="utf-8")
+    assert spent_judge_cost(paths) == pytest.approx(0.875)
+
+
+def test_spent_judge_cost_without_file(tmp_path):
+    assert spent_judge_cost(run_paths(tmp_path, "exp-001")) == 0.0

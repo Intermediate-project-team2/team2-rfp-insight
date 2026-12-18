@@ -34,6 +34,7 @@ from .files import (
     question_set_path,
     run_paths,
     runs_dir,
+    spent_judge_cost,
 )
 from .judge import Judge, JudgeSetupError, OpenAIJudge, check_tracing_off, load_api_key
 from .runner import VersionMismatchError, calls_needed, check_existing, estimate_run, score_run, select_qids
@@ -175,7 +176,9 @@ def _cmd_score(args: argparse.Namespace, judge_factory: JudgeFactory | None,
 
     # 4. 중간에 멈췄더라도 지금까지의 결과로 요약을 만든다
     judgments, _ = load_judgments(paths.judgments)
-    summary = summarize(run.run_info, run.questions, run.answers, judgments, config)
+    # 채점 비용은 다시 채점한 줄과 백업 파일까지 모두 더한다(실제로 나간 돈)
+    summary = summarize(run.run_info, run.questions, run.answers, judgments, config,
+                        judge_cost_usd=spent_judge_cost(paths))
     write_summary(paths.summary, summary)
     write_failures(paths.failures, run.questions, run.answers, judgments)
 

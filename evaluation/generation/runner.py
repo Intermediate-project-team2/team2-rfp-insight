@@ -207,11 +207,15 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
             continue
 
         # 6~9) 심판 호출 (형식 오류면 한 번 더)
-        outcome = _judge_with_retry(q, prompt, input_estimate, judge, config, budget, report)
-        if outcome is None:
-            break  # 상한 또는 전체 중지 오류
-        verdict, reason, tokens_in, tokens_out, cost = outcome
+        verdict, reason, tokens_in, tokens_out, cost, stopped = _judge_with_retry(
+            q, prompt, input_estimate, judge, config, budget, report)
         usage = dict(judge_input_tokens=tokens_in, judge_output_tokens=tokens_out, judge_cost_usd=cost)
+        if stopped:  # 상한 또는 전체 중지 오류
+            if cost > 0:
+                # 멈추기 전에 이미 돈을 썼으면 그 비용을 남긴다(다음 실행에서 이 문항부터 다시 채점)
+                report.unscored += 1
+                write(base(qid, status="unscored", unscored_reason=reason, **usage))
+            break
         if verdict is None:
             report.unscored += 1
             write(base(qid, status="unscored", unscored_reason=reason, **usage))
@@ -229,8 +233,9 @@ def _judge_with_retry(question: Question, prompt: str, input_estimate: int, judg
                       budget: Budget, report: ScoreReport):
     """심판을 최대 2번 부른다.
 
-    돌려주는 값: (정리된 Verdict 또는 None, 채점 못 한 이유, 입력 토큰 합, 출력 토큰 합, 비용 합).
-    상한에 걸리거나 전체 중지 오류가 나면 report에 적고 None을 돌려준다(그 문항은 쓰지 않음).
+    돌려주는 값: (정리된 Verdict 또는 None, 채점 못 한 이유, 입력 토큰 합, 출력 토큰 합, 비용 합, 멈춤 여부).
+    상한에 걸리거나 전체 중지 오류가 나면 report에 적고 멈춤 여부를 True로 돌려준다.
+    이때도 앞 시도에서 쓴 비용은 돌려주어, 부른 쪽이 기록할 수 있게 한다.
     """
     price = config.judge_price
     if price is None:
@@ -242,15 +247,15 @@ def _judge_with_retry(question: Question, prompt: str, input_estimate: int, judg
         # 보내기 전에 "쓴 돈 + 이번 최대 비용"이 상한 안인지 확인
         if not budget.can_afford(max_cost):
             report.stopped_by_budget = True
-            return None
+            return None, "비용 상한으로 멈춤", tokens_in, tokens_out, cost, True
         try:
             report.called += 1
             result: JudgeResult = judge.judge(prompt)
         except JudgeFatalError as error:
             report.fatal_error = str(error)
-            return None
+            return None, "전체 중지 오류", tokens_in, tokens_out, cost, True
         except JudgeCallError as error:
-            return None, f"API 오류: {error}", tokens_in, tokens_out, cost
+            return None, f"API 오류: {error}", tokens_in, tokens_out, cost, False
         # 실제 사용량으로 비용을 더한다
         call_cost = call_cost_usd(price, result.input_tokens, result.output_tokens)
         budget.add(call_cost)
@@ -260,7 +265,7 @@ def _judge_with_retry(question: Question, prompt: str, input_estimate: int, judg
         if result.verdict is None:
             continue  # 형식 오류 → 한 번 더
         try:
-            return validate_verdict(question, result.verdict), None, tokens_in, tokens_out, cost
+            return validate_verdict(question, result.verdict), None, tokens_in, tokens_out, cost, False
         except InvalidVerdict:
             continue  # 문항과 안 맞는 응답(예: 없는 번호) → 한 번 더
-    return None, "심판 응답 형식 오류", tokens_in, tokens_out, cost
+    return None, "심판 응답 형식 오류", tokens_in, tokens_out, cost, False

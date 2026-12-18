@@ -38,8 +38,12 @@ def _mean(values: list[float]) -> float | None:
 
 
 def summarize(run_info: RunInfo, questions: dict[str, Question], answers: dict[str, Answer],
-              judgments: dict[str, Judgment], config: JudgeConfig) -> dict:
-    """채점 결과를 숫자로 정리한다(설계 5-6). compare가 읽으므로 키 이름을 바꾸지 않는다."""
+              judgments: dict[str, Judgment], config: JudgeConfig, judge_cost_usd: float | None = None) -> dict:
+    """채점 결과를 숫자로 정리한다(설계 5-6). compare가 읽으므로 키 이름을 바꾸지 않는다.
+
+    judge_cost_usd: 이 실행 폴더에서 채점에 쓴 돈 전부(files.spent_judge_cost). 주지 않으면 판정들의 비용만 더한다.
+    판정들에는 문항마다 마지막 시도만 남아 있어서, 다시 채점한 비용이 빠질 수 있다.
+    """
     # 판정에 쓰는 문항 = 채점됨(scored) + 생성 실패(generation_error).
     # 채점 못 함(unscored)과 아직 채점 안 한 문항은 분모에서 뺀다.
     judged = [(questions[qid], judgments[qid]) for qid in questions
@@ -106,6 +110,8 @@ def summarize(run_info: RunInfo, questions: dict[str, Question], answers: dict[s
         if price is not None and a.input_tokens is not None and a.output_tokens is not None:
             generation_costs.append(call_cost_usd(price, a.input_tokens, a.output_tokens))
     first_model = next((answers[qid].model for qid in questions if qid in answers and answers[qid].model), None)
+    if judge_cost_usd is None:
+        judge_cost_usd = sum(judgments[qid].judge_cost_usd for qid in questions if qid in judgments)
 
     return {
         "run_id": run_info.run_id,
@@ -127,7 +133,7 @@ def summarize(run_info: RunInfo, questions: dict[str, Question], answers: dict[s
                         "max": max(latencies) if latencies else None},
         "tokens": {"input_mean": _mean(input_tokens), "output_mean": _mean(output_tokens)},
         "cost_usd": {"generation": round(sum(generation_costs), 6) if generation_costs else None,
-                     "judge": round(sum(judgments[qid].judge_cost_usd for qid in questions if qid in judgments), 6)},
+                     "judge": round(judge_cost_usd, 6)},
         # 채점 못 한 문항이 하나라도 있으면 V1 판정은 보류
         "v1_ready": counts["unscored"] == 0 and counts["not_scored_yet"] == 0,
     }

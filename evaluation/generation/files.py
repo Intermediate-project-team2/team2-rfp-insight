@@ -5,6 +5,7 @@
 """
 
 import json
+from datetime import datetime
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -266,6 +267,12 @@ def load_run_info(path: Path) -> RunInfo:
     _require(raw, RUN_INFO_REQUIRED, path.name)
     if raw["context_mode"] not in CONTEXT_MODES:
         raise EvalInputError(f"{path.name}: context_mode는 gold 또는 retrieved여야 합니다")
+    # compare가 이 날짜 순서로 기준 실행을 정하므로, 형식이 섞이면 판정이 조용히 틀린다
+    try:
+        datetime.fromisoformat(str(raw["created_at"]))
+    except ValueError:
+        raise EvalInputError(
+            f"{path.name}: created_at은 2026-12-18T10:00:00 같은 형식이어야 합니다") from None
     return RunInfo(raw=raw, **{name: raw[name] for name in RUN_INFO_REQUIRED})
 
 
@@ -330,3 +337,25 @@ def load_judgments(path: Path) -> tuple[dict[str, Judgment], list[str]]:
         # 같은 qid로 다시 넣으면 값이 바뀌므로 "마지막 줄이 이긴다"가 자동으로 된다
         judgments[judgment.qid] = judgment
     return judgments, warnings
+
+
+def spent_judge_cost(paths: RunPaths) -> float:
+    """이 실행 폴더에서 채점에 쓴 돈 전부(달러).
+
+    load_judgments는 문항마다 마지막 줄만 쓰지만, 앞에서 실패한 시도와 --rescore 백업 파일의 비용도
+    실제로 나간 돈이다. 그래서 여기서는 judgments.jsonl과 백업 파일의 모든 줄을 더한다.
+    끊긴 줄처럼 읽을 수 없는 줄은 건너뛴다.
+    """
+    files = [paths.judgments, *sorted(paths.dir.glob("judgments.*.bak.jsonl"))]
+    total = 0.0
+    for path in files:
+        if not path.exists():
+            continue
+        for line in _read_text(path).splitlines():
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(record, dict) and isinstance(record.get("judge_cost_usd"), (int, float)):
+                total += record["judge_cost_usd"]
+    return total

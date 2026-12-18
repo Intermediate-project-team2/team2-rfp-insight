@@ -290,3 +290,11 @@ def test_failures_file_when_all_succeed(tmp_path):
     qs = {"T-F-01": q}
     write_failures(tmp_path / "failures.md", qs, answers_for(qs), by_qid([judged(q)]))
     assert "T-F-01" not in (tmp_path / "failures.md").read_text(encoding="utf-8")
+
+
+def test_judge_cost_can_be_given_from_file_total():
+    # 명령(score)은 judgments.jsonl 전체(다시 채점한 줄, 백업 포함)의 합계를 넘긴다
+    qs = {"T-F-01": make_question(qid="T-F-01")}
+    s = summarize(RUN_INFO, qs, answers_for(qs), by_qid([judged(qs["T-F-01"], cost=0.25)]), CONFIG,
+                  judge_cost_usd=0.75)
+    assert s["cost_usd"]["judge"] == pytest.approx(0.75)

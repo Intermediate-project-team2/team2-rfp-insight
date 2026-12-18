@@ -266,3 +266,33 @@ def test_estimate_skips_generation_errors_and_too_long():
 def test_estimate_needs_judge_price():
     with pytest.raises(EvalInputError, match="단가"):
         estimate_run(["T-F-01"], QS, ANSWERS, replace(CONFIG, prices={}))
+
+
+# --- 검토 3(Task 10 뒤)에서 찾은 문제: 중간에 멈춰도 쓴 돈은 기록한다 ---
+
+def test_budget_stop_after_paid_attempt_records_cost(tmp_path):
+    # 첫 시도(형식 오류)에 돈을 쓰고 두 번째 시도 전에 상한에 걸리면, 쓴 돈을 "채점 못 함"으로 남긴다
+    one_call_max = estimate_run(["T-F-01"], QS, ANSWERS, CONFIG).max_total_usd
+    judge = FakeJudge([JudgeResult(None, "parse", 1000, 1000)])
+    report = run(tmp_path, judge=judge, budget=Budget(one_call_max * 1.5), qids=["T-F-01", "T-F-02"])
+    j = judgments(tmp_path)["T-F-01"]
+    assert report.stopped_by_budget and report.unscored == 1
+    assert j.status == "unscored" and j.unscored_reason == "비용 상한으로 멈춤"
+    assert j.judge_cost_usd == pytest.approx(0.006) and j.judge_output_tokens == 1000
+    assert "T-F-02" not in judgments(tmp_path)
+
+
+def test_fatal_after_paid_attempt_records_cost(tmp_path):
+    judge = FakeJudge([JudgeResult(None, "parse", 1000, 1000), JudgeFatalError("AuthenticationError")])
+    report = run(tmp_path, judge=judge, qids=["T-F-01", "T-F-02"])
+    j = judgments(tmp_path)["T-F-01"]
+    assert report.fatal_error and j.status == "unscored" and j.unscored_reason == "전체 중지 오류"
+    assert j.judge_cost_usd == pytest.approx(0.006)
+
+
+def test_stopped_question_is_retried_next_run(tmp_path):
+    one_call_max = estimate_run(["T-F-01"], QS, ANSWERS, CONFIG).max_total_usd
+    run(tmp_path, judge=FakeJudge([JudgeResult(None, "parse", 1000, 1000)]),
+        budget=Budget(one_call_max * 1.5), qids=["T-F-01"])
+    report = run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
+    assert report.scored == 1 and judgments(tmp_path)["T-F-01"].status == "scored"

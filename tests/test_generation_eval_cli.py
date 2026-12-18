@@ -262,3 +262,15 @@ def test_cli_prints_korean_on_cp949_console(tmp_path):
     r = subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT, env=env, capture_output=True)
     assert r.returncode == 0
     assert "최고 기록 − 1 ≥" in r.stdout.decode("utf-8")
+
+
+# --- 검토 3(Task 10 뒤)에서 찾은 문제: 다시 채점해도 앞에서 쓴 돈이 요약에 남는다 ---
+
+def test_cli_summary_counts_retried_and_rescored_cost(run_dir):
+    bad = JudgeResult(None, "parse", 100, 1000)  # 형식 오류도 돈은 나간다: $0.0051
+    main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([bad, bad, ok_result()]))
+    main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()]))
+    main(["score", "--run", "exp-001", "--yes", "--rescore"], judge_factory=fake_factory([ok_result()] * 2))
+    summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+    # 첫 실행 2 × 0.0051 + 0.0002, 둘째 0.0002, 다시 채점 2 × 0.0002
+    assert summary["cost_usd"]["judge"] == pytest.approx(0.0102 + 0.0002 * 4)
