@@ -332,3 +332,42 @@ def test_spent_judge_cost_counts_every_line_and_backup(tmp_path):
 
 def test_spent_judge_cost_without_file(tmp_path):
     assert spent_judge_cost(run_paths(tmp_path, "exp-001")) == 0.0
+
+
+# --- 최종 검토에서 찾은 문제: 값의 종류(글자/숫자)를 검사한다 ---
+
+@pytest.mark.parametrize("field, value, kind", [
+    ("answer", ["지어낸", "답"], "글자"),
+    ("error", 500, "글자"),
+    ("model", {"name": "x"}, "글자"),
+    ("latency_sec", "3.2초", "숫자"),
+    ("latency_sec", True, "숫자"),
+    ("input_tokens", "300", "정수"),
+    ("output_tokens", 40.5, "정수"),
+])
+def test_load_answers_rejects_wrong_value_kind(tmp_path, field, value, kind):
+    path = write_lines(tmp_path / "answers.jsonl", [answer_line("T-F-02"), answer_line(**{field: value})])
+    with pytest.raises(EvalInputError, match=f"2번째 줄: {field}는 {kind}"):
+        load_answers(path, QS)
+
+
+def test_load_answers_accepts_integer_latency_and_null_optionals(tmp_path):
+    path = write_lines(tmp_path / "answers.jsonl", [
+        answer_line(latency_sec=3), answer_line("T-F-02", model=None, latency_sec=None, input_tokens=None)])
+    answers, _ = load_answers(path, QS)
+    assert answers["T-F-01"].latency_sec == 3 and answers["T-F-02"].input_tokens is None
+
+
+def test_load_answers_wrong_kind_message_has_no_answer_text(tmp_path):
+    path = write_lines(tmp_path / "answers.jsonl", [answer_line(answer=["비밀문구"])])
+    with pytest.raises(EvalInputError) as info:
+        load_answers(path, QS)
+    assert "비밀문구" not in str(info.value)
+
+
+@pytest.mark.parametrize("field", ["run_id", "created_at", "question_set", "context_mode", "changed"])
+def test_load_run_info_requires_text_fields(tmp_path, field):
+    path = tmp_path / "run_info.json"
+    path.write_text(json.dumps({**RUN_INFO, field: ["V1"]}), encoding="utf-8")
+    with pytest.raises(EvalInputError, match=f"{field}는 글자"):
+        load_run_info(path)

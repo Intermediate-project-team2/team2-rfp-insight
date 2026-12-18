@@ -47,6 +47,7 @@ configs/generation_judge.json                  심판 모델, 단가, 예산
 
 - `question`, `history`는 넣지 않습니다. 코드가 `qid`로 질문셋에서 찾습니다.
 - 질문셋에 있는데 답변 파일에 없는 문항은 "생성 실패"로 셉니다.
+- 값의 종류가 틀리면(예: `latency_sec`를 `"3.2초"`처럼 글자로 씀) 몇 번째 줄의 어느 필드인지 알려 주고 채점 전에 멈춥니다.
 - **정답 근거 방식(`gold`)의 `contexts`**: 질문셋의 `evidence`마다 항목을 하나씩 만듭니다. `doc_id`는 `evidence.doc_id`, `text`는 `evidence.quote`, `chunk_id`는 `null`입니다. 정보가 없는 질문(`no_answer`)은 `evidence`가 비어 있으므로 `absence_check.near_miss_evidence`의 `quote`를 같은 방식으로 넣습니다.
 
 ### `run_info.json`: 실험 설정

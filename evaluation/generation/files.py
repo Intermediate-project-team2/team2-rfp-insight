@@ -141,6 +141,27 @@ def _require(record: dict, names: tuple[str, ...], where: str) -> None:
 
 # --- 질문셋 ---
 
+# 값의 종류 검사에 쓰는 이름과 조건. bool은 파이썬에서 int의 한 종류라서 따로 뺀다(true를 숫자로 받지 않게)
+KIND_CHECKS = {
+    "글자": lambda v: isinstance(v, str),
+    "숫자": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+    "정수": lambda v: isinstance(v, int) and not isinstance(v, bool),
+}
+# answers.jsonl의 필드별 종류. 모두 null도 된다(answer·error는 성공/실패에 따라, 나머지는 모를 때)
+ANSWER_KINDS = {"answer": "글자", "error": "글자", "model": "글자",
+                "latency_sec": "숫자", "input_tokens": "정수", "output_tokens": "정수"}
+
+
+def _check_kind(record: dict, name: str, kind: str, where: str, nullable: bool) -> None:
+    """record[name]이 정한 종류인지 검사한다. 틀리면 값은 빼고(답변 글이 섞이지 않게) 필드 이름만 알려 준다."""
+    value = record.get(name)
+    if value is None and nullable:
+        return
+    if not KIND_CHECKS[kind](value):
+        null_note = "(또는 null)" if nullable else ""
+        raise EvalInputError(f"{where}: {name}는 {kind}{null_note}여야 합니다")
+
+
 def question_set_path(data_dir: Path, question_set: str) -> Path:
     """run_info.json의 question_set 값으로 질문셋 파일 위치를 찾는다."""
     if question_set not in QUESTION_SET_FILES:
@@ -220,6 +241,8 @@ def load_answers(path: Path, questions: dict[str, Question]) -> tuple[dict[str, 
         record = _parse_line(path, n, line)
         where = f"{path.name} {n}번째 줄"
         _require(record, ANSWER_REQUIRED, where)
+        for name, kind in ANSWER_KINDS.items():
+            _check_kind(record, name, kind, where, nullable=True)
         qid = record["qid"]
         if qid not in questions:
             raise EvalInputError(f"{where}: 질문셋에 없는 qid입니다: {qid}")
@@ -265,11 +288,13 @@ def load_run_info(path: Path) -> RunInfo:
     if not isinstance(raw, dict):
         raise EvalInputError(f"{path.name}: JSON 객체여야 합니다")
     _require(raw, RUN_INFO_REQUIRED, path.name)
+    for name in RUN_INFO_REQUIRED:
+        _check_kind(raw, name, "글자", path.name, nullable=False)
     if raw["context_mode"] not in CONTEXT_MODES:
         raise EvalInputError(f"{path.name}: context_mode는 gold 또는 retrieved여야 합니다")
     # compare가 이 날짜 순서로 기준 실행을 정하므로, 형식이 섞이면 판정이 조용히 틀린다
     try:
-        datetime.fromisoformat(str(raw["created_at"]))
+        datetime.fromisoformat(raw["created_at"])
     except ValueError:
         raise EvalInputError(
             f"{path.name}: created_at은 2026-12-18T10:00:00 같은 형식이어야 합니다") from None
