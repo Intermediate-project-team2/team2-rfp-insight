@@ -80,6 +80,8 @@ flowchart TB
 - [x] 샘플 검색이 `tests/test_retrieval_contract.py`를 통과한다.
 - [ ] 검색, 데이터 담당자가 계약에 동의한다.
 
+> `doc_ids` 방식과 벡터 DB(Chroma 컨테이너)는 합의했습니다. 관련 없는 결과를 검색에서 거를지 `grade`에서만 거를지는 2026-12-19 회의에서 정합니다.
+
 ```mermaid
 ---
 config:
@@ -670,6 +672,7 @@ sequenceDiagram
 **목표**: 샘플을 실제 데이터와 검색으로 바꾸고 품질을 측정합니다.
 
 **완료 기준**
+- [ ] `compose.yaml`에 Chroma 컨테이너를 추가하고 `api`가 HTTP로 연결한다.
 - [ ] 에이전트 코드를 고치지 않고 검색 구현만 바꾼다.
 - [ ] 50문항 결과를 유형별로 기록한다.
 - [ ] 결과를 보고 grade, rewrite 기준을 조정한다.

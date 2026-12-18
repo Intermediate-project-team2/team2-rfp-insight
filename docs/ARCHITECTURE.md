@@ -19,7 +19,7 @@
 | | LLM 호출 규격 | `ChatOpenAI` |
 | | 로컬 서빙 프레임워크 | 미정 (유력 후보: vLLM) |
 | | 임베딩 모델 | 미정 |
-| | 벡터 DB | 미정 (유력 후보: pgvector) |
+| | 벡터 DB | Chroma (별도 컨테이너) |
 | | 실행 기록 관리 | Langfuse Cloud |
 
 ## 2. 개념적 시스템 구성
@@ -252,7 +252,7 @@ flowchart LR
 
   subgraph STORE["저장소"]
     PG[("PostgreSQL<br/>대화, 공고, 요약,<br/>그래프 상태")]:::old
-    VDB[("벡터 DB<br/>미정")]:::old
+    VDB[("Chroma<br/>벡터 DB")]:::old
   end
 
   MODEL["OpenAI API<br/>또는 로컬 모델"]:::old
@@ -325,14 +325,15 @@ flowchart TD
 | 항목 | 결정 |
 | --- | --- |
 | 배포 | Docker Compose로 `api`와 `db` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, 데이터 폴더(`RFP_DATA_DIR`, 기본값 `data/`)는 `api`의 `/app/data`에 읽기 전용으로 연결 |
-| DB | SQLAlchemy `AsyncSession`. 이미지는 `pgvector/pgvector`를 써서 벡터 DB를 pgvector로 정해도 그대로 사용 가능 |
+| DB | SQLAlchemy `AsyncSession` |
 | DB 드라이버 | psycopg 3 하나로 통일. `AsyncPostgresSaver`에 필요하고 SQLAlchemy도 지원 |
+| 벡터 DB | Chroma. `compose.yaml`에 컨테이너를 추가하고 `api`가 HTTP로 연결(9단계). 검색 범위는 PostgreSQL에서 고른 `doc_ids`로 지정 |
 | 체크포인터 | `AsyncPostgresSaver`. 앱 테이블과 같은 데이터베이스에 저장하고, 서버를 켤 때 `setup()`으로 테이블을 준비 |
 | 사용자의 대화 이력 | PostgreSQL에 저장. 서버를 재시작해도 유지 |
 | service 객체 | `auth_service`, `document_service`는 `deps.py`가 요청마다 DB 세션을 넣어 생성. `chat_service`는 `main.py`가 서버를 켤 때 한 번 생성하고, DB 세션은 필요할 때 직접 엶 |
 | 답변 중인 대화 | 대화 번호만 `chat_service`의 메모리에 기록. 따라서 **uvicorn worker는 1개로 고정** |
 | PDF 찾기 | `documents.file_name`의 확장자를 `.pdf`로 바꿔 `data/raw/PDF/`에서 찾음. 적재할 때 파일명을 NFC로 맞추고 누락을 검사 |
 | `documents` 컬럼 이름 | API 이름(`title`, `organization` 등). 적재할 때 한 번만 변환 |
-| 미정 | 벡터 DB, 임베딩 모델, 로컬 LLM과 서빙 도구 |
+| 미정 | 임베딩 모델, 로컬 LLM과 서빙 도구 |
 
 ## 8. 논의 필요 사항
