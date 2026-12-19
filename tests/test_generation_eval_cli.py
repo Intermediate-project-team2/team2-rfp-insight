@@ -10,6 +10,7 @@ import pytest
 
 from evaluation.generation import __main__ as cli
 from evaluation.generation.__main__ import main
+from evaluation.generation.cost import count_tokens
 from evaluation.generation.judge import JudgeFatalError, JudgeResult
 from generation_eval_helpers import REPO_ROOT, FakeJudge, make_verdict
 
@@ -47,6 +48,12 @@ def safe_environment(tmp_path, monkeypatch):
     config_path.write_text(json.dumps(CONFIG), encoding="utf-8")
     monkeypatch.setattr(cli, "CONFIG_PATH", config_path)
     monkeypatch.setattr(cli, "ENV_FILE", tmp_path / "없는.env")
+
+    # 인터넷을 막기 전에 tiktoken 인코딩을 미리 불러 둔다.
+    # tiktoken은 처음 쓸 때 인코딩 파일을 내려받는데(OpenAI API 호출 아님), 캐시가 빈 컴퓨터
+    # (예: GitHub CI)에서는 아래에서 인터넷을 막은 뒤라 내려받지 못해 estimate·score 테스트가 실패한다.
+    # 한 번 불러오면 메모리에 남으므로(lru_cache) 그 뒤로는 인터넷이 필요 없다.
+    count_tokens("")
 
     def blocked(*args, **kwargs):
         raise AssertionError("테스트에서 인터넷 연결을 시도했습니다")
