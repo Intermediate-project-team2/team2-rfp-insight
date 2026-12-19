@@ -1,3 +1,4 @@
+import argparse
 import json
 from datetime import datetime
 from pathlib import Path
@@ -235,6 +236,16 @@ def run_evaluation(
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(
+        description="Naive RAG 생성 베이스라인 평가"
+    )
+    parser.add_argument("--run", required=True)
+    parser.add_argument("--changed", required=True)
+    parser.add_argument("--limit", type=int, choices=[1, 5, 50], default=50)
+    parser.add_argument("--chunk-limit", type=int, default=None)
+
+    args = parser.parse_args()
+
     settings = load_settings()
 
     question_set_path = (
@@ -249,6 +260,12 @@ if __name__ == "__main__":
 
     questions = load_questions(question_set_path)
 
+    # 5문항 평가 시 유형별 1문항 선택
+    if args.limit == 5:
+        questions = questions[::10][:5]
+    else:
+        questions = questions[:args.limit]
+
     llm = create_llm(
         settings.llm,
         openai_api_key=settings.openai_api_key,
@@ -258,14 +275,14 @@ if __name__ == "__main__":
     retriever = create_retriever(
         chunk_data_path,
         top_k=settings.retrieval.top_k,
-        limit=20,
+        limit=args.chunk_limit,
     )
 
     run_evaluation(
         llm=llm,
         retriever=retriever,
-        questions=questions[:1],
+        questions=questions,
         settings=settings,
-        run_id="smoke-001",
-        changed="생성 및 결과 저장 기능 점검",
+        run_id=args.run,
+        changed=args.changed,
     )
