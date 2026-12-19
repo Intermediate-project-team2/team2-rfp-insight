@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "RFP Insight API",
-    "description": "실행 중인 서버에 요청을 보내 동작을 직접 확인합니다. 형식은 `docs/API.md`, 테스트케이스 번호는 `docs/BACKLOG.md`를 따릅니다.\n\n**준비**\n1. 서버 실행: `docker compose up --build -d --wait`\n2. 계정 등록: `docker compose exec api python -m src add-consultant --email <email> --name <이름>`\n3. collection의 Variables에서 `email`, `password`에 등록한 값을 넣습니다. `base_url`은 `.env`의 `RFP_API_PORT`를 바꿨다면 port를 맞춥니다.\n\n**실행**: 폴더 1 → 4 순서로 보냅니다. Collection Runner로 한 번에 실행해도 됩니다.\n\npassword를 넣은 채로 collection을 export해 commit하지 않습니다.",
+    "description": "실행 중인 서버에 요청을 보내 동작을 직접 확인합니다. 형식은 `docs/API.md`, 테스트케이스 번호는 `docs/BACKLOG.md`를 따릅니다.\n\n**준비**\n1. 서버 실행: `docker compose up --build -d --wait`\n2. 계정 등록: `docker compose exec api python -m src add-consultant --email <email> --name <이름>`\n3. 샘플 공고 적재: `docker compose exec api python -m src load-documents --file src/db/sample_documents.csv`\n4. collection의 Variables에서 `email`, `password`에 등록한 값을 넣습니다. `base_url`은 `.env`의 `RFP_API_PORT`를 바꿨다면 port를 맞춥니다.\n\n**실행**: 폴더 1 → 5 순서로 보냅니다. Collection Runner로 한 번에 실행해도 됩니다.\n\npassword를 넣은 채로 collection을 export해 commit하지 않습니다.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -899,7 +899,122 @@
       ]
     },
     {
-      "name": "4. logout 뒤",
+      "name": "4. 공고 metadata 조회",
+      "item": [
+        {
+          "name": "공고 metadata (TC-DOC-02)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/R023/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "R023",
+                "metadata"
+              ]
+            },
+            "description": "샘플 공고를 적재한 뒤 보냅니다. key 이름은 데이터 파트의 CSV 열 이름과 같습니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200, 가상 공고 R023\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(body.doc_id).to.eql(\"R023\");",
+                  "    pm.expect(body.project_name).to.eql(\"스마트 가로등 통합관제\");",
+                  "    pm.expect(body.budget_krw).to.eql(350000000);",
+                  "});",
+                  "pm.test(\"마감은 날짜, 시각, 원래 값으로 나뉨\", () => {",
+                  "    pm.expect(body.bid_deadline_date).to.eql(\"2027-01-05\");",
+                  "    pm.expect(body.bid_deadline_time).to.eql(\"17:00:00\");",
+                  "    pm.expect(body.bid_deadline_raw).to.eql(\"2027-01-05T17:00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "일부 값이 없는 공고 (TC-DOC-03)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/R047/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "R047",
+                "metadata"
+              ]
+            },
+            "description": "없는 값은 `null`, `tech_tags`는 빈 리스트입니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200, 없는 값은 null\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(body.budget_krw).to.eql(null);",
+                  "    pm.expect(body.bid_deadline_date).to.eql(null);",
+                  "    pm.expect(body.tech_tags).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "없는 공고 (TC-DOC-06)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/R999/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "R999",
+                "metadata"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 NOT_FOUND\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. logout 뒤",
       "item": [
         {
           "name": "logout",
@@ -995,6 +1110,39 @@
                 "conversations",
                 "{{conversation_id}}",
                 "messages"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 NOT_AUTHENTICATED\", () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"NOT_AUTHENTICATED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "login 없이 공고 metadata 조회 (TC-DOC-07)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/R023/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "R023",
+                "metadata"
               ]
             },
             "description": ""
