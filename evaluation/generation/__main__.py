@@ -104,6 +104,22 @@ def _check_numbers(args: argparse.Namespace) -> None:
         raise EvalInputError("--budget은 0보다 커야 합니다")
 
 
+def _check_option_combinations(args: argparse.Namespace) -> None:
+    """같이 쓰면 결과가 망가지는 옵션 조합을 막는다(파일을 건드리기 전에).
+
+    --rescore는 judgments.jsonl 전체를 백업하고 비운다. 그래서
+    - --limit N과 같이 쓰면 N문항만 다시 채점되고 나머지는 "채점 안 함"이 되어 compare에서 "보류"가 된다.
+    - --no-call과 같이 쓰면 채점 모델을 부르지 않으니 결과를 비우기만 한다.
+    """
+    if not args.rescore:
+        return
+    if args.limit is not None:
+        raise EvalInputError("--rescore는 --limit과 같이 쓸 수 없습니다. "
+                             "일부만 시험하려면 새 실험 폴더에서 --limit을 쓰세요.")
+    if getattr(args, "no_call", False):
+        raise EvalInputError("--rescore는 --no-call과 같이 쓸 수 없습니다(채점 결과를 비우기만 합니다).")
+
+
 def _load_run(run_id: str) -> LoadedRun:
     """실행 폴더의 파일과 설정을 모두 읽는다. 읽다가 생긴 경고는 화면에 보여 준다."""
     # "../다른폴더" 같은 이름으로 실행 폴더 밖을 가리키지 못하게 한다
@@ -247,6 +263,7 @@ def main(argv: list[str] | None = None, *, judge_factory: JudgeFactory | None = 
     try:
         if args.command != "compare":
             _check_numbers(args)
+            _check_option_combinations(args)
         if args.command == "estimate":
             return _cmd_estimate(args)
         if args.command == "score":

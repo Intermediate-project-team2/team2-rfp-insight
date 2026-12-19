@@ -5,6 +5,7 @@
 """
 
 import json
+import re
 from datetime import datetime
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,10 @@ ANSWER_OPTIONAL = ("model", "latency_sec", "input_tokens", "output_tokens")
 # run_info.json: 채점 코드가 읽으므로 이름을 정해 둔 필드
 RUN_INFO_REQUIRED = ("run_id", "created_at", "question_set", "context_mode", "changed")
 CONTEXT_MODES = ("gold", "retrieved")
+# run_info.json의 created_at이 따라야 하는 형식: 2026-12-18T10:00:00 (시간대·소수점 초 없음)
+# compare가 이 글자를 그대로 정렬해 기준 실행을 정하므로, 형식이 하나여야 글자 순서 = 시간 순서가 된다
+# (\d 대신 [0-9]: \d는 다른 나라 숫자 글자도 받아서 글자 순서가 시간 순서와 달라질 수 있다)
+CREATED_AT_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}")
 # overrides.jsonl: 사람이 꼭 적어야 하는 필드 (reason, unsupported_claims는 없으면 기본값)
 OVERRIDE_REQUIRED = ("qid", "refused", "must_not_hit", "matched_key_facts", "faithful", "context_kept")
 
@@ -241,6 +246,8 @@ def load_answers(path: Path, questions: dict[str, Question]) -> tuple[dict[str, 
         record = _parse_line(path, n, line)
         where = f"{path.name} {n}번째 줄"
         _require(record, ANSWER_REQUIRED, where)
+        # qid는 null이 안 된다. 글자가 아니면(숫자, 목록 등) 아래 질문셋 찾기에서 Traceback이 나므로 먼저 막는다
+        _check_kind(record, "qid", "글자", where, nullable=False)
         for name, kind in ANSWER_KINDS.items():
             _check_kind(record, name, kind, where, nullable=True)
         qid = record["qid"]
@@ -292,12 +299,17 @@ def load_run_info(path: Path) -> RunInfo:
         _check_kind(raw, name, "글자", path.name, nullable=False)
     if raw["context_mode"] not in CONTEXT_MODES:
         raise EvalInputError(f"{path.name}: context_mode는 gold 또는 retrieved여야 합니다")
-    # compare가 이 날짜 순서로 기준 실행을 정하므로, 형식이 섞이면 판정이 조용히 틀린다
+    # compare가 이 날짜 순서로 기준 실행을 정하므로, 형식이 섞이면 판정이 조용히 틀린다.
+    # 1) 정규식으로 모양을 하나로 정하고(fromisoformat만 쓰면 "2026-12-18"이나 "+09:00"이 붙은 값도 통과한다)
+    # 2) fromisoformat으로 13월 같은 없는 날짜를 거른다
+    created_at = raw["created_at"]
     try:
-        datetime.fromisoformat(raw["created_at"])
+        if not CREATED_AT_PATTERN.fullmatch(created_at):
+            raise ValueError
+        datetime.fromisoformat(created_at)
     except ValueError:
         raise EvalInputError(
-            f"{path.name}: created_at은 2026-12-18T10:00:00 같은 형식이어야 합니다") from None
+            f"{path.name}: created_at은 YYYY-MM-DDTHH:MM:SS 형식이어야 합니다(예: 2026-12-18T10:00:00)") from None
     return RunInfo(raw=raw, **{name: raw[name] for name in RUN_INFO_REQUIRED})
 
 

@@ -262,6 +262,24 @@ def test_cli_no_call_warns_about_changed_answers(run_dir, capsys):
     assert "답변이 바뀐 문항 1개" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("argv", [
+    ["score", "--run", "exp-001", "--yes", "--rescore", "--limit", "1"],
+    ["score", "--run", "exp-001", "--yes", "--rescore", "--no-call"],
+    ["estimate", "--run", "exp-001", "--rescore", "--limit", "1"],
+])
+def test_cli_rescore_rejects_limit_and_no_call(run_dir, capsys, argv):
+    # PR #17 리뷰: --rescore는 파일 전체를 백업하므로
+    # --limit과 같이 쓰면 나머지 문항이 "채점 안 함"이 되고, --no-call과 같이 쓰면 결과를 비우기만 한다
+    main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()] * 2))
+    before = (run_dir / "judgments.jsonl").read_text(encoding="utf-8")
+    capsys.readouterr()
+    assert main(argv, judge_factory=fake_factory([])) == 1
+    err = capsys.readouterr().err
+    assert "--rescore" in err and "Traceback" not in err
+    assert (run_dir / "judgments.jsonl").read_text(encoding="utf-8") == before
+    assert not list(run_dir.glob("judgments.*.bak.jsonl"))
+
+
 def test_cli_rescore_cancel_keeps_judgments(run_dir, capsys):
     # --rescore에서 "진행할까요?"에 n이라고 하면, 기존 채점 결과를 옮기지 않아야 한다
     # (옮겨 버리면 다음 score가 모든 문항을 처음부터 다시 채점해 돈이 또 나간다)

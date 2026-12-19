@@ -312,11 +312,27 @@ def test_load_run_info_rejects_non_iso_created_at(tmp_path):
         load_run_info(path)
 
 
-def test_load_run_info_accepts_date_and_datetime(tmp_path):
+def test_load_run_info_accepts_full_datetime(tmp_path):
     path = tmp_path / "run_info.json"
-    for value in ("2026-12-20", "2026-12-20T15:00:00", "2026-12-20T15:00:00+09:00"):
-        path.write_text(json.dumps({**RUN_INFO, "created_at": value}), encoding="utf-8")
-        assert load_run_info(path).created_at == value
+    path.write_text(json.dumps({**RUN_INFO, "created_at": "2026-12-20T15:00:00"}), encoding="utf-8")
+    assert load_run_info(path).created_at == "2026-12-20T15:00:00"
+
+
+@pytest.mark.parametrize("value", [
+    "2026-12-20",                  # 날짜만
+    "20261220T150000",             # 구분 기호 없음
+    "2026-12-20 15:00:00",         # T 대신 공백
+    "2026-12-20T15:00",            # 초 없음
+    "2026-12-20T15:00:00+09:00",   # 시간대 붙음
+    "2026-13-01T00:00:00",         # 형식은 맞지만 없는 날짜
+])
+def test_load_run_info_rejects_other_datetime_forms(tmp_path, value):
+    # PR #17 리뷰: compare가 created_at을 글자 그대로 정렬하므로, 형식이 하나로 정해져야 순서가 맞다
+    # (예: "20261217T000000"이 "2026-12-18T10:00:00"보다 뒤로 가는 문제)
+    path = tmp_path / "run_info.json"
+    path.write_text(json.dumps({**RUN_INFO, "created_at": value}), encoding="utf-8")
+    with pytest.raises(EvalInputError, match="created_at"):
+        load_run_info(path)
 
 
 def test_spent_judge_cost_counts_every_line_and_backup(tmp_path):
@@ -348,6 +364,14 @@ def test_spent_judge_cost_without_file(tmp_path):
 def test_load_answers_rejects_wrong_value_kind(tmp_path, field, value, kind):
     path = write_lines(tmp_path / "answers.jsonl", [answer_line("T-F-02"), answer_line(**{field: value})])
     with pytest.raises(EvalInputError, match=f"2번째 줄: {field}는 {kind}"):
+        load_answers(path, QS)
+
+
+@pytest.mark.parametrize("value", [None, 1, ["V1-F-01"]])
+def test_load_answers_qid_must_be_text(tmp_path, value):
+    # PR #17 리뷰: qid가 글자가 아니면 Traceback 대신 한 줄 오류로 알려 준다
+    path = write_lines(tmp_path / "answers.jsonl", [answer_line(qid=value)])
+    with pytest.raises(EvalInputError, match="1번째 줄: qid는 글자여야 합니다"):
         load_answers(path, QS)
 
 

@@ -16,4 +16,6 @@ langgraph-checkpoint-postgres==3.3.0
 # 생성 평가: 채점 모델 호출(langchain), 토큰 수 세기(tiktoken)
 langchain-core==1.9.5
 langchain-openai==1.8.10
+# judge.py가 오류 종류(LengthFinishReasonError 등)를 구별하려고 openai를 직접 import하므로 함께 고정한다
+openai==3.72.0
 tiktoken==0.14.0
