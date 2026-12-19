@@ -84,7 +84,7 @@ team2-rfp-insight/
 │   ├── llm/                  # LLM 연동 및 응답 생성
 │   ├── agents/               # Agent 구현
 │   │   ├── state.py          # 그래프 state, chat_service와 주고받는 형식
-│   │   ├── mock_graph.py     # 고정 응답을 주는 LangGraph. 5단계에서 실제 그래프로 바꾸고 삭제
+│   │   ├── mock_graph.py     # 고정 응답을 주는 LangGraph. BACKLOG.md 5단계에서 실제 그래프로 바꾸고 삭제
 │   │   └── tools/            # Agent 도구
 │   ├── pipelines/            # 각 모듈의 기능을 하나의 실행 흐름으로 연결
 │   └── utils/                # 공통 유틸리티
