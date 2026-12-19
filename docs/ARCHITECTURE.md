@@ -82,6 +82,7 @@ team2-rfp-insight/
 │   │   ├── sample.py         # 실제 검색이 나오기 전에 쓰는 샘플 검색
 │   │   └── sample_chunks.jsonl # 샘플 검색용 가상 공고
 │   ├── llm/                  # LLM 연동 및 응답 생성
+│   │   └── client.py         # OpenAI API 및 로컬 LLM 연결
 │   ├── agents/               # Agent 구현
 │   │   ├── state.py          # 그래프 state, chat_service와 주고받는 형식
 │   │   ├── mock_graph.py     # 고정 응답을 주는 LangGraph. BACKLOG.md 5단계에서 실제 그래프로 바꾸고 삭제
@@ -91,7 +92,7 @@ team2-rfp-insight/
 │       └── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
-│   └── baseline.toml         # 기본 설정 (top_k)
+│   └── baseline.toml         # 기본 설정 (검색 및 LLM)
 │
 ├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
