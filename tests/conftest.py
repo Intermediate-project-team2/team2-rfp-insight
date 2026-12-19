@@ -6,12 +6,14 @@ import os
 import re
 import time
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine as create_sync_engine
 from sqlalchemy import inspect, make_url, text
 
+from src.__main__ import main
 from src.db.database import create_engine, create_session_factory
 from src.db.models import Base
 from src.main import create_app
@@ -20,6 +22,7 @@ from src.services.auth_service import AuthService
 TEST_SESSION_SECRET = "test-session-secret-0123456789abcdef"
 BASE_DATABASE_URL = os.environ.get("RFP_DATABASE_URL")
 LOGIN = {"email": "consultant1@example.com", "password": "demo-password"}
+API_MD = (Path(__file__).resolve().parents[1] / "docs" / "API.md").read_text(encoding="utf-8")
 # AsyncPostgresSaver가 만든 테이블. conversation id가 1부터 다시 시작하므로 앞 테스트의 thread(c_1) 기록을 지운다.
 CHECKPOINT_TABLES = ["checkpoints", "checkpoint_blobs", "checkpoint_writes"]
 
@@ -138,6 +141,27 @@ def ask() -> Callable[[TestClient, str, str], list[tuple[str, dict]]]:
         return [(e, json.loads(d)) for e, d in re.findall(r"^event: (.+)\ndata: (.+)$", response.text, re.MULTILINE)]
 
     return ask
+
+
+@pytest.fixture
+def documented_example() -> Callable[[int, str, str], str]:
+    """docs/API.md의 `## {number}.` 절에서 start 다음에 처음 나오는 language 예시를 돌려주는 함수."""
+
+    def documented_example(number: int, start: str, language: str) -> str:
+        section = re.split(r"^## ", API_MD.split(f"\n## {number}. ")[1], flags=re.MULTILINE)[0]
+        return re.search(rf"```{language}\n(.*?)```", section.split(start)[1], re.DOTALL)[1]
+
+    return documented_example
+
+
+@pytest.fixture
+def load_documents() -> Callable[[Path], int]:
+    """python -m src load-documents --file <path>를 실행하고 종료 코드를 돌려주는 함수."""
+
+    def load_documents(path: Path) -> int:
+        return main(["load-documents", "--file", str(path)])
+
+    return load_documents
 
 
 @pytest.fixture
