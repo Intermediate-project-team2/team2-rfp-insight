@@ -1,31 +1,33 @@
-
 import json
+from datetime import datetime
 from pathlib import Path
+from shutil import copyfile
+from time import perf_counter
 
+import openai
 from langchain_core.documents import Document
+
+from src.config import load_settings
+from src.llm.client import create_llm
 from src.utils.rfp_documents import read_data
 from src.vectorstore.memory import build_store
 from src.retrieval.rfp_search import get_retriever
-from src.pipelines.rfp_settings import TOP_K
 
 
-# 프로젝트 루트 경로
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SYSTEM_PROMPT = """당신은 제안요청서(RFP) 분석 전문가입니다.
+다음 원칙에 따라 사용자의 질문에 답변하세요.
 
-# 평가 질문 세트 경로
-QUESTION_SET_PATH = (
-    PROJECT_ROOT / "data" / "evaluation" / "v1"
-    / "v1_questions_50.json"
-)
-
-# 청킹 완료 데이터 경로
-CHUNK_DATA_PATH = (
-    PROJECT_ROOT / "data" / "processed"
-    / "structure_chunks_최종_14563_64600eca.jsonl"
-)
+1. 제공된 문서 내용에 근거하여 답변하세요.
+2. 문서에서 확인할 수 없는 정보는 추측하지 마세요.
+3. 질문의 전제가 문서 내용과 다르면 바로잡아 주세요.
+4. 일부 정보만 확인할 수 있다면 확인 가능한 내용만 답변하세요.
+5. 여러 문서를 비교할 때는 각 문서의 정보를 구분하세요.
+6. 답변의 근거가 되는 문서 ID를 명시하세요.
+7. 답변은 한국어로 명확하게 작성하세요.
+"""
 
 
-def load_questions(path: Path = QUESTION_SET_PATH) -> list[dict]:
+def load_questions(path: Path) -> list[dict]:
     """평가 질문 세트 JSON 파일을 불러온다."""
 
     with path.open("r", encoding="utf-8") as file:
@@ -62,25 +64,20 @@ def load_chunks(path: Path) -> list[Document]:
 
 def create_retriever(
     data_path: Path,
-    top_k: int = TOP_K,
+    top_k: int,
     limit: int | None = None,
 ):
     """청킹 완료 데이터를 기반으로 검색 객체를 생성한다."""
 
-    # 1. 청킹 완료 데이터 불러오기
     chunks = load_chunks(data_path)
 
-    # 테스트 시 일부 청크만 사용
     if limit is not None:
         if limit < 1:
             raise ValueError("limit은 1 이상이어야 합니다.")
 
         chunks = chunks[:limit]
 
-    # 2. 임베딩 및 Vector Store 구성
     store = build_store(chunks)
-
-    # 3. Top-K 검색 객체 생성
     retriever = get_retriever(store, k=top_k)
 
     return retriever
@@ -89,9 +86,7 @@ def create_retriever(
 def retrieve_chunks(retriever, question: str):
     """평가 질문을 기반으로 관련 청크를 검색한다."""
 
-    results = retriever.invoke(question)
-
-    return results
+    return retriever.invoke(question)
 
 
 def build_contexts(results: list[Document]) -> list[dict]:
@@ -111,20 +106,166 @@ def build_contexts(results: list[Document]) -> list[dict]:
     return contexts
 
 
+def generate_answer(llm, question: str, contexts: list[dict]):
+    """검색 결과를 기반으로 답변을 생성한다."""
+
+    context_text = "\n\n".join(
+        f"[문서 ID: {context['doc_id']} | 청크 ID: {context['chunk_id']}]\n"
+        f"{context['text']}"
+        for context in contexts
+    )
+
+    messages = [
+        ("system", SYSTEM_PROMPT),
+        (
+            "human",
+            f"참고 문서:\n{context_text}\n\n질문:\n{question}",
+        ),
+    ]
+
+    return llm.invoke(messages)
+
+
+def evaluate_question(
+    llm,
+    retriever,
+    item: dict,
+    model: str,
+) -> dict:
+    """문항 하나의 검색, 답변 생성 및 실행 정보를 기록한다."""
+
+    start = perf_counter()
+
+    contexts = []
+    answer = None
+    input_tokens = None
+    output_tokens = None
+    error = None
+
+    try:
+        results = retrieve_chunks(retriever, item["question"])
+        contexts = build_contexts(results)
+
+        response = generate_answer(llm, item["question"], contexts)
+
+        answer = response.text
+        usage = response.usage_metadata or {}
+
+        input_tokens = usage.get("input_tokens")
+        output_tokens = usage.get("output_tokens")
+
+    except openai.APIError as exc:
+        error = type(exc).__name__
+
+    latency_sec = perf_counter() - start
+
+    return {
+        "qid": item["qid"],
+        "answer": answer,
+        "contexts": contexts,
+        "model": model,
+        "latency_sec": round(latency_sec, 3),
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "error": error,
+    }
+
+
+def save_run_info(
+    run_dir: Path,
+    settings,
+    changed: str,
+):
+    """실험 설정을 저장한다."""
+
+    run_info = {
+        "run_id": run_dir.name,
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+        "question_set": "V1",
+        "context_mode": "retrieved",
+        "changed": changed,
+        "generation": settings.llm.model_dump(),
+        "retrieval": settings.retrieval.model_dump(),
+    }
+
+    with (run_dir / "run_info.json").open("w", encoding="utf-8") as file:
+        json.dump(run_info, file, ensure_ascii=False, indent=2)
+
+    copyfile(settings.config_file, run_dir / "experiment.toml")
+
+
+def run_evaluation(
+    llm,
+    retriever,
+    questions: list[dict],
+    settings,
+    run_id: str,
+    changed: str,
+):
+    """평가 질문별 답변을 생성하고 결과를 JSONL에 저장한다."""
+
+    run_dir = settings.data_dir / "evaluation" / "runs" / run_id
+    run_dir.mkdir(parents=True, exist_ok=False)
+
+    save_run_info(run_dir, settings, changed)
+
+    with (run_dir / "answers.jsonl").open("w", encoding="utf-8") as file:
+        for index, item in enumerate(questions, start=1):
+
+            result = evaluate_question(
+                llm,
+                retriever,
+                item,
+                settings.llm.model,
+            )
+
+            file.write(json.dumps(result, ensure_ascii=False) + "\n")
+            file.flush()
+
+            print(
+                f"[{index}/{len(questions)}]",
+                result["qid"],
+                f"응답시간: {result['latency_sec']}초",
+                f"입력 토큰: {result['input_tokens']}",
+                f"출력 토큰: {result['output_tokens']}",
+                f"오류: {result['error']}",
+            )
+
+    print("평가 결과 저장 완료:", run_dir)
+
+
 if __name__ == "__main__":
-    questions = load_questions()
+    settings = load_settings()
 
-    # 소량의 청크를 이용한 검색 기능 테스트
-    retriever = create_retriever(CHUNK_DATA_PATH, limit=20)
+    question_set_path = (
+        settings.data_dir / "evaluation" / "v1"
+        / "v1_questions_50.json"
+    )
 
-    question = questions[0]["question"]
-    results = retrieve_chunks(retriever, question)
-    contexts = build_contexts(results)
+    chunk_data_path = (
+        settings.data_dir / "processed"
+        / "structure_chunks_최종_14563_64600eca.jsonl"
+    )
 
-    print("질문:", question)
-    print("검색 결과 수:", len(contexts))
+    questions = load_questions(question_set_path)
 
-    for context in contexts:
-        print("\n청크 ID:", context["chunk_id"])
-        print("문서 ID:", context["doc_id"])
-        print("본문:", context["text"][:200])
+    llm = create_llm(
+        settings.llm,
+        openai_api_key=settings.openai_api_key,
+        local_base_url=settings.local_llm_base_url,
+    )
+
+    retriever = create_retriever(
+        chunk_data_path,
+        top_k=settings.retrieval.top_k,
+        limit=20,
+    )
+
+    run_evaluation(
+        llm=llm,
+        retriever=retriever,
+        questions=questions[:1],
+        settings=settings,
+        run_id="smoke-001",
+        changed="생성 및 결과 저장 기능 점검",
+    )
