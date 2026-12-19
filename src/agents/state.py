@@ -1,6 +1,7 @@
 """그래프와 chat_service 사이의 약속. mock 그래프와 5단계의 실제 그래프가 같은 형식을 쓴다.
 
 - 질문: {"messages": [HumanMessage(content, id="m_101")], "result": None}으로 시작한다.
+- 출처: 도구가 찾은 근거는 sources에 쌓인다. 같은 conversation의 다음 질문에서도 다시 인용할 수 있다.
 - 진행 상태: node가 send_status("find")를 부르면 chat_service가 status event로 보낸다.
 - 답변: 그래프가 끝났을 때 state의 result. answer 또는 abstain.
 - 되묻기: interrupt(Clarification)으로 멈춘다. 사용자의 다음 message가 그 답이 된다(Command(resume=content)).
@@ -52,10 +53,16 @@ class Clarification(TypedDict):
     options: list[str]
 
 
+def merge_sources(old: dict[str, Source] | None, new: dict[str, Source] | None) -> dict[str, Source]:
+    return {**(old or {}), **(new or {})}
+
+
 class AgentState(TypedDict, total=False):
     # 같은 id의 message는 다시 넣어도 하나만 남는다. 재시도한 질문이 두 번 쌓이지 않는다.
     messages: Annotated[list[AnyMessage], add_messages]
     result: AgentResult | None
+    # source_id → Source. 지우지 않고 쌓는다.
+    sources: Annotated[dict[str, Source], merge_sources]
 
 
 def send_status(step: Step) -> None:

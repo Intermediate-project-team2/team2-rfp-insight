@@ -1,0 +1,346 @@
+"""실제 그래프(src/agents/graph.py). 가짜 LLM과 메모리 checkpointer로 실행하므로 DB와 OpenAI가 필요 없다."""
+
+import asyncio
+from datetime import date
+
+import pytest
+from fake_llm import ScriptedChatModel, answer, call, ready
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+from src.agents.graph import build_graph
+from src.agents.nodes import AnswerFormatError
+from src.agents.tools.calculate import calculate, days_between
+
+TODAY = date(2026, 12, 19)
+BUDGET = {
+    "source_id": "R023:budget",
+    "doc_id": "R023",
+    "title": "스마트 가로등 통합관제",
+    "page": 12,
+    "text": "사업예산: 350,000,000원 (VAT 포함)",
+    "quote_is_text": True,
+}
+NOTICE = {"source_id": "R023", "doc_id": "R023", "title": "스마트 가로등 통합관제", "page": None, "text": None, "quote_is_text": False}
+CHUNK = {
+    "source_id": "R023#0006",
+    "doc_id": "R023",
+    "title": "스마트 가로등 통합관제",
+    "page": 31,
+    "text": "보안 요구사항\n개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
+    "quote_is_text": False,
+}
+
+
+def make_tools(tool_calls: list, failures: list | None = None):
+    """DB 없이 정해진 결과를 주는 도구. 불린 내용은 tool_calls에 남는다."""
+
+    @tool(response_format="content_and_artifact")
+    def select_metadata_with_doc_ids(doc_ids: list[str]):
+        """metadata 조회"""
+        tool_calls.append(("select_metadata_with_doc_ids", doc_ids))
+        return '{"documents": [{"doc_id": "R023", "budget": {"value_krw": 350000000, "source_id": "R023:budget"}}]}', [NOTICE, BUDGET]
+
+    @tool(response_format="content_and_artifact")
+    def retrieve_with_query_and_doc_ids(query: str, doc_ids: list[str] | None = None):
+        """본문 검색"""
+        tool_calls.append(("retrieve_with_query_and_doc_ids", query))
+        if failures:
+            raise failures.pop()
+        return '{"chunks": [{"source_id": "R023#0006", "text": "보안 요구사항 ..."}]}', [CHUNK]
+
+    return [select_metadata_with_doc_ids, retrieve_with_query_and_doc_ids, calculate, days_between]
+
+
+def question(content: str, message_id: str) -> dict:
+    return {"messages": [HumanMessage(content, id=message_id)], "result": None}
+
+
+def run(graph, graph_input, thread_id: str = "c_1"):
+    """그래프를 끝까지 실행하고 (보낸 step 목록, 마지막 state)를 돌려준다."""
+
+    async def work():
+        config = {"configurable": {"thread_id": thread_id}}
+        steps = [chunk["step"] async for chunk in graph.astream(graph_input, config, stream_mode="custom")]
+        return steps, await graph.aget_state(config)
+
+    return asyncio.run(work())
+
+
+def build(responses: list, tool_calls: list | None = None, failures: list | None = None, checkpointer=None):
+    llm = ScriptedChatModel(responses=responses)
+    tools = make_tools([] if tool_calls is None else tool_calls, failures)
+    return build_graph(checkpointer or InMemorySaver(), llm, tools, today=lambda: TODAY), llm
+
+
+def test_greeting_is_answered_without_tools_or_citations():
+    graph, llm = build([ready(), answer("안녕하세요. 궁금한 공고를 말씀해 주세요.")])
+
+    steps, state = run(graph, question("안녕", "m_1"))
+
+    assert steps == ["analyze", "answer"]
+    assert state.next == ()
+    assert state.values["result"] == {
+        "type": "answer",
+        "content": "안녕하세요. 궁금한 공고를 말씀해 주세요.",
+        "citations": [],
+    }
+    assert llm.responses == []
+
+
+def test_metadata_answer_takes_document_page_and_quote_from_the_source():
+    tool_calls = []
+    graph, _ = build(
+        [
+            call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+            ready(),
+            # LLM이 quote를 다르게 적어도 metadata의 원문을 쓴다.
+            answer("예산은 3억 5천만 원입니다. [1]", ("R023:budget", "예산 3.5억")),
+        ],
+        tool_calls,
+    )
+
+    steps, state = run(graph, question("스마트 가로등 통합관제 예산 얼마야?", "m_1"))
+
+    assert steps == ["analyze", "find", "analyze", "answer"]
+    assert tool_calls == [("select_metadata_with_doc_ids", ["R023"])]
+    assert state.values["result"]["citations"] == [
+        {
+            "number": 1,
+            "doc_id": "R023",
+            "title": "스마트 가로등 통합관제",
+            "page": 12,
+            "quote": "사업예산: 350,000,000원 (VAT 포함)",
+        }
+    ]
+
+
+def test_chunk_answer_keeps_the_quote_the_model_copied_from_the_chunk():
+    graph, _ = build(
+        [
+            call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R023"]),
+            ready(),
+            # 줄바꿈과 띄어쓰기가 조금 달라도 같은 문장으로 본다.
+            answer("개인정보는 암호화해 저장해야 합니다. [1]", ("R023#0006", " 개인정보는 안전한 알고리즘으로  암호화하여 저장하여야 한다.")),
+        ]
+    )
+
+    steps, state = run(graph, question("보안 요구사항 정리해줘", "m_1"))
+
+    assert steps == ["analyze", "search", "analyze", "answer"]
+    assert state.values["result"]["citations"] == [
+        {
+            "number": 1,
+            "doc_id": "R023",
+            "title": "스마트 가로등 통합관제",
+            "page": 31,
+            "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
+        }
+    ]
+
+
+def test_quote_that_is_not_in_the_chunk_is_dropped():
+    graph, _ = build(
+        [
+            call("retrieve_with_query_and_doc_ids", query="보안 요구사항"),
+            ready(),
+            answer("2단계 인증을 적용해야 합니다. [1]", ("R023#0006", "관리자 계정은 2단계 인증을 적용하여야 한다.")),
+        ]
+    )
+
+    _, state = run(graph, question("보안 요구사항 정리해줘", "m_1"))
+
+    [citation] = state.values["result"]["citations"]
+    assert (citation["page"], citation["quote"]) == (31, None)
+
+
+def test_source_of_the_notice_itself_has_no_page_or_quote():
+    graph, _ = build(
+        [
+            call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+            ready(),
+            answer("조건에 맞는 공고는 1건입니다.\n\n1. 스마트 가로등 통합관제 [1]", ("R023", None)),
+        ]
+    )
+
+    _, state = run(graph, question("가로등 공고 보여줘", "m_1"))
+
+    assert state.values["result"]["citations"] == [
+        {"number": 1, "doc_id": "R023", "title": "스마트 가로등 통합관제", "page": None, "quote": None}
+    ]
+
+
+def test_long_quote_is_cut_to_500_characters():
+    long_text = "가" * 600
+    chunk = {**CHUNK, "source_id": "R023#0009", "text": long_text}
+
+    @tool(response_format="content_and_artifact")
+    def retrieve_with_query_and_doc_ids(query: str):
+        """본문 검색"""
+        return "{}", [chunk]
+
+    llm = ScriptedChatModel(
+        responses=[call("retrieve_with_query_and_doc_ids", query="질문"), ready(), answer("답 [1]", ("R023#0009", long_text))]
+    )
+    graph = build_graph(InMemorySaver(), llm, [retrieve_with_query_and_doc_ids], today=lambda: TODAY)
+
+    _, state = run(graph, question("질문", "m_1"))
+
+    assert state.values["result"]["citations"][0]["quote"] == "가" * 500
+
+
+@pytest.mark.parametrize(
+    "draft",
+    [
+        # 도구 결과에 없는 출처
+        answer("예산은 3억 5천만 원입니다. [1]", ("R999:budget", None)),
+        # 본문의 번호에 대응하는 출처가 없음
+        answer("예산은 3억 5천만 원입니다. [1] 기간은 8개월입니다. [2]", ("R023:budget", None)),
+        # 본문에서 쓰지 않은 출처
+        answer("예산은 3억 5천만 원입니다.", ("R023:budget", None)),
+    ],
+)
+def test_answer_with_wrong_citations_fails_and_is_not_saved_as_the_result(draft):
+    graph, _ = build([call("select_metadata_with_doc_ids", doc_ids=["R023"]), ready(), draft])
+
+    with pytest.raises(AnswerFormatError):
+        run(graph, question("스마트 가로등 통합관제 예산 얼마야?", "m_1"))
+
+
+def test_calculation_sends_the_calculate_step():
+    graph, llm = build(
+        [
+            call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+            call("days_between", start_date="2026-12-19", end_date="2027-01-05"),
+            ready(),
+            answer("17일 남았습니다. [1]", ("R023:budget", None)),
+        ]
+    )
+
+    steps, _ = run(graph, question("마감까지 며칠 남았어?", "m_1"))
+
+    assert steps == ["analyze", "find", "analyze", "calculate", "analyze", "answer"]
+    # 계산 결과를 다음 agent 호출이 받는다.
+    assert llm.calls[2][-1].content == "17일"
+
+
+def test_several_tools_called_at_once_all_run():
+    tool_calls = []
+    both = AIMessage(
+        content="",
+        tool_calls=[
+            {"name": "select_metadata_with_doc_ids", "args": {"doc_ids": ["R023"]}, "id": "call_a"},
+            {"name": "retrieve_with_query_and_doc_ids", "args": {"query": "보안"}, "id": "call_b"},
+        ],
+    )
+    graph, llm = build([both, ready(), answer("답 [1] [2]", ("R023:budget", None), ("R023#0006", None))], tool_calls)
+
+    steps, state = run(graph, question("예산과 보안 요구사항 알려줘", "m_1"))
+
+    assert steps == ["analyze", "find", "search", "analyze", "answer"]
+    assert [name for name, _ in tool_calls] == ["select_metadata_with_doc_ids", "retrieve_with_query_and_doc_ids"]
+    assert [message.tool_call_id for message in llm.calls[1] if isinstance(message, ToolMessage)] == ["call_a", "call_b"]
+    assert [citation["page"] for citation in state.values["result"]["citations"]] == [12, 31]
+
+
+def test_wrong_tool_arguments_are_reported_to_the_model_so_it_can_retry():
+    tool_calls = []
+    graph, llm = build(
+        [
+            call("select_metadata_with_doc_ids", doc_id="R023"),  # 인자 이름이 틀림
+            call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+            ready(),
+            answer("예산은 3억 5천만 원입니다. [1]", ("R023:budget", None)),
+        ],
+        tool_calls,
+    )
+
+    _, state = run(graph, question("예산 얼마야?", "m_1"))
+
+    error = llm.calls[1][-1]
+    assert isinstance(error, ToolMessage) and error.status == "error"
+    assert "doc_ids" in error.content and "다시" in error.content
+    assert tool_calls == [("select_metadata_with_doc_ids", ["R023"])]
+    assert state.values["result"]["type"] == "answer"
+
+
+def test_unknown_tool_is_reported_to_the_model():
+    graph, llm = build([call("select_summary_with_doc_ids", doc_ids=["R023"]), ready(), answer("모르겠습니다.")])
+
+    run(graph, question("요약해줘", "m_1"))
+
+    error = llm.calls[1][-1]
+    assert isinstance(error, ToolMessage) and error.status == "error"
+    assert "select_summary_with_doc_ids" in error.content
+
+
+def test_model_is_told_todays_date_and_its_tools():
+    graph, llm = build([ready(), answer("안녕하세요.")])
+
+    run(graph, question("안녕", "m_1"))
+
+    for messages in llm.calls:
+        assert isinstance(messages[0], SystemMessage)
+        assert "2026-12-19" in messages[0].content
+    assert "retrieve_with_query_and_doc_ids" in llm.calls[0][0].content
+    # 지시문은 대화에 저장하지 않는다. 날짜가 바뀌면 새 지시문을 쓴다.
+    assert [type(message) for message in llm.calls[0][1:]] == [HumanMessage]
+
+
+def test_follow_up_question_sees_the_earlier_question_answer_and_sources():
+    tool_calls = []
+    graph, llm = build(
+        [
+            call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+            ready(),
+            answer("예산은 3억 5천만 원입니다. [1]", ("R023:budget", None)),
+            ready(),
+            # 앞 질문에서 찾은 출처를 다시 인용한다.
+            answer("앞에서 말씀드린 예산은 3억 5천만 원입니다. [1]", ("R023:budget", None)),
+        ],
+        tool_calls,
+    )
+    run(graph, question("스마트 가로등 통합관제 예산 얼마야?", "m_1"))
+
+    _, state = run(graph, question("방금 말한 예산 다시 알려줘", "m_3"))
+
+    history = llm.calls[3][1:]
+    assert [type(message) for message in history] == [HumanMessage, AIMessage, ToolMessage, AIMessage, HumanMessage]
+    # agent의 "준비됨"은 남지 않고 그 자리에 답변이 들어간다.
+    assert history[3].content == "예산은 3억 5천만 원입니다. [1]"
+    assert state.values["result"]["citations"][0]["page"] == 12
+    assert len(tool_calls) == 1
+
+
+def test_failed_model_call_can_be_retried_from_where_it_stopped():
+    tool_calls = []
+    checkpointer = InMemorySaver()
+    graph, llm = build(
+        [call("select_metadata_with_doc_ids", doc_ids=["R023"]), ready(), RuntimeError("timeout")], tool_calls, checkpointer=checkpointer
+    )
+    with pytest.raises(RuntimeError):
+        run(graph, question("예산 얼마야?", "m_1"))
+
+    llm.responses.append(answer("예산은 3억 5천만 원입니다. [1]", ("R023:budget", None)))
+    steps, state = run(graph, None)
+
+    # 끝난 도구 호출은 다시 하지 않고 답변 작성부터 이어간다.
+    assert steps == ["answer"]
+    assert len(tool_calls) == 1
+    assert state.values["result"]["content"] == "예산은 3억 5천만 원입니다. [1]"
+
+
+def test_new_question_after_a_failed_tool_does_not_send_a_broken_history_to_the_model():
+    # 도구 호출만 남고 그 결과가 없는 기록을 그대로 보내면 OpenAI가 요청을 거절한다.
+    graph, llm = build(
+        [call("retrieve_with_query_and_doc_ids", query="보안"), ready(), answer("안녕하세요.")],
+        failures=[RuntimeError("검색 서버 연결 실패")],
+    )
+    with pytest.raises(RuntimeError):
+        run(graph, question("보안 요구사항 알려줘", "m_1"))
+
+    _, state = run(graph, question("안녕", "m_2"))
+
+    assert [type(message) for message in llm.calls[1][1:]] == [HumanMessage, HumanMessage]
+    assert state.values["result"]["content"] == "안녕하세요."

@@ -1,0 +1,168 @@
+"""그래프의 node. LLM과 도구는 graph.py의 build_graph가 넘겨 준다."""
+
+import re
+from collections.abc import Callable
+from datetime import date, datetime, timedelta, timezone
+
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, AnyMessage, SystemMessage, ToolMessage
+from langchain_core.tools import BaseTool
+from pydantic import BaseModel, Field, ValidationError
+
+from src.agents.prompts import AGENT_PROMPT, ANSWER_PROMPT
+from src.agents.state import AgentResult, AgentState, Citation, Source, Step, send_status
+
+KST = timezone(timedelta(hours=9))
+WEEKDAYS = "월화수목금토일"
+MAX_QUOTE_LENGTH = 500  # docs/API.md의 citations[].quote
+
+# 도구를 부를 때 보내는 진행 단계(docs/API.md의 step 표)
+TOOL_STEPS: dict[str, Step] = {
+    "select_rfp_with_metadata": "find",
+    "select_metadata_with_doc_ids": "find",
+    "retrieve_with_query_and_doc_ids": "search",
+    "calculate": "calculate",
+    "days_between": "calculate",
+}
+
+_MARKER = re.compile(r"\[(\d+)\]")
+
+
+class AnswerFormatError(Exception):
+    """LLM이 쓴 답변의 번호와 출처가 맞지 않는다. 답변을 저장하지 않고, 재시도하면 답변을 다시 쓴다."""
+
+
+class DraftCitation(BaseModel):
+    source_id: str = Field(description="도구 결과에 있는 source_id를 그대로 쓴다.")
+    quote: str | None = Field(
+        description="본문 chunk를 인용할 때만, 그 chunk의 text에서 근거가 되는 문장 하나를 글자 그대로 옮긴다. 그 밖에는 null"
+    )
+
+
+class AnswerDraft(BaseModel):
+    """사용자에게 보낼 답변."""
+
+    content: str = Field(description="답변 본문. Markdown. 근거가 있는 문장 끝에 [1], [2]처럼 citations의 순서 번호를 붙인다.")
+    citations: list[DraftCitation] = Field(description="content의 [1], [2], ...에 순서대로 대응하는 출처. 없으면 빈 리스트")
+
+
+def kst_today() -> date:
+    return datetime.now(KST).date()
+
+
+def _describe_today(today: date) -> str:
+    return f"{today.isoformat()} {WEEKDAYS[today.weekday()]}요일"
+
+
+def drop_unanswered_tool_calls(messages: list[AnyMessage]) -> list[AnyMessage]:
+    """도구를 부르다 실패해 결과가 없는 도구 호출을 뺀다. 그대로 보내면 OpenAI가 요청을 거절한다."""
+    answered = {message.tool_call_id for message in messages if isinstance(message, ToolMessage)}
+    dropped: set[str] = set()
+    kept: list[AnyMessage] = []
+    for message in messages:
+        if isinstance(message, AIMessage) and message.tool_calls:
+            call_ids = {call["id"] for call in message.tool_calls}
+            if not call_ids <= answered:
+                dropped |= call_ids
+                continue
+        if isinstance(message, ToolMessage) and message.tool_call_id in dropped:
+            continue
+        kept.append(message)
+    return kept
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def build_citations(draft: AnswerDraft, sources: dict[str, Source]) -> list[Citation]:
+    """LLM이 고른 source_id를 Citation으로 바꾼다. doc_id, title, page는 도구가 찾은 값만 쓴다."""
+    used = {int(number) for number in _MARKER.findall(draft.content)}
+    if used != set(range(1, len(draft.citations) + 1)):
+        raise AnswerFormatError("답변 본문의 번호와 출처 목록이 맞지 않습니다.")
+    citations: list[Citation] = []
+    for number, cited in enumerate(draft.citations, start=1):
+        source = sources.get(cited.source_id)
+        if source is None:
+            raise AnswerFormatError("도구 결과에 없는 출처를 인용했습니다.")
+        quote = None
+        if source["text"] is not None:
+            if source["quote_is_text"]:
+                quote = source["text"]
+            elif cited.quote is not None and _one_line(cited.quote) in _one_line(source["text"]):
+                # 원문에 없는 문장은 quote로 내보내지 않는다.
+                quote = _one_line(cited.quote)
+        citations.append(
+            Citation(
+                number=number,
+                doc_id=source["doc_id"],
+                title=source["title"],
+                page=source["page"],
+                quote=quote[:MAX_QUOTE_LENGTH] if quote else None,
+            )
+        )
+    return citations
+
+
+def make_agent(llm: BaseChatModel, tools: list[BaseTool], today: Callable[[], date]):
+    llm_with_tools = llm.bind_tools(tools)
+
+    async def agent(state: AgentState) -> AgentState:
+        """도구를 더 부를지 정한다."""
+        send_status("analyze")
+        system = SystemMessage(AGENT_PROMPT.format(today=_describe_today(today())))
+        response = await llm_with_tools.ainvoke([system, *drop_unanswered_tool_calls(state["messages"])])
+        return {"messages": [response]}
+
+    return agent
+
+
+def make_tools(tools: list[BaseTool]):
+    tools_by_name = {tool.name: tool for tool in tools}
+
+    async def run_tools(state: AgentState) -> AgentState:
+        """agent가 고른 도구를 차례로 실행한다. 도구가 찾은 근거는 sources에 쌓는다."""
+        messages: list[ToolMessage] = []
+        sources: dict[str, Source] = {}
+        for call in state["messages"][-1].tool_calls:
+            name = call["name"]
+            tool = tools_by_name.get(name)
+            if tool is None:
+                available = ", ".join(tools_by_name)
+                content = f"도구 오류: {name}이라는 도구는 없습니다. 쓸 수 있는 도구: {available}"
+                messages.append(ToolMessage(content=content, tool_call_id=call["id"], name=name, status="error"))
+                continue
+            send_status(TOOL_STEPS[name])
+            try:
+                result: ToolMessage = await tool.ainvoke(call)
+            except ValidationError as error:
+                # 인자가 틀리면 LLM이 고쳐서 다시 부를 수 있게 알려 준다. 그 밖의 실패는 답변 실패로 끝낸다.
+                details = "; ".join(f"{'.'.join(map(str, item['loc']))}: {item['msg']}" for item in error.errors())
+                content = f"인자 오류: {details}. 인자를 고쳐서 다시 호출하세요."
+                messages.append(ToolMessage(content=content, tool_call_id=call["id"], name=name, status="error"))
+                continue
+            # artifact(출처)는 sources에만 둔다.
+            messages.append(ToolMessage(content=result.content, tool_call_id=call["id"], name=name))
+            sources.update({source["source_id"]: source for source in result.artifact or []})
+        return {"messages": messages, "sources": sources}
+
+    return run_tools
+
+
+def make_answer(llm: BaseChatModel, today: Callable[[], date]):
+    llm_for_answer = llm.with_structured_output(AnswerDraft)
+
+    async def answer(state: AgentState) -> AgentState:
+        """모은 정보로 답변을 쓰고 출처를 붙인다."""
+        send_status("answer")
+        # 마지막 message는 agent의 "준비됨"이다. LLM에 보내지 않고, 같은 id의 답변으로 바꿔 저장한다.
+        *history, ready = state["messages"]
+        system = SystemMessage(ANSWER_PROMPT.format(today=_describe_today(today())))
+        draft: AnswerDraft = await llm_for_answer.ainvoke([system, *drop_unanswered_tool_calls(history)])
+        citations = build_citations(draft, state.get("sources", {}))
+        return {
+            "messages": [AIMessage(content=draft.content, id=ready.id)],
+            "result": AgentResult(type="answer", content=draft.content, citations=citations),
+        }
+
+    return answer
