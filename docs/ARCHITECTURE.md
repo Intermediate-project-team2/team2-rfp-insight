@@ -4,6 +4,7 @@
 | -- | -- |
 |2026-12-16 | 최초 생성. FastAPI와 LangGraph를 구현하기 위한 `src/` 구조 추가. API 형식은 [API.md](API.md)를 따릅니다. | 
 |2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
+|2026-12-18 | 생성 평가 코드(`evaluation/generation/`)와 채점 모델 설정(`configs/generation_judge.json`) 추가 |
 
 ## 1. 기술 스택
 
@@ -91,7 +92,8 @@ team2-rfp-insight/
 │       └── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
-│   └── baseline.toml         # 기본 설정 (top_k)
+│   ├── baseline.toml         # 기본 설정 (top_k)
+│   └── generation_judge.json # 생성 평가 채점 모델 설정과 단가
 │
 ├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
@@ -100,6 +102,9 @@ team2-rfp-insight/
 |   └── evaluation/           # 평가용 데이터 세트
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
+├── evaluation/               # 평가 코드 (평가 데이터는 data/evaluation/)
+│   └── generation/           # 생성 평가: 채점 모델로 채점, 요약, 실행 비교
+│
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
 │   └── postman/              # Postman에 import해 실행 중인 서버를 직접 확인하는 요청 모음
 ├── scripts/                  # 실행 및 자동화 스크립트
@@ -129,6 +134,7 @@ team2-rfp-insight/
     - 문서 파싱 → 청킹 → 임베딩 → 적재 → 검색 → (평가) → 생성 → (평가) 시퀀스를  적절히 조립한 코드가 위치한다. 
 - 기능 코드:
   - `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/`에서 호출 가능한 모듈 형식으로 개발한다.
+- `evaluation/`: 평가 코드는 `src/`를 가져다 쓸 수 있지만, `src/`는 `evaluation/`을 가져다 쓰지 않는다. 사용법은 [evaluation/generation/README.md](../evaluation/generation/README.md)
 
 ## 4. 서버 및 모델/RAG 설정 적용
 
