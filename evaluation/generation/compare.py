@@ -151,7 +151,7 @@ def format_report(summaries: list[dict], margin: int) -> str:
         question_set, model, effort, prompt_version, context_mode = key
         rows = judge_group(members, margin)
         categories = _ordered_categories(c for s in members for c in s["success_by_category"])
-        lines += [f"## {question_set} · 심판 {model} (추론 {effort}) · 프롬프트 {prompt_version} · 자료 {context_mode}", ""]
+        lines += [f"## {question_set} · 채점 모델 {model} (추론 {effort}) · 프롬프트 {prompt_version} · 자료 {context_mode}", ""]
         header = ["실행", "날짜", "바꾼 것", *[_short(c) for c in categories],
                   *[name for _, name in METRIC_COLUMNS], "채점 비용", "판정"]
         lines += ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]

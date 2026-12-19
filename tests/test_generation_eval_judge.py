@@ -1,4 +1,4 @@
-"""심판 호출 테스트. 진짜 ChatOpenAI 대신 StubChat을 넣으므로 API를 부르지 않는다.
+"""채점 모델 호출 테스트. 진짜 ChatOpenAI 대신 StubChat을 넣으므로 API를 부르지 않는다.
 
 openai 오류 객체는 지어낸 httpx 응답으로 만든다(네트워크를 쓰지 않음).
 """
@@ -188,6 +188,7 @@ def test_length_cut_is_format_error_with_usage():
     err = openai.LengthFinishReasonError(completion=_cut_completion("length", usage))
     r = _judge_with(err).judge("p")
     assert r.verdict is None and "LengthFinishReasonError" in r.error
+    assert r.error.startswith("채점 모델 응답 형식 오류")
     assert (r.input_tokens, r.output_tokens) == (900, 1000)  # 쓴 토큰은 비용에 넣는다
 
 

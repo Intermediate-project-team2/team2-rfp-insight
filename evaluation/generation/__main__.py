@@ -76,7 +76,7 @@ def _build_parser() -> argparse.ArgumentParser:
     score.add_argument("--budget", type=float, help="이번 실행의 비용 상한(달러). 기본은 설정 파일 값")
     score.add_argument("--yes", action="store_true", help="묻지 않고 바로 진행")
     score.add_argument("--rescore", action="store_true", help="기존 채점 결과를 백업하고 처음부터 다시 채점")
-    score.add_argument("--no-call", action="store_true", help="심판을 부르지 않고 요약만 다시 만들기")
+    score.add_argument("--no-call", action="store_true", help="채점 모델을 부르지 않고 요약만 다시 만들기")
 
     commands.add_parser("compare", help="실행끼리 비교하고 V1 판정 보기")
     return parser
@@ -130,12 +130,12 @@ def _cmd_estimate(args: argparse.Namespace) -> int:
     needed = calls_needed(select_qids(run.questions, args.limit), run.answers, existing, run.overrides)
     print(_estimate_line(run, needed))
     if not needed:
-        print("심판을 부를 문항이 없습니다. (이미 채점한 문항, 생성 실패, 사람이 고친 문항은 빼고 셉니다)")
+        print("채점 모델을 부를 문항이 없습니다. (이미 채점한 문항, 생성 실패, 사람이 고친 문항은 빼고 셉니다)")
     return 0
 
 
 def _default_judge_factory(environ: Mapping[str, str]) -> JudgeFactory:
-    """진짜 심판을 만드는 함수를 돌려준다. 키와 외부 기록 설정은 지금 미리 확인한다."""
+    """진짜 채점 모델을 만드는 함수를 돌려준다. 키와 외부 기록 설정은 지금 미리 확인한다."""
     check_tracing_off(environ, dotenv_values(ENV_FILE))
     api_key = load_api_key(ENV_FILE, environ)
     return lambda config: OpenAIJudge(config, api_key)
@@ -146,7 +146,7 @@ def _cmd_score(args: argparse.Namespace, judge_factory: JudgeFactory | None,
     run = _load_run(args.run)
     config, paths = run.config, run.paths
 
-    # 1. 기존 결과 확인: --rescore면 백업해 두고 처음부터, 아니면 심판 설정이 같은지 확인
+    # 1. 기존 결과 확인: --rescore면 백업해 두고 처음부터, 아니면 채점 모델 설정이 같은지 확인
     if args.rescore:
         if paths.judgments.exists():
             backup = paths.dir / f"judgments.{datetime.now():%Y%m%d-%H%M%S}.bak.jsonl"
@@ -156,7 +156,7 @@ def _cmd_score(args: argparse.Namespace, judge_factory: JudgeFactory | None,
     else:
         check_existing(run.existing, config)
 
-    # 2. 심판을 불러야 하는 문항이 있으면 예상 비용을 보여 주고 허락을 받는다
+    # 2. 채점 모델을 불러야 하는 문항이 있으면 예상 비용을 보여 주고 허락을 받는다
     qids = select_qids(run.questions, args.limit)
     needed = [] if args.no_call else calls_needed(qids, run.answers, run.existing, run.overrides)
     judge = None

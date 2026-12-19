@@ -1,6 +1,6 @@
-"""심판 설정 파일(configs/generation_judge.json) 읽기.
+"""채점 모델 설정 파일(configs/generation_judge.json) 읽기.
 
-심판 모델, 추론 단계, 토큰 상한, 예산, 단가처럼 자주 바꿀 수 있는 값을 코드 대신 이 파일에 둔다.
+채점 모델, 추론 단계, 토큰 상한, 예산, 단가처럼 자주 바꿀 수 있는 값을 코드 대신 이 파일에 둔다.
 """
 
 import json
@@ -31,12 +31,12 @@ class Price:
 
 @dataclass(frozen=True)
 class JudgeConfig:
-    """심판 설정. 필드 뜻은 설계 5-9를 본다."""
+    """채점 모델 설정. 필드 뜻은 설계 5-9를 본다."""
 
-    judge_model: str              # 심판 모델 이름
-    reasoning_effort: str         # 심판의 추론 단계. 높을수록 비싸고 느리다
+    judge_model: str              # 채점 모델 이름
+    reasoning_effort: str         # 채점 모델의 추론 단계. 높을수록 비싸고 느리다
     temperature: float | None     # None이면 보내지 않는다(모델 기본값)
-    max_output_tokens: int        # 심판 응답의 최대 길이. 예상 비용은 이 값으로 계산(최대치)
+    max_output_tokens: int        # 채점 모델 응답의 최대 길이. 예상 비용은 이 값으로 계산(최대치)
     max_input_tokens: int         # 이보다 긴 프롬프트는 보내지 않고 "채점 못 함"으로 둔다
     default_budget_usd: float     # 실행 1번의 비용 상한 기본값
     v1_pass_margin: int           # V1 판정에서 최고 기록보다 몇 개까지 적어도 통과인지
@@ -46,7 +46,7 @@ class JudgeConfig:
 
     @property
     def judge_price(self) -> Price | None:
-        """심판 모델의 단가."""
+        """채점 모델의 단가."""
         return self.price_for(self.judge_model)
 
     def price_for(self, model: str | None) -> Price | None:

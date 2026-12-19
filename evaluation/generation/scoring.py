@@ -1,22 +1,22 @@
-"""심판 응답 검사, 정확성 점수, 문항별 성공.
+"""채점 모델 응답 검사, 정확성 점수, 문항별 성공.
 
-심판은 "답변이 key_facts의 몇 번을 말했는지"만 알려 준다.
+채점 모델은 "답변이 key_facts의 몇 번을 말했는지"만 알려 준다.
 점수와 성공 여부는 여기서 정해진 규칙으로 계산한다(설계 5-6, 생성_평가지표.md 4장).
-같은 심판 응답이면 언제 계산해도 같은 점수가 나온다.
+같은 채점 모델 응답이면 언제 계산해도 같은 점수가 나온다.
 """
 
 from .schema import Question, Verdict
 
 
 class InvalidVerdict(ValueError):
-    """심판 응답이 문항과 맞지 않음. 예: key_facts가 3개인데 4번이라고 답함.
+    """채점 모델 응답이 문항과 맞지 않음. 예: key_facts가 3개인데 4번이라고 답함.
 
     이 오류가 나면 그 문항을 다시 채점한다(Task 6·7).
     """
 
 
 def validate_verdict(question: Question, verdict: Verdict) -> Verdict:
-    """심판 응답을 검사하고, 정리한 새 Verdict를 돌려준다(원래 값은 바꾸지 않는다)."""
+    """채점 모델 응답을 검사하고, 정리한 새 Verdict를 돌려준다(원래 값은 바꾸지 않는다)."""
     # 1) 번호 검사: 1부터 key_facts 개수까지만 올 수 있다
     count = len(question.key_facts)
     for number in verdict.matched_key_facts:

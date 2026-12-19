@@ -20,7 +20,7 @@ NO_ANSWER = dict(expected_behavior="no_answer", answerable="no", category="not_i
 
 
 def judged(question, verdict=None, status="scored", cost=0.001, overridden=False):
-    """문항과 심판 응답으로 Judgment를 만든다. 점수와 성공은 scoring.py로 계산한다."""
+    """문항과 채점 모델 응답으로 Judgment를 만든다. 점수와 성공은 scoring.py로 계산한다."""
     if status == "scored":
         verdict = verdict or make_verdict(faithful=None if question.expected_behavior == "no_answer" else True,
                                           context_kept=True if question.history else None,
@@ -34,7 +34,7 @@ def judged(question, verdict=None, status="scored", cost=0.001, overridden=False
         verdict, accuracy, success = None, None, None
     return Judgment(qid=question.qid, category=question.category, expected_behavior=question.expected_behavior,
                     status=status, verdict=verdict, overridden=overridden, accuracy=accuracy, success=success,
-                    unscored_reason="심판 응답 형식 오류" if status == "unscored" else None,
+                    unscored_reason="채점 모델 응답 형식 오류" if status == "unscored" else None,
                     judge_model="gpt-6.1-terra", judge_prompt_version="judge-v1", judge_reasoning_effort="low",
                     judge_input_tokens=100, judge_output_tokens=20, judge_cost_usd=cost,
                     scored_at="2026-12-18T10:00:00")
@@ -282,7 +282,8 @@ def test_failures_show_details(tmp_path):
     assert "예산 5천만 원" in text           # 빠진 key_facts
     assert "1억 원" in text                  # unsupported_claims
     assert "timeout" in text                 # 생성 실패 이유
-    assert "심판 응답 형식 오류" in text      # 채점 못 한 이유
+    assert "채점 모델 응답 형식 오류" in text  # 채점 못 한 이유
+    assert "**채점 모델 판단 이유**: 금액이 다릅니다." in text  # 채점 모델이 적은 이유
 
 
 def test_failures_file_when_all_succeed(tmp_path):

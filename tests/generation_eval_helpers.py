@@ -63,7 +63,7 @@ def make_answer(**overrides) -> Answer:
 
 
 def make_verdict(**overrides) -> Verdict:
-    """정답이고 충실하며 거절하지 않은 심판 응답."""
+    """정답이고 충실하며 거절하지 않은 채점 모델 응답."""
     values = {
         "reason": "필요한 내용을 모두 말했습니다.",
         "refused": False,
@@ -78,7 +78,7 @@ def make_verdict(**overrides) -> Verdict:
 
 
 def make_config(**overrides) -> JudgeConfig:
-    """테스트용 심판 설정.
+    """테스트용 채점 모델 설정.
 
     저장소의 configs/generation_judge.json 대신 이 값을 쓴다.
     설정 파일의 단가나 날짜를 나중에 고쳐도 테스트가 깨지지 않게 하려는 것이다.
@@ -100,7 +100,7 @@ def make_config(**overrides) -> JudgeConfig:
 
 
 class FakeJudge:
-    """진짜 심판 대신 쓰는 가짜. 미리 정한 응답을 차례대로 돌려준다(API를 부르지 않는다).
+    """진짜 채점 모델 대신 쓰는 가짜. 미리 정한 응답을 차례대로 돌려준다(API를 부르지 않는다).
 
     예: FakeJudge([JudgeResult(make_verdict(), None, 100, 20), JudgeCallError("서버 오류")])
     → 첫 호출은 정상 응답, 두 번째 호출은 오류를 던진다.

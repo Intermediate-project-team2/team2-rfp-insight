@@ -197,7 +197,7 @@ def test_load_run_info_rejects_unknown_context_mode(tmp_path):
 # --- 사람이 고친 값 ---
 
 OVERRIDE = {"qid": "T-F-01", "refused": False, "must_not_hit": False, "matched_key_facts": [1],
-            "faithful": True, "context_kept": None, "by": "재원", "note": "심판 JSON 오류 2회"}
+            "faithful": True, "context_kept": None, "by": "재원", "note": "채점 모델 JSON 오류 2회"}
 
 
 def test_load_overrides_missing_file_is_empty(tmp_path):
@@ -237,7 +237,7 @@ def test_load_judgments_missing_file_is_empty(tmp_path):
 def test_load_judgments_last_line_wins(tmp_path):
     path = write_lines(tmp_path / "judgments.jsonl",
                        [judgment_dict(status="unscored", verdict=None, accuracy=None, success=None,
-                                      unscored_reason="심판 응답 형식 오류"),
+                                      unscored_reason="채점 모델 응답 형식 오류"),
                         judgment_dict()])
     judgments, warnings = load_judgments(path)
     assert judgments["T-F-01"].status == "scored" and warnings == []

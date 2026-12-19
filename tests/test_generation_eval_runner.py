@@ -1,4 +1,4 @@
-"""채점 실행 흐름 테스트. 모두 가짜 심판(FakeJudge)을 쓰므로 API를 부르지 않는다."""
+"""채점 실행 흐름 테스트. 모두 가짜 채점 모델(FakeJudge)을 쓰므로 API를 부르지 않는다."""
 
 from dataclasses import replace
 
@@ -25,7 +25,7 @@ CONFIG = make_config()
 
 
 def ok_result(**verdict_overrides) -> JudgeResult:
-    """정상 심판 응답(입력 100, 출력 20토큰)."""
+    """정상 채점 모델 응답(입력 100, 출력 20토큰)."""
     return JudgeResult(make_verdict(**verdict_overrides), None, 100, 20)
 
 
@@ -131,7 +131,7 @@ def test_bad_format_retries_once_then_unscored(tmp_path):
     judge = FakeJudge([bad, bad])
     report = run(tmp_path, judge=judge, qids=["T-F-01"])
     j = judgments(tmp_path)["T-F-01"]
-    assert len(judge.prompts) == 2 and j.status == "unscored" and j.unscored_reason == "심판 응답 형식 오류"
+    assert len(judge.prompts) == 2 and j.status == "unscored" and j.unscored_reason == "채점 모델 응답 형식 오류"
     # 토큰과 비용은 두 번의 호출을 합친 값
     assert j.judge_input_tokens == 20 and j.judge_output_tokens == 10 and report.called == 2
 
@@ -219,7 +219,7 @@ def test_invalid_override_stops_with_input_error(tmp_path):
 
 
 def test_removed_override_is_judged_again(tmp_path):
-    # overrides.jsonl에서 줄을 지우면 그 문항은 다시 심판이 채점한다
+    # overrides.jsonl에서 줄을 지우면 그 문항은 다시 채점 모델이 채점한다
     run(tmp_path, judge=FakeJudge([]), overrides={"T-F-01": make_verdict()}, qids=["T-F-01"])
     judge = FakeJudge([ok_result()])
     run(tmp_path, judge=judge, qids=["T-F-01"])
@@ -232,7 +232,7 @@ def test_version_mismatch_detected(tmp_path):
     run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
     existing = judgments(tmp_path)
     check_existing(existing, CONFIG)  # 같은 설정이면 통과
-    with pytest.raises(VersionMismatchError):
+    with pytest.raises(VersionMismatchError, match="채점 모델 설정"):
         check_existing(existing, replace(CONFIG, reasoning_effort="high"))
 
 
@@ -264,7 +264,7 @@ def test_estimate_skips_generation_errors_and_too_long():
 
 
 def test_estimate_needs_judge_price():
-    with pytest.raises(EvalInputError, match="단가"):
+    with pytest.raises(EvalInputError, match="채점 모델 단가"):
         estimate_run(["T-F-01"], QS, ANSWERS, replace(CONFIG, prices={}))
 
 

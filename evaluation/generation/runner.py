@@ -1,4 +1,4 @@
-"""채점 실행 흐름: 채점할 문항 고르기, 예상 비용, 문항마다 심판을 불러 결과를 바로 저장하기.
+"""채점 실행 흐름: 채점할 문항 고르기, 예상 비용, 문항마다 채점 모델을 불러 결과를 바로 저장하기.
 
 문항 하나를 끝낼 때마다 judgments.jsonl에 한 줄을 쓴다.
 그래서 중간에 멈춰도 이미 채점한 문항은 남고, 다시 실행하면 남은 문항만 채점한다(돈을 두 번 내지 않음).
@@ -16,7 +16,7 @@ from .schema import CATEGORY_ORDER, Answer, EvalInputError, Judgment, Question, 
 from .scoring import InvalidVerdict, accuracy_score, is_success, validate_verdict
 from .settings import JudgeConfig
 
-# 심판 응답이 형식에 안 맞을 때 몇 번까지 부르는지 (처음 1번 + 다시 1번)
+# 채점 모델 응답이 형식에 안 맞을 때 몇 번까지 부르는지 (처음 1번 + 다시 1번)
 MAX_ATTEMPTS = 2
 
 
@@ -46,23 +46,23 @@ def select_qids(questions: dict[str, Question], limit: int | None) -> list[str]:
 # --- 기존 결과 확인 ---
 
 class VersionMismatchError(RuntimeError):
-    """기존 채점 결과가 지금과 다른 심판 설정으로 만들어짐. 섞으면 비교할 수 없다."""
+    """기존 채점 결과가 지금과 다른 채점 모델 설정으로 만들어짐. 섞으면 비교할 수 없다."""
 
 
 def check_existing(existing: dict[str, Judgment], config: JudgeConfig) -> None:
-    """심판이 채점한 기존 결과의 모델·프롬프트 버전·추론 단계가 지금과 같은지 확인한다."""
+    """채점 모델이 채점한 기존 결과의 모델·프롬프트 버전·추론 단계가 지금과 같은지 확인한다."""
     current = (config.judge_model, JUDGE_PROMPT_VERSION, config.reasoning_effort)
     for j in existing.values():
-        # 사람이 고친 결과는 심판 설정과 상관없으므로 보지 않는다
+        # 사람이 고친 결과는 채점 모델 설정과 상관없으므로 보지 않는다
         if j.status == "scored" and not j.overridden:
             if (j.judge_model, j.judge_prompt_version, j.judge_reasoning_effort) != current:
-                raise VersionMismatchError("기존 채점 결과의 심판 설정이 다릅니다. --rescore로 다시 채점하세요.")
+                raise VersionMismatchError("기존 채점 결과의 채점 모델 설정이 다릅니다. --rescore로 다시 채점하세요.")
 
 
 def _already_scored(existing: Judgment | None, overrides: dict[str, Verdict]) -> bool:
-    """심판을 다시 부를 필요가 없는 기존 결과인지.
+    """채점 모델을 다시 부를 필요가 없는 기존 결과인지.
 
-    사람이 고친 결과인데 overrides.jsonl에서 그 줄이 지워졌다면, 다시 심판이 채점하게 한다.
+    사람이 고친 결과인데 overrides.jsonl에서 그 줄이 지워졌다면, 다시 채점 모델이 채점하게 한다.
     """
     if existing is None or existing.status != "scored":
         return False
@@ -71,7 +71,7 @@ def _already_scored(existing: Judgment | None, overrides: dict[str, Verdict]) ->
 
 def calls_needed(qids: list[str], answers: dict[str, Answer], existing: dict[str, Judgment],
                  overrides: dict[str, Verdict]) -> list[str]:
-    """실제로 심판을 불러야 하는 문항. 사람이 고친 문항, 생성 실패 문항, 이미 채점한 문항은 뺀다."""
+    """실제로 채점 모델을 불러야 하는 문항. 사람이 고친 문항, 생성 실패 문항, 이미 채점한 문항은 뺀다."""
     return [
         qid for qid in qids
         if qid not in overrides
@@ -86,7 +86,7 @@ def calls_needed(qids: list[str], answers: dict[str, Answer], existing: dict[str
 class Estimate:
     """보내기 전 예상. 출력은 최대치로 가정하므로 비용도 최대치다."""
 
-    count: int             # 심판을 부를 문항 수
+    count: int             # 채점 모델을 부를 문항 수
     avg_input_tokens: int  # 문항당 평균 입력 토큰
     max_total_usd: float   # 전체 최대 예상 비용
 
@@ -95,11 +95,11 @@ def estimate_run(qids: list[str], questions: dict[str, Question], answers: dict[
                  config: JudgeConfig) -> Estimate:
     """프롬프트를 실제로 만들어 토큰을 세고, 최대 비용을 더한다. API는 부르지 않는다.
 
-    생성 실패 문항과 입력이 너무 긴 문항은 심판을 부르지 않으므로 세지 않는다.
+    생성 실패 문항과 입력이 너무 긴 문항은 채점 모델을 부르지 않으므로 세지 않는다.
     """
     price = config.judge_price
     if price is None:
-        raise EvalInputError("설정 파일에 심판 단가를 적으세요")
+        raise EvalInputError("설정 파일에 채점 모델 단가를 적으세요")
     token_counts = []
     for qid in qids:
         if answers[qid].error is not None:
@@ -118,8 +118,8 @@ def estimate_run(qids: list[str], questions: dict[str, Question], answers: dict[
 class ScoreReport:
     """채점 실행 1번의 결과 요약(화면에 보여 줄 숫자)."""
 
-    called: int = 0             # 심판을 부른 횟수(다시 부른 것 포함)
-    scored: int = 0             # 이번에 심판이 채점한 문항
+    called: int = 0             # 채점 모델을 부른 횟수(다시 부른 것 포함)
+    scored: int = 0             # 이번에 채점 모델이 채점한 문항
     unscored: int = 0           # 이번에 채점 못 한 문항
     generation_errors: int = 0  # 생성 실패 문항
     overridden: int = 0         # 사람이 고친 값을 쓴 문항
@@ -138,10 +138,10 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
               qids: list[str], call: bool = True, now: Callable[[], str] = _now_iso) -> ScoreReport:
     """qids를 차례로 채점하고 문항마다 judgments.jsonl에 한 줄씩 쓴다.
 
-    call=False면 심판을 부르지 않는다(사람이 고친 값과 생성 실패만 기록).
+    call=False면 채점 모델을 부르지 않는다(사람이 고친 값과 생성 실패만 기록).
     """
     if call and judge is None:
-        raise ValueError("심판을 부르려면 judge가 필요합니다")
+        raise ValueError("채점 모델을 부르려면 judge가 필요합니다")
     existing, _ = load_judgments(paths.judgments)  # 경고는 명령(__main__)에서 따로 보여 준다
     report = ScoreReport()
     start_spent = budget.spent_usd
@@ -165,7 +165,7 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
     for qid in qids:
         q, answer, old = questions[qid], answers[qid], existing.get(qid)
 
-        # 1) 사람이 고친 문항: 심판 대신 사람 값을 쓴다
+        # 1) 사람이 고친 문항: 채점 모델 대신 사람 값을 쓴다
         if qid in overrides:
             try:
                 verdict = validate_verdict(q, overrides[qid])
@@ -180,7 +180,7 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
                        success=is_success(q, verdict, accuracy)))
             continue
 
-        # 2) 생성 실패: 후보 모델의 실패이므로 심판 없이 "실패"로 센다
+        # 2) 생성 실패: 후보 모델의 실패이므로 채점 모델 없이 "실패"로 센다
         if answer.error is not None:
             report.generation_errors += 1
             if old is not None and old.status == "generation_error":
@@ -194,7 +194,7 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
             report.skipped += 1
             continue
 
-        # 4) 심판을 부르지 않는 모드
+        # 4) 채점 모델을 부르지 않는 모드
         if not call:
             continue
 
@@ -206,7 +206,7 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
             write(base(qid, status="unscored", unscored_reason="입력이 너무 김"))
             continue
 
-        # 6~9) 심판 호출 (형식 오류면 한 번 더)
+        # 6~9) 채점 모델 호출 (형식 오류면 한 번 더)
         verdict, reason, tokens_in, tokens_out, cost, stopped = _judge_with_retry(
             q, prompt, input_estimate, judge, config, budget, report)
         usage = dict(judge_input_tokens=tokens_in, judge_output_tokens=tokens_out, judge_cost_usd=cost)
@@ -231,7 +231,7 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
 
 def _judge_with_retry(question: Question, prompt: str, input_estimate: int, judge: Judge, config: JudgeConfig,
                       budget: Budget, report: ScoreReport):
-    """심판을 최대 2번 부른다.
+    """채점 모델을 최대 2번 부른다.
 
     돌려주는 값: (정리된 Verdict 또는 None, 채점 못 한 이유, 입력 토큰 합, 출력 토큰 합, 비용 합, 멈춤 여부).
     상한에 걸리거나 전체 중지 오류가 나면 report에 적고 멈춤 여부를 True로 돌려준다.
@@ -239,7 +239,7 @@ def _judge_with_retry(question: Question, prompt: str, input_estimate: int, judg
     """
     price = config.judge_price
     if price is None:
-        raise EvalInputError("설정 파일에 심판 단가를 적으세요")
+        raise EvalInputError("설정 파일에 채점 모델 단가를 적으세요")
     max_cost = call_cost_usd(price, input_estimate, config.max_output_tokens)
     tokens_in = tokens_out = 0
     cost = 0.0
@@ -268,4 +268,4 @@ def _judge_with_retry(question: Question, prompt: str, input_estimate: int, judg
             return validate_verdict(question, result.verdict), None, tokens_in, tokens_out, cost, False
         except InvalidVerdict:
             continue  # 문항과 안 맞는 응답(예: 없는 번호) → 한 번 더
-    return None, "심판 응답 형식 오류", tokens_in, tokens_out, cost, False
+    return None, "채점 모델 응답 형식 오류", tokens_in, tokens_out, cost, False

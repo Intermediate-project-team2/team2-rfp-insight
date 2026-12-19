@@ -82,7 +82,7 @@ class Question:
     def required_indices(self) -> tuple[int, ...]:
         """required_key_facts가 key_facts의 몇 번째(1부터)인지.
 
-        심판은 key_facts를 번호로 돌려주므로(예: [1, 3]) 비교하기 쉽게 번호로 바꿔 둔다.
+        채점 모델은 key_facts를 번호로 돌려주므로(예: [1, 3]) 비교하기 쉽게 번호로 바꿔 둔다.
         """
         numbers = []
         for fact in self.required_key_facts:
@@ -101,7 +101,7 @@ class Question:
 # 1) ChatOpenAI의 Structured Outputs에 이 클래스를 넘기면 OpenAI가 이 모양의 JSON으로만 답한다
 # 2) 값의 형식(bool, 정수 목록 등)을 자동으로 검사한다
 class Verdict(BaseModel):
-    """심판이 돌려주는 JSON. Structured Outputs의 strict 모드를 위해 모든 필드에 기본값을 두지 않는다."""
+    """채점 모델이 돌려주는 JSON. Structured Outputs의 strict 모드를 위해 모든 필드에 기본값을 두지 않는다."""
 
     reason: str                        # 판단 이유 (두 문장 이내)
     refused: bool                      # "문서에 없다"고 답했는지
@@ -155,7 +155,7 @@ class Judgment:
     category: str
     expected_behavior: str
     status: str  # "scored"(채점됨) | "unscored"(채점 못 함) | "generation_error"(생성 실패)
-    verdict: Verdict | None            # 심판 응답. 생성 실패나 채점 못 함이면 None
+    verdict: Verdict | None            # 채점 모델 응답. 생성 실패나 채점 못 함이면 None
     overridden: bool                   # 사람이 고친 값인지
     accuracy: int | None               # 정확성 0/1/2점. no_answer 문항은 None
     success: bool | None               # 문항별 성공 여부. 채점 못 함이면 None

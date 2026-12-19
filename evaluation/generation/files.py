@@ -306,7 +306,7 @@ def load_run_info(path: Path) -> RunInfo:
 def load_overrides(path: Path, questions: dict[str, Question]) -> dict[str, Verdict]:
     """사람이 고친 값(overrides.jsonl)을 읽는다. 파일이 없으면 빈 dict.
 
-    "채점 못 함"을 사람이 채우거나, 사람과 심판의 점수가 다를 때 사람 점수를 쓰기 위한 파일이다.
+    "채점 못 함"을 사람이 채우거나, 사람과 채점 모델의 점수가 다를 때 사람 점수를 쓰기 위한 파일이다.
     """
     if not path.exists():
         return {}

@@ -74,7 +74,7 @@ def run_dir(tmp_path):
 
 
 def fake_factory(responses):
-    """judge_factory 대용. 만들어진 가짜 심판을 made에 모아 둔다."""
+    """judge_factory 대용. 만들어진 가짜 채점 모델을 made에 모아 둔다."""
     made = []
 
     def factory(config):
@@ -117,6 +117,13 @@ def test_cli_estimate_warns_unchecked_price(run_dir, capsys):
     assert "단가 미확인" in capsys.readouterr().out  # prices_checked_at이 null
 
 
+def test_cli_estimate_after_all_scored_says_nothing_to_call(run_dir, capsys):
+    main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()] * 2))
+    capsys.readouterr()  # 채점할 때 나온 글은 버린다
+    assert main(["estimate", "--run", "exp-001"]) == 0
+    assert "채점 모델을 부를 문항이 없습니다" in capsys.readouterr().out
+
+
 # --- score ---
 
 def test_cli_score_writes_summary(run_dir, capsys):
@@ -149,7 +156,7 @@ def test_cli_score_second_run_skips_without_asking(run_dir, capsys):
     asked = []
     factory = fake_factory([])
     assert main(["score", "--run", "exp-001"], judge_factory=factory, input_fn=lambda t: asked.append(t) or "n") == 0
-    assert asked == [] and factory.made == []  # 채점할 문항이 없으면 묻지도, 심판을 만들지도 않는다
+    assert asked == [] and factory.made == []  # 채점할 문항이 없으면 묻지도, 채점 모델을 만들지도 않는다
     assert "건너뜀 2" in capsys.readouterr().out
 
 

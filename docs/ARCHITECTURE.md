@@ -101,7 +101,7 @@ team2-rfp-insight/
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
 ├── evaluation/               # 평가 코드 (평가 데이터는 data/evaluation/)
-│   └── generation/           # 생성 평가: 심판 채점, 요약, 실행 비교
+│   └── generation/           # 생성 평가: 채점 모델로 채점, 요약, 실행 비교
 │
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
 ├── scripts/                  # 실행 및 자동화 스크립트

@@ -1,6 +1,6 @@
 """채점 결과 정리: summary.json(숫자만, 공유 가능)과 failures.md(실패한 답변, 공유 안 함).
 
-summary.json에는 질문·답변·근거·심판 이유 같은 글을 넣지 않는다. 노션이나 보고서에 올려도 RFP 내용이 새지 않게.
+summary.json에는 질문·답변·근거·채점 모델이 적은 이유 같은 글을 넣지 않는다. 노션이나 보고서에 올려도 RFP 내용이 새지 않게.
 failures.md에는 RFP 내용이 들어가므로 data/ 폴더 안에만 두고 공유하지 않는다.
 """
 
@@ -180,7 +180,7 @@ def write_failures(path: Path, questions: dict[str, Question], answers: dict[str
             lines += [f"**채점 못 한 이유**: {j.unscored_reason}", ""]
         if j is not None and j.verdict is not None:
             v = j.verdict
-            lines += [f"**심판 이유**: {v.reason}", ""]
+            lines += [f"**채점 모델 판단 이유**: {v.reason}", ""]
             lines += [f"- 정확성: {j.accuracy if j.accuracy is not None else '해당 없음'}점"
                       f" / 거절: {'예' if v.refused else '아니요'}"
                       f" / 실패 조건(must_not): {'걸림' if v.must_not_hit else '안 걸림'}"

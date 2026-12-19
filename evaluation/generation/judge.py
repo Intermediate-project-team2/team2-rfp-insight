@@ -1,7 +1,7 @@
-"""심판 호출: ChatOpenAI로 gpt-6.1-terra를 부르고, 응답과 사용 토큰을 돌려준다.
+"""채점 모델 호출: ChatOpenAI로 gpt-6.1-terra를 부르고, 응답과 사용 토큰을 돌려준다.
 
-채점 흐름(runner.py)은 Judge 인터페이스만 알고, 진짜 심판(OpenAIJudge)인지 가짜(FakeJudge)인지 모른다.
-그래서 테스트에서는 가짜 심판을 넣어 API를 부르지 않고 채점 흐름을 확인할 수 있다.
+채점 흐름(runner.py)은 Judge 인터페이스만 알고, 진짜 채점 모델(OpenAIJudge)인지 가짜(FakeJudge)인지 모른다.
+그래서 테스트에서는 가짜 채점 모델을 넣어 API를 부르지 않고 채점 흐름을 확인할 수 있다.
 """
 
 from collections.abc import Mapping
@@ -22,7 +22,7 @@ TRUE_WORDS = ("true", "1", "yes")
 
 @dataclass(frozen=True)
 class JudgeResult:
-    """심판 호출 1번의 결과."""
+    """채점 모델 호출 1번의 결과."""
 
     verdict: Verdict | None   # 형식에 맞는 응답. 형식 오류면 None
     error: str | None         # 형식 오류 설명. 성공이면 None
@@ -31,7 +31,7 @@ class JudgeResult:
 
 
 class Judge(Protocol):
-    """심판이 갖춰야 할 모양. judge(prompt)만 있으면 된다.
+    """채점 모델이 갖춰야 할 모양. judge(prompt)만 있으면 된다.
 
     Protocol: "이런 함수를 가진 객체면 무엇이든 된다"는 약속. 상속하지 않아도 된다.
     """
@@ -90,7 +90,7 @@ def _build_chat(config: JudgeConfig, api_key: str) -> Any:
 
 
 class OpenAIJudge:
-    """gpt-6.1-terra 심판. chat을 넘기면(테스트) 그것을 쓰고, 안 넘기면 진짜 ChatOpenAI를 만든다."""
+    """gpt-6.1-terra 채점 모델. chat을 넘기면(테스트) 그것을 쓰고, 안 넘기면 진짜 ChatOpenAI를 만든다."""
 
     def __init__(self, config: JudgeConfig, api_key: str, chat: Any = None):
         self.config = config
@@ -109,7 +109,7 @@ class OpenAIJudge:
             usage = getattr(completion, "usage", None)
             return JudgeResult(
                 None,
-                f"심판 응답 형식 오류: {type(error).__name__}",
+                f"채점 모델 응답 형식 오류: {type(error).__name__}",
                 getattr(usage, "prompt_tokens", 0) or 0,
                 getattr(usage, "completion_tokens", 0) or 0,
             )
@@ -124,7 +124,7 @@ class OpenAIJudge:
         # 형식 오류: 오류 내용에는 응답 글이 섞일 수 있으므로 종류 이름만 남긴다
         error = result.get("parsing_error")
         reason = type(error).__name__ if error is not None else "응답 없음"
-        return JudgeResult(None, f"심판 응답 형식 오류: {reason}", input_tokens, output_tokens)
+        return JudgeResult(None, f"채점 모델 응답 형식 오류: {reason}", input_tokens, output_tokens)
 
 
 def _classify(error: openai.APIError) -> RuntimeError:

@@ -1,7 +1,7 @@
-"""심판 프롬프트(judge-v1)와 빈칸 채우기.
+"""채점 모델 프롬프트(judge-v1)와 빈칸 채우기.
 
 프롬프트 글은 생성_평가지표.md 7장의 초안을 설계 5-4대로 고친 것이다.
-심판은 정확성 점수를 매기지 않고, 답변이 말한 key_facts의 번호만 돌려준다.
+채점 모델은 정확성 점수를 매기지 않고, 답변이 말한 key_facts의 번호만 돌려준다.
 점수(0/1/2)는 코드가 계산한다(scoring.py).
 """
 
@@ -14,6 +14,8 @@ JUDGE_PROMPT_VERSION = "judge-v1"
 
 # {이름} 자리에 문항과 답변의 값이 들어간다.
 # 맨 끝의 JSON 예시에도 중괄호가 있으므로 str.format은 쓰지 않는다(아래 build_judge_prompt 참고).
+# 팀 문서와 코드에서는 "채점 모델"이라고 부르지만, 프롬프트 첫 줄의 "심판"은 일부러 그대로 둔다.
+# 이 글을 한 글자라도 바꾸면 judge-v2가 되어, 지금까지의 채점 결과와 비교할 수 없기 때문이다.
 JUDGE_PROMPT = """당신은 RFP 질의응답 시스템의 답변을 채점하는 심판입니다.
 아래에 주어진 내용만 보고 채점하세요. 당신이 알고 있는 지식은 쓰지 마세요.
 답변의 길이나 말투는 점수에 반영하지 마세요.
@@ -62,7 +64,7 @@ JUDGE_PROMPT = """당신은 RFP 질의응답 시스템의 답변을 채점하는
 {"reason": "", "refused": false, "must_not_hit": false, "matched_key_facts": [1], "faithful": true, "unsupported_claims": [], "context_kept": null}
 """
 
-# 값이 비어 있을 때 넣는 글자. 심판이 "빈칸"을 헷갈리지 않게 한다.
+# 값이 비어 있을 때 넣는 글자. 채점 모델이 "빈칸"을 헷갈리지 않게 한다.
 EMPTY = "없음"
 # 앞 대화의 role을 한국어로 바꾼다
 ROLE_NAMES = {"user": "사용자", "assistant": "시스템"}
@@ -84,7 +86,7 @@ def _format_history(history: tuple[dict, ...]) -> str:
 
 
 def _format_key_facts(key_facts: tuple[str, ...]) -> str:
-    """key_facts에 1부터 번호를 붙인다. 심판은 이 번호로 답한다(matched_key_facts)."""
+    """key_facts에 1부터 번호를 붙인다. 채점 모델은 이 번호로 답한다(matched_key_facts)."""
     return "\n".join(f"{i}. {fact}" for i, fact in enumerate(key_facts, start=1)) or EMPTY
 
 
@@ -104,7 +106,7 @@ def _format_contexts(answer: Answer) -> str:
 
 
 def build_judge_prompt(question: Question, answer: Answer) -> str:
-    """문항과 답변으로 심판에게 보낼 프롬프트를 만든다."""
+    """문항과 답변으로 채점 모델에게 보낼 프롬프트를 만든다."""
     values = {
         "history": _format_history(question.history),
         "question": _or_empty(question.question),

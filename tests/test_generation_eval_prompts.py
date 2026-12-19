@@ -1,4 +1,4 @@
-"""심판 프롬프트(judge-v1) 빈칸 채우기 테스트. 자료는 모두 지어낸 값이다."""
+"""채점 모델 프롬프트(judge-v1) 빈칸 채우기 테스트. 자료는 모두 지어낸 값이다."""
 
 from evaluation.generation.prompts import JUDGE_PROMPT, JUDGE_PROMPT_VERSION, build_judge_prompt
 from evaluation.generation.schema import Context
@@ -69,6 +69,6 @@ def test_prompt_empty_answer_marked():
 
 
 def test_template_has_matched_key_facts_instruction():
-    # 심판은 점수 대신 key_facts 번호를 돌려준다(설계 5-4)
+    # 채점 모델은 점수 대신 key_facts 번호를 돌려준다(설계 5-4)
     assert "matched_key_facts" in JUDGE_PROMPT
     assert "[정답에 필요한 개수]" not in JUDGE_PROMPT

@@ -122,7 +122,7 @@ def test_report_shows_runs_and_total_cost():
     report = format_report([summ("exp-001", "2026-12-19T10:00:00", judge_cost=0.4, changed="처음 실행"),
                             summ("exp-002", "2026-12-20T10:00:00", judge_cost=0.35, C=5)], margin=1)
     assert "exp-001" in report and "exp-002" in report and "처음 실행" in report
-    assert "gpt-6.1-terra" in report and "retrieved" in report     # 묶음 조건
+    assert "채점 모델 gpt-6.1-terra" in report and "retrieved" in report  # 묶음 조건
     assert "실패" in report and "C" in report                       # 못 미친 유형 표시
     assert report.rstrip().endswith("지금까지 채점에 쓴 돈: $0.7500")
 

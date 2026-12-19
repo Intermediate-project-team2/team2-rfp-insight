@@ -1,7 +1,7 @@
 # 생성 평가 (`evaluation/generation/`)
 
-RAG가 만든 답변을 심판 모델(`gpt-6.1-terra`)로 채점하고, 지표를 요약하고, 실험끼리 비교하는 코드입니다.
-심판은 "답변이 어떤 핵심 내용(`key_facts`)을 말했는지, 자료에 없는 말을 했는지" 같은 판단만 하고, 점수와 성공 여부는 코드가 계산합니다.
+RAG가 만든 답변을 채점 모델(`gpt-6.1-terra`)로 채점하고, 지표를 요약하고, 실험끼리 비교하는 코드입니다.
+채점 모델은 "답변이 어떤 핵심 내용(`key_facts`)을 말했는지, 자료에 없는 말을 했는지" 같은 판단만 하고, 점수와 성공 여부는 코드가 계산합니다.
 평가지표의 뜻은 V1 질문셋 설명(`data/evaluation/v1/README.md`)과 같습니다.
 
 ## 1. 한눈에 보기
@@ -15,7 +15,7 @@ data/evaluation/runs/{run_id}/                 실험 하나 = 폴더 하나 (�
 ├── judgments.jsonl    → score가 만듦: 문항별 채점 결과
 ├── failures.md        → score가 만듦: 실패한 답변 모음
 └── summary.json       → score가 만듦: 숫자만 든 요약
-configs/generation_judge.json                  심판 모델, 단가, 예산
+configs/generation_judge.json                  채점 모델, 단가, 예산
 ```
 
 | 파일 | 공유 |
@@ -69,18 +69,18 @@ configs/generation_judge.json                  심판 모델, 단가, 예산
 
 ### `overrides.jsonl`: 사람이 고친 채점 (선택)
 
-"채점 못 함"을 사람이 채우거나, 심판과 생각이 다를 때 사람 판단을 쓰려고 만듭니다.
+"채점 못 함"을 사람이 채우거나, 채점 모델과 생각이 다를 때 사람 판단을 쓰려고 만듭니다.
 
 ```json
-{"qid": "V1-S-04", "refused": false, "must_not_hit": false, "matched_key_facts": [1, 2], "faithful": true, "context_kept": null, "by": "재원", "note": "심판 형식 오류 2회"}
+{"qid": "V1-S-04", "refused": false, "must_not_hit": false, "matched_key_facts": [1, 2], "faithful": true, "context_kept": null, "by": "재원", "note": "채점 모델 형식 오류 2회"}
 ```
 
 - 필수: `qid`, `refused`, `must_not_hit`, `matched_key_facts`, `faithful`, `context_kept`. 선택: `reason`, `unsupported_claims`, `by`, `note`
-- 이 파일에 있는 문항은 심판에게 보내지 않습니다. 고친 뒤 `score --no-call`로 요약만 다시 만들 수 있습니다.
+- 이 파일에 있는 문항은 채점 모델에게 보내지 않습니다. 고친 뒤 `score --no-call`로 요약만 다시 만들 수 있습니다.
 
 ## 3. 명령
 
-저장소 폴더에서 실행합니다. `.env`에 `OPENAI_API_KEY`가 있어야 `score`가 심판을 부를 수 있습니다.
+저장소 폴더에서 실행합니다. `.env`에 `OPENAI_API_KEY`가 있어야 `score`가 채점 모델을 부를 수 있습니다.
 
 ```powershell
 .venv\Scripts\python -m evaluation.generation estimate --run exp-001
@@ -103,17 +103,17 @@ configs/generation_judge.json                  심판 모델, 단가, 예산
 | `--budget USD` | 이번 실행의 비용 상한. 없으면 설정 파일의 `default_budget_usd` |
 | `--yes` | 묻지 않고 진행 |
 | `--rescore` | 기존 `judgments.jsonl`을 `judgments.{날짜-시각}.bak.jsonl`로 백업하고 처음부터 다시 채점 |
-| `--no-call` | 심판을 부르지 않고 요약만 다시 만듦. 키가 필요 없습니다 |
+| `--no-call` | 채점 모델을 부르지 않고 요약만 다시 만듦. 키가 필요 없습니다 |
 
 `estimate`도 `--limit`, `--rescore`를 받습니다.
 
 - **이어서 채점**: 결과는 문항마다 바로 저장됩니다. 상한에 걸리거나 Ctrl+C로 멈춰도 다시 실행하면 남은 문항만 채점합니다(돈을 두 번 내지 않습니다).
-- **심판 설정이 바뀌면**: 기존 결과와 심판 모델·추론 단계·프롬프트 버전이 다르면 섞이지 않게 멈춥니다. `--rescore`로 다시 채점하세요.
+- **채점 모델 설정이 바뀌면**: 기존 결과와 채점 모델·추론 단계·프롬프트 버전이 다르면 섞이지 않게 멈춥니다. `--rescore`로 다시 채점하세요.
 - **오류**는 `오류: …` 한 줄로 나오고 종료 코드는 1입니다.
 
 ## 4. 판정 규칙 (`compare`)
 
-- 질문셋, 심판 모델, 추론 단계, 프롬프트 버전, 자료 방식이 **모두 같은 실험끼리만** 비교합니다.
+- 질문셋, 채점 모델, 추론 단계, 프롬프트 버전, 자료 방식이 **모두 같은 실험끼리만** 비교합니다.
 - 묶음에서 처음 실험이 **기준**입니다. 그다음은 모든 유형에서 `성공 수 ≥ 앞선 실험들의 최고 기록 − 1`이면 **통과**, 아니면 **실패**입니다. 허용 차이 1은 설정 파일의 `v1_pass_margin`입니다.
 - 채점 못 한 문항이 있는 실험은 **보류**이고, 최고 기록에도 넣지 않습니다.
 - 맨 아래에 **지금까지 채점에 쓴 돈**(모든 실험의 채점 비용 합계, 다시 채점한 비용 포함)이 나옵니다.
@@ -123,7 +123,7 @@ configs/generation_judge.json                  심판 모델, 단가, 예산
 - 팀 전체 OpenAI 한도는 $20이고, 넘으면 키가 비활성화됩니다. 채점 전에 `estimate`로 비용을 확인하세요.
 - `configs/generation_judge.json`의 단가는 아직 **공식 가격표로 확인하지 않은 값**입니다(`prices_checked_at`이 `null`). 그동안 비용 옆에 `(단가 미확인)`이 붙습니다. 확인하면 단가와 날짜를 고쳐 주세요.
 - 예상 비용은 "출력이 한도(`max_output_tokens`)까지 나온다"고 보고 계산한 최대값입니다. 실제는 보통 더 적습니다.
-- 심판의 추론 단계(`reasoning_effort`)는 가장 싼 `none`입니다. 올리면 추론 토큰도 출력 비용이 되고 출력 한도에 포함되므로, `max_output_tokens`도 함께 올려야 합니다.
+- 채점 모델의 추론 단계(`reasoning_effort`)는 가장 싼 `none`입니다. 올리면 추론 토큰도 출력 비용이 되고 출력 한도에 포함되므로, `max_output_tokens`도 함께 올려야 합니다.
 - 생성 비용은 `prices_per_1m_tokens`에 그 모델의 단가가 있을 때만 계산합니다.
 
 ## 6. 그 밖에

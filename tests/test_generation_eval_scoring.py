@@ -1,4 +1,4 @@
-"""심판 응답 검사, 정확성 점수, 문항별 성공 테스트. 자료는 모두 지어낸 값이다."""
+"""채점 모델 응답 검사, 정확성 점수, 문항별 성공 테스트. 자료는 모두 지어낸 값이다."""
 
 import pytest
 
@@ -72,7 +72,7 @@ def test_success_other_needs_two_points_and_faithful():
     assert not is_success(make_question(), make_verdict(), 1)
 
 
-# --- 심판 응답 검사 ---
+# --- 채점 모델 응답 검사 ---
 
 def test_validate_rejects_out_of_range_number():
     with pytest.raises(InvalidVerdict):
@@ -117,7 +117,7 @@ def test_validate_keeps_claims_when_not_faithful():
 
 
 def test_validate_returns_new_object():
-    # 원래 심판 응답은 그대로 두고 고친 새 값을 돌려준다
+    # 원래 채점 모델 응답은 그대로 두고 고친 새 값을 돌려준다
     original = make_verdict(matched_key_facts=[3, 1])
     validate_verdict(Q3, original)
     assert original.matched_key_facts == [3, 1]
