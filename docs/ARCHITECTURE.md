@@ -3,7 +3,8 @@
 | 날짜 | 목적 |
 | -- | -- |
 |2026-12-16 | 최초 생성. FastAPI와 LangGraph를 구현하기 위한 `src/` 구조 추가. API 형식은 [API.md](API.md)를 따릅니다. | 
-|2026-12-18 | 생성 평가 코드(`evaluation/generation/`)와 심판 설정(`configs/generation_judge.json`) 추가 |
+|2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
+|2026-12-18 | 생성 평가 코드(`evaluation/generation/`)와 채점 모델 설정(`configs/generation_judge.json`) 추가 |
 
 ## 1. 기술 스택
 
@@ -20,7 +21,7 @@
 | | LLM 호출 규격 | `ChatOpenAI` |
 | | 로컬 서빙 프레임워크 | 미정 (유력 후보: vLLM) |
 | | 임베딩 모델 | 미정 |
-| | 벡터 DB | 미정 (유력 후보: pgvector) |
+| | 벡터 DB | Chroma (별도 컨테이너) |
 | | 실행 기록 관리 | Langfuse Cloud |
 
 ## 2. 개념적 시스템 구성
@@ -50,21 +51,47 @@ team2-rfp-insight/
 │       └── python-ci.yml      # PR 자동 점검
 │
 ├── src/                      # 재사용 가능한 핵심 기능 및 모듈을 관리
-│   ├── __main__.py           # 로컬 환경 점검 CLI
-│   ├── config.py             # 설정 로딩
+│   ├── __main__.py           # 로컬 환경 점검, 계정 등록(add-consultant) CLI
+│   ├── main.py               # FastAPI 앱 진입점
+│   ├── config.py             # .env와 configs/의 설정 로딩 (4절)
+│   ├── exceptions.py         # error를 공통 형식으로 변환
+│   ├── api/                  # HTTP endpoint
+│   │   ├── router.py         # endpoint를 /api로 묶음, health
+│   │   ├── deps.py           # login 확인, DB session, service 주입
+│   │   ├── endpoints/        # 구현하지 않은 endpoint는 고정된 예시 응답(mock)을 반환
+│   │   │   ├── auth.py       # login, logout, 내 정보
+│   │   │   ├── chat.py       # conversation, message (SSE). message는 아직 mock
+│   │   │   └── documents.py  # 공고 PDF, metadata, summary. 아직 mock
+│   │   ├── mock_responses.py # mock 응답 값. 실제 구현으로 모두 바꾸면 삭제
+│   │   └── mock.pdf          # mock용 가상 PDF. 함께 삭제
+│   ├── schemas/              # 요청 및 응답 스키마 (auth, chat, documents)
+│   ├── services/             # endpoint가 호출하는 기능
+│   │   ├── auth_service.py   # 비밀번호 확인, session cookie 값 서명과 검증
+│   │   └── chat_service.py   # conversation 생성
+│   ├── db/                   # PostgreSQL
+│   │   ├── database.py       # DB 연결
+│   │   ├── models.py         # 테이블 정의
+│   │   ├── crud.py           # 조회와 저장
+│   │   ├── migrate.py        # 서버를 켤 때 테이블 구조를 최신 revision으로 맞춤
+│   │   └── migrations/       # Alembic 실행 환경(env.py)과 revision(versions/)
 │   ├── parsers/              # 문서 파싱
 │   ├── chunking/             # 텍스트 분할
 │   ├── embeddings/           # 임베딩 모델 연동
 │   ├── vectorstore/          # 벡터 데이터 저장 및 관리
 │   ├── retrieval/            # 관련 문서 검색
+│   │   ├── contract.py       # 검색 함수의 입출력 형식
+│   │   ├── sample.py         # 실제 검색이 나오기 전에 쓰는 샘플 검색
+│   │   └── sample_chunks.jsonl # 샘플 검색용 가상 공고
 │   ├── llm/                  # LLM 연동 및 응답 생성
 │   ├── agents/               # Agent 구현
 │   │   └── tools/            # Agent 도구
 │   ├── pipelines/            # 각 모듈의 기능을 하나의 실행 흐름으로 연결
 │   └── utils/                # 공통 유틸리티
+│       └── ids.py            # DB의 정수 ID와 API의 c_7 형식 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
-│   └── generation_judge.json  # 생성 평가 심판 설정과 단가
+│   ├── baseline.toml         # 기본 설정 (top_k)
+│   └── generation_judge.json # 생성 평가 채점 모델 설정과 단가
 │
 ├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
@@ -81,9 +108,14 @@ team2-rfp-insight/
 ├── docs/                     # 기술 문서 및 개발 가이드
 │   ├── API.md                # API 계약 문서
 │   ├── ARCHITECTURE.md       # 기술 스택, 폴더 구조, 설계 결정
+│   ├── BACKLOG.md            # 개발 순서, 단계별 완료 기준과 테스트케이스
 │   ├── development.md        # 개발환경 및 개인 커널 안내
 │   └── environment-inspection.md # 읽기 전용 환경 정보 수집 안내
 │
+├── alembic.ini               # alembic 명령 설정. DB 주소는 src/config.py에서 읽음
+├── Dockerfile                # api 이미지
+├── .dockerignore             # 이미지에 넣을 파일 제한
+├── compose.yaml              # api, db 컨테이너 실행
 ├── .gitignore                # Git 추적 제외 규칙
 ├── .python-version           # Python 버전 기준
 ├── .env.example              # 인증정보 없는 설정 예제
@@ -101,9 +133,75 @@ team2-rfp-insight/
   - `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/`에서 호출 가능한 모듈 형식으로 개발한다.
 - `evaluation/`: 평가 코드는 `src/`를 가져다 쓸 수 있지만, `src/`는 `evaluation/`을 가져다 쓰지 않는다. 사용법은 [evaluation/generation/README.md](../evaluation/generation/README.md)
 
-## 4. 의존 방향
+## 4. 서버 및 모델/RAG 설정 적용
 
-### 4.1.FastAPI & Agent
+설정값은 `.env`와 `configs/` 두 곳에 나눠 둡니다. 서버를 켤 때 `src/config.py`가 둘을 한 번 읽어 `Settings` 객체 하나로 만들고, 소스코드는 `Settings`에서 필요한 값만 인자로 받습니다.
+
+### 4.1. `.env`와 `configs/`의 역할
+
+| | `.env`                                     | `configs/*.toml` |
+| --- | ------------------------------------------ | --- |
+| 담는 값 | 실행하는 PC, 서버마다 다른 값과 비밀 값                   | 팀이 함께 정하는 기능, 실험 값 |
+| Git | commit하지 않음. 새 key는 `.env.example`에 예시로 추가 | commit함. 값을 바꾸면 PR로 리뷰 |
+| 값이 없을 때 | 코드의 기본값을 사용. `RFP_DATABASE_URL`, `RFP_SESSION_SECRET`은 서버 시작에 필수 | 서버가 시작하지 않음. 코드에 기본값을 두지 않음 |
+| 우선 순위 | 프로세스 환경변수 → `.env` → 코드의 기본값               | `.env`의 `RFP_CONFIG_FILE`이 가리키는 파일 하나. |
+
+- `RFP_CONFIG_FILE`은 어느 파일을 읽을지만 정합니다.
+- 평가처럼 값을 바꿔 실행할 때는 `configs/baseline.toml`을 복사해 변경하고 싶은 설정을 수정한 후, `.env`의 `RFP_CONFIG_FILE`에 그 파일을 명시합니다.
+
+### 4.2. 소스코드에 반영되는 흐름
+> 이 흐름은 이해를 돕기 위해 `top_k`를 예시로 한 흐름입니다. 
+
+```mermaid
+---
+config:
+  theme: redux-color
+  look: classic
+---
+sequenceDiagram
+  autonumber
+  participant Compose as Docker Compose
+  participant Main as main.py
+  participant Config as config.py
+  participant 환경변수@{ "type": "database" }
+  participant configs@{ "type": "database" }
+  participant Tool as agents/tools/
+  Compose->>Main: .env 값을 environment로 넘겨 api 시작
+  Main->>Config: load_settings()
+  Config->>환경변수: RFP_LOG_LEVEL, RFP_CONFIG_FILE 등
+  환경변수-->>Config: 환경변수 → .env → 기본값 순으로 결정
+  Config->>configs: RFP_CONFIG_FILE이 가리키는 파일
+  configs-->>Config: [retrieval] top_k = 4
+  Config->>Config: FileConfig로 검증
+  alt 파일 없음, TOML 형식 오류, 모르는 key, 범위 밖 값
+    Config--xMain: ConfigurationError (어느 항목인지 표시)
+    Main--xCompose: 서버 시작 실패
+  else 정상
+    Config-->>Main: Settings 객체
+    Main->>Main: app.state.settings에 저장
+    Main->>Tool: 5단계: 그래프를 만들 때 settings.retrieval.top_k 전달
+    Tool->>Tool: retriever.retrieve(query, doc_ids, top_k=4)
+  end
+```
+
+- 컨테이너 안에는 `.env`가 없습니다. Docker Compose가 `.env`를 읽어 `compose.yaml`의 `environment`로 넘깁니다. 만약 Docker 없이 실행하면 `config.py`가 저장소의 `.env`를 직접 읽습니다.
+- 설정은 서버를 켤 때 한 번만 읽습니다. 실행 중에 설정 파일(`.toml`)을 고치면 서버를 다시 시작해야 합니다. docker compose로 서버를 띄웠을 때는 `docker compose watch`로 인해 `configs/`가 수정되면 자동으로 다시 시작합니다.
+- `python -m src check`도 같은 `load_settings()`를 불러, 서버를 켜기 전에 설정 파일까지 검사합니다.
+
+### 4.3. 주의할 점
+
+- **비밀 값은 `configs/`에 넣지 않습니다.** Public Repository라서 commit하면 그대로 공개됩니다. API key, password는 `.env`에 둡니다.
+- **소스코드에서 설정을 직접 읽지 않습니다.** `os.environ`, `.env`, `configs/`의 파일을 열거나 `src.config`에서 값을 import하지 않고, `Settings`의 값을 인자로 받습니다. 그래야 테스트에서 값을 바꾸기 쉽고, 설정을 읽는 곳이 `src/config.py` 하나로 유지됩니다.
+- **`top_k`처럼 검색 방식을 정하는 값은 LLM이 고르는 도구 인자로 열지 않습니다.** 검색 도구의 인자는 `query`, `doc_ids`뿐입니다.
+- **`configs/`에 key를 추가하면 `src/config.py`의 model(`FileConfig` 등)에도 추가합니다.** model에 없는 key나 section은 오타로 보고 서버가 시작하지 않습니다. 모든 key가 필수이므로, 평가용으로 만든 다른 설정 파일에도 같은 key를 넣어야 합니다.
+- **`src/retrieval/contract.py`의 `top_k=4` 기본값은 함수를 단독으로 부를 때(테스트 등)만 쓰입니다.** 서버에서는 항상 `Settings`의 값을 넘깁니다.
+- **환경변수를 추가하면 `.env.example`과 `compose.yaml`의 `environment`에도 추가합니다.** `compose.yaml`에서 빠지면 Docker에서는 `.env`에 적은 값이 아니라 코드의 기본값이 쓰입니다.
+- **`RFP_CONFIG_FILE`은 저장소 기준 상대경로(`configs/...`)로 씁니다.** image에는 `configs/`만 복사되므로 PC의 절대경로는 컨테이너에서 찾을 수 없습니다.
+- **평가 결과에는 그때 쓴 설정 파일을 함께 남깁니다.** 서버 시작 log에도 `config_file`과 `top_k`가 남습니다.
+
+## 5. 의존 방향
+
+### 5.1.FastAPI & Agent
 
 - 실선 화살표: import 방향.
 - 점선 화살표: `main.py`가 서버를 켤 때 한 번 객체를 만들어 연결하는 관계. 
@@ -120,29 +218,29 @@ config:
   look: classic
 ---
 flowchart TB
-  MAIN["<b>main.py</b><br/>DB, 그래프,<br/>chat_service를<br/>준비하고 앱을 생성"]:::new
+  MAIN["<b>main.py</b><br/>DB, 그래프,<br/>chat_service를<br/>준비하고 앱을 생성"]:::old
 
   subgraph COMMON["공통 · 모든 폴더가 사용"]
-    CFG["<b>config.py</b><br/>환경변수와 .env에서<br/>설정값을 읽음"]:::old
-    EXC["<b>exceptions.py</b><br/>error를<br/>공통 형식으로<br/>바꿔서 응답"]:::new
+    CFG["<b>config.py</b><br/>환경변수, .env,<br/>configs/에서<br/>설정값을 읽음"]:::old
+    EXC["<b>exceptions.py</b><br/>error를<br/>공통 형식으로<br/>바꿔서 응답"]:::old
   end
 
   subgraph API["api/ · HTTP"]
-    ROUTER["<b>router.py</b><br/>endpoint를<br/>/api로 묶고<br/>서버 상태를 응답"]:::new
+    ROUTER["<b>router.py</b><br/>endpoint를<br/>/api로 묶고<br/>서버 상태를 응답"]:::old
     subgraph EP["endpoints/"]
-      E1["<b>auth.py</b><br/>로그인, 로그아웃을<br/>처리하고<br/>내 정보를 응답"]:::new
+      E1["<b>auth.py</b><br/>로그인, 로그아웃을<br/>처리하고<br/>내 정보를 응답"]:::old
       E2["<b>chat.py</b><br/>대화를 생성·조회하고<br/>질문을 받아<br/>답변을 SSE로 전송"]:::new
       E3["<b>documents.py</b><br/>공고의 PDF,<br/>metadata,<br/>summary를 응답"]:::new
     end
-    DEPS["<b>deps.py</b><br/>로그인을 확인하고<br/>DB 세션을 열며<br/>service 객체를 endpoint에 주입"]:::new
+    DEPS["<b>deps.py</b><br/>로그인을 확인하고<br/>DB 세션을 열며<br/>service 객체를 endpoint에 주입"]:::old
   end
 
   subgraph SCH["schemas/ · 요청 및 응답 스키마"]
-    S1["<b>auth.py<br/>chat.py<br/>documents.py</b><br/>요청을 검증하고<br/>응답 형식을 정의"]:::new
+    S1["<b>auth.py<br/>chat.py<br/>documents.py</b><br/>요청을 검증하고<br/>응답 형식을 정의"]:::old
   end
 
   subgraph SVC["services/"]
-    AS["<b>auth_service.py</b><br/>비밀번호를 확인하고<br/>로그인한 사용자를<br/>찾음"]:::new
+    AS["<b>auth_service.py</b><br/>비밀번호를 확인하고<br/>로그인한 사용자를<br/>찾음"]:::old
     CS["<b>chat_service.py</b><br/>대화를 생성·조회하고<br/>그래프를 실행해<br/>질문과 답변을 저장"]:::new
     DS["<b>document_service.py</b><br/>공고의 PDF 위치,<br/>metadata,<br/>summary를 찾음"]:::new
   end
@@ -154,8 +252,8 @@ flowchart TB
   end
 
   subgraph DB["db/ · PostgreSQL"]
-    D1["<b>crud.py</b><br/>데이터를<br/>조회하고 저장"]:::new
-    D2["<b>models.py</b><br/>테이블을 정의<br/><b>database.py</b><br/>DB에 연결"]:::new
+    D1["<b>crud.py</b><br/>데이터를<br/>조회하고 저장"]:::old
+    D2["<b>models.py</b><br/>테이블을 정의<br/><b>database.py</b><br/>DB에 연결<br/><b>migrate.py</b><br/>테이블 구조를<br/>최신으로 맞춤"]:::old
   end
 
   subgraph LLM["llm/"]
@@ -206,7 +304,7 @@ flowchart TB
 
 1. `src/__main__.py`는 개발환경 점검용 '명령'이며 서버 코드와는 관계없습니다. `src/main.py`는 FastAPI 앱을 만드는 진입점입니다. 
 
-### 4.2. RAG pipeline
+### 5.2. RAG pipeline
 
 > TODO: 파싱 -> 청킹 -> 임베딩 -> 적재 -> 검색 -> [평가] -> 생성 -> [평가] 
 파이프라인이 완성되면 여기에 mermaid Flowchart & Subgraph로 표현합니다. 
@@ -214,7 +312,7 @@ flowchart TB
 > TODO: `pipelines/`는 `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/` 등 개별 기능을 가져와 사용하되, 개별 기능에서는 `pipelines/`를 역으로 import하지 않는 구조를 사용한다. 
 
 
-## 5. 사용자 질문 하나가 처리되는 흐름
+## 6. 사용자 질문 하나가 처리되는 흐름
 
 답변은 HTTP 연결과 분리된 별도 task에서 만듭니다. 사용자와 SSE 연결이 끊겨도 run은 끝까지 실행하고 저장할 수 있게 하기 위함입니다.
 
@@ -238,7 +336,7 @@ flowchart LR
 
   subgraph STORE["저장소"]
     PG[("PostgreSQL<br/>대화, 공고, 요약,<br/>그래프 상태")]:::old
-    VDB[("벡터 DB<br/>미정")]:::old
+    VDB[("Chroma<br/>벡터 DB")]:::old
   end
 
   MODEL["OpenAI API<br/>또는 로컬 모델"]:::old
@@ -258,7 +356,7 @@ flowchart LR
   classDef old fill:#F3F4F6,stroke:#9CA3AF,color:#374151
 ```
 
-## 6. 에이전트 그래프
+## 7. 에이전트 그래프
 
 > 설계가 변경되면 이 그래프를 수정해야합니다. 
 
@@ -306,19 +404,25 @@ flowchart TD
   classDef new fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
 ```
 
-## 7. 결정
+## 8. 결정
 
 | 항목 | 결정 |
 | --- | --- |
-| 배포 | Docker Compose로 `api`와 `db` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, `data/raw/PDF/`는 `api`에 읽기 전용으로 연결 |
-| DB | SQLAlchemy `AsyncSession`. 이미지는 `pgvector/pgvector`를 써서 벡터 DB를 pgvector로 정해도 그대로 사용 가능 |
+| 배포 | Docker Compose로 `api`와 `db` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, 데이터 폴더(`RFP_DATA_DIR`, 기본값 `data/`)는 `api`의 `/app/data`에 읽기 전용으로 연결 |
+| DB | SQLAlchemy `AsyncSession` |
 | DB 드라이버 | psycopg 3 하나로 통일. `AsyncPostgresSaver`에 필요하고 SQLAlchemy도 지원 |
+| 벡터 DB | Chroma. `compose.yaml`에 컨테이너를 추가하고 `api`가 HTTP로 연결(9단계). 검색 범위는 PostgreSQL에서 고른 `doc_ids`로 지정 |
 | 체크포인터 | `AsyncPostgresSaver`. 앱 테이블과 같은 데이터베이스에 저장하고, 서버를 켤 때 `setup()`으로 테이블을 준비 |
+| 테이블 구조 버전 | Alembic. 서버를 켤 때 `upgrade head`를 자동으로 실행. 앱 테이블만 관리하고 checkpoint 테이블은 `setup()`에 맡김. 규칙은 [development.md](development.md#db-구조-버전) |
+| ID | DB는 `BIGINT` identity, API는 `c_7`처럼 앞에 글자를 붙인 문자열. conversation은 LangGraph `thread_id`도 `c_7` |
+| login session | `itsdangerous`로 consultant id와 발급 시각을 서명한 cookie. 서버에 저장하지 않으므로 logout은 cookie만 지우고, 복사해 둔 cookie는 7일까지 유효. 서명 key는 `RFP_SESSION_SECRET`(32자 이상). 공개 저장소에 값이 남지 않도록 기본값을 두지 않음 |
+| 비밀번호 | `argon2-cffi`의 argon2id hash. 없는 email도 hash를 한 번 확인해 응답 시간으로 계정 유무를 알 수 없게 함 |
+| 계정 등록 | 회원가입 API 없이 `python -m src add-consultant`로 등록. 비밀번호는 8자 이상 |
 | 사용자의 대화 이력 | PostgreSQL에 저장. 서버를 재시작해도 유지 |
 | service 객체 | `auth_service`, `document_service`는 `deps.py`가 요청마다 DB 세션을 넣어 생성. `chat_service`는 `main.py`가 서버를 켤 때 한 번 생성하고, DB 세션은 필요할 때 직접 엶 |
 | 답변 중인 대화 | 대화 번호만 `chat_service`의 메모리에 기록. 따라서 **uvicorn worker는 1개로 고정** |
 | PDF 찾기 | `documents.file_name`의 확장자를 `.pdf`로 바꿔 `data/raw/PDF/`에서 찾음. 적재할 때 파일명을 NFC로 맞추고 누락을 검사 |
 | `documents` 컬럼 이름 | API 이름(`title`, `organization` 등). 적재할 때 한 번만 변환 |
-| 미정 | 벡터 DB, 임베딩 모델, 로컬 LLM과 서빙 도구 |
+| 미정 | 임베딩 모델, 로컬 LLM과 서빙 도구 |
 
-## 8. 논의 필요 사항
+## 9. 논의 필요 사항
