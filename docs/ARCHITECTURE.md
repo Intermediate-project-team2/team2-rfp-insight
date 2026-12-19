@@ -4,6 +4,7 @@
 | -- | -- |
 |2026-12-16 | 최초 생성. FastAPI와 LangGraph를 구현하기 위한 `src/` 구조 추가. API 형식은 [API.md](API.md)를 따릅니다. | 
 |2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
+|2026-12-19 | BACKLOG 4단계 구현. 공고 metadata 적재와 조회. `documents` 컬럼 이름을 데이터 파트의 CSV 열 이름으로 변경, summary endpoint는 mock 유지, 에이전트의 summary 도구는 두지 않음. 3장, 5.1, 6장, 7장, 8장 갱신 |
 
 ## 1. 기술 스택
 
@@ -50,7 +51,7 @@ team2-rfp-insight/
 │       └── python-ci.yml      # PR 자동 점검
 │
 ├── src/                      # 재사용 가능한 핵심 기능 및 모듈을 관리
-│   ├── __main__.py           # 로컬 환경 점검, 계정 등록(add-consultant) CLI
+│   ├── __main__.py           # 로컬 환경 점검, 계정 등록(add-consultant), 공고 적재(load-documents) CLI
 │   ├── main.py               # FastAPI 앱 진입점
 │   ├── config.py             # .env와 configs/의 설정 로딩 (4절)
 │   ├── exceptions.py         # error를 공통 형식으로 변환
@@ -60,17 +61,19 @@ team2-rfp-insight/
 │   │   ├── endpoints/        # 구현하지 않은 endpoint는 고정된 예시 응답(mock)을 반환
 │   │   │   ├── auth.py       # login, logout, 내 정보
 │   │   │   ├── chat.py       # conversation, message (SSE). conversation 목록은 아직 mock
-│   │   │   └── documents.py  # 공고 PDF, metadata, summary. 아직 mock
+│   │   │   └── documents.py  # 공고 metadata. PDF와 summary는 아직 mock
 │   │   ├── mock_responses.py # mock 응답 값. 실제 구현으로 모두 바꾸면 삭제
 │   │   └── mock.pdf          # mock용 가상 PDF. 함께 삭제
 │   ├── schemas/              # 요청 및 응답 스키마 (auth, chat, documents)
 │   ├── services/             # endpoint가 호출하는 기능
 │   │   ├── auth_service.py   # 비밀번호 확인, session cookie 값 서명과 검증
-│   │   └── chat_service.py   # conversation 생성, 질문 저장과 그래프 실행, 지난 message 조회
+│   │   ├── chat_service.py   # conversation 생성, 질문 저장과 그래프 실행, 지난 message 조회
+│   │   └── document_service.py # 공고 metadata 조회, metadata CSV 검증과 적재
 │   ├── db/                   # PostgreSQL
 │   │   ├── database.py       # DB 연결. SQLAlchemy engine과 checkpointer용 psycopg pool
 │   │   ├── models.py         # 테이블 정의
 │   │   ├── crud.py           # 조회와 저장
+│   │   ├── sample_documents.csv # 적재를 확인할 때 쓰는 가상 공고 3건
 │   │   ├── migrate.py        # 서버를 켤 때 테이블 구조를 최신 revision으로 맞춤
 │   │   └── migrations/       # Alembic 실행 환경(env.py)과 revision(versions/)
 │   ├── parsers/              # 문서 파싱
@@ -227,7 +230,7 @@ flowchart TB
     subgraph EP["endpoints/"]
       E1["<b>auth.py</b><br/>로그인, 로그아웃을<br/>처리하고<br/>내 정보를 응답"]:::old
       E2["<b>chat.py</b><br/>대화를 생성·조회하고<br/>질문을 받아<br/>답변을 SSE로 전송"]:::old
-      E3["<b>documents.py</b><br/>공고의 PDF,<br/>metadata,<br/>summary를 응답"]:::new
+      E3["<b>documents.py</b><br/>공고의 PDF,<br/>metadata,<br/>summary를 응답"]:::old
     end
     DEPS["<b>deps.py</b><br/>로그인을 확인하고<br/>DB 세션을 열며<br/>service 객체를 endpoint에 주입"]:::old
   end
@@ -239,14 +242,14 @@ flowchart TB
   subgraph SVC["services/"]
     AS["<b>auth_service.py</b><br/>비밀번호를 확인하고<br/>로그인한 사용자를<br/>찾음"]:::old
     CS["<b>chat_service.py</b><br/>대화를 생성·조회하고<br/>그래프를 실행해<br/>질문과 답변을 저장"]:::old
-    DS["<b>document_service.py</b><br/>공고의 PDF 위치,<br/>metadata,<br/>summary를 찾음"]:::new
+    DS["<b>document_service.py</b><br/>공고 metadata를 찾고<br/>CSV를 검증해 적재<br/>(PDF 위치는 8단계)"]:::old
   end
 
   subgraph AG["agents/ · LangGraph"]
     G["<b>graph.py</b><br/>node를 연결하고<br/>다음 node를 결정"]:::new
     N["<b>nodes.py</b><br/>단계별 작업을 실행<br/><b>prompts.py</b><br/>LLM 지시문을 보관"]:::new
     ST["<b>state.py</b><br/>그래프 상태와<br/>chat_service와<br/>주고받는 형식을 정의<br/><b>mock_graph.py</b><br/>5단계 전까지<br/>고정 응답을 줌"]:::old
-    T["<b>tools/</b><br/>공고를 조회·검색하고<br/>계산하거나 되물음<br/>(도구 6개)"]:::new
+    T["<b>tools/</b><br/>공고를 조회·검색하고<br/>계산하거나 되물음<br/>(도구 5개)"]:::new
   end
 
   subgraph DB["db/ · PostgreSQL"]
@@ -334,7 +337,7 @@ flowchart LR
   end
 
   subgraph STORE["저장소"]
-    PG[("PostgreSQL<br/>대화, 공고, 요약,<br/>그래프 상태")]:::old
+    PG[("PostgreSQL<br/>대화, 공고,<br/>그래프 상태")]:::old
     VDB[("Chroma<br/>벡터 DB")]:::old
   end
 
@@ -391,7 +394,7 @@ flowchart TD
   end
 
   subgraph TOOLS["tools/"]
-    T1["<b>notices.py</b><br/>select_rfp_with_metadata<br/>select_metadata_with_doc_ids<br/>select_summary_with_doc_ids"]:::new
+    T1["<b>notices.py</b><br/>select_rfp_with_metadata<br/>select_metadata_with_doc_ids"]:::new
     T2["<b>retrieve.py</b><br/>retrieve_with_query_and_doc_ids"]:::new
     T3["<b>calculate.py</b><br/>calculate"]:::new
     T4["<b>ask_user.py</b><br/>ask_user"]:::new
@@ -425,7 +428,11 @@ flowchart TD
 | 재시도 | 마지막 message가 같은 내용의 user message면 새로 저장하지 않고, 끝나지 않은 step부터 이어서 실행. 내용이 다르면 새 질문으로 저장 |
 | 질문 길이 상한 | 환경변수 `RFP_MAX_QUESTION_LENGTH`(기본값 4000). 모델의 입력 한도에 맞춰 조절 |
 | PDF 찾기 | `documents.file_name`의 확장자를 `.pdf`로 바꿔 `data/raw/PDF/`에서 찾음. 적재할 때 파일명을 NFC로 맞추고 누락을 검사 |
-| `documents` 컬럼 이름 | API 이름(`title`, `organization` 등). 적재할 때 한 번만 변환 |
+| `documents` 컬럼 이름 | 데이터 파트의 CSV 열 이름 그대로(`project_name`, `agency`, `budget_krw` 등). metadata 응답의 key도 같은 이름이라 변환하지 않음 |
+| `documents`에 넣는 값 | 한 값은 한 컬럼에만 둠. 예산은 `budget_krw` 하나(21억이 넘는 공고가 있어 `BIGINT`), 마감은 `bid_deadline_date`, `bid_deadline_time`, `bid_deadline_raw`. `category`는 값 하나, `domain`, `tech_tags`, `keywords`는 `TEXT[]`. CSV의 `verified`, `budget_check`, `g2b_budget_krw`, `other_notices`는 저장하지 않음 |
+| 공고 적재 | `python -m src load-documents --file <CSV>`. 같은 `doc_id`는 값을 바꾸고(upsert), 틀린 값이 하나라도 있으면 아무것도 저장하지 않음. 한 문장으로 실행해 `duplicate_of`가 같은 파일의 다른 공고를 가리킬 수 있음 |
+| 중복 공고 | 내용이 같은 공고(`R075` = `R006` 등)도 모두 저장하고 `duplicate_of`에 원래 공고를 적음. `doc_id`로 조회하면 자기 값을 반환 |
+| summary | 테이블을 두지 않음. `GET /documents/{doc_id}/summary`는 mock이고 만드는 방식은 BACKLOG 11단계에서 정함. 에이전트의 summary 도구는 만들지 않고 mock도 두지 않음. metadata에 없는 정보는 모두 `retrieve_with_query_and_doc_ids`로 찾음. 필요해지기 전에 만들지 않고(YAGNI) 그래프 로직을 단순하게 두기 위함이며, 일정이 남으면 11단계에서 추가 |
 | 미정 | 임베딩 모델, 로컬 LLM과 서빙 도구 |
 
 ## 9. 논의 필요 사항

@@ -24,7 +24,8 @@ flowchart TB
   S8["<b>8. PDF 문서 조회</b>"]
   S9["<b>9. 실제 벡터 검색</b><br/><b>50문항 평가</b>"]
   S10["<b>10. 대화 목록 조회</b><br/>"]
-  DATA[("데이터 파트<br/>metadata<br/>summary")]:::ext
+  S11["<b>11. 공고 summary</b><br/><b>일정이 남으면 진행</b>"]
+  DATA[("데이터 파트<br/>metadata")]:::ext
   RAG[("검색 파트<br/>벡터 검색")]:::ext
 
   S1 -- "DB 연결" --> S2
@@ -34,6 +35,7 @@ flowchart TB
   S3 -- "그래프 로직 구체화" --> S5
   S0 -- "검색 함수 형식 확정" --> S5
   S4 -- "도구가 쓰는 조회 함수가 준비됨" --> S5
+  S4 -- "summary에 넣을 metadata가 준비됨" --> S11
   S3 -- "저장된 message" --> S10
   S5 -- "검증할 답변이 생김" --> S6
   S5 -- "AI 메시지에 출처 목록 실제로 연결" --> S8
@@ -51,13 +53,14 @@ flowchart TB
 | [1. 실행 기반](#1-실행-기반) | `GET /health`<br/>나머지는 mock | M2 | 완료 | Docker로 로컬 실행, **Frontend 연동 시작** |
 | [2. 인증, conversation 생성](#2-인증-conversation-생성) | `POST /auth/login`<br/>`POST /auth/logout`<br/>`GET /auth/me`<br/>`POST /conversations` | M2 | 완료 | login |
 | [3. message 전송, 조회](#3-message-전송-조회) | `POST /conversations/{conversation_id}/messages`<br/>`GET /conversations/{conversation_id}/messages` | M2 | 구현 완료, 리뷰 중 | 질문 저장, 재시도, 되묻기에 이어서 답하기, 새로고침 후 대화 복원 |
-| [4. 공고 데이터](#4-공고-데이터) | `GET /documents/{doc_id}/metadata`<br/>`GET /documents/{doc_id}/summary` | M2 | 예정 | 공고 정보 조회 |
+| [4. 공고 metadata](#4-공고-metadata) | `GET /documents/{doc_id}/metadata` | M2 | 구현 완료 | 공고 metadata 적재, 조회 |
 | [5. 에이전트 기본 답변](#5-에이전트-기본-답변) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | **핵심 기능 시연** |
 | [6. 출처 검증, abstain](#6-출처-검증-abstain) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | 근거 없는 답변 차단 |
 | [7. 되묻기](#7-되묻기) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | 모호한 질문 처리 |
 | [8. PDF 조회](#8-pdf-조회) | `GET /documents/{doc_id}/raw` | M2 | 예정 | citation에서 원문 확인 |
 | [9. 실제 검색으로 교체, 평가](#9-실제-검색으로-교체-평가) | | | 예정 | 50문항 평가 |
 | [10. 대화 목록 조회](#10-대화-목록-조회) | `GET /conversations` | M3 | 예정 | 사이드바에서 지난 대화 열기 |
+| [11. 공고 summary](#11-공고-summary) | `GET /documents/{doc_id}/summary` | | 일정이 남으면 진행.<br/>그때까지 endpoint는 mock, 도구는 없음 | 공고의 핵심 항목 조회 |
 
 ## 2. 단계별 상세
 
@@ -468,20 +471,31 @@ sequenceDiagram
 
 TC-HIS-04(답변 생성에 실패한 conversation 조회)는 5단계로 옮겼습니다. 서버 종료로 답변 없이 끝난 질문의 조회는 TC-MSG-08의 2번에서 확인합니다.
 
-### 4. 공고 데이터
+### 4. 공고 metadata
 
-**목표**: 공고 metadata와 summary를 적재하고, endpoint와 에이전트 도구가 같은 함수로 조회합니다.
+**목표**: 데이터 파트의 metadata CSV를 `documents` 테이블에 적재하고, endpoint와 에이전트 도구가 같은 함수로 조회합니다.
 
 **완료 기준**
-- [ ] 데이터 파트 결과물로 `documents`, `summaries` 테이블을 확정한다.
-- [ ] 적재 script를 다시 실행해도 중복되지 않는다.
-- [ ] `GET /documents/{doc_id}/metadata`, `GET /documents/{doc_id}/summary`의 응답이 API.md와 같다.
-- [ ] 원문에 마감 시각이 없는 공고는 `deadline_at`을 날짜만(`YYYY-MM-DD`) 반환한다. `src/schemas/documents.py`의 `deadline_at` 타입도 날짜를 받게 바꾼다.
+- [x] 데이터 파트의 CSV 열 이름 그대로 `documents` 테이블을 만든다. `summaries` 테이블은 만들지 않는다.
+- [x] 적재 명령(`python -m src load-documents`)을 다시 실행해도 건수가 늘지 않는다.
+- [x] CSV에 틀린 값이 하나라도 있으면 모두 알려 주고 아무것도 저장하지 않는다.
+- [x] `GET /documents/{doc_id}/metadata`의 응답이 API.md와 같다.
+- [x] 마감은 `bid_deadline_date`, `bid_deadline_time`, `bid_deadline_raw`로 나눠 저장한다. 날짜만 아는 마감은 `bid_deadline_time`이 `null`이다.
+- [x] 5단계 도구가 쓸 조회 함수 `get_document`, `get_documents`를 `src/db/crud.py`에 둔다.
 
-> 시작 전 확인
-> - 데이터 파트 결과물이 안정됐는지 확인합니다. 늦어지면 5단계를 `retrieve`, `calculate` 도구부터 시작합니다.
-> - summary를 생성할 담당자를 정합니다. 현재 schema만 있고 생성 코드는 없습니다.
-> - 합쳐진 공고 번호(`R075` → `R006`, `R098` → `R017`)로 조회할 때의 응답을 정합니다.
+> 정한 것
+> - `GET /documents/{doc_id}/summary`는 이 단계에서 다루지 않고 mock으로 둡니다. [11단계](#11-공고-summary)에서 구현합니다.
+> - 에이전트의 summary 도구(`select_summary_with_doc_ids`)는 5단계에서 만들지 않습니다. mock도 두지 않습니다. 이유와 대신 쓰는 도구는 [5단계](#5-에이전트-기본-답변)에 적었습니다.
+> - 합쳐진 공고(`R075` → `R006`, `R098` → `R017`)도 100건에 포함해 적재하고, 조회하면 자기 값과 `duplicate_of`를 반환합니다. 공고 목록과 되묻기 후보에서 한 건만 보여 주는 것은 5단계의 공고 검색 함수가 합니다.
+> - `category`는 값 하나입니다. `컨설팅·PMC`, `ISP·ISMP`의 가운뎃점은 나누지 않습니다. 여러 값인 `domain`, `tech_tags`, `keywords`만 `;`로 나눕니다.
+> - CSV의 `verified`, `budget_check`, `g2b_budget_krw`, `other_notices`는 저장하지 않습니다. 예산은 `budget_krw` 하나로 답합니다.
+>
+> 데이터 파트에 전할 것
+> - `duration_days` 44건이 개월 수 × 30입니다(예: 24개월 → 720). 필드 정의서는 `duration_value` + `duration_unit`이고 개월을 일수로 바꾸지 않는다고 했습니다. 지금은 CSV 값 그대로 적재합니다.
+> - `budget_type`에 정의서 선택지에 없는 `배정예산(나라장터)`가 있습니다.
+> - `project_name` 4건 끝에 공백이 있습니다. 적재할 때 지웁니다.
+
+**적재**
 
 ```mermaid
 ---
@@ -491,42 +505,69 @@ config:
 ---
 sequenceDiagram
   autonumber
-  participant Script as 적재 script
+  actor Admin as 관리자
+  participant CLI as load-documents
+  participant PostgreSQL@{ "type": "database" }
+  Admin->>CLI: metadata CSV 경로
+  alt TC-DOC-08: 틀린 값, 없는 열, 겹치는 doc_id
+    CLI-->>Admin: FAIL, 틀린 행을 모두 표시하고 저장하지 않음
+  else TC-DOC-01: 처음 적재
+    CLI->>PostgreSQL: 100건 추가
+    CLI-->>Admin: OK 새로 100, 갱신 0
+  else TC-DOC-01: 다시 적재
+    CLI->>PostgreSQL: 같은 doc_id의 값을 바꿈
+    CLI-->>Admin: OK 새로 0, 갱신 100
+  end
+```
+
+**조회**
+
+```mermaid
+---
+config:
+  theme: redux-color
+  look: classic
+---
+sequenceDiagram
+  autonumber
   participant Web
   participant API as FastAPI
   participant PostgreSQL@{ "type": "database" }
-  Script->>PostgreSQL: TC-DOC-01: 두 번 적재해도 건수 같음
   alt TC-DOC-02: 공고 있음
     Web->>API: GET /documents/R023/metadata
+    API->>PostgreSQL: documents 조회
     API-->>Web: 200 metadata
   else TC-DOC-03: 일부 값 없음
     Web->>API: GET /documents/R047/metadata
     API-->>Web: 200 (없는 값은 null)
-    Web->>API: GET /documents/R031/metadata
-    API-->>Web: 200 (deadline_at은 날짜만)
-  else TC-DOC-04: summary 있음
-    Web->>API: GET /documents/R023/summary
-    API-->>Web: 200 items
-  else TC-DOC-05: summary만 없음
-    Web->>API: GET /documents/R047/summary
-    API-->>Web: 404 SUMMARY_NOT_FOUND
+  else TC-DOC-09: 중복 공고
+    Web->>API: GET /documents/R075/metadata
+    API-->>Web: 200 (duplicate_of: R006)
   else TC-DOC-06: 공고 없음
-    Web->>API: GET /documents/R999/summary
+    Web->>API: GET /documents/R999/metadata
     API-->>Web: 404 NOT_FOUND
+  else TC-DOC-07: cookie 없음
+    Web->>API: GET /documents/R023/metadata
+    API-->>Web: 401 NOT_AUTHENTICATED
   end
 ```
+
+샘플 공고는 `src/db/sample_documents.csv`의 가상 공고 3건(`R023`, `R031`, `R047`)이고, 실제 CSV는 commit하지 않고 `data/processed/`에 둡니다. 적재 방법은 [development.md](development.md#공고-적재)에 있습니다.
 
 **테스트케이스**
 
 | TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
 | --- | --- | --- | --- | --- | --- |
-| TC-DOC-01 | 정상 | `documents`, `summaries` 테이블이 비어 있음 | 적재 script를 두 번 실행 | 두 번 모두 성공하고 건수가 같음 | - |
-| TC-DOC-02 | 정상 | login 상태, 테스트용 공고 적재 | `GET /documents/R023/metadata` | 200, 적재한 값과 같음(Case 1) | - |
-| TC-DOC-03 | 경계/공백 | login 상태, 테스트용 공고 적재 | 1. 일부 값이 없는 공고: `GET /documents/R047/metadata`<br/>2. 마감 시각이 없는 공고: `GET /documents/R031/metadata` | 1. 200, 없는 값은 `null`(Case 3)<br/>2. 200, `deadline_at`이 `2027-01-07`처럼 날짜만(Case 2) | - |
-| TC-DOC-04 | 정상 | login 상태, 테스트용 공고 적재 | `GET /documents/R023/summary` | 200, 항목이 정해진 순서로 표시되고 문서에 없는 항목은 `values: []` | - |
-| TC-DOC-05 | 예외 | login 상태, 테스트용 공고 적재 | summary가 없는 공고: `GET /documents/R047/summary` | 404 `SUMMARY_NOT_FOUND` | - |
-| TC-DOC-06 | 예외 | login 상태, 테스트용 공고 적재 | 1. 없는 공고: `GET /documents/R999/metadata`<br/>2. 없는 공고: `GET /documents/R999/summary` | 둘 다 404 `NOT_FOUND` | - |
-| TC-DOC-07 | 예외 | logout 상태, 테스트용 공고 적재 | 1. `GET /documents/R023/metadata`<br/>2. `GET /documents/R023/summary` | 둘 다 401 `NOT_AUTHENTICATED` | - |
+| TC-DB-04 | 정상 | DB volume 없음 | 1. `docker compose up --build -d --wait`<br/>2. `db`에서 테이블 목록과 `alembic_version` 조회 | 1. 두 컨테이너 모두 healthy<br/>2. `documents`가 추가됨. 버전 `0003` | Pass |
+| TC-DOC-01 | 정상 | 앱 실행 중, 실제 CSV를 `data/processed/metadata_100.csv`에 둠 | 1. `python -m src load-documents --file /app/data/processed/metadata_100.csv`<br/>2. 같은 명령을 다시 실행<br/>3. `db`에서 `documents` 건수 조회 | 1. `OK: 공고 100건 적재`<br/>2. `OK`, 새로 0, 갱신 100<br/>3. 100건 | Pass |
+| TC-DOC-08 | 예외 | 실제 CSV 적재 | 1. 한 행의 `budget_krw`를 `2.43억`, 다른 행의 `bid_deadline`을 `2024/09/06`으로 바꾸고, 올바른 행 `R001`의 예산도 바꾼 CSV를 적재<br/>2. `db`에서 건수와 `R001`의 예산 조회 | 1. `FAIL`, 틀린 두 행의 `doc_id`, 열 이름, 이유를 표시. 종료 코드 1<br/>2. 100건, `R001`의 예산은 그대로 | Pass |
+| TC-DOC-02 | 정상 | login 상태, 샘플 공고 적재 | `GET /documents/R023/metadata` | 200, 적재한 값과 같음(Case 1). 마감은 `2027-01-05`, `17:00:00`, `2027-01-05T17:00` | Pass |
+| TC-DOC-03 | 경계/공백 | login 상태, 샘플 공고 적재 | 일부 값이 없는 공고: `GET /documents/R047/metadata` | 200, 없는 값은 `null`, `tech_tags`는 `[]`(Case 2) | Pass |
+| TC-DOC-09 | 정상 | login 상태, 실제 CSV 적재 | 중복 공고: `GET /documents/R075/metadata` | 200, `doc_id`는 `R075`, `file_name`은 R075의 파일, `duplicate_of`는 `R006` | Pass |
+| TC-DOC-06 | 예외 | login 상태, 샘플 공고 적재 | 없는 공고: `GET /documents/R999/metadata` | 404 `NOT_FOUND` | Pass |
+| TC-DOC-07 | 예외 | logout 상태, 샘플 공고 적재 | `GET /documents/R023/metadata` | 401 `NOT_AUTHENTICATED` | Pass |
+
+날짜만 있는 마감은 실제 CSV에 없어 `tests/test_load_documents.py`의 자동 테스트로만 확인했습니다. TC-DOC-04, 05(summary)는 [11단계](#11-공고-summary)로 옮겼습니다.
 
 ### 5. 에이전트 기본 답변
 
@@ -540,6 +581,14 @@ sequenceDiagram
 
 > 시작 전 확인: 상세 설계를 먼저 검토받습니다. 이 단계부터 `OPENAI_API_KEY`가 필요합니다.
 >
+> summary 도구(`select_summary_with_doc_ids`)는 이 단계에서 만들지 않습니다. mock도 두지 않습니다. 일정이 남으면 마지막에 [11단계](#11-공고-summary)에서 만듭니다.
+> - `documents`에 있는 값(예산, 사업기간, 마감, 공고번호 등)은 `select_metadata_with_doc_ids`로 답합니다. 예산, 사업기간, 마감은 근거 page(`budget_page`, `duration_page`, `deadline_page`)를 citation의 `page`로 씁니다(TC-AGT-02, 03, 06).
+> - metadata에 없는 정보는 모두 `retrieve_with_query_and_doc_ids`로 찾습니다.
+> - 이유: 지금 필요하지 않은 도구를 미리 만들지 않고(YAGNI), 그래프 로직이 불필요하게 복잡해지는 것을 막습니다.
+> - 보낼 도구가 없는 SSE의 `summary` step은 이 단계에서 그래프를 바꿀 때 뺍니다. API.md의 step 표와 Case 3 제목, `Step`(`src/agents/state.py`), `STATUS_MESSAGES`(`src/schemas/chat.py`)를 함께 고치고 Frontend에 알립니다.
+>
+> 조건으로 공고를 찾는 함수(`select_rfp_with_metadata`가 쓸 검색)를 이 단계에서 `src/db/crud.py`에 추가합니다. `duplicate_of`가 있는 공고는 목록과 되묻기 후보에서 뺍니다.
+>
 > 그래프 실행의 시간 제한(timeout)을 이 단계에서 정합니다. 지금은 제한이 없어, LLM 호출이 끝나지 않으면 그 conversation은 서버를 재시작할 때까지 409 `CONVERSATION_BUSY`입니다.
 
 ```mermaid
@@ -550,23 +599,23 @@ config:
 ---
 flowchart LR
   Q1["<b>TC-AGT-01</b><br/>보안 요구사항<br/>정리해줘"] --> R["retrieve"]
-  Q2["<b>TC-AGT-02</b><br/>예산 얼마야?"] --> SUM["select_summary"]
-  Q3["<b>TC-AGT-03</b><br/>두 사업 예산<br/>비교해줘"] --> SUM
+  Q2["<b>TC-AGT-02</b><br/>예산 얼마야?"] --> META["select_metadata"]
+  Q3["<b>TC-AGT-03</b><br/>두 사업 예산<br/>비교해줘"] --> META
   Q4["<b>TC-AGT-04</b><br/>1월 10일까지<br/>마감하는 공고"] --> RFP["select_rfp"]
   Q5["<b>TC-AGT-05</b><br/>예산 100억<br/>넘는 공고"] --> RFP
-  Q6["<b>TC-AGT-06</b><br/>마감까지<br/>며칠 남았어?"] --> SUM2["select_summary"] --> CALC["calculate"]
-  Q7["<b>TC-AGT-07</b><br/>공고번호<br/>알려줘"] --> META["select_metadata"]
+  Q6["<b>TC-AGT-06</b><br/>마감까지<br/>며칠 남았어?"] --> META2["select_metadata"] --> CALC["calculate"]
+  Q7["<b>TC-AGT-07</b><br/>공고번호<br/>알려줘"] --> META3["select_metadata"]
   Q8["<b>TC-AGT-08</b><br/>안녕"] --> NONE["도구 없음"]
 
   R --> A1["Case 2<br/>page, quote"]
-  SUM --> A2["Case 3, 4<br/>page"]
+  META --> A2["Case 3, 4<br/>page"]
   RFP --> A3["Case 5, 6<br/>목록 또는 없음"]
   CALC --> A4["Case 7<br/>page, 계산 결과"]
-  META --> A5["answer<br/>page는 null"]
+  META3 --> A5["answer<br/>page는 null"]
   NONE --> A6["Case 8<br/>citation 없음"]
 
   classDef tool fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
-  class R,SUM,SUM2,RFP,META,CALC tool
+  class R,RFP,META,META2,META3,CALC tool
 ```
 
 문장은 실행할 때마다 달라질 수 있으므로 값과 citation으로 판단합니다.
@@ -790,3 +839,55 @@ sequenceDiagram
 | --- | --- | --- | --- | --- | --- |
 | TC-LIST-01 | 정상 | login 상태, 질문한 conversation 2개와 빈 conversation 1개 | `GET /conversations` | 200, 질문한 2개만 최근 활동순으로 표시, `title`은 첫 질문의 앞 30자 | - |
 | TC-LIST-02 | 경계/공백 | conversation이 없는 계정, 질문한 conversation이 51개인 계정 | 1. conversation이 없는 계정으로 `GET /conversations`<br/>2. 51개인 계정으로 `GET /conversations` | 1. 200 `conversations: []`<br/>2. 200, 최근 50개 | - |
+
+### 11. 공고 summary
+
+**목표**: 공고의 핵심 항목(예산, 사업기간, 제출마감, 제출방식, 참가자격, 요구조건, 평가방식)을 출처 page와 함께 제공합니다. 일정이 남으면 마지막에 진행합니다. 그때까지 `GET /documents/{doc_id}/summary`는 mock이고, 에이전트의 summary 도구(`select_summary_with_doc_ids`)는 없습니다.
+
+**완료 기준**
+- [ ] summary를 만드는 방식을 정한다.
+- [ ] `GET /documents/{doc_id}/summary`의 응답이 API.md와 같다.
+- [ ] `documents`에 있는 값(예산, 사업기간, 제출마감)은 summary에 따로 저장하지 않고 조회해서 넣는다.
+- [ ] 에이전트의 summary 도구(`select_summary_with_doc_ids`)와 SSE의 `summary` step을 추가한다.
+
+> 시작 전 확인: 만드는 방식을 먼저 정합니다. 4단계에서 검토한 내용입니다.
+>
+> | 방식 | 요청 1건의 비용 | 같은 공고를 다시 열면 | 검수 |
+> | --- | --- | --- | --- |
+> | 요청할 때마다 검색 + LLM으로 조립 | 검색 4 ~ 6회 + LLM 호출 | 다시 만들어 값이 달라질 수 있음 | 불가 |
+> | 한 번 만들어 저장 | DB 조회 1회 | 항상 같은 값 | 저장 전에 page, 인용 대조 가능 |
+> | 처음 요청 때 만들어 저장 | 첫 요청만 느림 | 항상 같은 값 | 검수하지 않은 값이 저장됨 |
+>
+> 어느 방식이든 `documents`에 없는 항목(제출방식, 참가자격, 요구조건, 평가방식)을 만들려면 실제 검색(9단계)과 LLM(5단계)이 필요합니다.
+
+```mermaid
+---
+config:
+  theme: redux-color
+  look: classic
+---
+sequenceDiagram
+  autonumber
+  participant Web
+  participant API as FastAPI
+  participant PostgreSQL@{ "type": "database" }
+  alt TC-DOC-04: summary 있음
+    Web->>API: GET /documents/R023/summary
+    API->>PostgreSQL: summary 조회
+    API-->>Web: 200 items
+  else TC-DOC-05: summary만 없음
+    Web->>API: GET /documents/R047/summary
+    API-->>Web: 404 SUMMARY_NOT_FOUND
+  else TC-DOC-10: 공고 없음
+    Web->>API: GET /documents/R999/summary
+    API-->>Web: 404 NOT_FOUND
+  end
+```
+
+**테스트케이스**
+
+| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
+| --- | --- | --- | --- | --- | --- |
+| TC-DOC-04 | 정상 | login 상태, 테스트용 공고 적재 | `GET /documents/R023/summary` | 200, 항목이 정해진 순서로 표시되고 문서에 없는 항목은 `values: []` | - |
+| TC-DOC-05 | 예외 | login 상태, 테스트용 공고 적재 | summary가 없는 공고: `GET /documents/R047/summary` | 404 `SUMMARY_NOT_FOUND` | - |
+| TC-DOC-10 | 예외 | login 상태, 테스트용 공고 적재 | 없는 공고: `GET /documents/R999/summary` | 404 `NOT_FOUND` | - |

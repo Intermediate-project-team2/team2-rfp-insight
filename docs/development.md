@@ -94,9 +94,24 @@ docker compose exec api python -m src add-consultant --email consultant1@example
 - script에서 실행할 때는 비밀번호를 표준 입력 한 줄로 넘깁니다: `echo "$PASSWORD" | docker compose exec -T api python -m src add-consultant ...`
 - Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`에 등록합니다.
 
+## 공고 적재
+
+데이터 파트가 만든 metadata CSV를 `documents` 테이블에 넣습니다. 실제 CSV는 commit하지 않고 `RFP_DATA_DIR`(기본값 `data/`)의 `processed/`에 둡니다. 컨테이너에서는 이 폴더가 `/app/data`입니다.
+
+```bash
+docker compose exec api python -m src load-documents --file /app/data/processed/metadata_100.csv
+```
+
+- 다시 실행하면 같은 `doc_id`의 값을 바꾸므로 건수가 늘지 않습니다. CSV에서 빠진 공고는 지우지 않습니다.
+- 틀린 값이 하나라도 있으면 `doc_id: 열 이름, 이유`를 모두 출력하고 아무것도 저장하지 않습니다. CSV를 고친 뒤 다시 실행합니다.
+- 열 이름이 곧 컬럼 이름입니다. 저장하는 열은 `src/services/document_service.py`의 `CSV_COLUMNS`이고, 그 밖의 열(`verified`, `budget_check`, `g2b_budget_krw`, `other_notices`)은 읽지 않습니다.
+- `bid_deadline`은 `YYYY-MM-DDTHH:MM` 또는 `YYYY-MM-DD`로 씁니다. `bid_deadline_date`, `bid_deadline_time`, `bid_deadline_raw` 세 컬럼으로 나눠 저장하며, 날짜만 있으면 `bid_deadline_time`이 비어 있습니다.
+- 실제 데이터 없이 확인할 때는 가상 공고 3건을 넣습니다: `--file src/db/sample_documents.csv`
+- Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`에 적재합니다.
+
 ## Postman으로 확인
 
-`tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message 조회까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
+`tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message 조회, 공고 metadata 조회까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
 
 - collection 변수 `email`, `password`에는 [계정 등록](#계정-등록)으로 만든 값을 넣습니다. 값을 넣은 채로 export해 commit하지 않습니다.
 - API를 바꾸면 이 파일도 같은 PR에서 고칩니다.
@@ -118,7 +133,7 @@ LangGraph 테이블의 구조와 저장 형식은 라이브러리가 정하므�
 2. 로컬 DB를 최신으로 맞춘 상태에서 revision을 만듭니다. 번호는 4자리 순번입니다.
 
    ```bash
-   alembic revision --autogenerate --rev-id 0003 -m "add_documents"   # 0003_add_documents.py
+   alembic revision --autogenerate --rev-id 0004 -m "add_something"   # 0004_add_something.py
    ```
 
 3. 만들어진 파일을 반드시 읽고 고칩니다. 컬럼 이름 변경은 "삭제 + 추가"로 만들어지므로 `op.alter_column`으로 바꿉니다. `downgrade`도 확인합니다.
