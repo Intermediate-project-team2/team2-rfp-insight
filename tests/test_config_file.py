@@ -13,6 +13,7 @@ def isolated_environment(monkeypatch):
 
 
 LLM_SECTION = '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds = 1\nmax_retries = 0\n'
+SEARCH_SECTION = "[document_search]\nmin_name_similarity = 0.5\n"
 
 
 def env_file_with(tmp_path, contents: str = ""):
@@ -34,14 +35,14 @@ def test_baseline_is_read_when_no_file_is_selected(tmp_path):
 
 
 def test_env_file_selects_config_file(tmp_path):
-    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 8\n" + LLM_SECTION)
+    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 8\n" + LLM_SECTION + SEARCH_SECTION)
     settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
     assert settings.config_file == config_file
     assert settings.retrieval.top_k == 8
 
 
 def test_environment_variable_overrides_env_file_selection(tmp_path, monkeypatch):
-    selected = config_file_with(tmp_path, "[retrieval]\ntop_k = 2\n" + LLM_SECTION)
+    selected = config_file_with(tmp_path, "[retrieval]\ntop_k = 2\n" + LLM_SECTION + SEARCH_SECTION)
     monkeypatch.setenv("RFP_CONFIG_FILE", str(selected))
     settings = load_settings(env_file_with(tmp_path, "RFP_CONFIG_FILE=configs/baseline.toml\n"))
     assert settings.retrieval.top_k == 2
@@ -79,7 +80,7 @@ def test_wrong_value_or_unknown_key_is_rejected(tmp_path, contents, location):
 
 
 def test_llm_section_is_read(tmp_path):
-    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 4\n" + LLM_SECTION)
+    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 4\n" + LLM_SECTION + SEARCH_SECTION)
     settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
     assert settings.llm.provider == "openai"
     assert settings.llm.model == "test-model"
@@ -100,7 +101,7 @@ def test_llm_section_is_read(tmp_path):
 def test_wrong_llm_value_is_rejected(tmp_path, line, location):
     key = line.split(" = ")[0]
     kept = "".join(row + "\n" for row in LLM_SECTION.splitlines() if not row.startswith(key))
-    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 4\n" + kept + line + "\n")
+    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 4\n" + kept + line + "\n" + SEARCH_SECTION)
     with pytest.raises(ConfigurationError, match=location):
         load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
 
@@ -123,3 +124,17 @@ def test_empty_llm_credentials_are_none(tmp_path):
     settings = load_settings(env_file_with(tmp_path, "OPENAI_API_KEY=\n"))
     assert settings.openai_api_key is None
     assert settings.local_llm_base_url is None
+
+
+def test_document_search_section_is_read(tmp_path):
+    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 4\n" + LLM_SECTION + SEARCH_SECTION)
+    settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
+    assert settings.document_search.min_name_similarity == 0.5
+
+
+@pytest.mark.parametrize("value", ["-0.1", "1.1", '"0.5"', "true"])
+def test_wrong_name_similarity_is_rejected(tmp_path, value):
+    section = f"[document_search]\nmin_name_similarity = {value}\n"
+    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 4\n" + LLM_SECTION + section)
+    with pytest.raises(ConfigurationError, match="document_search.min_name_similarity"):
+        load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))

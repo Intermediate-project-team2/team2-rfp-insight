@@ -14,3 +14,8 @@ model = "gpt-6-luna"
 timeout_seconds = 120
 # 실패했을 때 다시 시도하는 횟수
 max_retries = 2
+
+[document_search]
+# 조건으로 공고를 찾을 때, 기관명이나 사업명이 이 값 이상 비슷한 공고만 후보로 본다. 0.0~1.0 (소수점까지 적는다)
+# 낮추면 이름이 조금 다른 공고도 찾지만, 100건에 없는 공고를 물었을 때 비슷한 다른 공고가 나온다.
+min_name_similarity = 0.6
