@@ -11,6 +11,9 @@ def isolated_environment(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
+LLM_SECTION = '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds = 1\nmax_retries = 0\n'
+
+
 def env_file_with(tmp_path, contents: str = ""):
     env_file = tmp_path / ".env"
     env_file.write_text(contents, encoding="utf-8")
@@ -30,14 +33,14 @@ def test_baseline_is_read_when_no_file_is_selected(tmp_path):
 
 
 def test_env_file_selects_config_file(tmp_path):
-    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 8\n")
+    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 8\n" + LLM_SECTION)
     settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
     assert settings.config_file == config_file
     assert settings.retrieval.top_k == 8
 
 
 def test_environment_variable_overrides_env_file_selection(tmp_path, monkeypatch):
-    selected = config_file_with(tmp_path, "[retrieval]\ntop_k = 2\n")
+    selected = config_file_with(tmp_path, "[retrieval]\ntop_k = 2\n" + LLM_SECTION)
     monkeypatch.setenv("RFP_CONFIG_FILE", str(selected))
     settings = load_settings(env_file_with(tmp_path, "RFP_CONFIG_FILE=configs/baseline.toml\n"))
     assert settings.retrieval.top_k == 2
