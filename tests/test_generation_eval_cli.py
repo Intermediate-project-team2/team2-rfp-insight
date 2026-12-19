@@ -230,6 +230,38 @@ def test_cli_rescore_keeps_backup(run_dir):
     assert len(factory.made[0].prompts) == 2  # 처음부터 다시 채점
 
 
+def test_cli_score_rescores_changed_answers_and_says_so(run_dir, capsys):
+    # 같은 실험 폴더의 답변을 다시 만들면, 옛 점수를 쓰지 않고 바뀐 문항만 다시 채점하며 화면에 알려 준다
+    main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()] * 2))
+    path = run_dir / "answers.jsonl"
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    lines[0]["answer"] = "새로 만든 답변입니다."
+    path.write_text("".join(json.dumps(a, ensure_ascii=False) + "\n" for a in lines), encoding="utf-8")
+    capsys.readouterr()
+    factory = fake_factory([ok_result()])
+    assert main(["score", "--run", "exp-001", "--yes"], judge_factory=factory) == 0
+    out = capsys.readouterr().out
+    assert len(factory.made[0].prompts) == 1
+    assert "답변이 바뀐 문항 1개" in out and "채점 1 · 건너뜀 1" in out
+    # estimate도 같은 안내를 보여 준다(돈이 드는 문항 수가 왜 늘었는지 알 수 있게)
+    lines[1]["answer"] = "이것도 새 답변입니다."
+    path.write_text("".join(json.dumps(a, ensure_ascii=False) + "\n" for a in lines), encoding="utf-8")
+    assert main(["estimate", "--run", "exp-001"]) == 0
+    assert "답변이 바뀐 문항 1개" in capsys.readouterr().out
+
+
+def test_cli_no_call_warns_about_changed_answers(run_dir, capsys):
+    # --no-call은 채점 모델을 부르지 않으므로, 답변이 바뀌었으면 옛 점수가 섞인다는 경고를 보여 준다
+    main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()] * 2))
+    path = run_dir / "answers.jsonl"
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    lines[0]["answer"] = "새로 만든 답변입니다."
+    path.write_text("".join(json.dumps(a, ensure_ascii=False) + "\n" for a in lines), encoding="utf-8")
+    capsys.readouterr()
+    assert main(["score", "--run", "exp-001", "--no-call"], environ={}) == 0
+    assert "답변이 바뀐 문항 1개" in capsys.readouterr().err
+
+
 def test_cli_rescore_cancel_keeps_judgments(run_dir, capsys):
     # --rescore에서 "진행할까요?"에 n이라고 하면, 기존 채점 결과를 옮기지 않아야 한다
     # (옮겨 버리면 다음 score가 모든 문항을 처음부터 다시 채점해 돈이 또 나간다)

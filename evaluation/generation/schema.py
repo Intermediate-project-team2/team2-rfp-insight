@@ -167,6 +167,10 @@ class Judgment:
     judge_output_tokens: int
     judge_cost_usd: float
     scored_at: str
+    # 어떤 답변을 채점했는지 나타내는 지문(답변 글과 근거로 만든 해시 16자리, runner.answer_fingerprint).
+    # 같은 실험 폴더의 답변을 다시 만들면 지문이 달라져서 다시 채점한다. 해시라서 RFP 글은 남지 않는다.
+    # 이 칸이 생기기 전에 만든 judgments.jsonl에는 없으므로 기본값을 None으로 두고 맨 뒤에 둔다.
+    answer_sha: str | None = None
 
     def to_dict(self) -> dict:
         """파일에 쓰기 위해 dict로 바꾼다."""

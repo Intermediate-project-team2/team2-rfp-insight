@@ -1,5 +1,6 @@
 """채점 실행 흐름 테스트. 모두 가짜 채점 모델(FakeJudge)을 쓰므로 API를 부르지 않는다."""
 
+import json
 from dataclasses import replace
 
 import pytest
@@ -9,13 +10,15 @@ from evaluation.generation.files import load_judgments, load_questions, run_path
 from evaluation.generation.judge import JudgeCallError, JudgeFatalError, JudgeResult
 from evaluation.generation.runner import (
     VersionMismatchError,
+    answer_fingerprint,
     calls_needed,
+    changed_answers,
     check_existing,
     estimate_run,
     score_run,
     select_qids,
 )
-from evaluation.generation.schema import EvalInputError
+from evaluation.generation.schema import Context, EvalInputError
 from generation_eval_helpers import V1_PATH, FakeJudge, make_answer, make_config, make_question, make_verdict
 
 # 지어낸 문항 2개와 답변
@@ -99,6 +102,78 @@ def test_unscored_question_is_called_again_on_resume(tmp_path):
     run(tmp_path, judge=FakeJudge([JudgeCallError("InternalServerError")]), qids=["T-F-01"])
     report = run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
     assert report.scored == 1 and judgments(tmp_path)["T-F-01"].status == "scored"
+
+
+# --- 답변이 바뀌면 다시 채점 (PR #17 리뷰 2번) ---
+
+def test_judgment_saves_answer_fingerprint(tmp_path):
+    # 채점 결과에 "어떤 답변을 채점했는지"를 지문(해시 16자리)으로 남긴다. 답변 글 자체는 남기지 않는다
+    run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
+    sha = judgments(tmp_path)["T-F-01"].answer_sha
+    assert sha == answer_fingerprint(ANSWERS["T-F-01"]) and len(sha) == 16
+    assert "8개월" not in paths_for(tmp_path).judgments.read_text(encoding="utf-8")
+
+
+def test_fingerprint_changes_with_answer_or_contexts_only():
+    base = make_answer()
+    assert answer_fingerprint(base) == answer_fingerprint(make_answer())
+    assert answer_fingerprint(base) != answer_fingerprint(make_answer(answer="사업 기간은 6개월입니다."))
+    assert answer_fingerprint(base) != answer_fingerprint(
+        make_answer(contexts=(Context("D001#0002", "D001", "다른 근거"),)))
+    # 응답 시간·토큰 수는 채점과 상관없으므로 지문에 넣지 않는다
+    assert answer_fingerprint(base) == answer_fingerprint(make_answer(latency_sec=9.9, output_tokens=99))
+
+
+def test_changed_answer_is_scored_again(tmp_path):
+    run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
+    new_answers = {**ANSWERS, "T-F-01": make_answer(answer="사업 기간은 6개월입니다.")}
+    judge = FakeJudge([ok_result(matched_key_facts=[])])
+    report = run(tmp_path, judge=judge, qids=["T-F-01"], answers=new_answers)
+    assert len(judge.prompts) == 1 and report.scored == 1 and report.skipped == 0
+    j = judgments(tmp_path)["T-F-01"]  # 마지막 줄(새 답변의 채점 결과)이 쓰인다
+    assert j.accuracy == 0 and j.answer_sha == answer_fingerprint(new_answers["T-F-01"])
+
+
+def test_changed_contexts_is_scored_again(tmp_path):
+    # 답변 글이 같아도 근거가 바뀌면 충실성 판단이 달라질 수 있으므로 다시 채점한다
+    run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
+    new_answers = {**ANSWERS, "T-F-01": make_answer(contexts=(Context("D001#0002", "D001", "다른 근거"),))}
+    judge = FakeJudge([ok_result()])
+    run(tmp_path, judge=judge, qids=["T-F-01"], answers=new_answers)
+    assert len(judge.prompts) == 1
+
+
+def test_old_judgment_without_fingerprint_is_scored_again(tmp_path):
+    # 지문이 없는 옛 결과(이 기능 전에 만든 judgments.jsonl)도 읽을 수 있고, 같은 답변인지 모르므로 다시 채점한다
+    run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
+    path = paths_for(tmp_path).judgments
+    record = json.loads(path.read_text(encoding="utf-8"))
+    del record["answer_sha"]
+    path.write_text(json.dumps(record, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert judgments(tmp_path)["T-F-01"].answer_sha is None
+    judge = FakeJudge([ok_result()])
+    run(tmp_path, judge=judge, qids=["T-F-01"])
+    assert len(judge.prompts) == 1
+
+
+def test_override_is_kept_when_answer_changes(tmp_path):
+    # 사람이 고친 값은 overrides.jsonl이 정하므로, 답변이 바뀌어도 채점 모델을 부르지 않는다
+    overrides = {"T-F-01": make_verdict()}
+    run(tmp_path, judge=FakeJudge([]), overrides=overrides, qids=["T-F-01"])
+    judge = FakeJudge([])
+    new_answers = {**ANSWERS, "T-F-01": make_answer(answer="바뀐 답변")}
+    run(tmp_path, judge=judge, overrides=overrides, qids=["T-F-01"], answers=new_answers)
+    assert judge.prompts == [] and judgments(tmp_path)["T-F-01"].overridden
+
+
+def test_calls_needed_and_changed_answers_include_changed_answer(tmp_path):
+    run(tmp_path, judge=FakeJudge([ok_result(), ok_result()]), qids=["T-F-01", "T-F-02"])
+    new_answers = {**ANSWERS, "T-F-02": make_answer(qid="T-F-02", answer="바뀐 답변")}
+    existing = judgments(tmp_path)
+    assert calls_needed(list(QS), new_answers, existing, {}) == ["T-F-02"]
+    assert changed_answers(list(QS), new_answers, existing, {}) == ["T-F-02"]
+    # 처음 채점하는 문항은 "바뀐 답변"이 아니다
+    assert changed_answers(list(QS), ANSWERS, {}, {}) == []
 
 
 def test_generation_error_is_failure_without_call(tmp_path):

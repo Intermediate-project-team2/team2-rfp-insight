@@ -37,7 +37,15 @@ from .files import (
     spent_judge_cost,
 )
 from .judge import Judge, JudgeSetupError, OpenAIJudge, check_tracing_off, load_api_key
-from .runner import VersionMismatchError, calls_needed, check_existing, estimate_run, score_run, select_qids
+from .runner import (
+    VersionMismatchError,
+    calls_needed,
+    changed_answers,
+    check_existing,
+    estimate_run,
+    score_run,
+    select_qids,
+)
 from .schema import Answer, EvalInputError, Judgment, Question, RunInfo, Verdict
 from .settings import DEFAULT_CONFIG_PATH, JudgeConfig, load_judge_config
 from .summary import summarize, write_failures, write_summary
@@ -122,12 +130,22 @@ def _estimate_line(run: LoadedRun, qids: list[str]) -> str:
             f"최대 예상 비용 ${estimate.max_total_usd:.3f}{price_warning(run.config)}")
 
 
+def _changed_line(changed: list[str]) -> str:
+    """답변이 바뀌어 다시 채점하는 문항 안내. 예상 비용이 왜 늘었는지 알 수 있게 보여 준다."""
+    return f"답변이 바뀐 문항 {len(changed)}개는 다시 채점합니다(이전 채점 때와 답변·근거가 다르거나, 확인할 수 없는 옛 결과): " \
+           + ", ".join(changed)
+
+
 def _cmd_estimate(args: argparse.Namespace) -> int:
     run = _load_run(args.run)
     existing = {} if args.rescore else run.existing
     if not args.rescore:
         check_existing(existing, run.config)
-    needed = calls_needed(select_qids(run.questions, args.limit), run.answers, existing, run.overrides)
+    qids = select_qids(run.questions, args.limit)
+    needed = calls_needed(qids, run.answers, existing, run.overrides)
+    changed = changed_answers(qids, run.answers, existing, run.overrides)
+    if changed:
+        print(_changed_line(changed))
     print(_estimate_line(run, needed))
     if not needed:
         print("채점 모델을 부를 문항이 없습니다. (이미 채점한 문항, 생성 실패, 사람이 고친 문항은 빼고 셉니다)")
@@ -156,8 +174,15 @@ def _cmd_score(args: argparse.Namespace, judge_factory: JudgeFactory | None,
     # 2. 채점 모델을 불러야 하는 문항이 있으면 예상 비용을 보여 주고 허락을 받는다
     qids = select_qids(run.questions, args.limit)
     needed = [] if args.no_call else calls_needed(qids, run.answers, run.existing, run.overrides)
+    changed = changed_answers(qids, run.answers, run.existing, run.overrides)
+    if changed and args.no_call:
+        # --no-call은 채점 모델을 부르지 않으므로 바뀐 답변도 옛 점수 그대로다. 숫자가 섞인다는 것을 알린다
+        print(f"경고: 답변이 바뀐 문항 {len(changed)}개가 있지만 --no-call이라 이전 채점 결과를 그대로 씁니다. "
+              f"정확한 요약이 필요하면 --no-call 없이 다시 실행하세요.", file=sys.stderr)
     judge = None
     if needed:
+        if changed:
+            print(_changed_line(changed))
         print(_estimate_line(run, needed))
         # 키와 외부 기록 설정은 묻기 전에 확인한다(허락한 뒤에 키가 없다고 멈추지 않게)
         factory = judge_factory if judge_factory is not None else _default_judge_factory(environ)

@@ -4,8 +4,10 @@
 그래서 중간에 멈춰도 이미 채점한 문항은 남고, 다시 실행하면 남은 문항만 채점한다(돈을 두 번 내지 않음).
 """
 
+import hashlib
+import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 
 from .cost import Budget, call_cost_usd, estimate_input_tokens
@@ -59,25 +61,63 @@ def check_existing(existing: dict[str, Judgment], config: JudgeConfig) -> None:
                 raise VersionMismatchError("기존 채점 결과의 채점 모델 설정이 다릅니다. --rescore로 다시 채점하세요.")
 
 
-def _already_scored(existing: Judgment | None, overrides: dict[str, Verdict]) -> bool:
+def answer_fingerprint(answer: Answer) -> str:
+    """답변의 지문. 답변 글과 근거(contexts)가 같으면 같은 값, 하나라도 다르면 다른 값이 나온다.
+
+    채점 결과에 이 값을 함께 저장해 두고, 다음 실행에서 지금 답변의 지문과 비교한다.
+    응답 시간·토큰 수는 채점에 쓰지 않으므로 넣지 않는다(다시 생성하면 늘 달라지기 때문).
+    sha256 해시의 앞 16자리만 쓴다. 해시는 원래 글로 되돌릴 수 없으므로 RFP 글이 남지 않는다.
+    """
+    payload = json.dumps(
+        {"answer": answer.answer, "contexts": [asdict(c) for c in answer.contexts]},
+        ensure_ascii=False, sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def _already_scored(existing: Judgment | None, overrides: dict[str, Verdict], answer: Answer) -> bool:
     """채점 모델을 다시 부를 필요가 없는 기존 결과인지.
 
-    사람이 고친 결과인데 overrides.jsonl에서 그 줄이 지워졌다면, 다시 채점 모델이 채점하게 한다.
+    - 사람이 고친 결과: overrides.jsonl에 그 줄이 남아 있으면 그대로 쓴다.
+      그 줄이 지워졌다면 다시 채점 모델이 채점하게 한다.
+    - 채점 모델의 결과: 그때 채점한 답변과 지금 답변의 지문이 같을 때만 그대로 쓴다.
+      지문이 없는 옛 결과(None)는 같은 답변인지 알 수 없으므로 다시 채점한다.
     """
     if existing is None or existing.status != "scored":
         return False
-    return not existing.overridden or existing.qid in overrides
+    if existing.overridden:
+        return existing.qid in overrides
+    return existing.answer_sha == answer_fingerprint(answer)
 
 
 def calls_needed(qids: list[str], answers: dict[str, Answer], existing: dict[str, Judgment],
                  overrides: dict[str, Verdict]) -> list[str]:
-    """실제로 채점 모델을 불러야 하는 문항. 사람이 고친 문항, 생성 실패 문항, 이미 채점한 문항은 뺀다."""
+    """실제로 채점 모델을 불러야 하는 문항. 사람이 고친 문항, 생성 실패 문항, 이미 채점한 문항은 뺀다.
+
+    이미 채점했더라도 답변이 바뀌었으면(지문이 다르면) 다시 불러야 하는 문항에 넣는다.
+    """
     return [
         qid for qid in qids
         if qid not in overrides
         and answers[qid].error is None
-        and not _already_scored(existing.get(qid), overrides)
+        and not _already_scored(existing.get(qid), overrides, answers[qid])
     ]
+
+
+def changed_answers(qids: list[str], answers: dict[str, Answer], existing: dict[str, Judgment],
+                    overrides: dict[str, Verdict]) -> list[str]:
+    """채점 모델이 채점한 적은 있지만, 그 뒤로 답변이 바뀌어 다시 채점해야 하는 문항.
+
+    화면에 "답변이 바뀐 문항 N개"라고 알려 주는 데 쓴다(왜 돈이 드는 문항이 늘었는지 알 수 있게).
+    """
+    changed = []
+    for qid in qids:
+        old = existing.get(qid)
+        if (qid not in overrides and answers[qid].error is None and old is not None
+                and old.status == "scored" and not old.overridden
+                and old.answer_sha != answer_fingerprint(answers[qid])):
+            changed.append(qid)
+    return changed
 
 
 # --- 예상 비용 ---
@@ -155,6 +195,7 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
             judge_model=config.judge_model, judge_prompt_version=JUDGE_PROMPT_VERSION,
             judge_reasoning_effort=config.reasoning_effort, judge_input_tokens=0, judge_output_tokens=0,
             judge_cost_usd=0.0, scored_at=now(),
+            answer_sha=answer_fingerprint(answers[qid]),  # 어떤 답변을 채점했는지 남긴다
         )
         fields.update(values)
         return Judgment(**fields)
@@ -189,8 +230,8 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
             write(base(qid, status="generation_error", accuracy=accuracy, success=False))
             continue
 
-        # 3) 이미 채점한 문항은 건너뛴다(이어서 채점)
-        if _already_scored(old, overrides):
+        # 3) 이미 채점한 문항은 건너뛴다(이어서 채점). 단, 답변이 바뀌었으면 다시 채점한다
+        if _already_scored(old, overrides, answer):
             report.skipped += 1
             continue
 
