@@ -3,6 +3,7 @@
 | 날짜 | 목적 |
 | -- | -- |
 |2026-12-16 | 최초 생성. FastAPI와 LangGraph를 구현하기 위한 `src/` 구조 추가. API 형식은 [API.md](API.md)를 따릅니다. | 
+|2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
 
 ## 1. 기술 스택
 
@@ -49,21 +50,29 @@ team2-rfp-insight/
 │       └── python-ci.yml      # PR 자동 점검
 │
 ├── src/                      # 재사용 가능한 핵심 기능 및 모듈을 관리
-│   ├── __main__.py           # 로컬 환경 점검 CLI
+│   ├── __main__.py           # 로컬 환경 점검, 계정 등록(add-consultant) CLI
 │   ├── main.py               # FastAPI 앱 진입점
 │   ├── config.py             # .env와 configs/의 설정 로딩 (4절)
 │   ├── exceptions.py         # error를 공통 형식으로 변환
 │   ├── api/                  # HTTP endpoint
 │   │   ├── router.py         # endpoint를 /api로 묶음, health
-│   │   ├── endpoints/        # 지금은 고정된 예시 응답(mock)을 반환
+│   │   ├── deps.py           # login 확인, DB session, service 주입
+│   │   ├── endpoints/        # 구현하지 않은 endpoint는 고정된 예시 응답(mock)을 반환
 │   │   │   ├── auth.py       # login, logout, 내 정보
-│   │   │   ├── chat.py       # conversation, message (SSE)
-│   │   │   └── documents.py  # 공고 PDF, metadata, summary
+│   │   │   ├── chat.py       # conversation, message (SSE). conversation 목록은 아직 mock
+│   │   │   └── documents.py  # 공고 PDF, metadata, summary. 아직 mock
 │   │   ├── mock_responses.py # mock 응답 값. 실제 구현으로 모두 바꾸면 삭제
 │   │   └── mock.pdf          # mock용 가상 PDF. 함께 삭제
 │   ├── schemas/              # 요청 및 응답 스키마 (auth, chat, documents)
+│   ├── services/             # endpoint가 호출하는 기능
+│   │   ├── auth_service.py   # 비밀번호 확인, session cookie 값 서명과 검증
+│   │   └── chat_service.py   # conversation 생성, 질문 저장과 그래프 실행, 지난 message 조회
 │   ├── db/                   # PostgreSQL
-│   │   └── database.py       # DB 연결
+│   │   ├── database.py       # DB 연결. SQLAlchemy engine과 checkpointer용 psycopg pool
+│   │   ├── models.py         # 테이블 정의
+│   │   ├── crud.py           # 조회와 저장
+│   │   ├── migrate.py        # 서버를 켤 때 테이블 구조를 최신 revision으로 맞춤
+│   │   └── migrations/       # Alembic 실행 환경(env.py)과 revision(versions/)
 │   ├── parsers/              # 문서 파싱
 │   ├── chunking/             # 텍스트 분할
 │   ├── embeddings/           # 임베딩 모델 연동
@@ -74,9 +83,12 @@ team2-rfp-insight/
 │   │   └── sample_chunks.jsonl # 샘플 검색용 가상 공고
 │   ├── llm/                  # LLM 연동 및 응답 생성
 │   ├── agents/               # Agent 구현
+│   │   ├── state.py          # 그래프 state, chat_service와 주고받는 형식
+│   │   ├── mock_graph.py     # 고정 응답을 주는 LangGraph. BACKLOG.md 5단계에서 실제 그래프로 바꾸고 삭제
 │   │   └── tools/            # Agent 도구
 │   ├── pipelines/            # 각 모듈의 기능을 하나의 실행 흐름으로 연결
 │   └── utils/                # 공통 유틸리티
+│       └── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
 │   └── baseline.toml         # 기본 설정 (top_k)
@@ -89,6 +101,7 @@ team2-rfp-insight/
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
+│   └── postman/              # Postman에 import해 실행 중인 서버를 직접 확인하는 요청 모음
 ├── scripts/                  # 실행 및 자동화 스크립트
 ├── docs/                     # 기술 문서 및 개발 가이드
 │   ├── API.md                # API 계약 문서
@@ -97,6 +110,7 @@ team2-rfp-insight/
 │   ├── development.md        # 개발환경 및 개인 커널 안내
 │   └── environment-inspection.md # 읽기 전용 환경 정보 수집 안내
 │
+├── alembic.ini               # alembic 명령 설정. DB 주소는 src/config.py에서 읽음
 ├── Dockerfile                # api 이미지
 ├── .dockerignore             # 이미지에 넣을 파일 제한
 ├── compose.yaml              # api, db 컨테이너 실행
@@ -126,7 +140,7 @@ team2-rfp-insight/
 | --- | ------------------------------------------ | --- |
 | 담는 값 | 실행하는 PC, 서버마다 다른 값과 비밀 값                   | 팀이 함께 정하는 기능, 실험 값 |
 | Git | commit하지 않음. 새 key는 `.env.example`에 예시로 추가 | commit함. 값을 바꾸면 PR로 리뷰 |
-| 값이 없을 때 | 코드의 기본값을 사용. `RFP_DATABASE_URL`만 서버 시작에 필수 | 서버가 시작하지 않음. 코드에 기본값을 두지 않음 |
+| 값이 없을 때 | 코드의 기본값을 사용. `RFP_DATABASE_URL`, `RFP_SESSION_SECRET`은 서버 시작에 필수 | 서버가 시작하지 않음. 코드에 기본값을 두지 않음 |
 | 우선 순위 | 프로세스 환경변수 → `.env` → 코드의 기본값               | `.env`의 `RFP_CONFIG_FILE`이 가리키는 파일 하나. |
 
 - `RFP_CONFIG_FILE`은 어느 파일을 읽을지만 정합니다.
@@ -211,11 +225,11 @@ flowchart TB
   subgraph API["api/ · HTTP"]
     ROUTER["<b>router.py</b><br/>endpoint를<br/>/api로 묶고<br/>서버 상태를 응답"]:::old
     subgraph EP["endpoints/"]
-      E1["<b>auth.py</b><br/>로그인, 로그아웃을<br/>처리하고<br/>내 정보를 응답"]:::new
-      E2["<b>chat.py</b><br/>대화를 생성·조회하고<br/>질문을 받아<br/>답변을 SSE로 전송"]:::new
+      E1["<b>auth.py</b><br/>로그인, 로그아웃을<br/>처리하고<br/>내 정보를 응답"]:::old
+      E2["<b>chat.py</b><br/>대화를 생성·조회하고<br/>질문을 받아<br/>답변을 SSE로 전송"]:::old
       E3["<b>documents.py</b><br/>공고의 PDF,<br/>metadata,<br/>summary를 응답"]:::new
     end
-    DEPS["<b>deps.py</b><br/>로그인을 확인하고<br/>DB 세션을 열며<br/>service 객체를 endpoint에 주입"]:::new
+    DEPS["<b>deps.py</b><br/>로그인을 확인하고<br/>DB 세션을 열며<br/>service 객체를 endpoint에 주입"]:::old
   end
 
   subgraph SCH["schemas/ · 요청 및 응답 스키마"]
@@ -223,20 +237,21 @@ flowchart TB
   end
 
   subgraph SVC["services/"]
-    AS["<b>auth_service.py</b><br/>비밀번호를 확인하고<br/>로그인한 사용자를<br/>찾음"]:::new
-    CS["<b>chat_service.py</b><br/>대화를 생성·조회하고<br/>그래프를 실행해<br/>질문과 답변을 저장"]:::new
+    AS["<b>auth_service.py</b><br/>비밀번호를 확인하고<br/>로그인한 사용자를<br/>찾음"]:::old
+    CS["<b>chat_service.py</b><br/>대화를 생성·조회하고<br/>그래프를 실행해<br/>질문과 답변을 저장"]:::old
     DS["<b>document_service.py</b><br/>공고의 PDF 위치,<br/>metadata,<br/>summary를 찾음"]:::new
   end
 
   subgraph AG["agents/ · LangGraph"]
     G["<b>graph.py</b><br/>node를 연결하고<br/>다음 node를 결정"]:::new
-    N["<b>nodes.py</b><br/>단계별 작업을 실행<br/><b>state.py</b><br/>그래프 상태를 정의<br/><b>prompts.py</b><br/>LLM 지시문을 보관"]:::new
+    N["<b>nodes.py</b><br/>단계별 작업을 실행<br/><b>prompts.py</b><br/>LLM 지시문을 보관"]:::new
+    ST["<b>state.py</b><br/>그래프 상태와<br/>chat_service와<br/>주고받는 형식을 정의<br/><b>mock_graph.py</b><br/>5단계 전까지<br/>고정 응답을 줌"]:::old
     T["<b>tools/</b><br/>공고를 조회·검색하고<br/>계산하거나 되물음<br/>(도구 6개)"]:::new
   end
 
   subgraph DB["db/ · PostgreSQL"]
-    D1["<b>crud.py</b><br/>데이터를<br/>조회하고 저장"]:::new
-    D2["<b>models.py</b><br/>테이블을 정의<br/><b>database.py</b><br/>DB에 연결"]:::new
+    D1["<b>crud.py</b><br/>데이터를<br/>조회하고 저장"]:::old
+    D2["<b>models.py</b><br/>테이블을 정의<br/><b>database.py</b><br/>DB에 연결<br/><b>migrate.py</b><br/>테이블 구조를<br/>최신으로 맞춤"]:::old
   end
 
   subgraph LLM["llm/"]
@@ -261,6 +276,7 @@ flowchart TB
   CS --> AG
   SVC --> DB
   G --> N
+  N --> ST
   N --> T
   N --> LLM
   T --> DB
@@ -395,10 +411,19 @@ flowchart TD
 | DB | SQLAlchemy `AsyncSession` |
 | DB 드라이버 | psycopg 3 하나로 통일. `AsyncPostgresSaver`에 필요하고 SQLAlchemy도 지원 |
 | 벡터 DB | Chroma. `compose.yaml`에 컨테이너를 추가하고 `api`가 HTTP로 연결(9단계). 검색 범위는 PostgreSQL에서 고른 `doc_ids`로 지정 |
-| 체크포인터 | `AsyncPostgresSaver`. 앱 테이블과 같은 데이터베이스에 저장하고, 서버를 켤 때 `setup()`으로 테이블을 준비 |
+| 체크포인터 | `AsyncPostgresSaver`. 앱 테이블과 같은 데이터베이스에 저장하고, 서버를 켤 때 `setup()`으로 테이블을 준비. SQLAlchemy를 쓰지 않으므로 psycopg 연결 pool을 따로 둠 |
+| 테이블 구조 버전 | Alembic. 서버를 켤 때 `upgrade head`를 자동으로 실행. 앱 테이블만 관리하고 checkpoint 테이블은 `setup()`에 맡김. 규칙은 [development.md](development.md#db-구조-버전) |
+| ID | DB는 `BIGINT` identity, API는 `c_7`처럼 앞에 글자를 붙인 문자열. conversation은 LangGraph `thread_id`도 `c_7` |
+| login session | `itsdangerous`로 consultant id와 발급 시각을 서명한 cookie. 서버에 저장하지 않으므로 logout은 cookie만 지우고, 복사해 둔 cookie는 7일까지 유효. 서명 key는 `RFP_SESSION_SECRET`(32자 이상). 공개 저장소에 값이 남지 않도록 기본값을 두지 않음 |
+| 비밀번호 | `argon2-cffi`의 argon2id hash. 없는 email도 hash를 한 번 확인해 응답 시간으로 계정 유무를 알 수 없게 함 |
+| 계정 등록 | 회원가입 API 없이 `python -m src add-consultant`로 등록. 비밀번호는 8자 이상 |
 | 사용자의 대화 이력 | PostgreSQL에 저장. 서버를 재시작해도 유지 |
 | service 객체 | `auth_service`, `document_service`는 `deps.py`가 요청마다 DB 세션을 넣어 생성. `chat_service`는 `main.py`가 서버를 켤 때 한 번 생성하고, DB 세션은 필요할 때 직접 엶 |
 | 답변 중인 대화 | 대화 번호만 `chat_service`의 메모리에 기록. 따라서 **uvicorn worker는 1개로 고정** |
+| 그래프 실행 | 요청과 별개의 task로 실행. 연결이 끊겨도 끝까지 실행해 답변을 저장하고, 서버를 끌 때만 취소 |
+| 그래프와 `chat_service`의 약속 | `agents/state.py`에 둠. 진행 상태는 `send_status(step)`, 답변은 state의 `result`, 되묻기는 `interrupt`. `chat_service`는 그래프를 import하지 않고 `main.py`가 넘겨 준 것을 씀 |
+| 재시도 | 마지막 message가 같은 내용의 user message면 새로 저장하지 않고, 끝나지 않은 step부터 이어서 실행. 내용이 다르면 새 질문으로 저장 |
+| 질문 길이 상한 | 환경변수 `RFP_MAX_QUESTION_LENGTH`(기본값 4000). 모델의 입력 한도에 맞춰 조절 |
 | PDF 찾기 | `documents.file_name`의 확장자를 `.pdf`로 바꿔 `data/raw/PDF/`에서 찾음. 적재할 때 파일명을 NFC로 맞추고 누락을 검사 |
 | `documents` 컬럼 이름 | API 이름(`title`, `organization` 등). 적재할 때 한 번만 변환 |
 | 미정 | 임베딩 모델, 로컬 LLM과 서빙 도구 |

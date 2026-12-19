@@ -70,7 +70,7 @@ py -3.12 -m venv .venv
 
 ### Configuration & Local Check
 
-`.env.example`을 같은 폴더의 `.env`로 복사합니다.
+`.env.example`을 같은 폴더의 `.env`로 복사합니다. 서버를 실행하려면 `.env`의 `RFP_SESSION_SECRET`에 직접 만든 값을 넣습니다(만드는 명령은 `.env.example`에 있음).
 기본값으로 점검할 때는 `.env` 없이도 실행할 수 있습니다.
 
 ```bash
