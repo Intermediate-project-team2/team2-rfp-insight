@@ -23,6 +23,7 @@ TEST_SESSION_SECRET = "test-session-secret-0123456789abcdef"
 BASE_DATABASE_URL = os.environ.get("RFP_DATABASE_URL")
 FAKE_OPENAI_API_KEY = "test-key-not-real"
 LOGIN = {"email": "consultant1@example.com", "password": "demo-password"}
+SAMPLE_DOCUMENTS = Path(__file__).resolve().parents[1] / "src" / "db" / "sample_documents.csv"
 API_MD = (Path(__file__).resolve().parents[1] / "docs" / "API.md").read_text(encoding="utf-8")
 # AsyncPostgresSaver가 만든 테이블. conversation id가 1부터 다시 시작하므로 앞 테스트의 thread(c_1) 기록을 지운다.
 CHECKPOINT_TABLES = ["checkpoints", "checkpoint_blobs", "checkpoint_writes"]
@@ -183,3 +184,26 @@ def wait_until() -> Callable[[Callable[[], bool]], None]:
             time.sleep(0.01)
 
     return wait_until
+
+
+@pytest.fixture
+def sample_documents(app_client, load_documents) -> None:
+    """가상 공고 4건(R023, R031, R047, R052)을 적재한다."""
+    assert load_documents(SAMPLE_DOCUMENTS) == 0
+
+
+@pytest.fixture
+def with_sessions(database_url) -> Callable:
+    """work(session_factory) coroutine을 테스트 DB에 연결해 실행하고 결과를 돌려주는 함수."""
+
+    def with_sessions(work):
+        async def run():
+            engine = create_engine(database_url)
+            try:
+                return await work(create_session_factory(engine))
+            finally:
+                await engine.dispose()
+
+        return asyncio.run(run())
+
+    return with_sessions

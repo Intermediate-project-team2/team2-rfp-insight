@@ -23,6 +23,24 @@ class Citation(TypedDict):
     quote: str | None
 
 
+class Source(TypedDict):
+    """도구가 찾은 근거 하나. answer node가 LLM이 고른 source_id를 Citation으로 바꿀 때 쓴다.
+
+    doc_id, title, page는 여기 있는 값만 쓰므로 LLM이 지어낼 수 없다.
+    """
+
+    # 공고 자체는 "R023", metadata 값은 "R023:budget", 본문 chunk는 "R023#0006"
+    source_id: str
+    doc_id: str
+    title: str
+    # 공고 자체를 가리키는 출처는 위치가 없다.
+    page: int | None
+    # metadata 값이면 그 근거 원문, 본문이면 chunk 전체
+    text: str | None
+    # True면 text가 그대로 quote다(metadata 값). False면 LLM이 text에서 문장을 고른다.
+    quote_is_text: bool
+
+
 class AgentResult(TypedDict):
     type: Literal["answer", "abstain"]
     content: str
