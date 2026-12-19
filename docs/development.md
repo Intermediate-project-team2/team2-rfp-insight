@@ -57,7 +57,9 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 | `POSTGRES_DB` | `rfp_insight` | DB 이름 |
 | `RFP_LOG_LEVEL` | `INFO` | 서버 log 수준. uvicorn의 접속 log에는 적용되지 않음 |
 | `RFP_DATA_DIR` | `data` | 이 PC의 데이터 폴더. 컨테이너의 `/app/data`에 읽기 전용으로 연결 |
-| `RFP_CONFIG_FILE` | `configs/baseline.toml` | 읽을 설정 파일(`top_k` 등). 저장소 기준 상대경로만 사용 |
+| `RFP_CONFIG_FILE` | `configs/baseline.toml` | 읽을 설정 파일(`top_k`, LLM 등). 저장소 기준 상대경로만 사용 |
+| `OPENAI_API_KEY` | 없음 | OpenAI API key. 설정 파일의 `[llm] provider`가 `openai`면 필수 |
+| `RFP_LOCAL_LLM_BASE_URL` | 없음 | 로컬 모델 서버의 주소. `provider`가 `local`이면 필수 |
 | `RFP_MAX_QUESTION_LENGTH` | 4000 | 질문 한 건의 최대 글자 수. 1 이상의 정수. 모델의 입력 한도에 맞춰 조절 |
 | `RFP_SESSION_SECRET` | 없음 (필수) | login cookie의 서명 key. 32자 이상. PC와 서버마다 따로 만듦 |
 
@@ -67,6 +69,7 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 - `POSTGRES_*`는 DB volume을 처음 만들 때만 적용됩니다. 이미 실행한 적이 있으면 `docker compose down -v`로 **DB 데이터를 지운 뒤** 다시 실행해야 합니다.
 - `.env`의 `RFP_DATABASE_URL`은 Docker 없이 서버를 실행할 때만 쓰입니다. Docker의 `api`는 위 값으로 만든 주소를 씁니다.
 - `RFP_DATA_DIR`의 폴더가 없으면 `api`가 시작하지 않습니다.
+- `OPENAI_API_KEY`가 없으면 `api`가 시작하지 않고 log에 `OPENAI_API_KEY가 없습니다. .env에 넣으세요.`를 표시합니다. key는 `.env`에만 두고 commit하지 않습니다.
 - `RFP_SESSION_SECRET`은 기본값이 없습니다. `.env`에 없으면 `docker compose down`, `logs`를 포함한 모든 `docker compose` 명령이 설정 안내를 표시하고 실행되지 않습니다. 아래 명령으로 만든 값을 `.env`에 넣습니다.
 
   ```bash
@@ -81,6 +84,7 @@ RFP_DATABASE_URL=postgresql+psycopg://rfp:rfp@localhost:5432/rfp_insight python 
 
 - 테스트는 지정한 DB가 아니라 이름 뒤에 `_test`를 붙인 DB(`rfp_insight_test`)에서 실행합니다. 테스트를 시작할 때마다 이 DB를 지우고 새로 만들며, 개발 DB의 데이터는 건드리지 않습니다.
 - `RFP_SESSION_SECRET`은 테스트가 정해진 값을 쓰므로 따로 설정하지 않아도 됩니다.
+- 테스트는 실제 LLM을 부르지 않습니다. 정해진 응답을 내는 가짜 LLM(`tests/fake_llm.py`)을 쓰고, `tests/conftest.py`가 `OPENAI_API_KEY`를 가짜 값으로 고정합니다. `.env`에 실제 key가 있어도 쓰이지 않으므로 몇 번을 실행해도 비용이 없습니다.
 
 ## 계정 등록
 
@@ -105,13 +109,68 @@ docker compose exec api python -m src load-documents --file /app/data/processed/
 - upsert 방식으로 동작합니다. 즉, 같은 데이터로 다시 실행하면 변하는 건 없습니다. 만약 특정 doc_id의 메타데이터 값이 달라졌다면, 그 doc_id의 메타데이터 값만 수정됩니다. CSV에서 빠진 공고는 지우지 않습니다.
 - 규격에 맞지 않는 값이 하나라도 있으면 `doc_id: 열 이름, 이유`를 모두 출력하고 아무것도 저장하지 않습니다. 만일의 불상사를 대비하기 위해서입니다. CSV를 고친 뒤 다시 실행합니다.
 - csv의 열 이름이 곧 db 컬럼 이름입니다. 저장하는 열은 `src/services/document_service.py`의 `CSV_COLUMNS`이고, 그 밖의 열(`verified`, `budget_check`, `g2b_budget_krw`, `other_notices`)은 읽지 않습니다.
-- 실제 데이터 없이 확인할 때는 가상 공고 3건을 넣습니다: 
+- 실제 데이터 없이 확인할 때는 가상 공고 4건을 넣습니다: 
   - `docker compose exec api python -m src load-documents --file src/db/sample_documents.csv`
 - Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`에 적재합니다.
 
+## 비슷한 이름 찾기
+
+"강릉어선안전국 상황관제 구축"처럼 사용자가 공고의 이름을 조금 다르게 말해도 찾을 수 있게, `src/db/crud.py`의 `search_documents`는 기관명과 사업명을 점수(0.0 ~ 1.0)로 비교합니다. PostgreSQL의 `pg_trgm` 확장(revision `0004`)을 씁니다.
+
+| 경우 | 점수 |
+| --- | --- |
+| 찾는 이름이 공고의 이름에 그대로 들어 있음(띄어쓰기와 기호는 무시) | 1.0 |
+| 그 외 | (낱말별 점수의 평균 + 이름 전체의 점수) / 2 |
+
+- **낱말별 점수**: 찾는 이름의 낱말마다 공고의 이름에 들어 있으면 1.0, 아니면 `word_similarity`. 낱말이 조금씩 다른 이름을 찾습니다.
+- **이름 전체의 점수**: 이름 전체의 `word_similarity`. "구축", "시스템"처럼 흔한 낱말만 같은 공고의 점수를 낮춥니다.
+- 기관명은 사업명에서도 찾습니다. 발주 기관이 아니라 사업명에만 나오는 기관이 있습니다(`R045`의 강릉어선안전조업국).
+- 기관명과 사업명 중 하나라도 `configs/baseline.toml`의 `min_name_similarity` 이상이면 후보가 되고, 점수가 높은 순으로 정렬합니다.
+
+**기준값 0.6을 정한 근거**
+
+V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에서 쟀습니다(2026-12-20).
+
+| 구분 | 건수 | 결과 |
+| --- | --- | --- |
+| 100건에 있는 공고 | 53 | 모두 정답이 맨 위. 가장 낮은 점수는 0.66("지도정보 플랫폼 고도화 사업") |
+| 100건에 없는 공고 | 8 | 7건은 0.57 이하. 가장 높은 것은 한국전력공사를 물었을 때의 한국전기안전공사(0.57) |
+
+- 0.57과 0.66 사이에서 0.6으로 정했습니다. 이 값에서 놓치는 정답은 0건입니다.
+- 없는 공고 1건은 1.0으로 후보에 나옵니다. "한국전력공사 관제시스템 구축"의 사업명 "관제시스템 구축"이 `R045`의 사업명에 그대로 들어 있습니다. 흔한 사업명은 기준값으로 거를 수 없고, 이런 후보는 LLM이 기관명을 보고 판단합니다.
+- 사례는 `scripts/measure_name_similarity.py`의 `CASES`에 있습니다. 공고가 바뀌거나 계산식을 고치면 다시 재서 기준값을 정합니다. LLM을 부르지 않으므로 비용이 없습니다.
+
+  ```bash
+  python -m src load-documents --file data/processed/metadata_100.csv
+  python scripts/measure_name_similarity.py
+  ```
+
+- `pg_trgm`은 DB의 문자 분류가 UTF-8일 때만 한글을 비교합니다. `compose.yaml`의 PostgreSQL image는 기본값이 `en_US.utf8`이라 그대로 쓰면 됩니다. DB를 따로 만들 때 locale을 `C`로 두면 한글 이름의 점수가 0이 됩니다.
+
+## 실제 LLM으로 확인
+
+자동 테스트는 가짜 LLM을 쓰므로, 실제 LLM의 답변은 Postman으로 직접 확인합니다. 질문마다 OpenAI API 비용이 듭니다.
+
+1. `.env`의 `OPENAI_API_KEY`에 key를 넣습니다. 모델은 `configs/baseline.toml`의 `[llm] model`입니다.
+2. 서버를 실행하고 계정과 샘플 공고를 넣습니다.
+
+   ```bash
+   docker compose up --build -d --wait
+   docker compose exec api python -m src add-consultant --email consultant1@example.com --name 김입찰
+   docker compose exec api python -m src load-documents --file src/db/sample_documents.csv
+   ```
+
+3. Postman collection의 `5. 에이전트 기본 답변` 폴더를 위에서부터 보냅니다. 기대 결과는 [BACKLOG.md 5단계](BACKLOG.md#5-에이전트-기본-답변)의 테스트케이스 표에 있습니다.
+
+- 본문 검색은 아직 `src/retrieval/sample_chunks.jsonl`의 가상 공고만 찾습니다. 실제 100건을 적재해도 본문에서 답하는 질문은 샘플 공고에서만 됩니다.
+- 답변이 실패하면 `docker compose logs api`에 오류 종류와 실패한 위치가 남습니다. 오류 문구는 남기지 않습니다.
+
 ## Postman으로 확인
 
-`tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message 조회, 공고 metadata 조회까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
+`tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message 조회, 공고 metadata 조회, 에이전트 답변까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
+
+- message를 보내는 요청은 실제 LLM을 부릅니다. [실제 LLM으로 확인](#실제-llm으로-확인)의 준비가 필요합니다.
+- `6. 답변 실패와 재시도` 폴더는 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다. Collection Runner에서는 뺍니다.
 
 - collection 변수 `email`, `password`에는 [계정 등록](#계정-등록)으로 만든 값을 넣습니다. 값을 넣은 채로 export해 commit하지 않습니다.
 - API를 바꾸면 이 파일도 같은 PR에서 고칩니다.
@@ -133,7 +192,7 @@ LangGraph 테이블의 구조와 저장 형식은 라이브러리가 정하므�
 2. 로컬 DB를 최신으로 맞춘 상태에서 revision을 만듭니다. 번호는 4자리 순번입니다.
 
    ```bash
-   alembic revision --autogenerate --rev-id 0004 -m "add_something"   # 0004_add_something.py
+   alembic revision --autogenerate --rev-id 0005 -m "add_something"   # 0005_add_something.py
    ```
 
 3. 만들어진 파일을 반드시 읽고 고칩니다. 컬럼 이름 변경은 "삭제 + 추가"로 만들어지므로 `op.alter_column`으로 바꿉니다. `downgrade`도 확인합니다.
@@ -204,8 +263,8 @@ GCP 인증정보 또는 비공개 RFP 데이터 없이 실행합니다. Fork PR�
 점검 명령은 외부 API를 호출하거나 데이터·인덱스를 생성하지 않고, 설정값이나 인증정보를 출력하지 않습니다.
 RAG 처리와 모델 연결의 정상 동작을 검증하는 명령은 아닙니다.
 
-현재 점검에는 API Key가 필요 없습니다. 공급자를 선정하면 필요한 환경변수 이름과
-검증 로직을 추가하고, 실제 Key는 개인 환경이나 서버의 인증정보 관리 수단에서 주입합니다.
+점검에는 API Key가 필요 없습니다. `OPENAI_API_KEY`는 서버를 켤 때만 확인하고,
+실제 Key는 개인 환경의 `.env`나 서버의 인증정보 관리 수단에서 주입합니다.
 
 ## JupyterHub 개인 커널
 
