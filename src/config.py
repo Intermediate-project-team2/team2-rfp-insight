@@ -4,6 +4,7 @@ import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -28,10 +29,18 @@ class RetrievalConfig(_FileSection):
     top_k: int = Field(ge=1, le=20, strict=True)
 
 
+class LLMConfig(_FileSection):
+    provider: Literal["openai", "local"]
+    model: str = Field(min_length=1)
+    timeout_seconds: int = Field(ge=1, strict=True)
+    max_retries: int = Field(ge=0, strict=True)
+
+
 class FileConfig(_FileSection):
     """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 모든 key가 필수다."""
 
     retrieval: RetrievalConfig
+    llm: LLMConfig
 
 
 @dataclass(frozen=True)
@@ -40,10 +49,14 @@ class Settings:
     log_level: str
     config_file: Path
     retrieval: RetrievalConfig
+    llm: LLMConfig
     # 질문 한 건의 최대 글자 수. 모델의 입력 한도에 맞춰 조절한다(docs/API.md 6번).
     max_question_length: int
     # 서버를 켤 때만 필요하다. password가 들어 있으므로 repr에서 숨긴다.
     database_url: str | None = field(default=None, repr=False)
+    # repr=False: 화면에 출력해도 key가 보이지 않는다.
+    openai_api_key: str | None = field(default=None, repr=False)
+    local_llm_base_url: str | None = None
     # session cookie의 서명 key. 서버를 켤 때만 필요하다.
     session_secret: str | None = field(default=None, repr=False)
 
@@ -101,6 +114,11 @@ def load_settings(env_file: Path | None = None) -> Settings:
     if not config_file.is_absolute():
         config_file = PROJECT_ROOT / config_file
     file_config = load_config_file(config_file)
+
+    def read_or_none(name: str) -> str | None:
+        # 비어 있어도 여기서는 오류로 보지 않는다. LLM을 만들 때 create_llm이 확인한다.
+        return (os.environ.get(name) or values.get(name) or "").strip() or None
+
     raw_length = read("RFP_MAX_QUESTION_LENGTH", str(DEFAULT_MAX_QUESTION_LENGTH))
     if not (raw_length.isascii() and raw_length.isdigit() and int(raw_length) >= 1):
         raise ConfigurationError("RFP_MAX_QUESTION_LENGTH는 1 이상의 정수여야 합니다.")
@@ -115,6 +133,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
         log_level=level,
         config_file=config_file,
         retrieval=file_config.retrieval,
+        llm=file_config.llm,
+        openai_api_key=read_or_none("OPENAI_API_KEY"),
+        local_llm_base_url=read_or_none("RFP_LOCAL_LLM_BASE_URL"),
         max_question_length=int(raw_length),
         database_url=database_url,
         session_secret=session_secret,

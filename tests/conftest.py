@@ -21,6 +21,7 @@ from src.services.auth_service import AuthService
 
 TEST_SESSION_SECRET = "test-session-secret-0123456789abcdef"
 BASE_DATABASE_URL = os.environ.get("RFP_DATABASE_URL")
+FAKE_OPENAI_API_KEY = "test-key-not-real"
 LOGIN = {"email": "consultant1@example.com", "password": "demo-password"}
 API_MD = (Path(__file__).resolve().parents[1] / "docs" / "API.md").read_text(encoding="utf-8")
 # AsyncPostgresSaver가 만든 테이블. conversation id가 1부터 다시 시작하므로 앞 테스트의 thread(c_1) 기록을 지운다.
@@ -31,6 +32,15 @@ CHECKPOINT_TABLES = ["checkpoints", "checkpoint_blobs", "checkpoint_writes"]
 def session_secret(monkeypatch):
     """개발자의 .env와 관계없이 같은 secret으로 cookie를 만든다."""
     monkeypatch.setenv("RFP_SESSION_SECRET", TEST_SESSION_SECRET)
+
+
+@pytest.fixture(autouse=True)
+def fake_openai_api_key(monkeypatch):
+    """개발자의 .env에 실제 key가 있어도 테스트는 쓰지 않는다. 환경변수가 .env보다 우선한다.
+
+    실수로 OpenAI를 호출해도 인증 실패로 끝나 비용이 청구되지 않는다.
+    """
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_OPENAI_API_KEY)
 
 
 @pytest.fixture(autouse=True)
