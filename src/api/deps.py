@@ -46,7 +46,12 @@ def get_chat_service(request: Request) -> ChatService:
     return request.app.state.chat_service
 
 
+def get_max_question_length(request: Request) -> int:
+    return request.app.state.settings.max_question_length
+
+
 CurrentConsultantId = Annotated[int, Depends(current_consultant_id)]
 SessionSecret = Annotated[str, Depends(get_session_secret)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 ChatServiceDep = Annotated[ChatService, Depends(get_chat_service)]
+MaxQuestionLength = Annotated[int, Depends(get_max_question_length)]

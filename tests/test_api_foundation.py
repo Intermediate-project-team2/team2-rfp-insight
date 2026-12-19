@@ -39,6 +39,7 @@ def no_settings(tmp_path, monkeypatch):
     """개발자의 환경변수와 .env에 영향받지 않게 한다. 설정 파일은 저장소의 baseline을 쓴다."""
     monkeypatch.setattr("src.config.PROJECT_ROOT", tmp_path)
     monkeypatch.delenv("RFP_DATABASE_URL", raising=False)
+    monkeypatch.delenv("RFP_MAX_QUESTION_LENGTH", raising=False)
     monkeypatch.setenv("RFP_CONFIG_FILE", str(BASELINE_CONFIG))
 
 
@@ -136,3 +137,19 @@ def test_settings_do_not_show_session_secret(no_settings, monkeypatch):
     settings = load_settings()
     assert settings.session_secret == SECRET * 3
     assert SECRET not in repr(settings)
+
+
+def test_max_question_length_defaults_to_4000(no_settings):
+    assert load_settings().max_question_length == 4000
+
+
+def test_max_question_length_is_read_from_environment(no_settings, monkeypatch):
+    monkeypatch.setenv("RFP_MAX_QUESTION_LENGTH", "12000")
+    assert load_settings().max_question_length == 12000
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "4000.5", "4,000", "many", "４０００"])
+def test_max_question_length_must_be_a_positive_integer(no_settings, monkeypatch, value):
+    monkeypatch.setenv("RFP_MAX_QUESTION_LENGTH", value)
+    with pytest.raises(ConfigurationError, match="RFP_MAX_QUESTION_LENGTH"):
+        load_settings()

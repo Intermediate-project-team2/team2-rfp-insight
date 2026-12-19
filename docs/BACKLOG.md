@@ -49,8 +49,8 @@ flowchart TB
 | --- | --- | --- | --- | --- |
 | [0. 검색 계약](#0-검색-계약) | | | 구현 완료, 팀 확인 중 | 검색 구현과 에이전트를 따로 개발 |
 | [1. 실행 기반](#1-실행-기반) | `GET /health`<br/>나머지는 mock | M2 | 완료 | Docker로 로컬 실행, **Frontend 연동 시작** |
-| [2. 인증, conversation 생성](#2-인증-conversation-생성) | `POST /auth/login`<br/>`POST /auth/logout`<br/>`GET /auth/me`<br/>`POST /conversations` | M2 | 구현 완료, 리뷰 중 | login |
-| [3. message 전송, 조회](#3-message-전송-조회) | `POST /conversations/{conversation_id}/messages`<br/>`GET /conversations/{conversation_id}/messages` | M2 | 예정 | 질문 저장, 재시도, 되묻기에 이어서 답하기, 새로고침 후 대화 복원 |
+| [2. 인증, conversation 생성](#2-인증-conversation-생성) | `POST /auth/login`<br/>`POST /auth/logout`<br/>`GET /auth/me`<br/>`POST /conversations` | M2 | 완료 | login |
+| [3. message 전송, 조회](#3-message-전송-조회) | `POST /conversations/{conversation_id}/messages`<br/>`GET /conversations/{conversation_id}/messages` | M2 | 구현 완료, 리뷰 중 | 질문 저장, 재시도, 되묻기에 이어서 답하기, 새로고침 후 대화 복원 |
 | [4. 공고 데이터](#4-공고-데이터) | `GET /documents/{doc_id}/metadata`<br/>`GET /documents/{doc_id}/summary` | M2 | 예정 | 공고 정보 조회 |
 | [5. 에이전트 기본 답변](#5-에이전트-기본-답변) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | **핵심 기능 시연** |
 | [6. 출처 검증, abstain](#6-출처-검증-abstain) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | 근거 없는 답변 차단 |
@@ -333,10 +333,12 @@ sequenceDiagram
 **목표**: LLM 없이 `POST /conversations/{conversation_id}/messages`의 SSE, 저장, 중복 질문 차단, 재시도, resume을 완성하고, `GET /conversations/{conversation_id}/messages`로 저장된 대화를 조회합니다.
 
 **완료 기준**
-- [ ] `accepted`, `status`, `result`, `error` event가 API.md 형식대로 나간다.
-- [ ] mock 그래프도 LangGraph로 만들어, 5단계에서 그래프만 바꾼다.
-- [ ] `api` 컨테이너를 재시작해도 clarification에 이어서 답할 수 있다.
-- [ ] `GET /conversations/{conversation_id}/messages`가 저장된 message를 `limit`, `before`로 나눠 반환한다. 답변 중이면 `is_answering: true`이고, 새로고침과 재시도 button이 이 값을 쓴다.
+- [x] `accepted`, `status`, `result`, `error` event가 API.md 형식대로 나간다.
+- [x] mock 그래프도 LangGraph로 만들어, 5단계에서 그래프만 바꾼다.
+- [x] `api` 컨테이너를 재시작해도 clarification에 이어서 답할 수 있다.
+- [x] `GET /conversations/{conversation_id}/messages`가 저장된 message를 `limit`, `before`로 나눠 반환한다. 답변 중이면 `is_answering: true`이고, 새로고침과 재시도 button이 이 값을 쓴다.
+
+mock 그래프는 고정 응답만 주므로 `error` event와 재시도는 `tests/test_chat_service.py`의 자동 테스트로만 확인했습니다. E2E는 [5단계](#5-에이전트-기본-답변)의 TC-HIS-04, TC-MSG-07에서 실제 그래프로 확인하고, abstain은 [6단계](#6-출처-검증-abstain)의 TC-ABS-02에서 확인합니다.
 
 > 시작 전 확인: 상세 설계를 먼저 검토받습니다. `messages`와 checkpointer 테이블을 이 단계에서 만듭니다.
 
@@ -357,10 +359,10 @@ stateDiagram-v2
   [*] --> idle: conversation 생성
   idle --> running: 질문
   running --> running: TC-MSG-06 새 질문은 409
-  running --> idle: TC-MSG-01 answer<br/>TC-MSG-02 abstain
+  running --> idle: TC-MSG-01 answer<br/>TC-ABS-02 abstain
   running --> asking: TC-MSG-03 clarification
   asking --> running: TC-MSG-03 ~ 05<br/>어떤 content든 resume
-  running --> failed: TC-MSG-07 exception<br/>TC-MSG-08 서버 종료
+  running --> failed: TC-AGT-10 exception<br/>TC-MSG-08 서버 종료
   failed --> running: TC-MSG-07, 08<br/>같은 content는<br/>message_id 재사용
 ```
 
@@ -387,10 +389,10 @@ sequenceDiagram
     API->>Agent: 별도 task로 실행
     Agent-->>API: 진행 단계
     API-->>Web: event: status
-    alt TC-MSG-01 ~ 03: 정상 종료
+    alt TC-MSG-01, 03: 정상 종료
       API->>PostgreSQL: assistant message 저장
       API-->>Web: event: result
-    else TC-MSG-07: exception
+    else TC-AGT-10: exception
       API-->>Web: event: error (AGENT_FAILED)
     else TC-MSG-09: connection 끊김
       Web--xAPI: disconnect
@@ -400,23 +402,24 @@ sequenceDiagram
   end
 ```
 
-mock 그래프는 API.md의 질문에 그 Case의 응답을 돌려준다고 가정했습니다. 상세 설계에서 바뀌면 입력 값도 고칩니다.
+mock 그래프(`src/agents/mock_graph.py`)는 질문 내용을 보지 않습니다. "가로등 사업 마감 언제야?"만 되묻고(Case 9), 그 외에는 항상 Case 3의 답변을 줍니다. `status`를 0.3초 간격으로 7번 보내므로 답변 하나에 약 2초가 걸리고, **답변 중**은 질문을 보낸 뒤 이 2초 사이를 말합니다.
 
 **테스트케이스**
 
 | TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
 | --- | --- | --- | --- | --- | --- |
-| TC-MSG-01 | 정상 | login 상태, 새 conversation | 1. 질문: "스마트 가로등 사업 예산 얼마야?"<br/>2. `GET /conversations/{conversation_id}/messages` | 1. `accepted` → `status` → `result`(answer, Case 3)<br/>2. 질문, 답변 순서로 2건, `is_answering: false` | - |
-| TC-MSG-02 | 정상 | login 상태, 새 conversation | 질문: "그 사업 작년 낙찰자 누구야?" | `result`(abstain, Case 11) | - |
-| TC-MSG-03 | 정상 | login 상태, 새 conversation | 1. 질문: "가로등 사업 마감 언제야?"<br/>2. option 전송: "R023: 스마트 가로등 통합관제" | 1. `result`(clarification, Case 9), `options` 2개<br/>2. 원래 질문의 답변이 `result`(answer)로 도착 | - |
-| TC-MSG-04 | 예외 | login 상태, 마지막 message가 clarification | 다른 질문 전송: "클라우드 공고 있어?" | 새 질문이 아니라 clarification의 답으로 처리(resume)하고 `result` 1회 | - |
-| TC-MSG-05 | 정상 | login 상태, 마지막 message가 clarification | 1. `api` 컨테이너 재시작<br/>2. option 전송: "R023: 스마트 가로등 통합관제" | 1. 정상 시작<br/>2. 이어서 `result`(answer) | - |
-| TC-MSG-06 | 예외 | login 상태, 답변 중인 conversation | 같은 conversation에 새 질문 전송 | 409 `CONVERSATION_BUSY`, 앞 질문의 답변은 정상 완료 | - |
-| TC-MSG-07 | 예외 | mock 그래프가 실패하도록 설정 | 1. 질문: "평가 배점표 보여줘"<br/>2. 설정을 되돌리고 같은 질문을 다시 전송 | 1. `error`(`AGENT_FAILED`)<br/>2. `accepted`의 `message_id`가 1과 같고, `result`(answer) 도착 | - |
-| TC-MSG-08 | 예외 | login 상태, 답변 중인 conversation | 1. `api` 컨테이너 재시작<br/>2. 같은 질문을 다시 전송 | 1. 정상 시작<br/>2. 409가 아니라 `accepted`부터 다시 시작, `message_id`는 처음과 같음 | - |
-| TC-MSG-09 | 예외 | login 상태, 새 conversation | 1. 질문을 보내고 `accepted`를 받은 뒤 연결 끊기<br/>2. 답변이 끝날 시간 뒤 `GET /conversations/{conversation_id}/messages` | 1. -<br/>2. 마지막이 답변, `is_answering: false` | - |
-| TC-MSG-10 | 예외 | consultant 2명 등록 | 1. cookie 없이 질문<br/>2. 없는 conversation에 질문<br/>3. 다른 consultant의 conversation에 질문 | 1. 401 `NOT_AUTHENTICATED`<br/>2. 404 `NOT_FOUND`<br/>3. 404 `NOT_FOUND` | - |
-| TC-MSG-11 | 경계/공백 | login 상태, 새 conversation | 1. 빈 `content`로 질문<br/>2. 4,001자로 질문<br/>3. 4,000자로 질문 | 1. 422 "질문을 입력해 주세요."<br/>2. 422 "질문은 4,000자까지 보낼 수 있습니다."<br/>3. `accepted`부터 정상 진행 | - |
+| TC-DB-03 | 정상 | DB volume 없음 | 1. `docker compose up --build -d --wait`<br/>2. `db`에서 테이블 목록과 `alembic_version` 조회 | 1. 두 컨테이너 모두 healthy<br/>2. `messages`와 `checkpoints`, `checkpoint_blobs`, `checkpoint_writes`, `checkpoint_migrations`가 추가됨. 버전 `0002` | Pass |
+| TC-MSG-01 | 정상 | login 상태, 새 conversation | 1. 질문: "스마트 가로등 사업 예산 얼마야?"<br/>2. `GET /conversations/{conversation_id}/messages` | 1. `accepted` → `status` 7번 → `result`(answer, Case 3)<br/>2. 질문, 답변 순서로 2건, `is_answering: false` | Pass |
+| TC-MSG-03 | 정상 | login 상태, 새 conversation | 1. 질문: "가로등 사업 마감 언제야?"<br/>2. option 전송: "R023: 스마트 가로등 통합관제" | 1. `result`(clarification, Case 9), `options` 2개<br/>2. `result`(answer) 도착 | Pass |
+| TC-MSG-04 | 예외 | login 상태, 마지막 message가 clarification | 다른 질문 전송: "클라우드 공고 있어?" | 새 질문이 아니라 clarification의 답으로 처리(resume)하고 `result` 1회 | Pass |
+| TC-MSG-05 | 정상 | login 상태, 마지막 message가 clarification | 1. `api` 컨테이너 재시작<br/>2. option 전송: "R023: 스마트 가로등 통합관제" | 1. 정상 시작<br/>2. 이어서 `result`(answer) | Pass |
+| TC-MSG-06 | 예외 | login 상태, 답변 중인 conversation | 같은 conversation에 새 질문 전송 | 409 `CONVERSATION_BUSY`, 앞 질문의 답변은 정상 완료 | Pass |
+| TC-MSG-08 | 예외 | login 상태, 답변 중인 conversation | 1. `api` 컨테이너를 강제 종료(`docker compose kill api`)하고 다시 시작<br/>2. `GET /conversations/{conversation_id}/messages`<br/>3. 같은 질문을 다시 전송 | 1. 정상 시작<br/>2. 마지막이 질문, `is_answering: false`<br/>3. 409가 아니라 `accepted`부터 다시 시작, `message_id`는 처음과 같고 `result`(answer) 도착 | Pass |
+| TC-MSG-09 | 예외 | login 상태, 새 conversation | 1. 질문을 보내고 `accepted`를 받은 뒤 연결 끊기<br/>2. 답변이 끝날 시간 뒤 `GET /conversations/{conversation_id}/messages` | 1. -<br/>2. 마지막이 답변, `is_answering: false` | Pass |
+| TC-MSG-10 | 예외 | consultant 2명 등록 | 1. cookie 없이 질문<br/>2. 없는 conversation에 질문<br/>3. 다른 consultant의 conversation에 질문 | 1. 401 `NOT_AUTHENTICATED`<br/>2. 404 `NOT_FOUND`<br/>3. 404 `NOT_FOUND` | Pass |
+| TC-MSG-11 | 경계/공백 | login 상태, 새 conversation | 1. 빈 `content`로 질문<br/>2. 4,001자로 질문<br/>3. 4,000자로 질문 | 1. 422 "질문을 입력해 주세요."<br/>2. 422 "질문은 4,000자까지 보낼 수 있습니다."<br/>3. `accepted`부터 정상 진행 | Pass |
+
+`docker compose restart api`는 진행 중인 답변이 끝날 때까지 기다린 뒤 종료하므로, TC-MSG-08은 강제 종료로 확인합니다. TC-MSG-02(abstain)는 6단계의 TC-ABS-02와 같아 지웠고, TC-MSG-07(재시도)은 5단계로 옮겼습니다.
 
 **지난 message 조회**
 
@@ -441,7 +444,7 @@ sequenceDiagram
   else TC-HIS-03: 답변 중
     Web->>API: GET /conversations/c_7/messages
     API-->>Web: 200 is_answering: true
-  else TC-HIS-04: 답변 없이 끝난 질문
+  else TC-MSG-08: 답변 없이 끝난 질문
     Web->>API: GET /conversations/c_7/messages
     API-->>Web: 200 마지막이 user message, is_answering: false
   else TC-HIS-05: 다른 consultant의 conversation
@@ -457,12 +460,13 @@ sequenceDiagram
 
 | TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
 | --- | --- | --- | --- | --- | --- |
-| TC-HIS-01 | 정상 | login 상태, message가 4건인 conversation | `GET /conversations/{conversation_id}/messages?limit=2` | 200, 최신 2건이 오래된 순으로 표시, `has_more: true` | - |
-| TC-HIS-02 | 정상 | TC-HIS-01에 이어서 | `before`에 TC-HIS-01의 첫 `message_id`를 넣어 조회 | 200, 이전 2건, `has_more: false` | - |
-| TC-HIS-03 | 정상 | login 상태, 답변 중인 conversation | 1. `GET /conversations/{conversation_id}/messages`<br/>2. 답변이 끝난 뒤 다시 조회 | 1. 마지막이 질문, `is_answering: true`<br/>2. 마지막이 답변, `is_answering: false` | - |
-| TC-HIS-04 | 예외 | login 상태, 답변 생성에 실패한 conversation | `GET /conversations/{conversation_id}/messages` | 200, 마지막이 질문, `is_answering: false` | - |
-| TC-HIS-05 | 예외 | consultant 2명 등록 | 다른 consultant의 conversation으로 `GET /conversations/{conversation_id}/messages` | 404 `NOT_FOUND` | - |
-| TC-HIS-06 | 경계/공백 | login 상태, message가 있는 conversation | 1. `limit=0`<br/>2. `limit=101`<br/>3. 없는 `message_id`를 `before`에 입력<br/>4. `limit=1`, `limit=100` | 1. 422 `INVALID_INPUT`<br/>2. 422 `INVALID_INPUT`<br/>3. 422 `INVALID_INPUT`<br/>4. 200 | - |
+| TC-HIS-01 | 정상 | login 상태, message가 4건인 conversation | `GET /conversations/{conversation_id}/messages?limit=2` | 200, 최신 2건이 오래된 순으로 표시, `has_more: true` | Pass |
+| TC-HIS-02 | 정상 | TC-HIS-01에 이어서 | `before`에 TC-HIS-01의 첫 `message_id`를 넣어 조회 | 200, 이전 2건, `has_more: false` | Pass |
+| TC-HIS-03 | 정상 | login 상태, 답변 중인 conversation | 1. `GET /conversations/{conversation_id}/messages`<br/>2. 답변이 끝난 뒤 다시 조회 | 1. 마지막이 질문, `is_answering: true`<br/>2. 마지막이 답변, `is_answering: false` | Pass |
+| TC-HIS-05 | 예외 | consultant 2명 등록 | 다른 consultant의 conversation으로 `GET /conversations/{conversation_id}/messages` | 404 `NOT_FOUND` | Pass |
+| TC-HIS-06 | 경계/공백 | login 상태, message가 있는 conversation | 1. `limit=0`<br/>2. `limit=101`<br/>3. 없는 `message_id`를 `before`에 입력<br/>4. `limit=1`, `limit=100` | 1. 422 `INVALID_INPUT`<br/>2. 422 `INVALID_INPUT`<br/>3. 422 `INVALID_INPUT`<br/>4. 200 | Pass |
+
+TC-HIS-04(답변 생성에 실패한 conversation 조회)는 5단계로 옮겼습니다. 서버 종료로 답변 없이 끝난 질문의 조회는 TC-MSG-08의 2번에서 확인합니다.
 
 ### 4. 공고 데이터
 
@@ -532,8 +536,11 @@ sequenceDiagram
 - [ ] mock 그래프를 실제 그래프로 바꾸고 3단계 테스트가 그대로 통과한다.
 - [ ] 샘플 공고로 Case 2 ~ 8을 재현한다.
 - [ ] 자동 테스트는 정해진 응답을 내는 가짜 LLM으로 실행한다.
+- [ ] 3단계에서 옮겨 온 TC-HIS-04, TC-MSG-07로 답변 생성 실패와 재시도를 실제 그래프로 확인한다.
 
 > 시작 전 확인: 상세 설계를 먼저 검토받습니다. 이 단계부터 `OPENAI_API_KEY`가 필요합니다.
+>
+> 그래프 실행의 시간 제한(timeout)을 이 단계에서 정합니다. 지금은 제한이 없어, LLM 호출이 끝나지 않으면 그 conversation은 서버를 재시작할 때까지 409 `CONVERSATION_BUSY`입니다.
 
 ```mermaid
 ---
@@ -578,6 +585,8 @@ flowchart LR
 | TC-AGT-08 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 질문: "안녕" | 인사로 답함. citation 없음 | - |
 | TC-AGT-09 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 1. 질문: "스마트 가로등 통합관제 예산 얼마야?"<br/>2. 같은 conversation에 질문: "그 사업 보안 요구사항은?" | 1. 3억 5천만 원<br/>2. 사업명을 말하지 않아도 `R023`의 보안 요구사항을 답함 | - |
 | TC-AGT-10 | 예외 | 잘못된 `OPENAI_API_KEY`로 `api` 실행, login 상태 | 질문: "안녕" | `error`(`AGENT_FAILED`). 응답과 log에 key 없음 | - |
+| TC-HIS-04 | 예외 | TC-AGT-10에 이어서 | `GET /conversations/{conversation_id}/messages` | 200, 마지막이 질문, `is_answering: false` | - |
+| TC-MSG-07 | 예외 | TC-HIS-04에 이어서 | 1. 올바른 `OPENAI_API_KEY`로 `api` 재시작<br/>2. 같은 질문 "안녕"을 다시 전송 | 1. 정상 시작<br/>2. `accepted`의 `message_id`가 TC-AGT-10과 같고, `result`(answer) 도착 | - |
 
 ### 6. 출처 검증, abstain
 

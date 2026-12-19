@@ -5,10 +5,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
+from src.agents.mock_graph import build_mock_graph
 from src.api.router import router
 from src.config import ConfigurationError, load_settings
-from src.db.database import check_connection, create_engine, create_session_factory
+from src.db.database import check_connection, create_checkpointer_pool, create_engine, create_session_factory
 from src.db.migrate import upgrade_to_head
 from src.exceptions import register_exception_handlers
 from src.services.chat_service import ChatService
@@ -32,11 +34,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             f"RFP_SESSION_SECRET이 없거나 {MIN_SESSION_SECRET_LENGTH}자보다 짧습니다. .env.example을 참고해 설정하세요."
         )
     logger.info(
-        "설정: log_level=%s, data_dir=%s, config_file=%s, top_k=%d",
+        "설정: log_level=%s, data_dir=%s, config_file=%s, top_k=%d, max_question_length=%d",
         settings.log_level,
         settings.data_dir,
         settings.config_file.name,
         settings.retrieval.top_k,
+        settings.max_question_length,
     )
     engine = create_engine(settings.database_url)
     try:
@@ -46,8 +49,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = settings
         session_factory = create_session_factory(engine)
         app.state.session_factory = session_factory
-        app.state.chat_service = ChatService(session_factory)
-        yield
+        async with create_checkpointer_pool(settings.database_url) as checkpointer_pool:
+            checkpointer = AsyncPostgresSaver(checkpointer_pool)
+            # checkpoint 테이블은 Alembic이 아니라 라이브러리가 만들고 버전을 관리한다.
+            await checkpointer.setup()
+            # 5단계에서 실제 그래프로 바꾼다.
+            chat_service = ChatService(session_factory, build_mock_graph(checkpointer))
+            app.state.chat_service = chat_service
+            try:
+                yield
+            finally:
+                # pool을 닫기 전에 실행 중인 답변을 멈춘다.
+                await chat_service.close()
     finally:
         await engine.dispose()
 
