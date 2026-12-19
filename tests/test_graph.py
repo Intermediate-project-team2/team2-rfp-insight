@@ -313,6 +313,18 @@ def test_follow_up_question_sees_the_earlier_question_answer_and_sources():
     assert len(tool_calls) == 1
 
 
+def test_saved_answer_does_not_reuse_the_id_the_provider_gave_to_another_message():
+    # OpenAI가 준 id(msg_...)에 다른 내용을 담아 다시 보내면 그 id의 원래 응답과 어긋난다.
+    placeholder = AIMessage(content="준비됨", id="msg_from_provider")
+    graph, _ = build([placeholder, answer("안녕하세요.")])
+
+    _, state = run(graph, question("안녕", "m_1"))
+
+    saved = state.values["messages"]
+    assert [message.content for message in saved] == ["안녕", "안녕하세요."]
+    assert saved[-1].id != "msg_from_provider"
+
+
 def test_failed_model_call_can_be_retried_from_where_it_stopped():
     tool_calls = []
     checkpointer = InMemorySaver()

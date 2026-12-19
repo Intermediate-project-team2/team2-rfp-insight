@@ -5,7 +5,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, AnyMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, RemoveMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field, ValidationError
 
@@ -155,13 +155,14 @@ def make_answer(llm: BaseChatModel, today: Callable[[], date]):
     async def answer(state: AgentState) -> AgentState:
         """모은 정보로 답변을 쓰고 출처를 붙인다."""
         send_status("answer")
-        # 마지막 message는 agent의 "준비됨"이다. LLM에 보내지 않고, 같은 id의 답변으로 바꿔 저장한다.
+        # 마지막 message는 agent의 "준비됨"이다. LLM에 보내지 않고, 지운 뒤 그 자리에 답변을 저장한다.
+        # 답변에는 새 id를 준다. LLM 제공자가 준 id에 다른 내용을 담으면 그 id의 원래 응답과 어긋난다.
         *history, ready = state["messages"]
         system = SystemMessage(ANSWER_PROMPT.format(today=_describe_today(today())))
         draft: AnswerDraft = await llm_for_answer.ainvoke([system, *drop_unanswered_tool_calls(history)])
         citations = build_citations(draft, state.get("sources", {}))
         return {
-            "messages": [AIMessage(content=draft.content, id=ready.id)],
+            "messages": [RemoveMessage(id=ready.id), AIMessage(content=draft.content)],
             "result": AgentResult(type="answer", content=draft.content, citations=citations),
         }
 

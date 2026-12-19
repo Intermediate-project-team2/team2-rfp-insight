@@ -9,7 +9,9 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from mock_graph import build_mock_graph
 from sqlalchemy import create_engine as create_sync_engine
 from sqlalchemy import inspect, make_url, text
 
@@ -47,13 +49,13 @@ def fake_openai_api_key(monkeypatch):
 @pytest.fixture(autouse=True)
 def instant_answers(monkeypatch):
     """mock 그래프가 status 사이에 기다리지 않게 한다."""
-    monkeypatch.setattr("src.agents.mock_graph.DEFAULT_STATUS_INTERVAL_SECONDS", 0)
+    monkeypatch.setattr("mock_graph.DEFAULT_STATUS_INTERVAL_SECONDS", 0)
 
 
 @pytest.fixture
 def slow_answers(monkeypatch):
     """답변 중인 상태를 확인할 수 있게 답변 하나가 1.4초 걸리게 한다."""
-    monkeypatch.setattr("src.agents.mock_graph.DEFAULT_STATUS_INTERVAL_SECONDS", 0.2)
+    monkeypatch.setattr("mock_graph.DEFAULT_STATUS_INTERVAL_SECONDS", 0.2)
 
 
 @pytest.fixture(scope="session")
@@ -89,10 +91,15 @@ def database_url(test_database_url, monkeypatch) -> Iterator[str]:
         engine.dispose()
 
 
+def create_mock_app() -> FastAPI:
+    """LLM 없이 고정 응답을 주는 그래프(tests/mock_graph.py)로 만든 앱."""
+    return create_app(graph_builder=lambda checkpointer, session_factory, settings: build_mock_graph(checkpointer))
+
+
 @pytest.fixture
 def app_client(database_url) -> Iterator[TestClient]:
-    """테스트 DB에 연결해 시작한 서버."""
-    with TestClient(create_app()) as client:
+    """테스트 DB에 연결해 시작한 서버. 질문에는 mock 그래프가 답한다."""
+    with TestClient(create_mock_app()) as client:
         yield client
 
 

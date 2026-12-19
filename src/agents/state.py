@@ -1,4 +1,4 @@
-"""그래프와 chat_service 사이의 약속. mock 그래프와 5단계의 실제 그래프가 같은 형식을 쓴다.
+"""그래프와 chat_service 사이의 약속. 실제 그래프(graph.py)와 테스트용 mock 그래프(tests/mock_graph.py)가 같은 형식을 쓴다.
 
 - 질문: {"messages": [HumanMessage(content, id="m_101")], "result": None}으로 시작한다.
 - 출처: 도구가 찾은 근거는 sources에 쌓인다. 같은 conversation의 다음 질문에서도 다시 인용할 수 있다.
@@ -13,7 +13,8 @@ from langchain_core.messages import AnyMessage
 from langgraph.config import get_stream_writer
 from langgraph.graph.message import add_messages
 
-Step = Literal["analyze", "find", "summary", "search", "calculate", "answer", "verify"]
+# verify는 BACKLOG 6단계부터 보낸다.
+Step = Literal["analyze", "find", "search", "calculate", "answer", "verify"]
 
 
 class Citation(TypedDict):
