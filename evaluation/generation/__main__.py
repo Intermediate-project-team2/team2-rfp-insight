@@ -146,12 +146,9 @@ def _cmd_score(args: argparse.Namespace, judge_factory: JudgeFactory | None,
     run = _load_run(args.run)
     config, paths = run.config, run.paths
 
-    # 1. 기존 결과 확인: --rescore면 백업해 두고 처음부터, 아니면 채점 모델 설정이 같은지 확인
+    # 1. 기존 결과 확인: --rescore면 처음부터(기존 결과는 없는 셈 치고 비용을 센다),
+    #    아니면 채점 모델 설정이 같은지 확인
     if args.rescore:
-        if paths.judgments.exists():
-            backup = paths.dir / f"judgments.{datetime.now():%Y%m%d-%H%M%S}.bak.jsonl"
-            paths.judgments.rename(backup)
-            print(f"기존 채점 결과를 {backup.name}(으)로 옮기고 처음부터 채점합니다.")
         run.existing = {}
     else:
         check_existing(run.existing, config)
@@ -168,6 +165,15 @@ def _cmd_score(args: argparse.Namespace, judge_factory: JudgeFactory | None,
             print("취소했습니다.")
             return 1
         judge = factory(config)
+
+    # --rescore면 이제 기존 채점 결과를 백업 파일로 옮긴다.
+    # 키 확인과 "진행할까요?" 허락이 끝난 뒤에 옮겨야 한다. 먼저 옮기면, 취소하거나 키가 없어
+    # 멈췄을 때 결과가 이미 사라져 다음 score가 모든 문항을 처음부터 다시 채점한다(돈이 또 나감).
+    # score_run이 시작할 때 judgments.jsonl을 읽으므로 score_run보다는 앞이어야 한다.
+    if args.rescore and paths.judgments.exists():
+        backup = paths.dir / f"judgments.{datetime.now():%Y%m%d-%H%M%S}.bak.jsonl"
+        paths.judgments.rename(backup)
+        print(f"기존 채점 결과를 {backup.name}(으)로 옮기고 처음부터 채점합니다.")
 
     # 3. 채점. 문항마다 judgments.jsonl에 바로 저장된다
     budget = Budget(args.budget if args.budget is not None else config.default_budget_usd)

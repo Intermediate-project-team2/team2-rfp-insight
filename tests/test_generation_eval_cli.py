@@ -230,6 +230,28 @@ def test_cli_rescore_keeps_backup(run_dir):
     assert len(factory.made[0].prompts) == 2  # 처음부터 다시 채점
 
 
+def test_cli_rescore_cancel_keeps_judgments(run_dir, capsys):
+    # --rescore에서 "진행할까요?"에 n이라고 하면, 기존 채점 결과를 옮기지 않아야 한다
+    # (옮겨 버리면 다음 score가 모든 문항을 처음부터 다시 채점해 돈이 또 나간다)
+    main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()] * 2))
+    before = (run_dir / "judgments.jsonl").read_text(encoding="utf-8")
+    assert main(["score", "--run", "exp-001", "--rescore"], judge_factory=fake_factory([]),
+                input_fn=lambda _: "n") == 1
+    assert "취소했습니다" in capsys.readouterr().out
+    assert (run_dir / "judgments.jsonl").read_text(encoding="utf-8") == before
+    assert not list(run_dir.glob("judgments.*.bak.jsonl"))
+
+
+def test_cli_rescore_missing_key_keeps_judgments(run_dir, capsys):
+    # 키가 없어 멈출 때도 마찬가지로 기존 채점 결과를 옮기지 않아야 한다
+    main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()] * 2))
+    before = (run_dir / "judgments.jsonl").read_text(encoding="utf-8")
+    assert main(["score", "--run", "exp-001", "--yes", "--rescore"], environ={}) == 1
+    assert "OPENAI_API_KEY" in capsys.readouterr().err
+    assert (run_dir / "judgments.jsonl").read_text(encoding="utf-8") == before
+    assert not list(run_dir.glob("judgments.*.bak.jsonl"))
+
+
 def test_cli_prints_load_warnings(run_dir, capsys):
     # 답변 파일에서 한 문항이 빠지면 경고를 보여 주고 그 문항은 생성 실패로 센다
     lines = (run_dir / "answers.jsonl").read_text(encoding="utf-8").splitlines()

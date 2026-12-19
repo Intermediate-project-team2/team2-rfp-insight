@@ -102,7 +102,7 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 | `--limit N` | N문항만. 유형(F, S, M, N, C)을 돌아가며 고릅니다. 처음에 5문항으로 실제 비용을 재 보세요 |
 | `--budget USD` | 이번 실행의 비용 상한. 없으면 설정 파일의 `default_budget_usd` |
 | `--yes` | 묻지 않고 진행 |
-| `--rescore` | 기존 `judgments.jsonl`을 `judgments.{날짜-시각}.bak.jsonl`로 백업하고 처음부터 다시 채점 |
+| `--rescore` | 기존 `judgments.jsonl`을 `judgments.{날짜-시각}.bak.jsonl`로 백업하고 처음부터 다시 채점. 백업은 "진행할까요?"에 허락한 뒤에 하므로, 취소하면 기존 결과가 그대로 남습니다 |
 | `--no-call` | 채점 모델을 부르지 않고 요약만 다시 만듦. 키가 필요 없습니다 |
 
 `estimate`도 `--limit`, `--rescore`를 받습니다.
