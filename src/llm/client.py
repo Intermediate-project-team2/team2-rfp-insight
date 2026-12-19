@@ -1,16 +1,31 @@
-from dotenv import load_dotenv
+
 from langchain_openai import ChatOpenAI
+
+from src.config import ConfigurationError, LLMConfig
 
 
 def create_llm(
-    model: str,
-    **kwargs,
+    config: LLMConfig,
+    openai_api_key: str | None,
+    local_base_url: str | None,
 ) -> ChatOpenAI:
-    """모델명과 생성 설정을 받아 LLM 객체를 생성한다."""
+    """설정 파일의 [llm]에 따라 OpenAI API 또는 로컬 모델에 연결한다."""
 
-    load_dotenv()
+    if config.provider == "openai":
+        if openai_api_key is None:
+            raise ConfigurationError("OPENAI_API_KEY가 없습니다. .env에 넣으세요.")
+        api_key = openai_api_key
+        base_url = None
+    else:
+        if local_base_url is None:
+            raise ConfigurationError("RFP_LOCAL_LLM_BASE_URL이 없습니다. .env에 넣으세요.")
+        api_key = "EMPTY"
+        base_url = local_base_url
 
     return ChatOpenAI(
-        model=model,
-        **kwargs,
+        model=config.model,
+        api_key=api_key,
+        base_url=base_url,
+        timeout=config.timeout_seconds,
+        max_retries=config.max_retries,
     )
