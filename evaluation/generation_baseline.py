@@ -60,11 +60,22 @@ def load_chunks(path: Path) -> list[Document]:
     return chunks
 
 
-def create_retriever(data_path: Path, top_k: int = TOP_K):
+def create_retriever(
+    data_path: Path,
+    top_k: int = TOP_K,
+    limit: int | None = None,
+):
     """청킹 완료 데이터를 기반으로 검색 객체를 생성한다."""
 
     # 1. 청킹 완료 데이터 불러오기
     chunks = load_chunks(data_path)
+
+    # 테스트 시 일부 청크만 사용
+    if limit is not None:
+        if limit < 1:
+            raise ValueError("limit은 1 이상이어야 합니다.")
+
+        chunks = chunks[:limit]
 
     # 2. 임베딩 및 Vector Store 구성
     store = build_store(chunks)
@@ -83,18 +94,37 @@ def retrieve_chunks(retriever, question: str):
     return results
 
 
-if __name__ == "__main__":
+def build_contexts(results: list[Document]) -> list[dict]:
+    """검색 결과를 팀 공통 contexts 저장 규격으로 변환한다."""
 
-    # 평가 질문 세트 로드 확인
+    contexts = []
+
+    for doc in results:
+        context = {
+            "chunk_id": doc.metadata["chunk_id"],
+            "doc_id": doc.metadata["doc_id"],
+            "text": doc.page_content,
+        }
+
+        contexts.append(context)
+
+    return contexts
+
+
+if __name__ == "__main__":
     questions = load_questions()
 
-    print(f"전체 질문 수: {len(questions)}")
-    print("첫 번째 질문 ID:", questions[0]["qid"])
-    print("첫 번째 질문:", questions[0]["question"])
+    # 소량의 청크를 이용한 검색 기능 테스트
+    retriever = create_retriever(CHUNK_DATA_PATH, limit=20)
 
-    # 청킹 데이터 로드 확인
-    chunks = load_chunks(CHUNK_DATA_PATH)
+    question = questions[0]["question"]
+    results = retrieve_chunks(retriever, question)
+    contexts = build_contexts(results)
 
-    print(f"\n전체 청크 수: {len(chunks)}")
-    print("첫 번째 청크 메타데이터:", chunks[0].metadata)
-    print("첫 번째 청크 본문:", chunks[0].page_content[:200])
+    print("질문:", question)
+    print("검색 결과 수:", len(contexts))
+
+    for context in contexts:
+        print("\n청크 ID:", context["chunk_id"])
+        print("문서 ID:", context["doc_id"])
+        print("본문:", context["text"][:200])
