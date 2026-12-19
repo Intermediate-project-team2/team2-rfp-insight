@@ -14,6 +14,6 @@ def build_store(chunks, emb=None):
         embedding_function=emb,
         collection_metadata={"hnsw:space": "cosine"},
     )
-    if chunks:
-        store.add_documents(chunks)
+    for start in range(0, len(chunks), 256):
+        store.add_documents(chunks[start:start + 256])
     return store

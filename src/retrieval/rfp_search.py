@@ -39,5 +39,7 @@ def format_context(results):
     for doc in results:
         m = doc.metadata
         source = f"{m['doc_id']} | {m['agency']} | {m['title']} | p.{m['page']}"
+        if m.get("page_end", m["page"]) != m["page"]:
+            source += f"-{m['page_end']}"
         parts.append(f"[{source}]\n{doc.page_content}")
     return "\n\n".join(parts)
