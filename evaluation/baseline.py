@@ -4,7 +4,7 @@ from src.retrieval.contract import RetrievedChunk
 from src.retrieval.rfp_search import format_context, get_retriever
 
 
-def search_chroma(store, question, filters, timing):
+def search_chroma(store, question, filters, timing, *, threshold):
     """기존 검색 조건을 그대로 사용하고 cosine distance를 유사도로 변환한다."""
     with timing.stage("filter"):
         if "doc_id" in filters:
@@ -12,7 +12,7 @@ def search_chroma(store, question, filters, timing):
                 raise ValueError("doc_id와 다른 필터의 조합은 지원하지 않습니다.")
             kwargs = {"k": timing.k, "filter": filters}
         else:
-            kwargs = get_retriever(store, timing.k, **filters).search_kwargs
+            kwargs = get_retriever(store, timing.k, threshold=threshold, **filters).search_kwargs
     with timing.stage("embedding_and_search"):
         pairs = store.similarity_search_with_score(question, **kwargs)
     with timing.stage("formatting"):

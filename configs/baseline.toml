@@ -5,3 +5,8 @@
 [retrieval]
 # 검색 한 번에 가져올 chunk 수. 1~20
 top_k = 4
+# 기관명·사업명 문자열 유사도 하한 (0~1)
+metadata_similarity_threshold = 0.75
+
+[embedding]
+model = "text-embedding-3-small"

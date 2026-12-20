@@ -30,14 +30,22 @@ def test_baseline_is_read_when_no_file_is_selected(tmp_path):
 
 
 def test_env_file_selects_config_file(tmp_path):
-    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 8\n")
+    config_file = config_file_with(tmp_path,
+        '[retrieval]\ntop_k = 8\nmetadata_similarity_threshold = 0.8\n'
+        '[embedding]\nmodel = "test-model"\n'
+    )
     settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
     assert settings.config_file == config_file
     assert settings.retrieval.top_k == 8
+    assert settings.embedding.model == "test-model"
+    assert settings.retrieval.metadata_similarity_threshold == 0.8
 
 
 def test_environment_variable_overrides_env_file_selection(tmp_path, monkeypatch):
-    selected = config_file_with(tmp_path, "[retrieval]\ntop_k = 2\n")
+    selected = config_file_with(tmp_path,
+        '[retrieval]\ntop_k = 2\nmetadata_similarity_threshold = 0.8\n'
+        '[embedding]\nmodel = "test-model"\n'
+    )
     monkeypatch.setenv("RFP_CONFIG_FILE", str(selected))
     settings = load_settings(env_file_with(tmp_path, "RFP_CONFIG_FILE=configs/baseline.toml\n"))
     assert settings.retrieval.top_k == 2
@@ -72,3 +80,23 @@ def test_wrong_value_or_unknown_key_is_rejected(tmp_path, contents, location):
     config_file = config_file_with(tmp_path, contents)
     with pytest.raises(ConfigurationError, match=location):
         load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
+
+
+@pytest.mark.parametrize("threshold", ["-0.1", "1.1", "true", '"0.5"'])
+def test_invalid_metadata_threshold(tmp_path, threshold):
+    path = config_file_with(tmp_path, (
+        f'[retrieval]\ntop_k = 4\nmetadata_similarity_threshold = {threshold}\n'
+        '[embedding]\nmodel = "test-model"\n'
+    ))
+    with pytest.raises(ConfigurationError, match="retrieval.metadata_similarity_threshold"):
+        load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={path}\n"))
+
+
+@pytest.mark.parametrize("model", ["", 'model = "   "'])
+def test_embedding_model_required(tmp_path, model):
+    path = config_file_with(tmp_path, (
+        '[retrieval]\ntop_k = 4\nmetadata_similarity_threshold = 0.7\n'
+        f'[embedding]\n{model}\n'
+    ))
+    with pytest.raises(ConfigurationError, match="embedding.model"):
+        load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={path}\n"))

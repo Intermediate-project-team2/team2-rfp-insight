@@ -15,7 +15,6 @@ from pathlib import Path
 from src.chunking.embedding_input import read_chunks
 from src.config import ConfigurationError, load_settings
 from src.embeddings.rfp_demo import DemoEmbeddings
-from src.pipelines.rfp_settings import EMBED_MODEL
 from src.retrieval.rfp_search import format_context
 from src.utils.rfp_documents import structure_documents
 
@@ -94,18 +93,24 @@ def main():
         encoder = tiktoken.get_encoding("cl100k_base")
 
     from src.vectorstore.memory import build_store
-    store = build_store(chunks, None if args.openai else DemoEmbeddings())
+    if args.openai:
+        from src.embeddings.rfp_openai import create_embeddings
+
+        embeddings = create_embeddings(settings.embedding.model)
+    else:
+        embeddings = DemoEmbeddings()
+    store = build_store(chunks, embeddings)
     indexed_chunks = store._collection.count()
     if indexed_chunks != len(chunks):
         raise ValueError(f"Chroma 색인 개수 불일치: 입력 {len(chunks)}, 저장 {indexed_chunks}")
     print(f"Chroma 색인 검증 완료: 입력 {len(chunks)}, 저장 {indexed_chunks}", flush=True)
-    search = partial(search_chroma, store)
+    search = partial(search_chroma, store, threshold=settings.retrieval.metadata_similarity_threshold)
     output.mkdir(parents=True)
     sources = [*sorted((ROOT / "evaluation").glob("*.py")),
                *sorted((ROOT / "evaluation/metrics").glob("*.py")),
                *[ROOT / "src" / f for f in ("chunking/embedding_input.py", "config.py",
                   "vectorstore/memory.py",
-                  "embeddings/rfp_demo.py", "embeddings/rfp_openai.py", "pipelines/rfp_settings.py",
+                  "embeddings/rfp_demo.py", "embeddings/rfp_openai.py", "pipelines/rfp_baseline.py",
                   "retrieval/rfp_search.py", "retrieval/contract.py", "utils/rfp_documents.py")]]
     config = dict(
         run_id=output.name, started_utc=now.isoformat(), git_commit=git_version(),
@@ -116,7 +121,8 @@ def main():
         inputs_sha256=hashes, questions=len(cases), documents=len(docs), chunks=len(chunks),
         indexed_chunks=indexed_chunks,
         collection=store._collection.name, distance="cosine", matching="body_text",
-        model=EMBED_MODEL if args.openai else "DemoEmbeddings", semantic=args.openai,
+        metadata_similarity_threshold=settings.retrieval.metadata_similarity_threshold,
+        model=settings.embedding.model if args.openai else "DemoEmbeddings", semantic=args.openai,
         dimensions=len(store.get(limit=1, include=["embeddings"])["embeddings"][0]),
         input_policy="structure_v2_with_header",
         service_k=service_k, evaluation_ks=evaluation_ks,

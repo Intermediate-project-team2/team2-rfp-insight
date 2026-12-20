@@ -108,8 +108,35 @@ def test_search_config_and_override(structure_path, monkeypatch, capsys, options
     from src.pipelines.rfp_baseline import main as search
 
     config_path = structure_path.parents[2] / "search.toml"
-    config_path.write_text("[retrieval]\ntop_k = 1\n")
+    config_path.write_text(
+        '[retrieval]\ntop_k = 1\nmetadata_similarity_threshold = 0.8\n'
+        '[embedding]\nmodel = "test-model"\n'
+    )
     monkeypatch.setenv("RFP_CONFIG_FILE", str(config_path))
     monkeypatch.setattr(sys, "argv", ["search", "사업 예산", *options])
     search()
     assert capsys.readouterr().out.count(" | p.1]") == expected_k
+
+
+def test_configured_model_in_search_and_evaluation(structure_path, tmp_path, monkeypatch):
+    from src.embeddings import rfp_openai
+    from src.embeddings.rfp_demo import DemoEmbeddings
+    from src.pipelines.rfp_baseline import main as search
+
+    models = []
+
+    def fake_openai(*, model):
+        models.append(model)
+        return DemoEmbeddings()
+
+    monkeypatch.setattr(rfp_openai, "load_dotenv", lambda: None)
+    monkeypatch.setattr(rfp_openai, "OpenAIEmbeddings", fake_openai)
+    monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--openai"])
+    search()
+    output = tmp_path / "results"
+    monkeypatch.setattr(sys, "argv", ["experiment", "--openai", "--output", str(output)])
+    main()
+    config = json.loads((output / "config.json").read_text())
+    assert models == ["test-model", "test-model"]
+    assert config["model"] == "test-model"
+    assert config["metadata_similarity_threshold"] == 0.8

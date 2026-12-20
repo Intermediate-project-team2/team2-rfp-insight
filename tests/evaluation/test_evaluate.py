@@ -27,7 +27,7 @@ def test_chroma_sample_and_replay(sample, tmp_path, monkeypatch):
     cases, chunks, lookup = sample
     store = build_store(chunks, DemoEmbeddings())
     out = tmp_path / "run"
-    results = evaluate(cases, lookup, partial(search_chroma, store), 4, out)
+    results = evaluate(cases, lookup, partial(search_chroma, store, threshold=0.75), 4, out)
     overall = {r["scenario"]: r for r in results if r["category"] == "all"}
     assert set(overall) == {"full", "filtered"}
     assert overall["full"]["evidence_mrr"] == .75

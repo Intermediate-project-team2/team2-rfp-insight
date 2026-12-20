@@ -25,12 +25,18 @@ class _FileSection(BaseModel):
 class RetrievalConfig(_FileSection):
     # strict: "4", 4.0, true를 정수로 바꾸지 않는다.
     top_k: int = Field(ge=1, le=20, strict=True)
+    metadata_similarity_threshold: float = Field(ge=0, le=1, strict=True)
+
+
+class EmbeddingConfig(_FileSection):
+    model: str = Field(pattern=r"\S")
 
 
 class FileConfig(_FileSection):
     """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 모든 key가 필수다."""
 
     retrieval: RetrievalConfig
+    embedding: EmbeddingConfig
 
 
 @dataclass(frozen=True)
@@ -39,6 +45,7 @@ class Settings:
     log_level: str
     config_file: Path
     retrieval: RetrievalConfig
+    embedding: EmbeddingConfig
     # 서버를 켤 때만 필요하다. password가 들어 있으므로 repr에서 숨긴다.
     database_url: str | None = field(default=None, repr=False)
     # session cookie의 서명 key. 서버를 켤 때만 필요하다.
@@ -109,6 +116,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         log_level=level,
         config_file=config_file,
         retrieval=file_config.retrieval,
+        embedding=file_config.embedding,
         database_url=database_url,
         session_secret=session_secret,
     )

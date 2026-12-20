@@ -3,16 +3,16 @@ from difflib import SequenceMatcher
 from unicodedata import normalize
 
 
-def matches(hint, value):
+def matches(hint, value, threshold):
     if hint is None:
         return True
     def clean(text):
         return re.sub(r"[\W_]", "", normalize("NFKC", text).casefold())
     a, b = clean(hint), clean(value)
-    return bool(a) and (a in b or SequenceMatcher(None, a, b).ratio() >= 0.75)
+    return bool(a) and (a in b or SequenceMatcher(None, a, b).ratio() >= threshold)
 
 
-def get_retriever(store, k, agency=None, title=None):
+def get_retriever(store, k, *, threshold, agency=None, title=None):
     """기본 검색에는 k만 전달한다. 필터는 선택 사항이다."""
     if k < 1:
         raise ValueError("k는 1 이상이어야 합니다.")
@@ -25,7 +25,8 @@ def get_retriever(store, k, agency=None, title=None):
         }
         ids = [
             doc_id for doc_id, meta in documents.items()
-            if matches(agency, meta["agency"]) and matches(title, meta["title"])
+            if matches(agency, meta["agency"], threshold)
+            and matches(title, meta["title"], threshold)
         ]
         # Chroma는 빈 $in을 허용하지 않고 로더는 빈 문서 ID를 거부한다.
         kwargs["filter"] = {"doc_id": {"$in": ids or [""]}}

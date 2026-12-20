@@ -35,9 +35,18 @@ def main():
 
     from src.vectorstore.memory import build_store
 
-    store = build_store(chunks, None if args.openai else DemoEmbeddings())
+    if args.openai:
+        from src.embeddings.rfp_openai import create_embeddings
+
+        embeddings = create_embeddings(settings.embedding.model)
+    else:
+        embeddings = DemoEmbeddings()
+    store = build_store(chunks, embeddings)
     k = args.k if args.k is not None else settings.retrieval.top_k
-    retriever = get_retriever(store, k, args.agency, args.title)
+    retriever = get_retriever(
+        store, k, threshold=settings.retrieval.metadata_similarity_threshold,
+        agency=args.agency, title=args.title,
+    )
     while True:
         question = args.question if args.question is not None else input("질문 (Enter로 종료) > ")
         if not question.strip():

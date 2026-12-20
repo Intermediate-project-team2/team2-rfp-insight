@@ -56,7 +56,10 @@ def structure_path(tmp_path, monkeypatch, v1_dir):
     monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
     config_path = tmp_path / "configs/experiment.toml"
     config_path.parent.mkdir()
-    config_path.write_text("[retrieval]\ntop_k = 9\n")
+    config_path.write_text(
+        '[retrieval]\ntop_k = 9\nmetadata_similarity_threshold = 0.8\n'
+        '[embedding]\nmodel = "test-model"\n'
+    )
     monkeypatch.setenv("RFP_CONFIG_FILE", "configs/experiment.toml")
     monkeypatch.setenv("RFP_DATA_DIR", "inputs")
     return path
