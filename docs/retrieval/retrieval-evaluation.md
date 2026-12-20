@@ -1,0 +1,84 @@
+# 3. 검색 성능 평가
+
+[임베딩과 저장](embedding-indexing.md) · [검색 흐름](retrieval.md)
+
+V1 50문항 중 단순 사실(F), 단일 문서(S), 복수 문서(M) 각 10문항에서 **상위 4개 청크가 필수 근거를 얼마나 찾았는지** 측정한다. 정보 부재(N)와 대화형(C)은 이번 집계에서 제외한다.
+
+## 입력과 실행
+
+[구조 청크](embedding-indexing.md)와 함께 `data/evaluation/v1/`에 다음 파일을 준비한다.
+
+- [v1_questions_50.json](../../data/evaluation/v1/v1_questions_50.json)에는 질문과 인용 근거가 있다.
+- `v1_retrieval_labels.json`과 `v1_questions_50.sha256`은 같은 버전으로 별도 전달받는다. 각각 검색 라벨과 질문 파일 검증에 사용한다.
+
+프로젝트 루트에서 아래 명령 중 하나를 실행한다. 평가 실행기가 직접 색인하므로 검색 CLI를 먼저 실행할 필요가 없다.
+
+```bash
+# 로컬 임베딩으로 실행 흐름 확인
+python -m evaluation.experiment
+
+# 실제 성능 측정 · OPENAI_API_KEY 필요, 유료
+python -m evaluation.experiment --openai
+```
+
+기본값은 K=4다. `--k 4 5`를 추가하면 같은 색인에서 두 조건을 비교한다.
+
+## 검색 라벨 필드
+
+질문과 라벨을 `qid`로 연결한다. 아래 필드는 라벨의 `retrieval` 객체 안에 있다.
+
+| 필드 | 용도 |
+|---|---|
+| `evaluation_mode` | 원본 `category`는 질문 유형이다. 이 필드는 일반·복수 문서·대화형·정보 부재·검색 불필요 중 평가 방식을 표시한다. |
+| `relevant_doc_ids` | 문서 검색 성공 여부를 판정할 정답 문서 ID 목록 |
+| `evidence_groups` | 답변에 필요한 사실별 인용 묶음. 각 그룹의 `group_id`와 `description`으로 근거를 구분한다. |
+| `filters` | 검색 범위를 좁힐 기관명, 사업명 또는 문서 ID |
+| `filter_source` | 사용자·질문·대화 이력·정답 중 필터의 출처. 정답에서 얻은 조건은 진단용으로만 쓴다. |
+| `standalone_question` | 후속 질문을 독립적인 문장으로 바꾼 값. 향후 대화형 검색 비교에 사용한다. |
+| `retrieval_tags` | 표, 숫자, 페이지 경계 등 실패 유형별 분석을 위한 태그 |
+
+그룹의 `evidence_indices`는 원본 질문의 `evidence` 배열을 0부터 참조한다. 예를 들어 `[0, 1]`에서 `match_type`이 `any`이면 두 인용 중 하나, `all`이면 둘 다 찾아야 해당 근거를 확보한 것으로 센다.
+
+## 평가 흐름과 관련 파일
+
+```text
+질문 + 라벨 → dataset.py에서 qid로 연결 ─┐
+구조 청크 → experiment.py에서 색인 검증 ─┴→ evaluate.py에서 문항별 검색
+                                              ├─ 상위 K개 → 원본 청크 조회 → 근거 대조
+                                              └─ 후보 50개 → 고유 문서 순위 계산
+                                                           ↓
+                                             지표 집계 → 결과 저장 및 실패 분석
+```
+
+1. [dataset.py](../../evaluation/dataset.py)가 질문 해시와 라벨을 검사한다. [experiment.py](../../evaluation/experiment.py)가 색인 후 입력 청크 수와 저장 건수를 비교한다.
+2. [evaluate.py](../../evaluation/evaluate.py)와 [baseline.py](../../evaluation/baseline.py)가 전체 검색과 필터 검색을 구분한다. 근거 평가용 상위 4개와 문서 순위용 후보 50개를 별도로 검색한다.
+3. [chunk_lookup.py](../../evaluation/chunk_lookup.py)가 원본 청크를 찾고 [matching.py](../../evaluation/matching.py)가 문서·페이지·본문을 인용과 대조한다.
+4. [scoring.py](../../evaluation/scoring.py)가 문항별 점수를 계산하고 [analysis.py](../../evaluation/analysis.py)가 비교표와 실패 목록을 만든다.
+
+| 지표 모듈 | 담당 기능 |
+|---|---|
+| [metrics/evidence.py](../../evaluation/metrics/evidence.py) | 근거 Recall, Hit, 첫 근거 순위의 역수(RR)를 계산한다. 문항별 RR의 평균이 MRR이다. |
+| [metrics/document.py](../../evaluation/metrics/document.py) | 고유 문서 상위 K개에 정답 문서가 있는지 판정한다. |
+| [metrics/latency.py](../../evaluation/metrics/latency.py) | 검색 시간을 측정하고 평균, P50, P95를 집계한다. |
+
+## 결과 읽기
+
+`evaluation/results/<실행 ID>/`에서 **`comparison.csv`** 를 먼저 확인한다. 아래는 2026-12-20 전체 검색 30문항의 기존 측정값이다.
+
+| 지표 | 의미 | 결과 |
+|---|---|---:|
+| Evidence Recall@4 | 질문별 필수 근거 확보 비율의 평균 | 63.67% |
+| Evidence Hit Rate@4 | 근거를 하나 이상 찾은 질문 비율 | 73.33% |
+| Evidence MRR@4 | 첫 근거 확보 순위 역수의 평균 | 0.5306 |
+| Document Hit Rate@1 / @5 | 고유 문서 상위 1개 / 5개에 정답 문서가 포함된 비율 | 96.67% / 100% |
+| 검색 지연 시간 | 평균 / P50 / P95 (ms) | 322.61 / 301.83 / 447.26 |
+
+실패 사례는 `failures.csv`, 문항별 검색 기록은 `records.jsonl`, 모델·입력 해시·색인 건수는 `config.json`에서 확인한다.
+
+## 평가 테스트
+
+[tests/evaluation/](../../tests/evaluation/)에서 데이터셋 로딩, 원본 조회, 근거 매칭, 지표 계산과 실험 실행을 검증한다. 아래 명령은 평가 전용 테스트 설정을 사용한다. 로컬 V1 라벨이 없으면 해당 라벨을 확인하는 테스트는 건너뛴다.
+
+```bash
+python -m pytest -q --confcutdir=tests/evaluation tests/evaluation
+```
