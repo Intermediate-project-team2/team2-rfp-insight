@@ -11,6 +11,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field, NonNegativeInt, PositiveInt
 
 from src.retrieval.contract import RetrievedChunk
+from src.utils.rfp_documents import document_aliases, structure_body
 
 Span = tuple[str, PositiveInt, NonNegativeInt, PositiveInt]
 
@@ -31,14 +32,13 @@ class SourceChunk(BaseModel):
     @property
     def body(self) -> str:
         if self.method == "structure_v2":
-            return self.text.partition("\n")[2]
+            return structure_body(self.text)
         return self.text
 
 
 class ChunkLookup:
     def __init__(self, chunks: Iterable[dict]):
         self._chunks: dict[str, SourceChunk] = {}
-        self._aliases: dict[str, str] = {}
         for line, row in enumerate(chunks, 1):
             try:
                 chunk = SourceChunk.model_validate(row)
@@ -52,14 +52,19 @@ class ChunkLookup:
                         raise ValueError("페이지와 span 불일치")
                     if any(start >= end for _, _, start, end in spans):
                         raise ValueError("잘못된 span 범위")
-                for doc in [chunk.doc_id, *chunk.duplicate_doc_ids]:
-                    if self._aliases.setdefault(doc, chunk.doc_id) != chunk.doc_id:
-                        raise ValueError(f"대표 문서 충돌 {doc}")
                 self._chunks[chunk.chunk_id] = chunk
             except ValueError as exc:
                 raise ValueError(f"청크 {line}행 오류: {exc}") from exc
         if not self._chunks:
             raise ValueError("청크 파일이 비어 있습니다.")
+
+        self._aliases = document_aliases(
+            (c.doc_id, c.duplicate_doc_ids) for c in self._chunks.values()
+        )
+
+    @property
+    def aliases(self) -> dict[str, str]:
+        return self._aliases.copy()
 
     @classmethod
     def from_jsonl(cls, path: Path, expected_sha256: str) -> "ChunkLookup":

@@ -1,6 +1,7 @@
 """Phase 5 검색 실험. 같은 색인에 서비스 K별로 요청하고 실행 설정과 분석표를 보존한다."""
 
 import argparse
+import asyncio
 import hashlib
 import json
 import platform
@@ -15,8 +16,10 @@ from pathlib import Path
 from src.chunking.embedding_input import read_chunks
 from src.config import ConfigurationError, load_settings
 from src.embeddings.rfp_demo import DemoEmbeddings
+from src.retrieval.chroma import ChromaRetriever
+from src.retrieval.contract import RetrievedChunk
 from src.retrieval.rfp_search import format_context
-from src.utils.rfp_documents import structure_documents
+from src.utils.rfp_documents import structure_body, structure_documents
 
 from .analysis import DOCUMENT_K, analyze
 from .baseline import search_chroma
@@ -47,6 +50,10 @@ def git_version():
 
 
 def main():
+    asyncio.run(_run())
+
+
+async def _run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--structure", type=Path, help="structure_v2 JSONL")
     parser.add_argument("--openai", action="store_true", help="실제 유료 임베딩 사용")
@@ -83,8 +90,8 @@ def main():
         parser.error("직접 비교 문항은 허용 필터가 있는 평가 문항이어야 합니다.")
     chunks, lookup = load_structure(structure_path, hashes[structure_path.name])
     by_id = {c.metadata["chunk_id"]: c for c in chunks}
-    docs = {c.metadata["doc_id"] for c in chunks}
-    missing = {lookup.canonical(d) for c in cases for d in c.label.relevant_doc_ids} - docs
+    docs = {c.metadata["doc_id"]: c.metadata for c in chunks}
+    missing = {lookup.canonical(d) for c in cases for d in c.label.relevant_doc_ids} - docs.keys()
     if missing:
         parser.error(f"색인에 정답 문서 누락 {sorted(missing)}")
     encoder = None
@@ -107,14 +114,17 @@ def main():
     if indexed_chunks != len(chunks):
         raise ValueError(f"Chroma 색인 개수 불일치: 입력 {len(chunks)}, 저장 {indexed_chunks}")
     print(f"Chroma 색인 검증 완료: 입력 {len(chunks)}, 저장 {indexed_chunks}", flush=True)
-    search = partial(search_chroma, store, threshold=settings.retrieval.metadata_similarity_threshold)
+    search = partial(
+        search_chroma, ChromaRetriever(store, lookup.aliases), documents=docs,
+        threshold=settings.retrieval.metadata_similarity_threshold,
+    )
     output.mkdir(parents=True)
     sources = [*sorted((ROOT / "evaluation").glob("*.py")),
                *sorted((ROOT / "evaluation/metrics").glob("*.py")),
                *[ROOT / "src" / f for f in ("chunking/embedding_input.py", "config.py",
                   "vectorstore/memory.py",
                   "embeddings/rfp_demo.py", "embeddings/rfp_openai.py", "pipelines/rfp_baseline.py",
-                  "retrieval/rfp_search.py", "retrieval/contract.py", "utils/rfp_documents.py")]]
+                  "retrieval/chroma.py", "retrieval/rfp_search.py", "retrieval/contract.py", "utils/rfp_documents.py")]]
     config = dict(
         run_id=output.name, started_utc=now.isoformat(), git_commit=git_version(),
         source_sha256={str(p.relative_to(ROOT)): digest(p) for p in sources},
@@ -138,14 +148,17 @@ def main():
     rows = []
     for k in evaluation_ks:
         directory = output / f"k{k}"
-        evaluate(cases, lookup, search, k, directory, comparable_qids=args.comparable_qid)
+        await evaluate(cases, lookup, search, k, directory, comparable_qids=args.comparable_qid)
         for line in (directory / "per_question.jsonl").read_text(encoding="utf-8").splitlines():
             row = json.loads(line)
-            hits = [by_id[h["chunk_id"]] for h in row["service_hits"]]
-            row["service_doc_ids"] = [c.metadata["doc_id"] for c in hits]
+            row["service_doc_ids"] = [h["doc_id"] for h in row["service_hits"]]
             row["context_tokens"] = None
             if not row["service_error"] and encoder:
-                row["context_tokens"] = len(encoder.encode_ordinary(format_context(hits)))
+                hits = [
+                    RetrievedChunk(**h, text=structure_body(by_id[h["chunk_id"]].page_content))
+                    for h in row["service_hits"]
+                ]
+                row["context_tokens"] = len(encoder.encode_ordinary(format_context(hits, docs)))
             rows.append(row)
     with (output / "records.jsonl").open("x", encoding="utf-8") as stream:
         for row in rows:

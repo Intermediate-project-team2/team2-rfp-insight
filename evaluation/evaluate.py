@@ -23,10 +23,10 @@ def _conditions(case):
         yield "filtered", case.search.filters, case.label.filter_source
 
 
-def _request(search, question, filters, purpose, k):
+async def _request(search, question, filters, purpose, k):
     try:
         with measure_retrieval(purpose, k) as timing:
-            hits = search(question, filters, timing)
+            hits = await search(question, filters, timing)
     except (KeyError, TypeError, ValueError):
         # 청크 필드 누락, 스키마 오류, 잘못된 검색 조건은 실험 자체의 오류다.
         raise
@@ -59,14 +59,14 @@ def rescore(row):
     return score
 
 
-def _evaluate_case(case, lookup, search, k, scenario, filters, source):
-    hits, service_time, service_error = _request(
+async def _evaluate_case(case, lookup, search, k, scenario, filters, source):
+    hits, service_time, service_error = await _request(
         search, case.search.question, filters, "service", k)
     match = match_results(case, hits, lookup)
     fixed = "doc_id" in filters
     candidates, doc_time, doc_error = [], None, None
     if not fixed:
-        candidates, doc_time, doc_error = _request(
+        candidates, doc_time, doc_error = await _request(
             search, case.search.question, filters, "document_candidates", DOCUMENT_CANDIDATES)
     documents = list(dict.fromkeys(lookup.resolve(hit).doc_id for hit in candidates))
     row = dict(
@@ -132,7 +132,7 @@ def summarize_file(path, output):
     return summaries
 
 
-def evaluate(cases, lookup, search, k, output, *, comparable_qids=()):
+async def evaluate(cases, lookup, search, k, output, *, comparable_qids=()):
     """search(question, filters, timing)은 검색 순서대로 RetrievedChunk 목록을 반환한다."""
     if type(k) is not int or not 1 <= k <= DOCUMENT_CANDIDATES:
         raise ValueError("평가 K는 1~50 사이의 정수여야 합니다.")
@@ -148,7 +148,7 @@ def evaluate(cases, lookup, search, k, output, *, comparable_qids=()):
     with records.open("x", encoding="utf-8") as stream:
         for case in cases:
             for condition in _conditions(case):
-                row = _evaluate_case(case, lookup, search, k, *condition)
+                row = await _evaluate_case(case, lookup, search, k, *condition)
                 row["comparable"] = case.qid in comparable
                 stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
     return summarize_file(records, directory / "summary.csv")
