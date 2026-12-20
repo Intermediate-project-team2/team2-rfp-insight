@@ -99,6 +99,10 @@ def main():
 
     from src.vectorstore.memory import build_store
     store = build_store(chunks, None if args.openai else DemoEmbeddings())
+    indexed_chunks = store._collection.count()
+    if indexed_chunks != len(chunks):
+        raise ValueError(f"Chroma 색인 개수 불일치: 입력 {len(chunks)}, 저장 {indexed_chunks}")
+    print(f"Chroma 색인 검증 완료: 입력 {len(chunks)}, 저장 {indexed_chunks}", flush=True)
     search = partial(search_chroma, store)
     output.mkdir(parents=True)
     sources = [*sorted((ROOT / "evaluation").glob("*.py")),
@@ -114,6 +118,7 @@ def main():
         python=platform.python_version(), platform=platform.platform(),
         packages={p: version(p) for p in ("chromadb", "langchain-chroma", "numpy")},
         inputs_sha256=hashes, questions=len(cases), documents=len(docs), chunks=len(chunks),
+        indexed_chunks=indexed_chunks,
         collection=store._collection.name, distance="cosine", matching="body_text",
         model=EMBED_MODEL if args.openai else "DemoEmbeddings", semantic=args.openai,
         dimensions=len(store.get(limit=1, include=["embeddings"])["embeddings"][0]),
