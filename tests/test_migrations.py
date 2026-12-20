@@ -13,7 +13,7 @@ from src.db.migrate import MigrationError, alembic_config, include_name
 from src.db.models import Base
 from src.main import create_app
 
-APP_TABLES = {"consultants", "conversations", "messages"}
+APP_TABLES = {"consultants", "conversations", "messages", "documents"}
 
 
 def run_alembic(database_url: str, operation, revision: str) -> None:

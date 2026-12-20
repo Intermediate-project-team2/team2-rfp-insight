@@ -1,9 +1,10 @@
 """PostgreSQL 조회와 저장. service와 에이전트 도구가 같은 함수를 쓴다. commit은 부르는 쪽이 한다."""
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.db.models import Consultant, Conversation, Message
+from src.db.models import Consultant, Conversation, Document, Message
 
 
 async def get_consultant(session: AsyncSession, consultant_id: int) -> Consultant | None:
@@ -75,3 +76,24 @@ async def list_messages(session: AsyncSession, conversation_id: int, *, before: 
     if before is not None:
         query = query.where(Message.id < before)
     return list(await session.scalars(query.order_by(Message.id.desc()).limit(limit)))
+
+
+async def get_document(session: AsyncSession, doc_id: str) -> Document | None:
+    return await session.get(Document, doc_id)
+
+
+async def get_documents(session: AsyncSession, doc_ids: list[str]) -> list[Document]:
+    """doc_id 순서로 반환한다. 없는 doc_id는 건너뛴다."""
+    query = select(Document).where(Document.doc_id.in_(doc_ids)).order_by(Document.doc_id)
+    return list(await session.scalars(query))
+
+
+async def upsert_documents(session: AsyncSession, rows: list[dict]) -> None:
+    """없는 공고는 추가하고 있는 공고는 모든 값을 바꾼다. rows의 key는 Document의 컬럼 이름이다.
+
+    한 문장으로 실행하므로 duplicate_of가 같은 rows의 뒤쪽 공고를 가리켜도 된다.
+    """
+    statement = insert(Document).values(rows)
+    columns = [column.name for column in Document.__table__.columns if not column.primary_key]
+    replaced = {name: statement.excluded[name] for name in columns}
+    await session.execute(statement.on_conflict_do_update(index_elements=[Document.doc_id], set_=replaced))
