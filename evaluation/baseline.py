@@ -1,21 +1,7 @@
-"""페이지 단위 샘플 청크를 원본 조회표와 Chroma 공통 검색 결과에 연결한다."""
+"""서비스와 문서 후보 검색의 소요 시간을 측정하고 공통 검색 결과를 반환한다."""
 
-from .chunk_lookup import ChunkLookup
 from src.retrieval.contract import RetrievedChunk
 from src.retrieval.rfp_search import format_context, get_retriever
-
-
-def prepare_sample(chunks):
-    """색인 전에 ID를 부여하고 같은 청크의 페이지 내 문자 범위를 보존한다."""
-    rows = []
-    for index, chunk in enumerate(chunks):
-        meta = chunk.metadata
-        doc, page, start = meta["doc_id"], meta["page"], meta["start_index"]
-        text = chunk.page_content
-        meta.setdefault("chunk_id", f"{doc}:p{page}:{start}:{index}")
-        rows.append(dict(chunk_id=meta["chunk_id"], doc_id=doc, method="recursive",
-                         text=text, pages=[page], spans=[["", page, start, start + len(text)]]))
-    return ChunkLookup(rows)
 
 
 def search_chroma(store, question, filters, timing):

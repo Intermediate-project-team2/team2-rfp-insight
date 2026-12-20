@@ -1,27 +1,22 @@
-"""Phase 4의 독립 검색 경로, 예외 처리, 기록 재채점 및 샘플 호환성을 검증한다."""
+"""Phase 4의 독립 검색 경로, 예외 처리, 기록 재채점 및 구조 청크 검색을 검증한다."""
 
 import json
 from functools import partial
-from pathlib import Path
 
 import pytest
 
-from evaluation.baseline import prepare_sample, search_chroma
-from evaluation.dataset import load_legacy
+from evaluation.baseline import search_chroma
+from evaluation.dataset import load_v1
 from evaluation.evaluate import evaluate, summarize_file
-from src.chunking.recursive import split_documents
+from evaluation.experiment import digest, load_structure
 from src.embeddings.rfp_demo import DemoEmbeddings
 from src.retrieval.contract import RetrievedChunk
-from src.utils.rfp_documents import load_documents
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
-def sample():
-    cases = load_legacy(ROOT / "evaluation/rfp_cases.jsonl").baseline
-    chunks = split_documents(load_documents(ROOT / "data/processed/rfp_sample.jsonl"))
-    lookup = prepare_sample(chunks)
+def sample(structure_path):
+    cases = load_v1(structure_path.parent).baseline
+    chunks, lookup = load_structure(structure_path, digest(structure_path))
     return cases, chunks, lookup
 
 
@@ -42,10 +37,10 @@ def test_chroma_sample_and_replay(sample, tmp_path, monkeypatch):
         assert row["service_k"] == 4 and row["document_k"] == 50
     records = out / "per_question.jsonl"
     rows = [json.loads(line) for line in records.read_text().splitlines()]
-    assert [r["evidence_ranks"]["G1"] for r in rows if r["scenario"] == "full"] == [2, 1, 2, 1]
+    assert [r["evidence_ranks"]["G1"] for r in rows if r["scenario"] == "full"] == [1, 2]
     assert all(len(r["service_hits"]) <= 4 for r in rows)
-    assert len(rows[0]["document_candidates"]) == 6
-    assert rows[0]["service_hits"][0]["chunk_id"] == chunks[3].metadata["chunk_id"]
+    assert len(rows[0]["document_candidates"]) == 2
+    assert rows[0]["service_hits"][0]["chunk_id"] == chunks[0].metadata["chunk_id"]
     for row in rows:
         del row["score"]
     records.write_text("\n".join(map(json.dumps, rows)))

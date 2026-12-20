@@ -1,66 +1,32 @@
-import json
-from pathlib import Path
+"""구조 기반 청크를 검색과 평가가 함께 사용하는 Chroma 입력으로 변환한다."""
+
 from langchain_core.documents import Document
 
-
-def read_data(path):
-    """JSON 및 JSONL 파일을 읽는 함수"""
-
-    path = Path(path)
-
-    with open(path, "r", encoding="utf-8-sig") as f:
-
-        # JSON 파일
-        if path.suffix.lower() == ".json":
-
-            data = json.load(f)
-
-            # 문서 여러 개
-            if isinstance(data, list):
-                return data
-
-            # 문서 한 개
-            if isinstance(data, dict):
-                return [data]
-
-            raise ValueError("잘못된 JSON 데이터 형식입니다.")
-
-        # JSONL 파일
-        elif path.suffix.lower() == ".jsonl":
-
-            return [
-                json.loads(line)
-                for line in f
-                if line.strip()
-            ]
-
-        else:
-            raise ValueError("JSON 또는 JSONL 파일만 지원합니다.")
+from src.chunking.embedding_input import to_records
 
 
-
-
-
-def load_documents(path):
-    """1. 페이지마다 Document 하나를 만들고 출처를 metadata에 남긴다."""
-    docs = []
-    seen = set()
-    for row in read_data(path):
-        meta = {key: row[key] for key in ("doc_id", "agency", "title")}
-        if not all(isinstance(v, str) and v.strip() for v in meta.values()):
-            raise ValueError(f"메타데이터를 확인하세요. {meta}")
-        if meta["doc_id"] in seen:
-            raise ValueError(f"중복 문서 ID {meta['doc_id']}")
-        seen.add(meta["doc_id"])
-        pages = set()
-        for page in row["pages"]:
-            number = page["page"]
-            if type(number) is not int or number < 1 or number in pages:
-                raise ValueError(f"페이지 번호 오류 {meta['doc_id']} p.{number}")
-            pages.add(number)
-            if page["text"].strip():
-                docs.append(Document(page_content=page["text"],
-                                     metadata={**meta, "page": number}))
-    if not docs:
-        raise ValueError("색인할 본문이 없습니다.")
-    return docs
+def structure_documents(rows: list[dict]) -> list[Document]:
+    """이미 청킹된 본문과 머리말, 원본 ID, 출처를 유지한다."""
+    if not rows:
+        raise ValueError("색인할 청크가 없습니다.")
+    documents = []
+    for row in rows:
+        if row.get("method") != "structure_v2":
+            raise ValueError("structure_v2 청크가 필요합니다.")
+        for field in ("doc_id", "org", "biz", "page_start", "page_end"):
+            if row.get(field) is None:
+                raise ValueError(f"검색 메타데이터 누락: {field}")
+    for record in to_records(rows, skip_empty=False):
+        meta = record["metadata"]
+        if not record["text"].strip():
+            raise ValueError(f"빈 청크 본문: {record['id']}")
+        documents.append(Document(
+            id=record["id"],
+            page_content=record["text"],
+            metadata={
+                "chunk_id": record["id"], "doc_id": meta["doc_id"],
+                "page": meta["page_start"], "page_end": meta["page_end"],
+                "agency": meta["org"], "title": meta["biz"],
+            },
+        ))
+    return documents

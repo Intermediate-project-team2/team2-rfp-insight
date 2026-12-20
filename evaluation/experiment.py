@@ -12,20 +12,16 @@ from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 
-from langchain_core.documents import Document
-
-from src.chunking.embedding_input import read_chunks, to_records
-from src.chunking.recursive import split_documents
-from src.config import DEFAULT_CONFIG_FILE, load_config_file
+from src.chunking.embedding_input import read_chunks
 from src.embeddings.rfp_demo import DemoEmbeddings
-from src.pipelines.rfp_settings import CHUNK_OVERLAP, CHUNK_SIZE, EMBED_MODEL
+from src.pipelines.rfp_settings import EMBED_MODEL, STRUCTURE_PATH, default_top_k
 from src.retrieval.rfp_search import format_context
-from src.utils.rfp_documents import load_documents
+from src.utils.rfp_documents import structure_documents
 
 from .analysis import DOCUMENT_K, analyze
-from .baseline import prepare_sample, search_chroma
+from .baseline import search_chroma
 from .chunk_lookup import ChunkLookup
-from .dataset import V1, load_legacy, load_v1
+from .dataset import V1, load_v1
 from .evaluate import DOCUMENT_CANDIDATES, evaluate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,22 +37,7 @@ def load_structure(path, expected_hash):
     if digest(path) != expected_hash:
         raise ValueError("청크 파일과 컬렉션의 SHA-256 불일치")
     rows = read_chunks(path)
-    if any(row.get("method") != "structure_v2" for row in rows):
-        raise ValueError("structure_v2 청크가 필요합니다.")
-    lookup = ChunkLookup(rows)
-    chunks = []
-    for record in to_records(rows, skip_empty=False):
-        meta = record["metadata"]
-        chunks.append(Document(
-            id=record["id"],
-            page_content=record["text"],
-            metadata={
-                "chunk_id": record["id"], "doc_id": meta["doc_id"],
-                "page": meta["page_start"], "page_end": meta["page_end"],
-                "agency": meta["org"], "title": meta["biz"],
-            },
-        ))
-    return chunks, lookup
+    return structure_documents(rows), ChunkLookup(rows)
 
 
 def git_version():
@@ -67,31 +48,34 @@ def git_version():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--structure", type=Path, help="V1 구조 청크 JSONL. 생략하면 샘플 사용")
+    parser.add_argument("--structure", type=Path, default=STRUCTURE_PATH, help="structure_v2 JSONL")
     parser.add_argument("--openai", action="store_true", help="실제 유료 임베딩 사용")
     parser.add_argument("--tokens", action="store_true", help="cl100k_base로 전달 컨텍스트 측정")
+    parser.add_argument("--comparable-qid", action="append", default=[],
+                        help="필터 없이도 대상이 명확한 직접 비교 문항 ID (반복 가능)")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--k", type=int, nargs="+", choices=range(1, 21), metavar="K",
                         help="평가할 청크 수(1~20). 생략하면 팀 공통 top_k만 사용")
     args = parser.parse_args()
-    service_k = load_config_file(ROOT / DEFAULT_CONFIG_FILE).retrieval.top_k
+    service_k = default_top_k()
     evaluation_ks = list(dict.fromkeys(args.k or [service_k]))
     print(f"서비스 K={service_k}, 평가 K={evaluation_ks}", flush=True)
     now = datetime.now(timezone.utc)
     output = args.output or ROOT / "evaluation/results" / now.strftime("run-%Y%m%d-%H%M%S-%f")
     if output.exists():
         parser.error("기존 결과를 덮어쓸 수 없습니다. 새 폴더를 지정하세요.")
-    paths = ([args.structure, V1 / "v1_questions_50.json", V1 / "v1_retrieval_labels.json"]
-             if args.structure else
-             [ROOT / "data/processed/rfp_sample.jsonl", ROOT / "evaluation/rfp_cases.jsonl"])
+    paths = [args.structure, V1 / "v1_questions_50.json", V1 / "v1_retrieval_labels.json",
+             V1 / "v1_questions_50.sha256"]
+    missing_files = [str(path) for path in paths if not path.is_file()]
+    if missing_files:
+        parser.error("평가 입력 파일 누락: " + ", ".join(missing_files))
     hashes = {p.name: digest(p) for p in paths}
-    if args.structure:
-        cases = load_v1().baseline
-        chunks, lookup = load_structure(args.structure, hashes[args.structure.name])
-    else:
-        cases = load_legacy(paths[1]).baseline
-        chunks = split_documents(load_documents(paths[0]))
-        lookup = prepare_sample(chunks)
+    cases = load_v1(V1).baseline
+    if not cases:
+        parser.error("평가 가능한 V1 문항이 없습니다.")
+    if set(args.comparable_qid) - {c.qid for c in cases if c.search.filters}:
+        parser.error("직접 비교 문항은 허용 필터가 있는 평가 문항이어야 합니다.")
+    chunks, lookup = load_structure(args.structure, hashes[args.structure.name])
     by_id = {c.metadata["chunk_id"]: c for c in chunks}
     docs = {c.metadata["doc_id"] for c in chunks}
     missing = {lookup.canonical(d) for c in cases for d in c.label.relevant_doc_ids} - docs
@@ -112,7 +96,7 @@ def main():
     output.mkdir(parents=True)
     sources = [*sorted((ROOT / "evaluation").glob("*.py")),
                *sorted((ROOT / "evaluation/metrics").glob("*.py")),
-               *[ROOT / "src" / f for f in ("chunking/embedding_input.py", "chunking/recursive.py",
+               *[ROOT / "src" / f for f in ("chunking/embedding_input.py", "config.py",
                   "vectorstore/memory.py",
                   "embeddings/rfp_demo.py", "embeddings/rfp_openai.py", "pipelines/rfp_settings.py",
                   "retrieval/rfp_search.py", "retrieval/contract.py", "utils/rfp_documents.py")]]
@@ -127,8 +111,7 @@ def main():
         collection=store._collection.name, distance="cosine", matching="body_text",
         model=EMBED_MODEL if args.openai else "DemoEmbeddings", semantic=args.openai,
         dimensions=len(store.get(limit=1, include=["embeddings"])["embeddings"][0]),
-        input_policy="structure_v2_with_header" if args.structure else "recursive_page",
-        recursive_settings=None if args.structure else dict(size=CHUNK_SIZE, overlap=CHUNK_OVERLAP),
+        input_policy="structure_v2_with_header",
         service_k=service_k, evaluation_ks=evaluation_ks,
         document_k=DOCUMENT_K, document_candidates=DOCUMENT_CANDIDATES,
         concurrency=1, repeats=1, warmup=0, cache="same collection, no explicit reset",
@@ -139,7 +122,7 @@ def main():
     rows = []
     for k in evaluation_ks:
         directory = output / f"k{k}"
-        evaluate(cases, lookup, search, k, directory)
+        evaluate(cases, lookup, search, k, directory, comparable_qids=args.comparable_qid)
         for line in (directory / "per_question.jsonl").read_text(encoding="utf-8").splitlines():
             row = json.loads(line)
             hits = [by_id[h["chunk_id"]] for h in row["service_hits"]]

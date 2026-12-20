@@ -1,8 +1,7 @@
 """V1 평가 질문과 검색 라벨을 문항 ID(qid)로 연결하고 검증한다.
 
 질문 파일의 해시와 라벨의 근거 참조를 검사하고, 검색 입력과 채점용 정답을
-분리한다. 초기 평가 대상(F·S·M)과 평가 제외 사유를 제공하며, 기존 단일
-근거 샘플도 같은 형식으로 변환한다. 파싱 원문과의 대조는 별도로 진행한다.
+분리한다. 초기 평가 대상(F·S·M)과 평가 제외 사유를 제공한다. 파싱 원문과의 대조는 별도로 진행한다.
 """
 
 import hashlib
@@ -179,30 +178,4 @@ def load_v1(directory: Path = V1) -> Dataset:
             raise ValueError(f"{q.qid}: {exc}") from exc
     if seen != set(by_id) or seen != set(expected):
         raise ValueError("V1 질문과 라벨의 qid 50개가 일치해야 합니다.")
-    return Dataset(cases)
-
-
-def load_legacy(path: Path) -> Dataset:
-    """기존 단일 근거 JSON 또는 JSONL 샘플을 같은 구조로 변환한다."""
-    data = path.read_text(encoding="utf-8-sig")
-    rows = ([json.loads(line) for line in data.splitlines() if line.strip()]
-            if path.suffix == ".jsonl" else json.loads(data))
-    if not isinstance(rows, list) or not rows:
-        raise ValueError("빈 샘플 또는 잘못된 배열입니다.")
-    cases = []
-    for i, row in enumerate(rows, 1):
-        try:
-            citation = Citation(doc_id=row["doc_id"], page=row["page"], quote=row["evidence"])
-            q = Question(qid=f"{path.stem}-{i:03}", category="simple_fact",
-                         question=row["question"], evidence=[citation])
-            filters = row.get("filters", {})
-            label = Label(
-                evaluation_mode="standard", relevant_doc_ids=[citation.doc_id],
-                evidence_groups=[Group(group_id="G1", description="단일 근거",
-                                       evidence_indices=[0], match_type="all")],
-                filters=filters, filter_source="user" if filters else None,
-                standalone_question=None, retrieval_tags=[])
-            cases.append(_combine(q, label))
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError(f"{path.name} {i}번째 샘플 오류: {exc}") from exc
     return Dataset(cases)

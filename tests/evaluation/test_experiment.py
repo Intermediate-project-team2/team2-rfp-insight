@@ -42,7 +42,7 @@ def test_failure_review():
 
 
 @pytest.mark.parametrize("override", [[], [5], [1, 5, 1]])
-def test_sample_experiment(tmp_path, monkeypatch, override):
+def test_structure_experiment(tmp_path, monkeypatch, override, structure_path):
     monkeypatch.chdir(tmp_path)
     output = tmp_path / "results"
     monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
@@ -56,9 +56,9 @@ def test_sample_experiment(tmp_path, monkeypatch, override):
     assert config["evaluation_ks"] == expected
     assert config["document_k"] == [1, 5]
     assert config["document_candidates"] == 50
-    assert config["indexed_chunks"] == config["chunks"] == 6
+    assert config["indexed_chunks"] == config["chunks"] == 2
     assert config["dimensions"] == 2048 and not config["semantic"]
-    assert len((output / "records.jsonl").read_text().splitlines()) == 8 * len(expected)
+    assert len((output / "records.jsonl").read_text().splitlines()) == 4 * len(expected)
     with (output / "comparison.csv").open(encoding="utf-8-sig") as stream:
         summary = {int(r["k"]): r for r in csv.DictReader(stream)
                    if r["scenario"] == "full" and r["evidence_groups"] == "all"}
@@ -67,12 +67,12 @@ def test_sample_experiment(tmp_path, monkeypatch, override):
         assert float(row["evidence_recall"]) == (.5 if k == 1 else 1)
         assert float(row["document_hit_at_1"]) == .5
         assert float(row["document_hit_at_5"]) == 1
-    assert len((output / "failures.csv").read_text().splitlines()) == (3 if 1 in expected else 1)
+    assert len((output / "failures.csv").read_text().splitlines()) == (2 if 1 in expected else 1)
     with pytest.raises(SystemExit):
         main()
 
 
-def test_index_count_mismatch_stops_before_evaluation(tmp_path, monkeypatch):
+def test_index_count_mismatch_stops_before_evaluation(tmp_path, monkeypatch, structure_path):
     monkeypatch.chdir(tmp_path)
     from src.vectorstore import memory
 
@@ -80,7 +80,7 @@ def test_index_count_mismatch_stops_before_evaluation(tmp_path, monkeypatch):
     monkeypatch.setattr(memory, "build_store", lambda chunks, emb: build(chunks[:-1], emb))
     output = tmp_path / "incomplete"
     monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
-    with pytest.raises(ValueError, match="Chroma 색인 개수 불일치: 입력 6, 저장 5"):
+    with pytest.raises(ValueError, match="Chroma 색인 개수 불일치: 입력 2, 저장 1"):
         main()
     assert not output.exists()
 
@@ -91,3 +91,14 @@ def test_invalid_k_before_indexing(monkeypatch, invalid):
     with pytest.raises(SystemExit) as error:
         main()
     assert error.value.code == 2
+
+
+def test_interactive_search_uses_structure_input(structure_path, monkeypatch, capsys):
+    from src.pipelines.rfp_baseline import main as search
+
+    monkeypatch.chdir(structure_path.parent)
+    monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--structure", str(structure_path),
+                                      "--agency", "나시청"])
+    search()
+    result = capsys.readouterr().out
+    assert "200원" in result and "100원" not in result

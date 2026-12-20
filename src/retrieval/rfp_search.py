@@ -1,7 +1,7 @@
 import re
 from difflib import SequenceMatcher
 from unicodedata import normalize
-from src.pipelines.rfp_settings import TOP_K
+from src.pipelines.rfp_settings import default_top_k
 
 
 def matches(hint, value):
@@ -13,8 +13,10 @@ def matches(hint, value):
     return bool(a) and (a in b or SequenceMatcher(None, a, b).ratio() >= 0.75)
 
 
-def get_retriever(store, k=TOP_K, agency=None, title=None):
-    """4. 기본 검색에는 k만 전달한다. 필터는 선택 사항이다."""
+def get_retriever(store, k=None, agency=None, title=None):
+    """기본 검색에는 k만 전달한다. 필터는 선택 사항이다."""
+    if k is None:
+        k = default_top_k()
     if k < 1:
         raise ValueError("k는 1 이상이어야 합니다.")
     kwargs = {"k": k}
@@ -34,7 +36,7 @@ def get_retriever(store, k=TOP_K, agency=None, title=None):
 
 
 def format_context(results):
-    """5. LLM 담당자에게 전달할 출처 포함 본문."""
+    """LLM 담당자에게 전달할 출처 포함 본문."""
     parts = []
     for doc in results:
         m = doc.metadata

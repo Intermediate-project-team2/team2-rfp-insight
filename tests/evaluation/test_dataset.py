@@ -1,17 +1,16 @@
 """검색 평가 데이터 로더가 질문과 라벨을 올바르게 연결하는지 테스트한다.
 
 임시 라벨로 중복 ID, 잘못된 근거 참조, 원본 변경을 탐지하는지 확인한다.
-초기 평가 대상 선정, 정답 정보의 검색 입력 유입 방지, 기존 샘플 호환성도
+초기 평가 대상 선정과 정답 정보의 검색 입력 유입 방지도
 검증한다. 로컬 V1 라벨 파일이 있으면 실제 문항별 처리 결과도 확인한다.
 """
 
 import hashlib
 import json
-from pathlib import Path
 
 import pytest
 
-from evaluation.dataset import V1, load_legacy, load_v1
+from evaluation.dataset import V1, load_v1
 
 
 @pytest.fixture
@@ -98,14 +97,6 @@ def test_incomplete_label(tmp_path, source):
     dataset = load_v1(tmp_path)
     assert dataset.exclusions["incomplete"] == 1
     assert len(dataset.baseline) == 29
-
-
-def test_legacy():
-    cases = load_legacy(Path(__file__).resolve().parents[2] / "evaluation/rfp_cases.jsonl").cases
-    assert len(cases) == 4
-    assert len({case.qid for case in cases}) == 4
-    assert cases[0].evidence[0].quote == "1억 2천만 원"
-    assert cases[0].label.evidence_groups[0].evidence_indices == [0]
 
 
 def test_local_v1_labels():
