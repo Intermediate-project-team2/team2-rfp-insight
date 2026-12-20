@@ -1,11 +1,11 @@
 # 파이프라인 실행과 개선 이력
 
-파싱 → 파싱 검증 → 메타데이터 검증 → 청킹(기준·구조 기반) → 청킹 검증 → 임베딩 입력 전수 검증 → 이상 사례 추적 → 개선 이력 점검을 순서대로 돌리는 코드입니다. 이미 있는 실행 코드(`parsing/run_all.py`와 검증 코드, `chunking/run_chunking.py`)를 그대로 부르며 다시 구현하지 않습니다.
+파싱 → 파싱 검증 → 메타데이터 검증 → 청킹(기준·구조 기반) → 청킹 검증 → 이상 사례 추적 → 개선 이력 점검을 순서대로 돌리는 코드입니다. 이미 있는 실행 코드(`parsing/run_all.py`와 검증 코드, `chunking/run_chunking.py`)를 그대로 부르며 다시 구현하지 않습니다.
 
 | 파일 | 하는 일 |
 |---|---|
 | `run_pipeline.py` | 진입점. 단계별 입출력 경로·시작 시각·소요 시간·건수·오류 수를 `improvement/runs/`에 JSON과 표로 남기고, 실패하면 어느 단계(원인 단계)인지 알리고 멈춤 |
-| `final_validation.py` | 임베딩 입력 전수 검증(`embedding_check`, 4b단계). 청크↔레코드 id·본문 대조, 쪽(1 이상 정수)·표 ID(같은 문서)·part/n_parts·조각 묶음, 토큰 한도(tiktoken 실측, 없으면 `ESTIMATED`). 이 파일의 다른 함수는 노트북의 보조 검증용이며 API 호출·본문 출력은 없음 |
+| `final_validation.py` | 노트북의 보조 검증 모음(기준선 대조, 재현 지표 4종, 메타데이터 연결 검증 등). 파이프라인 단계는 아니며 읽기 전용, 본문 출력 없음 |
 | `trace_anomalies.py` | 청킹 검증이 남긴 결과에서 이상 사례 건수를 다시 재서 `improvement/anomaly_measures.json`, `anomaly_trace.md`를 만듦 |
 | `check_history.py` | `improvement/improvement_log.csv`의 수정 후 실측값이 지금 잰 값과 같은지 점검 |
 
@@ -15,7 +15,7 @@ python -I -X utf8 src/pipeline/run_pipeline.py --reparse [OCR 폴더]    # 원�
 python -I -X utf8 src/pipeline/run_pipeline.py --mode validate       # 저장된 결과에 스키마·표·품질·참조 검증과 청킹만(고정 건수·해시 대조 6단계 제외, 기록에는 SKIPPED)
 python -I -X utf8 src/pipeline/run_pipeline.py --mode full --ocr-lib <OCR 폴더>   # 원본 PDF·HWP부터 전부 다시 만듦(6단계 제외, 원본 전후 해시 확인, 수십 분~1시간)
 python -I -X utf8 src/pipeline/run_pipeline.py --rebuild-metadata      # 메타데이터를 파싱 결과에서 다시 만든 뒤 검증
-python -I -X utf8 src/pipeline/run_pipeline.py --skip-chunking         # 청킹과 청킹에 기대는 단계(4b·5·6)는 SKIPPED 로 기록하고 건너뜀
+python -I -X utf8 src/pipeline/run_pipeline.py --skip-chunking         # 청킹과 청킹에 기대는 단계(5·6)는 SKIPPED 로 기록하고 건너뜀
 python -I -X utf8 src/pipeline/run_pipeline.py --root <데이터 폴더>     # 코드 폴더와 데이터 폴더가 다를 때
 ```
 

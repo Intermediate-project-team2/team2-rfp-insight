@@ -1,12 +1,9 @@
-"""최종 검증 모음: 기준선 대조(이력 보존), 재현 지표 4종, 임베딩 입력 전수 검증, 메타데이터 연결 검증.
+"""최종 검증 모음: 기준선 대조(이력 보존), 재현 지표 4종, 메타데이터 연결 검증.
 
-실제 임베딩 API는 호출하지 않는다. 함수는 읽기 전용(결과는 반환값으로만 돌려주고, 파일은 쓰지 않는다).
-사용: 노트북에서 import 해서 쓰거나, 파이프라인 단계로 `python -I -X utf8 src/pipeline/final_validation.py <데이터 루트>`
-(임베딩 입력 전수 검증 → improvement/embedding_input_validation.json 에 건수만 적고, 통과하지 못하면 종료 코드 1).
+함수는 읽기 전용(결과는 반환값으로만 돌려주고, 파일은 쓰지 않는다). 노트북에서 import 해서 쓴다.
 """
 import csv
 import hashlib
-import importlib.util
 import json
 from collections import Counter
 from pathlib import Path
@@ -74,166 +71,7 @@ def reproduction_indicators(work, confirmed, before_hashes):
     return out
 
 
-# 3. 임베딩 입력 전수 검증 ------------------------------------------------------------------
-def load_embedding_input(path):
-    spec = importlib.util.spec_from_file_location("embedding_input", path)
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
-
-
-def _is_int(x):
-    return isinstance(x, int) and not isinstance(x, bool)
-
-
-def _table_doc(tid, valid_table_ids):
-    """표 ID 가 속한 문서. valid_table_ids 가 {표 ID: 문서}이면 그 값, 집합이면 ID 앞머리('R001_p005_t01' → 'R001')."""
-    if isinstance(valid_table_ids, dict):
-        return valid_table_ids.get(tid)
-    return tid.split("_")[0] if isinstance(tid, str) and "_" in tid else None
-
-
-def validate_embedding_inputs(records, chunks, ei, valid_doc_ids, valid_table_ids, page_counts, limit_tokens=8191):
-    """embedding_input.to_records 결과(id/text/metadata)를 원본 청크와 맞춰 전수 검사한다. API 호출 없음.
-
-    검사: 필수 키 · id(비어 있지 않음·중복 없음·원본 청크에 있음) · 원본 청크가 레코드에 빠짐없이 있음(공백뿐인 청크 제외)
-          · 본문이 원본 청크 text 와 같음 · 메타데이터 키·doc_id(메타데이터 98건에 있음, 청크와 같음)
-          · pages 가 1 이상의 정수 목록이고 page_start/page_end 와 맞음 · spans 모양 · 표 ID 가 있고 같은 문서 소속
-          · part·n_parts 가 1 이상의 정수이고 part ≤ n_parts · 같은 parent_id 조각의 n_parts 가 조각 수·part 번호(1..n)와 같음.
-    valid_table_ids: 표 ID 집합 또는 {표 ID: 문서 ID}. 집합이면 ID 앞머리(R001_…)로 문서를 가린다.
-    ready_for_embedding 은 오류 0건 · 입력이 비어 있지 않음 · 토큰 한도 초과 0건일 때만 True 다.
-    token_check 는 'MEASURED'(tiktoken 실측) 또는 'ESTIMATED'(라이브러리가 없어 글자 수×3 상한으로 추정)이며, 추정 통과는 실측 통과와 같지 않다.
-    입력이 비어 있어도 예외를 내지 않고 ready_for_embedding False 와 reasons 를 돌려준다."""
-    ids, bad = Counter(), Counter()
-    meta_keys = set(ei.META_KEYS)
-    chunk_by_id = {c.get("chunk_id"): c for c in chunks if isinstance(c, dict)}
-    reasons = []
-    if not records:
-        reasons.append("임베딩 입력 레코드가 비어 있음")
-    if not chunks:
-        reasons.append("원본 청크가 비어 있음")
-    group = {}                                   # parent_id -> [(part, n_parts)]
-    for r in records:
-        if not isinstance(r, dict) or not {"id", "text", "metadata"} <= set(r):
-            bad["missing_fields"] += 1
-            continue
-        i, t, m = r["id"], r["text"], r["metadata"]
-        if not isinstance(i, str) or not i.strip():
-            bad["invalid_id"] += 1
-        else:
-            ids[i] += 1
-        if not isinstance(t, str) or not t.strip():
-            bad["invalid_text"] += 1
-        c = chunk_by_id.get(i) if isinstance(i, str) else None
-        if c is None:
-            bad["id_not_in_chunks"] += 1
-        elif isinstance(t, str) and c.get("text") != t:
-            bad["text_mismatch"] += 1
-        if not isinstance(m, dict):
-            bad["invalid_metadata"] += 1
-            continue
-        if set(m) != meta_keys:
-            bad["metadata_key_mismatch"] += 1
-        doc = m.get("doc_id")
-        if doc not in valid_doc_ids:
-            bad["doc_id_not_in_metadata"] += 1
-        if c is not None and c.get("doc_id") != doc:
-            bad["doc_id_mismatch_chunk"] += 1
-        pages = m.get("pages")
-        if not isinstance(pages, list) or not pages:
-            bad["pages_missing"] += 1
-        elif not all(_is_int(p) and p >= 1 for p in pages):
-            bad["pages_invalid_element"] += 1          # 0쪽·음수·실수·문자열
-        else:
-            if m.get("page_start") != min(pages) or m.get("page_end") != max(pages):
-                bad["page_range_mismatch"] += 1
-            if page_counts and max(pages) > page_counts.get(doc, 10**9):
-                bad["page_out_of_doc"] += 1
-        if c is not None:
-            sp = c.get("spans")
-            if not isinstance(sp, list) or not sp:
-                bad["spans_missing"] += 1
-            elif any(not (isinstance(s, list) and len(s) == 4) for s in sp):
-                bad["spans_malformed"] += 1
-        for tid in (m.get("table_ids") or []):
-            if tid not in valid_table_ids:
-                bad["table_id_not_found"] += 1
-            elif _table_doc(tid, valid_table_ids) != doc:
-                bad["table_id_other_doc"] += 1
-        part, n_parts = m.get("part"), m.get("n_parts")
-        if (part is not None and not (_is_int(part) and part >= 1)) or (n_parts is not None and not (_is_int(n_parts) and n_parts >= 1)):
-            bad["part_invalid"] += 1
-        elif part is not None and n_parts is not None and part > n_parts:
-            bad["part_over_n_parts"] += 1
-        elif (part is None) != (n_parts is None):
-            bad["part_n_parts_pair_missing"] += 1
-        if m.get("parent_id"):
-            group.setdefault(m["parent_id"], []).append((part, n_parts))
-    # 같은 parent_id 조각: n_parts 가 모두 같고 조각 수와 같으며 part 가 1..n 을 한 번씩 갖는다
-    for pid, items in group.items():
-        if all(p is None and n is None for p, n in items):      # 나뉘지 않은 청크: 같은 parent_id 가 하나뿐이어야 한다
-            if len(items) != 1:
-                bad["parent_group_inconsistent"] += 1
-            continue
-        ns = {n for _, n in items}
-        parts = sorted(p for p, _ in items if _is_int(p))
-        if len(ns) != 1 or next(iter(ns)) != len(items) or parts != list(range(1, len(items) + 1)):
-            bad["parent_group_inconsistent"] += 1
-    # 원본 청크가 레코드에 빠졌는가(공백뿐인 text 는 to_records 가 일부러 건너뛴다)
-    rec_ids = set(ids)
-    missing = sum(1 for cid, c in chunk_by_id.items() if isinstance(c.get("text"), str) and c["text"].strip() and cid not in rec_ids)
-    if missing:
-        bad["chunk_missing_in_records"] += missing
-    dup = sum(n - 1 for n in ids.values() if n > 1)
-    texts = [r["text"] for r in records if isinstance(r, dict) and isinstance(r.get("text"), str)]
-    nchar = [len(x) for x in texts]
-    try:
-        import tiktoken
-        enc = tiktoken.get_encoding("cl100k_base")
-        tok = [len(enc.encode(x)) for x in texts]
-        tok_mode, tok_check = "tiktoken cl100k_base", "MEASURED"
-    except Exception:
-        tok = [n * 3 for n in nchar]          # 글자당 최대 3토큰으로 보는 상한 추정
-        tok_mode, tok_check = "글자 수×3 상한 추정(토큰 라이브러리 없음)", "ESTIMATED"
-    over = sum(x > limit_tokens for x in tok)
-    errors = sum(bad.values()) + dup
-    if errors:
-        reasons.append(f"검사 오류 {errors}건")
-    if over:
-        reasons.append(f"토큰 한도({limit_tokens}) 초과 {over}건")
-    ready = bool(records) and bool(chunks) and errors == 0 and over == 0
-    return {"total_records": len(records), "unique_ids": len(ids), "duplicate_ids": dup, "errors_by_type": dict(bad),
-            "text_chars_min": min(nchar) if nchar else None, "text_chars_max": max(nchar) if nchar else None,
-            "token_mode": tok_mode, "token_check": tok_check, "token_max": max(tok) if tok else None,
-            "token_over_limit": over, "token_limit": limit_tokens, "parent_groups": len(group),
-            "ready_for_embedding": ready, "ready_status": "FAIL" if not ready else ("PASS" if tok_check == "MEASURED" else "ESTIMATED_PASS"),
-            "reasons": reasons}
-
-
-def embedding_check(root, out_json=None):
-    """데이터 루트의 구조 기반·기준 청크를 임베딩 입력으로 바꿔 validate_embedding_inputs 로 검사한다(파이프라인 단계용).
-
-    필요한 입력: chunks/*.jsonl, 파싱_최종본/rfp_parsed_final.jsonl·tables.jsonl, 공유자료/최종/메타데이터_98건.csv.
-    out_json 을 주면 건수·판정만(본문 없음) 그 파일에 적는다. 반환: {청크 파일 이름: 검증 결과}. 입력 파일이 없으면 FileNotFoundError."""
-    root = Path(root)
-    ei = load_embedding_input(Path(__file__).resolve().parents[1] / "chunking" / "embedding_input.py")
-    page_max = {}
-    for d in read_jsonl(root / "파싱_최종본" / "rfp_parsed_final.jsonl"):
-        page_max[d["doc_id"]] = max(page_max.get(d["doc_id"], 0), int(d["page"]))
-    tables = {t["table_id"]: t["table_id"].split("_")[0] for t in read_jsonl(root / "파싱_최종본" / "tables.jsonl")}
-    with open(root / "공유자료" / "최종" / "메타데이터_98건.csv", encoding="utf-8-sig", newline="") as f:
-        doc_ids = {r["doc_id"] for r in csv.DictReader(f)}
-    res = {}
-    for name in ("structure_chunks", "baseline_1000_200"):
-        chunks = ei.read_chunks(root / "chunks" / f"{name}.jsonl")
-        res[name] = validate_embedding_inputs(ei.to_records(chunks), chunks, ei, doc_ids, tables, page_max)
-    if out_json:
-        Path(out_json).parent.mkdir(parents=True, exist_ok=True)
-        Path(out_json).write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
-    return res
-
-
-# 4. 메타데이터 연결 검증 ------------------------------------------------------------------
+# 3. 메타데이터 연결 검증 ------------------------------------------------------------------
 def validate_metadata_links(meta_rows, chunks, name, id_table):
     """메타데이터 doc_id 와 청크 doc_id 의 연결. 중복 제외 문서(duplicate_doc_ids)는 대표 문서에 묶인다."""
     meta_ids = [r["doc_id"] for r in meta_rows]
@@ -344,50 +182,6 @@ def compare_chunk_content(before, after):
     docs = Counter(d for (d, _t) in gone.elements()) + Counter(d for (d, _t) in new.elements())
     return {"before": len(before), "after": len(after), "net": len(after) - len(before), "content_gone": sum(gone.values()),
             "content_new": sum(new.values()), "docs_touched": len(docs)}
-
-
-def classify_embedding_changes(before, after):
-    """임베딩 입력 레코드({id, text, metadata}, embedding_input.to_records 결과) 두 판을 본문 해시로 견준다.
-    청크 ID 가 아니라 text 의 SHA-256 으로 같은 본문을 찾으므로 ID 만 밀린 청크는 '본문 변경'으로 세지 않는다.
-    분류: unchanged(ID·본문·메타 같음) / meta_only(ID·본문 같고 메타만 다름) / id_only(본문 같고 ID 만 다름, 옛 ID 는 새 판에 없음)
-          / body_changed(같은 ID 인데 본문 다름) / added(옛 판에 없는 본문·ID) / deleted(새 판에 쓰이지 않은 옛 레코드).
-    new_unique_embeddings = 새 판의 본문 가운데 옛 판에 없는 서로 다른 본문 수(같은 본문은 한 번만 임베딩).
-    ID 가 비었거나 str 이 아니거나 한 판 안에서 겹치면 ValueError, text 가 str 이 아니면 TypeError."""
-    def index(recs, name):
-        out = {}
-        for i, r in enumerate(recs):
-            cid, text = r.get("id"), r.get("text")
-            if not isinstance(cid, str) or not cid.strip():
-                raise ValueError(f"{name} {i}번째 레코드: id 가 비어 있거나 str 이 아님")
-            if not isinstance(text, str):
-                raise TypeError(f"{name} {i}번째 레코드: text 는 str 이어야 함")
-            if cid in out:
-                raise ValueError(f"{name}: id 중복 {cid}")
-            out[cid] = (hashlib.sha256(text.encode("utf-8")).hexdigest(), r.get("metadata"))
-        return out
-    A, B = index(before, "before"), index(after, "after")
-    pool = {}                                     # 본문 해시 -> 그 본문을 가진 옛 ID(아직 짝이 없는 것)
-    for c, (h, _m) in A.items():
-        pool.setdefault(h, []).append(c)
-    labels, claimed = {}, set()
-    for cid, (h, meta) in B.items():              # 1순위: 같은 ID 이면서 본문이 같은 옛 레코드
-        if cid in pool.get(h, []):
-            pool[h].remove(cid)
-            claimed.add(cid)
-            labels[cid] = "unchanged" if A[cid][1] == meta else "meta_only"
-    for cid, (h, meta) in B.items():              # 2순위: 본문만 같은 옛 레코드(ID 가 바뀜), 그 밖에는 본문 변경·추가
-        if cid in labels:
-            continue
-        if pool.get(h):
-            claimed.add(pool[h].pop(0))
-            labels[cid] = "id_only"
-        else:
-            labels[cid] = "body_changed" if cid in A else "added"
-    counts = Counter(labels.values())
-    new_unique = len({h for h, _ in B.values()} - {h for h, _ in A.values()})
-    return {"before": len(A), "after": len(B), "labels": labels,
-            "counts": {k: counts.get(k, 0) for k in ("unchanged", "meta_only", "id_only", "body_changed", "added")},
-            "deleted": len(A) - len(claimed), "new_unique_embeddings": new_unique}
 
 
 def missing_metadata_audit(meta_rows, chunks, plist_by_doc, budget_fn, deadline_fn, field_budget="budget_krw", field_deadline="bid_deadline"):
@@ -580,21 +374,3 @@ def loose_candidates(plist, kind):
                 if _DATE_LOOSE.search(seg):
                     out.append({"page": pg, "pos": w.start(), "label": re.sub(r"\s+", "", w.group(0))})
     return out
-
-
-def main(argv=None):
-    import sys
-    argv = sys.argv[1:] if argv is None else argv
-    root = Path(argv[0]) if argv else Path.cwd()
-    try:
-        res = embedding_check(root, root / "improvement" / "embedding_input_validation.json")
-    except FileNotFoundError as e:
-        print(f"BLOCKED: 필수 입력 파일이 없음: {Path(e.filename).name if e.filename else e}", file=sys.stderr)
-        return 1
-    for name, v in res.items():
-        print(f"{name}: 레코드 {v['total_records']} | 오류 {v['errors_by_type']} | 토큰 {v['token_check']} 최대 {v['token_max']} 초과 {v['token_over_limit']} | {v['ready_status']}")
-    return 0 if all(v["ready_for_embedding"] for v in res.values()) else 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

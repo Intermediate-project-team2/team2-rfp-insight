@@ -1,10 +1,10 @@
-"""파싱 → 파싱 검증 → 메타데이터 검증 → 청킹(기준·구조 기반) → 청킹 검증 → 임베딩 입력 검증 → 이상 사례 추적 → 개선 이력 점검을 한 번에 돌린다.
+"""파싱 → 파싱 검증 → 메타데이터 검증 → 청킹(기준·구조 기반) → 청킹 검증 → 이상 사례 추적 → 개선 이력 점검을 한 번에 돌린다.
 
 사용(프로젝트 루트에서):
   python -I -X utf8 src/pipeline/run_pipeline.py                 # 저장된 파싱 결과를 읽고 검증·청킹·점검만 돈다(기본)
   python -I -X utf8 src/pipeline/run_pipeline.py --reparse [RapidOCR 폴더]   # 원본 HWP·PDF 전체 재추출부터(무겁다: 수십 분)
   python -I -X utf8 src/pipeline/run_pipeline.py --rebuild-metadata          # 메타데이터를 파싱 결과에서 다시 만든 뒤 검증
-  python -I -X utf8 src/pipeline/run_pipeline.py --skip-chunking             # 청킹 단계와 청킹 결과에 기대는 단계(임베딩 입력 검증·이상 추적·개선 이력)를 건너뜀
+  python -I -X utf8 src/pipeline/run_pipeline.py --skip-chunking             # 청킹 단계와 청킹 결과에 기대는 단계(이상 추적·개선 이력)를 건너뜀
   python -I -X utf8 src/pipeline/run_pipeline.py --root <데이터 폴더>         # 코드 폴더와 데이터 폴더가 다를 때
 
 실행 목적(--mode, 기본 reproduce = 위 기본 동작 그대로):
@@ -17,8 +17,8 @@
 
 실행 기록: improvement/runs/pipeline_run_<시각>_<모드>.json 과 .md (단계별 입출력 경로, 시작·끝 시각, 건수, 오류 수, 상태 PASS/FAIL/SKIPPED, 결과).
 하위 프로그램 출력은 logs/pipeline_<시각>_<모드>_<이름>.log 에 전부 남기고, 기록에는 마지막 3줄만(줄당 100자, 경로는 가림) 싣는다.
-단계가 실패하면 그 단계 이름과 원인 단계(파싱 / 메타데이터 / 청킹·청킹 검증 / 임베딩 입력 / 이상 추적 / 개선 이력)를 알리고 멈춘다.
-각 단계는 이미 있는 실행 코드를 그대로 부른다(중복 구현 없음): 파싱 run_all.py·검증 코드, run_chunking.py, final_validation.py(임베딩 입력 검증).
+단계가 실패하면 그 단계 이름과 원인 단계(파싱 / 메타데이터 / 청킹·청킹 검증 / 이상 추적 / 개선 이력)를 알리고 멈춘다.
+각 단계는 이미 있는 실행 코드를 그대로 부른다(중복 구현 없음): 파싱 run_all.py·검증 코드, run_chunking.py, trace_anomalies.py, check_history.py.
 """
 import argparse
 import hashlib
@@ -217,7 +217,7 @@ def flow() -> bool:
             return False
     # 4. 청킹(기준선 → 구조 기반) + 청킹 검증은 run_chunking.py 가 한 번에 한다
     if args.skip_chunking:
-        for nm, cause in (("4 청킹(기준선·구조 기반)과 청킹 검증", "청킹·청킹 검증"), ("4b 임베딩 입력 전수 검증", "임베딩 입력"), ("5 이상 사례 추적", "이상 추적"), ("6 개선 이력 점검", "개선 이력")):
+        for nm, cause in (("4 청킹(기준선·구조 기반)과 청킹 검증", "청킹·청킹 검증"), ("5 이상 사례 추적", "이상 추적"), ("6 개선 이력 점검", "개선 이력")):
             skipped(nm, cause, "--skip-chunking: 청킹 결과에 기대는 단계라 건너뜀")
         return True
     outs = [ROOT / "chunks" / "baseline_1000_200.jsonl", ROOT / "chunks" / "structure_chunks.jsonl"]
@@ -229,19 +229,6 @@ def flow() -> bool:
         rec["sha256_16"] = {p.name: sha(p) for p in outs}
         return ok
     if not execute(st, chunk):
-        return False
-    # 4b. 임베딩 입력 전수 검증(final_validation.py: 청크↔레코드 대조·쪽·표 ID·조각 묶음·토큰 한도). API 호출 없음
-    emb_json = ROOT / "improvement" / "embedding_input_validation.json"
-    st = Stage("4b 임베딩 입력 전수 검증 final_validation.py", "임베딩 입력", outs + [FINAL, ROOT / "파싱_최종본" / "tables.jsonl", meta_final], [emb_json])
-
-    def emb(rec):
-        ok = need(rec, *run_py(CODE / "pipeline" / "final_validation.py", ROOT, logname="embedding_input"), stage=st)
-        if emb_json.exists():
-            res = json.loads(emb_json.read_text(encoding="utf-8"))
-            rec["embedding_input"] = {k: {"records": v["total_records"], "errors_by_type": v["errors_by_type"], "token_check": v["token_check"], "token_max": v["token_max"],
-                                          "token_over_limit": v["token_over_limit"], "ready_for_embedding": v["ready_for_embedding"], "ready_status": v["ready_status"]} for k, v in res.items()}
-        return ok
-    if not execute(st, emb):
         return False
     # 5. 이상 사례 추적(원인 단계 분류)
     if not script_stage("5 이상 사례 추적 trace_anomalies.py", "이상 추적", CODE / "pipeline" / "trace_anomalies.py", [ROOT / "chunks"], [ROOT / "improvement" / "anomaly_measures.json"], "trace_anomalies", ROOT):

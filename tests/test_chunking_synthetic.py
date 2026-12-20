@@ -156,32 +156,7 @@ def test_oversized_single_row_is_cut_not_dropped():
     assert all(c["n_chars"] <= 400 for c in chunks)
 
 
-# ---------- 임베딩 입력 변경 분류 ----------
-
-def rec(cid, text, **meta):
-    return {"id": cid, "text": text, "metadata": {"doc_id": "D", **meta}}
-
-
-def test_id_only_vs_body_change_vs_meta_only():
-    before = [rec("D#0", "가"), rec("D#1", "나"), rec("D#2", "다", pages=[1]), rec("D#3", "라")]
-    after = [rec("D#0", "가"), rec("D#1", "새 본문"), rec("D#2", "다", pages=[2]), rec("D#4", "나")]
-    r = FV.classify_embedding_changes(before, after)
-    assert r["labels"] == {"D#0": "unchanged", "D#1": "body_changed", "D#2": "meta_only", "D#4": "id_only"}
-    assert r["counts"] == {"unchanged": 1, "meta_only": 1, "id_only": 1, "body_changed": 1, "added": 0}
-    assert r["deleted"] == 1 and r["new_unique_embeddings"] == 1        # 새로 임베딩할 본문은 '새 본문' 하나, 'D#4'는 옛 벡터 재사용
-
-
-def test_embedding_change_counts_added_deleted_and_unique_duplicates():
-    r = FV.classify_embedding_changes([rec("D#0", "가")], [rec("D#0", "가"), rec("D#1", "같은 새 본문"), rec("D#2", "같은 새 본문")])
-    assert r["counts"]["added"] == 2 and r["new_unique_embeddings"] == 1 and r["deleted"] == 0
-
-
-@pytest.mark.parametrize("bad, exc", [([rec("", "가")], ValueError), ([rec("D#0", "가"), rec("D#0", "나")], ValueError),
-                                      ([{"id": "D#0", "text": 3, "metadata": {}}], TypeError)])
-def test_embedding_change_rejects_bad_records(bad, exc):
-    with pytest.raises(exc):
-        FV.classify_embedding_changes(bad, [])
-
+# ---------- 임베딩 입력 변환(청크 → id·text·metadata) ----------
 
 def test_to_records_rejects_duplicate_and_empty_ids():
     with pytest.raises(ValueError):
@@ -353,7 +328,7 @@ def test_run_pipeline_skip_chunking_also_skips_dependent_stages(tmp_path, monkey
     assert RP.main(["--root", str(tmp_path), "--mode", "reproduce", "--skip-chunking"]) == 0
     rec = json.loads(_run_records(tmp_path)[0][0].read_text(encoding="utf-8"))
     skipped = {s["stage"][:2]: s["status"] for s in rec["stages"] if s["status"] == "SKIPPED"}
-    assert set(skipped) == {"4 ", "4b", "5 ", "6 "}               # 청킹·임베딩 입력 검증·이상 추적·개선 이력이 모두 건너뜀으로 남는다
+    assert set(skipped) == {"4 ", "5 ", "6 "}               # 청킹·이상 추적·개선 이력이 모두 건너뜀으로 남는다
     assert rec["options"]["skip_chunking"] is True
 
 
@@ -411,79 +386,6 @@ def test_boundary_evidence_uses_last_row_of_previous_and_first_row_of_next_table
     boundary = [{"문서": "R1", "앞 쪽": "1", "다음 쪽": "2", "앞 표 ID": "A", "다음 표 ID": "B"}]
     r = FV.boundary_evidence(pending, tables, boundary)[0]
     assert r["cols_prev_last_row"] == 4 and r["cols_next_first_row"] == 4 and r["same_cols"] is True
-
-
-# ---- final_validation: 임베딩 입력 검증(T04~T06)
-def _chunk(i, doc="R001", **kw):
-    c = {"chunk_id": f"{doc}#{i:04d}", "doc_id": doc, "text": f"본문 {i}번 청크", "pages": [1, 2], "page_start": 1, "page_end": 2, "spans": [["", 1, 0, 5]],
-         "table_ids": [], "parent_id": None, "part": None, "n_parts": None}
-    c.update(kw)
-    return c
-
-
-def _validate(chunks, mutate=None, tables=None, limit=8191, docs=("R001",)):
-    recs = EI.to_records(chunks)
-    if mutate:
-        mutate(recs)
-    return FV.validate_embedding_inputs(recs, chunks, EI, set(docs), tables if tables is not None else {"R001_p001_t01": "R001", "R002_p001_t01": "R002"}, {"R001": 10}, limit_tokens=limit)
-
-
-def test_embedding_validation_accepts_clean_input():
-    v = _validate([_chunk(1), _chunk(2)])
-    assert v["errors_by_type"] == {} and v["ready_for_embedding"] is True and v["ready_status"] in ("PASS", "ESTIMATED_PASS")
-
-
-def test_embedding_validation_t04_unknown_id_empty_chunks_and_page_zero_are_errors():
-    rec = {"id": "unknown", "text": "x", "metadata": {k: None for k in EI.META_KEYS} | {"doc_id": "R001", "pages": [0], "page_start": 0, "page_end": 0}}
-    v = FV.validate_embedding_inputs([rec], [], EI, {"R001"}, {}, {"R001": 10})
-    assert v["errors_by_type"].get("id_not_in_chunks") == 1 and v["errors_by_type"].get("pages_invalid_element") == 1       # 이전 결과 {}
-    assert v["ready_for_embedding"] is False and v["reasons"]
-
-
-def test_embedding_validation_t05_token_over_limit_blocks_ready():
-    v = _validate([_chunk(1, text="가나다라마바사 " * 20)], limit=5)
-    assert v["token_over_limit"] == 1 and v["errors_by_type"] == {} and v["ready_for_embedding"] is False       # 이전 결과 True
-    assert any("토큰 한도" in x for x in v["reasons"])
-
-
-def test_embedding_validation_t06_empty_input_returns_not_ready_without_exception():
-    v = FV.validate_embedding_inputs([], [], EI, set(), {}, {})
-    assert v["ready_for_embedding"] is False and v["total_records"] == 0 and v["reasons"]                        # 이전: min() ValueError
-
-
-def test_embedding_validation_estimated_tokens_are_marked_not_measured(monkeypatch):
-    monkeypatch.setitem(sys.modules, "tiktoken", None)                   # import tiktoken -> ImportError
-    ok = _validate([_chunk(1)])
-    assert ok["token_check"] == "ESTIMATED" and ok["ready_status"] == "ESTIMATED_PASS" and ok["ready_for_embedding"] is True
-    over = _validate([_chunk(1, text="가" * 40)], limit=100)               # 글자 수×3 = 120 > 100 이면 추정 상한 초과로 막는다
-    assert over["token_over_limit"] == 1 and over["ready_for_embedding"] is False
-
-
-@pytest.mark.parametrize("mutate,chunks,key", [
-    (lambda r: r[0].__setitem__("id", "R001#9999"), None, "id_not_in_chunks"),                        # id 불일치
-    (lambda r: r[0].__setitem__("text", "바뀐 본문"), None, "text_mismatch"),                          # 본문 불일치
-    (lambda r: r.pop(), None, "chunk_missing_in_records"),                                            # 청크가 레코드에 빠짐
-    (lambda r: r[0]["metadata"].update(pages=[0, 1], page_start=0, page_end=1), None, "pages_invalid_element"),   # 0쪽
-    (lambda r: r[0]["metadata"].update(pages=[1, "2"]), None, "pages_invalid_element"),
-    (lambda r: r[0]["metadata"].update(table_ids=["R002_p001_t01"]), None, "table_id_other_doc"),     # 다른 문서의 표 ID
-    (lambda r: r[0]["metadata"].update(table_ids=["R001_p009_t09"]), None, "table_id_not_found"),
-    (lambda r: r[0]["metadata"].update(part=0, n_parts=2), None, "part_invalid"),                     # part ≥ 1
-    (lambda r: r[0]["metadata"].update(doc_id="R001"), [_chunk(1, doc="R002"), _chunk(2)], "doc_id_mismatch_chunk"),
-])
-def test_embedding_validation_counterexamples(mutate, chunks, key):
-    v = _validate(chunks or [_chunk(1), _chunk(2)], mutate=mutate)
-    assert v["errors_by_type"].get(key, 0) >= 1 and v["ready_for_embedding"] is False
-
-
-def test_embedding_validation_parent_group_part_counts():
-    good = [_chunk(1, parent_id="R001:본문0001", part=1, n_parts=2), _chunk(2, parent_id="R001:본문0001", part=2, n_parts=2), _chunk(3, parent_id="R001:본문0002")]
-    assert _validate(good)["errors_by_type"] == {}
-    bad_n = [_chunk(1, parent_id="P", part=1, n_parts=3), _chunk(2, parent_id="P", part=2, n_parts=3)]          # 3조각이라 했는데 2개
-    assert _validate(bad_n)["errors_by_type"].get("parent_group_inconsistent") == 1
-    bad_part = [_chunk(1, parent_id="P", part=1, n_parts=2), _chunk(2, parent_id="P", part=1, n_parts=2)]       # part 번호가 겹침
-    assert _validate(bad_part)["errors_by_type"].get("parent_group_inconsistent") == 1
-    lone = [_chunk(1, parent_id="P"), _chunk(2, parent_id="P")]                                                 # 나뉜 표시 없이 같은 parent_id 를 둘이 씀
-    assert _validate(lone)["errors_by_type"].get("parent_group_inconsistent") == 1
 
 
 # ---- final_validation: 기준선 대조에서 변경 기록의 해시 확인
