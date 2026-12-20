@@ -10,3 +10,7 @@ metadata_similarity_threshold = 0.75
 
 [embedding]
 model = "text-embedding-3-small"
+
+[vectorstore]
+# 모델과 청크 파일에 따라 고유한 접미사가 붙는다.
+collection_name = "rfp-structure-v2"

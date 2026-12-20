@@ -32,11 +32,16 @@ class EmbeddingConfig(_FileSection):
     model: str = Field(pattern=r"\S")
 
 
+class VectorStoreConfig(_FileSection):
+    collection_name: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$")
+
+
 class FileConfig(_FileSection):
     """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 모든 key가 필수다."""
 
     retrieval: RetrievalConfig
     embedding: EmbeddingConfig
+    vectorstore: VectorStoreConfig
 
 
 @dataclass(frozen=True)
@@ -46,6 +51,9 @@ class Settings:
     config_file: Path
     retrieval: RetrievalConfig
     embedding: EmbeddingConfig
+    vectorstore: VectorStoreConfig
+    chroma_host: str | None
+    chroma_port: int
     # 서버를 켤 때만 필요하다. password가 들어 있으므로 repr에서 숨긴다.
     database_url: str | None = field(default=None, repr=False)
     # session cookie의 서명 key. 서버를 켤 때만 필요하다.
@@ -114,6 +122,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
         # Compose에서 빈 값으로 전달할 수 있다. OpenAI 사용 시에만 키를 검사한다.
         return (os.environ.get(name) or values.get(name) or "").strip() or None
 
+    port = read("RFP_CHROMA_PORT", "8000")
+    if not port.isascii() or not port.isdigit() or len(port) > 5 or not 1 <= int(port) <= 65535:
+        raise ConfigurationError("RFP_CHROMA_PORT는 1~65535 사이의 정수여야 합니다.")
     database_url = read_optional("RFP_DATABASE_URL")
     session_secret = read_optional("RFP_SESSION_SECRET")
     return Settings(
@@ -122,6 +133,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
         config_file=config_file,
         retrieval=file_config.retrieval,
         embedding=file_config.embedding,
+        vectorstore=file_config.vectorstore,
+        chroma_host=read_optional("RFP_CHROMA_HOST"),
+        chroma_port=int(port),
         database_url=database_url,
         session_secret=session_secret,
         openai_api_key=read_or_none("OPENAI_API_KEY"),
