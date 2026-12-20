@@ -33,6 +33,7 @@ def test_env_file_selects_config_file(tmp_path):
     config_file = config_file_with(tmp_path,
         '[retrieval]\ntop_k = 8\nmetadata_similarity_threshold = 0.8\n'
         '[embedding]\nmodel = "test-model"\n'
+        '[vectorstore]\ncollection_name = "rfp-test"\n'
     )
     settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
     assert settings.config_file == config_file
@@ -45,6 +46,7 @@ def test_environment_variable_overrides_env_file_selection(tmp_path, monkeypatch
     selected = config_file_with(tmp_path,
         '[retrieval]\ntop_k = 2\nmetadata_similarity_threshold = 0.8\n'
         '[embedding]\nmodel = "test-model"\n'
+        '[vectorstore]\ncollection_name = "rfp-test"\n'
     )
     monkeypatch.setenv("RFP_CONFIG_FILE", str(selected))
     settings = load_settings(env_file_with(tmp_path, "RFP_CONFIG_FILE=configs/baseline.toml\n"))
@@ -87,6 +89,7 @@ def test_invalid_metadata_threshold(tmp_path, threshold):
     path = config_file_with(tmp_path, (
         f'[retrieval]\ntop_k = 4\nmetadata_similarity_threshold = {threshold}\n'
         '[embedding]\nmodel = "test-model"\n'
+        '[vectorstore]\ncollection_name = "rfp-test"\n'
     ))
     with pytest.raises(ConfigurationError, match="retrieval.metadata_similarity_threshold"):
         load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={path}\n"))
@@ -100,3 +103,16 @@ def test_embedding_model_required(tmp_path, model):
     ))
     with pytest.raises(ConfigurationError, match="embedding.model"):
         load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={path}\n"))
+
+
+def test_chroma_settings(tmp_path, monkeypatch):
+    env = env_file_with(tmp_path, "RFP_CHROMA_HOST=chroma\nRFP_CHROMA_PORT=8100\n")
+    monkeypatch.delenv("RFP_CHROMA_HOST", raising=False)
+    monkeypatch.delenv("RFP_CHROMA_PORT", raising=False)
+    settings = load_settings(env)
+    assert (settings.chroma_host, settings.chroma_port) == ("chroma", 8100)
+    assert settings.vectorstore.collection_name == "rfp-structure-v2"
+    for invalid in ("0", "65536", "x"):
+        monkeypatch.setenv("RFP_CHROMA_PORT", invalid)
+        with pytest.raises(ConfigurationError, match="RFP_CHROMA_PORT"):
+            load_settings(env)

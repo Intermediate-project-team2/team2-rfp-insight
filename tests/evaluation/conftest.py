@@ -59,6 +59,7 @@ def structure_path(tmp_path, monkeypatch, v1_dir):
     config_path.write_text(
         '[retrieval]\ntop_k = 9\nmetadata_similarity_threshold = 0.8\n'
         '[embedding]\nmodel = "test-model"\n'
+        '[vectorstore]\ncollection_name = "rfp-test"\n'
     )
     monkeypatch.setenv("RFP_CONFIG_FILE", "configs/experiment.toml")
     monkeypatch.setenv("RFP_DATA_DIR", "inputs")

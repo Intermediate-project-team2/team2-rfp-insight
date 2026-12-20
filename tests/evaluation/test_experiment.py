@@ -38,8 +38,20 @@ def test_failure_review():
     assert classify(dict(row, missing_groups=[])) is None
 
 
+@pytest.fixture
+def indexed(structure_path, tmp_path, monkeypatch):
+    import chromadb
+    from src.pipelines import rfp_index
+
+    monkeypatch.setattr(rfp_index.chroma, "create_client",
+                        lambda *_: chromadb.PersistentClient(path=str(tmp_path / "chroma")))
+    monkeypatch.setattr(sys, "argv", ["rfp_index"])
+    rfp_index.main()
+    return structure_path
+
+
 @pytest.mark.parametrize("override", [[], [5], [1, 5, 1]])
-def test_structure_experiment(tmp_path, monkeypatch, override, structure_path):
+def test_structure_experiment(tmp_path, monkeypatch, override, indexed):
     monkeypatch.chdir(tmp_path)
     output = tmp_path / "results"
     monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
@@ -69,16 +81,17 @@ def test_structure_experiment(tmp_path, monkeypatch, override, structure_path):
         main()
 
 
-def test_index_count_mismatch_stops_before_evaluation(tmp_path, monkeypatch, structure_path):
+def test_index_count_mismatch_stops_before_evaluation(tmp_path, monkeypatch, indexed, capsys):
     monkeypatch.chdir(tmp_path)
-    from src.vectorstore import memory
+    import chromadb
 
-    build = memory.build_store
-    monkeypatch.setattr(memory, "build_store", lambda chunks, emb: build(chunks[:-1], emb))
+    with chromadb.PersistentClient(path=str(tmp_path / "chroma")) as client:
+        client.list_collections()[0].delete(ids=["A#0000"])
     output = tmp_path / "incomplete"
     monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
-    with pytest.raises(ValueError, match="Chroma 색인 개수 불일치: 입력 2, 저장 1"):
+    with pytest.raises(SystemExit):
         main()
+    assert "Chroma 색인 개수 불일치" in capsys.readouterr().err
     assert not output.exists()
 
 
@@ -90,7 +103,8 @@ def test_invalid_k_before_indexing(monkeypatch, invalid):
     assert error.value.code == 2
 
 
-def test_interactive_search_uses_structure_input(structure_path, monkeypatch, capsys):
+def test_interactive_search_uses_structure_input(indexed, monkeypatch, capsys):
+    structure_path = indexed
     from src.pipelines.rfp_baseline import main as search
 
     monkeypatch.chdir(structure_path.parent)
@@ -102,13 +116,15 @@ def test_interactive_search_uses_structure_input(structure_path, monkeypatch, ca
 
 
 @pytest.mark.parametrize(("options", "expected_k"), [([], 1), (["--k", "2"], 2)])
-def test_search_config_and_override(structure_path, monkeypatch, capsys, options, expected_k):
+def test_search_config_and_override(indexed, monkeypatch, capsys, options, expected_k):
+    structure_path = indexed
     from src.pipelines.rfp_baseline import main as search
 
     config_path = structure_path.parents[2] / "search.toml"
     config_path.write_text(
         '[retrieval]\ntop_k = 1\nmetadata_similarity_threshold = 0.8\n'
         '[embedding]\nmodel = "test-model"\n'
+        '[vectorstore]\ncollection_name = "rfp-test"\n'
     )
     monkeypatch.setenv("RFP_CONFIG_FILE", str(config_path))
     monkeypatch.setattr(sys, "argv", ["search", "사업 예산", *options])
@@ -116,7 +132,7 @@ def test_search_config_and_override(structure_path, monkeypatch, capsys, options
     assert capsys.readouterr().out.count(" | p.1]") == expected_k
 
 
-def test_configured_model_in_search_and_evaluation(structure_path, tmp_path, monkeypatch):
+def test_configured_model_in_search_and_evaluation(indexed, tmp_path, monkeypatch):
     from src.embeddings import rfp_openai
     from src.embeddings.rfp_demo import DemoEmbeddings
     from src.pipelines.rfp_baseline import main as search
@@ -130,13 +146,16 @@ def test_configured_model_in_search_and_evaluation(structure_path, tmp_path, mon
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-only-key")
     monkeypatch.setattr(rfp_openai, "OpenAIEmbeddings", fake_openai)
+    from src.pipelines import rfp_index
+    monkeypatch.setattr(sys, "argv", ["rfp_index", "--openai"])
+    rfp_index.main()
     monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--openai"])
     search()
     output = tmp_path / "results"
     monkeypatch.setattr(sys, "argv", ["experiment", "--openai", "--output", str(output)])
     main()
     config = json.loads((output / "config.json").read_text())
-    assert models == ["test-model", "test-model"]
+    assert models == ["test-model"] * 3
     assert config["model"] == "test-model"
     assert config["metadata_similarity_threshold"] == 0.8
 
