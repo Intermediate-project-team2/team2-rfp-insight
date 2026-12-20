@@ -4,7 +4,7 @@
 이력표의 measure_key / expected_after 가 있는 줄만 본다. 이력표는 과거 개선 기록이라 고치지 않는다.
 값이 다르면 그 어긋남에 맞는 변경 기록(improvement/baseline_revisions.csv)이 있어야 설명된 것으로 본다.
   변경 기록이 인정되려면: 오류 ID·지표명이 같고, 이전 값이 이력표 값과 같고, 현재 값이 지금 잰 값과 같고, 원인 칸이 비어 있지 않고,
-  chunk_sha256 이 있으면 지금 구조 기반 청크 파일의 해시(앞 16자)와 같아야 한다(청크가 또 바뀌면 낡은 기록이 된다).
+  chunk_sha256·override_sha256·source_sha256 이 적혀 있으면 지금 구조 기반 청크 파일·표 경계 판정 파일(boundary_overrides.csv)·파싱 최종본의 해시(앞 16자)와 같아야 한다(또 바뀌면 낡은 기록이 된다).
 종료 코드: 0 = 모두 일치하거나 어긋난 곳이 전부 승인(review_status 가 APPROVED 로 시작)된 변경 기록으로 설명됨
           1 = 설명 없는 어긋남이 있음(변경 기록 없음·값 불일치·원인 없음·청크 해시 불일치)
           3 = 어긋남은 전부 설명됐으나 팀 승인 전(PENDING 등). 통과로 보지 않는다.
@@ -21,10 +21,12 @@ rev_path = root / "improvement" / "baseline_revisions.csv"
 measures = json.loads((root / "improvement" / "anomaly_measures.json").read_text(encoding="utf-8"))
 rows = list(csv.DictReader(open(log, encoding="utf-8-sig", newline="")))
 revs = list(csv.DictReader(open(rev_path, encoding="utf-8-sig", newline=""))) if rev_path.exists() else []
-chunk_sha = None
-sc = root / "chunks" / "structure_chunks.jsonl"
-if sc.exists():
-    chunk_sha = hashlib.sha256(sc.read_bytes()).hexdigest()[:16]
+def h16(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()[:16] if p.exists() else None
+
+
+now = {"chunk_sha256": h16(root / "chunks" / "structure_chunks.jsonl"), "override_sha256": h16(root / "chunks" / "boundary_overrides.csv"),
+       "source_sha256": h16(root / "파싱_최종본" / "rfp_parsed_final.jsonl")}
 
 bad, explained, pending, checked = [], [], [], 0
 for r in rows:
@@ -42,7 +44,7 @@ for r in rows:
     if len(rec) == 1:
         x = rec[0]
         ok = (json.loads(x["previous_value"]) == want and json.loads(x["current_value"]) == got and bool(x["reason"].strip())
-              and (not x.get("chunk_sha256") or x["chunk_sha256"] == chunk_sha))
+              and all(not (x.get(k) or "").strip() or x[k].strip() == now[k] for k in now))
     if not ok:
         bad.append(line)
     elif rec[0]["review_status"].strip().upper().startswith("APPROVED"):

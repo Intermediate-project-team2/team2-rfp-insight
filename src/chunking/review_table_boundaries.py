@@ -55,6 +55,40 @@ def boundaries(root: Path) -> list[dict]:
     return rows
 
 
+ALIGN_THRESHOLD = 0.90          # 열 정렬 점수 기준(0~1). 31곳·523곳 표본에서는 이어짐 0.948~1.0, 새 표 0.738·0.986·0.998 이라 이 점수 하나로는 가르지 못한다
+
+
+def classify_boundary(ev: dict, align_threshold: float = ALIGN_THRESHOLD) -> tuple[str, str]:
+    """쪽 경계 한 곳을 복합 근거로 분류해 (MERGE | SEPARATE | REVIEW, 이유)를 돌려준다. 기록용이며 청크를 바꾸지 않는다.
+    쓰임: 이 파일의 main 과 청킹은 부르지 않는다. 경계마다 근거를 모아 분류한 결과를 따로 기록할 때 쓰는 독립 함수이며 시험(tests/test_chunking_synthetic.py)에서만 실행된다.
+    ev 키: adjacent(두 쪽이 이웃인가), new_section(새 절·새 표 제목), continues(행 번호·요구사항 번호 이어짐 또는 계속 표시),
+           new_table(새 표 근거), cols_prev·cols_next(열 수, 모르면 None), align(열 정렬 점수 0~1 또는 None), header_repeat(머리 행 되풀이).
+    규칙(위에서부터): 쪽이 이웃 아님·새 절 → SEPARATE / 이어짐·새 표 근거 충돌 → REVIEW / 열 수 다르거나 모름 → REVIEW /
+    머리 행 되풀이뿐이고 다른 근거 없음 → REVIEW(병합·분리 모두 금지) / 정렬 ≥ 기준이고 이어짐 근거 → MERGE / 그 밖 → REVIEW."""
+    if not isinstance(align_threshold, (int, float)) or isinstance(align_threshold, bool) or not 0 <= align_threshold <= 1:
+        raise ValueError("align_threshold 는 0 이상 1 이하의 수여야 함")
+    align = ev.get("align")
+    if align is not None and not 0 <= align <= 1:
+        raise ValueError("align 은 0 이상 1 이하여야 함")
+    if not ev.get("adjacent"):
+        return "SEPARATE", "두 쪽이 이웃이 아님"
+    if ev.get("new_section"):
+        return "SEPARATE", "새 절 또는 새 표 제목"
+    cont, new = bool(ev.get("continues")), bool(ev.get("new_table"))
+    if cont and new:
+        return "REVIEW", "이어짐 근거와 새 표 근거가 충돌"
+    cp, cn = ev.get("cols_prev"), ev.get("cols_next")
+    if cp is None or cn is None:
+        return "REVIEW", "열 수를 확인하지 못함"
+    if cp != cn:
+        return "REVIEW", "열 수가 다름"
+    if ev.get("header_repeat") and not cont and not new:
+        return "REVIEW", "머리 행 되풀이만으로는 합치지도 나누지도 않음"
+    if cont and align is not None and align >= align_threshold:
+        return "MERGE", "이어짐 근거와 열 정렬 점수가 기준 이상"
+    return "REVIEW", "합칠 근거가 모자라거나 새 표 근거만 있음"
+
+
 def classify(text: str, image: str) -> str:
     """두 읽기의 관계: 일치 / 충돌 / 한쪽·양쪽 판단 불가 / 읽기 없음."""
     valid = ("이어짐", "새 표")
@@ -77,6 +111,37 @@ def synthesize(votes: list) -> str:
     if n >= 2 and n > c:
         return "새 표"
     return "미정"
+
+
+def group_logical_tables(rows: list[dict]) -> list[dict]:
+    """자동으로 이었거나 근거 종합이 '이어짐'인 경계를 쪽 순서대로 이어 한 묶음(논리 표)으로 만든다(청크에는 쓰지 않는 기록).
+    묶음이 이어지려면 같은 문서이고 쪽이 맞물리며(앞 경계의 다음 쪽 = 이 경계의 앞 쪽), 앞 경계의 '다음 표 ID'가 이 경계의 '앞 표 ID'와 같은 표여야 한다."""
+    groups, cur = [], None
+    for r in sorted(rows, key=lambda r: (r["문서"], r["다음 쪽"])):
+        link = r["자동 판정"] == "이었음" or r["근거 종합"] == "이어짐"
+        if not link:
+            cur = None
+            continue
+        kind = "확정(자동 이음과 근거 종합이 모두 이어짐)" if r["자동 판정"] == "이었음" and r["근거 종합"] == "이어짐" else \
+               "후보(자동 이음만, 근거 종합은 미정)" if r["자동 판정"] == "이었음" and r["근거 종합"] == "미정" else \
+               "후보(근거 종합이 이어짐이지만 자동으로는 잇지 않음: 머리 행 반복 등)" if r["자동 판정"] != "이었음" else "충돌(자동 이음인데 근거 종합은 새 표)"
+        # 같은 묶음이 되려면 같은 문서이고, 앞 경계의 '다음 표'가 이 경계의 '앞 표'와 같은 표여야 한다(쪽 번호만 맞는 다른 표는 잇지 않는다)
+        chained = bool(cur) and cur["문서"] == r["문서"] and cur["끝 쪽"] == r["앞 쪽"] and bool(cur["표 ID"][-1]) and cur["표 ID"][-1] == r["앞 표 ID"]
+        if chained:
+            cur["끝 쪽"] = r["다음 쪽"]
+            cur["경계 수"] += 1
+            cur["표 ID"] += [r["다음 표 ID"]]
+            cur["근거"].append(kind)
+        else:
+            cur = {"문서": r["문서"], "시작 쪽": r["앞 쪽"], "끝 쪽": r["다음 쪽"], "경계 수": 1, "표 ID": [r["앞 표 ID"], r["다음 표 ID"]], "근거": [kind]}
+            groups.append(cur)
+    per_doc = Counter()
+    for g in groups:
+        per_doc[g["문서"]] += 1
+        g["논리 표 ID"] = f"{g['문서']}_LT{per_doc[g['문서']]:03d}"
+        g["연결 근거"] = " / ".join(f"{k} {v}" for k, v in Counter(g.pop("근거")).items())
+        g["표 ID"] = ";".join(t for t in g["표 ID"] if t)
+    return groups
 
 
 def main(root: Path) -> dict:
@@ -129,30 +194,7 @@ def main(root: Path) -> dict:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
-    # 논리 표 묶음: 자동으로 이었거나 근거 종합이 '이어짐'인 경계를 쪽 순서대로 이어 한 묶음으로 만든다(청크에는 쓰지 않는 기록)
-    groups, cur = [], None
-    for r in sorted(rows, key=lambda r: (r["문서"], r["다음 쪽"])):
-        link = r["자동 판정"] == "이었음" or r["근거 종합"] == "이어짐"
-        if not link:
-            cur = None
-            continue
-        kind = "확정(자동 이음과 근거 종합이 모두 이어짐)" if r["자동 판정"] == "이었음" and r["근거 종합"] == "이어짐" else \
-               "후보(자동 이음만, 근거 종합은 미정)" if r["자동 판정"] == "이었음" and r["근거 종합"] == "미정" else \
-               "후보(근거 종합이 이어짐이지만 자동으로는 잇지 않음: 머리 행 반복 등)" if r["자동 판정"] != "이었음" else "충돌(자동 이음인데 근거 종합은 새 표)"
-        if cur and cur["문서"] == r["문서"] and cur["끝 쪽"] == r["앞 쪽"]:
-            cur["끝 쪽"] = r["다음 쪽"]
-            cur["경계 수"] += 1
-            cur["표 ID"] += [r["다음 표 ID"]]
-            cur["근거"].append(kind)
-        else:
-            cur = {"문서": r["문서"], "시작 쪽": r["앞 쪽"], "끝 쪽": r["다음 쪽"], "경계 수": 1, "표 ID": [r["앞 표 ID"], r["다음 표 ID"]], "근거": [kind]}
-            groups.append(cur)
-    per_doc = Counter()
-    for g in groups:
-        per_doc[g["문서"]] += 1
-        g["논리 표 ID"] = f"{g['문서']}_LT{per_doc[g['문서']]:03d}"
-        g["연결 근거"] = " / ".join(f"{k} {v}" for k, v in Counter(g.pop("근거")).items())
-        g["표 ID"] = ";".join(t for t in g["표 ID"] if t)
+    groups = group_logical_tables(rows)
     with open(root / "chunks" / "chunk_logical_tables.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["논리 표 ID", "문서", "시작 쪽", "끝 쪽", "경계 수", "표 ID", "연결 근거"])
         w.writeheader()
