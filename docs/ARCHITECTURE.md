@@ -4,6 +4,7 @@
 | -- | -- |
 |2026-12-16 | 최초 생성. FastAPI와 LangGraph를 구현하기 위한 `src/` 구조 추가. API 형식은 [API.md](API.md)를 따릅니다. | 
 |2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
+|2026-12-21 | 3장 폴더 구조에 임베딩·검색·평가 베이스라인과 관련 테스트 및 문서 추가 |
 
 ## 1. 기술 스택
 
@@ -75,10 +76,15 @@ team2-rfp-insight/
 │   │   └── migrations/       # Alembic 실행 환경(env.py)과 revision(versions/)
 │   ├── parsers/              # 문서 파싱
 │   ├── chunking/             # 텍스트 분할
+│   │   └── embedding_input.py # 청크 JSONL 로딩 및 임베딩 입력 변환
 │   ├── embeddings/           # 임베딩 모델 연동
+│   │   ├── rfp_demo.py      # 로컬 테스트용 문자 기반 임베딩
+│   │   └── rfp_openai.py    # OpenAI 임베딩 모델 생성
 │   ├── vectorstore/          # 벡터 데이터 저장 및 관리
+│   │   └── memory.py        # 실행별 메모리 Chroma 컬렉션 생성 및 배치 색인
 │   ├── retrieval/            # 관련 문서 검색
 │   │   ├── contract.py       # 검색 함수의 입출력 형식
+│   │   ├── rfp_search.py    # 기관명·사업명 필터 적용, 검색기 생성 및 출처 표시
 │   │   ├── sample.py         # 실제 검색이 나오기 전에 쓰는 샘플 검색
 │   │   └── sample_chunks.jsonl # 샘플 검색용 가상 공고
 │   ├── llm/                  # LLM 연동 및 응답 생성
@@ -87,8 +93,11 @@ team2-rfp-insight/
 │   │   ├── mock_graph.py     # 고정 응답을 주는 LangGraph. BACKLOG.md 5단계에서 실제 그래프로 바꾸고 삭제
 │   │   └── tools/            # Agent 도구
 │   ├── pipelines/            # 각 모듈의 기능을 하나의 실행 흐름으로 연결
+│   │   ├── rfp_baseline.py  # 구조 청크 미리보기, 색인 및 검색 CLI
+│   │   └── rfp_settings.py  # 검색과 평가에서 사용하는 임베딩 모델명
 │   └── utils/                # 공통 유틸리티
-│       └── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
+│       ├── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
+│       └── rfp_documents.py # 구조 청크 검증 및 LangChain Document 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
 │   └── baseline.toml         # 기본 설정 (top_k)
@@ -97,10 +106,23 @@ team2-rfp-insight/
 │   ├── raw/                  # 원본 문서
 │   ├── processed/            # 파싱 및 전처리 결과
 │   ├── vectorstore/          # 벡터 인덱스
-|   └── evaluation/           # 평가용 데이터 세트
+│   └── evaluation/           # 평가용 데이터 세트
+│
+├── evaluation/               # 검색 성능 평가
+│   ├── experiment.py         # 평가 CLI, 색인 검증 및 실험 설정 기록
+│   ├── dataset.py            # V1 질문 파일 검증 및 검색 라벨 연결
+│   ├── baseline.py           # Chroma 검색 및 RetrievedChunk 변환
+│   ├── evaluate.py           # 조건별 검색 실행, 문항별 기록 및 재채점
+│   ├── chunk_lookup.py       # 청크 ID로 원본 청크 조회
+│   ├── matching.py           # 검색 결과와 정답 인용 근거 대조
+│   ├── scoring.py            # 문항별 점수 계산 및 집계
+│   ├── analysis.py           # 실험 결과 비교표 및 실패 사례 분석
+│   └── metrics/              # 근거 검색, 문서 순위 및 지연 시간 지표
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
+│   ├── evaluation/           # 평가 데이터 로딩, 근거 매칭, 지표 및 실험 실행 테스트
+│   ├── test_chroma_store.py  # Chroma 컬렉션 격리, 검색 및 필터 테스트
 │   └── postman/              # Postman에 import해 실행 중인 서버를 직접 확인하는 요청 모음
 ├── scripts/                  # 실행 및 자동화 스크립트
 ├── docs/                     # 기술 문서 및 개발 가이드
@@ -108,6 +130,10 @@ team2-rfp-insight/
 │   ├── ARCHITECTURE.md       # 기술 스택, 폴더 구조, 설계 결정
 │   ├── BACKLOG.md            # 개발 순서, 단계별 완료 기준과 테스트케이스
 │   ├── development.md        # 개발환경 및 개인 커널 안내
+│   ├── retrieval/            # 검색 베이스라인 가이드
+│   │   ├── embedding-indexing.md # 청크 임베딩 및 Chroma 색인
+│   │   ├── retrieval.md      # 검색 CLI 사용법 및 결과 형식
+│   │   └── retrieval-evaluation.md # 검색 평가 실행 및 결과 해석
 │   └── environment-inspection.md # 읽기 전용 환경 정보 수집 안내
 │
 ├── alembic.ini               # alembic 명령 설정. DB 주소는 src/config.py에서 읽음
