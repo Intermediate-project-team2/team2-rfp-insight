@@ -14,6 +14,7 @@ from pathlib import Path
 
 from langchain_core.documents import Document
 
+from src.chunking.embedding_input import read_chunks, to_records
 from src.chunking.recursive import split_documents
 from src.embeddings.rfp_demo import DemoEmbeddings
 from src.pipelines.rfp_settings import CHUNK_OVERLAP, CHUNK_SIZE, EMBED_MODEL
@@ -37,18 +38,24 @@ def digest(path):
 
 def load_structure(path, expected_hash):
     """원본 ID와 머리말을 유지한다. 인덱스에는 검색과 출처에 필요한 메타데이터만 넣는다."""
-    lookup = ChunkLookup.from_jsonl(path, expected_hash)
+    if digest(path) != expected_hash:
+        raise ValueError("청크 파일과 컬렉션의 SHA-256 불일치")
+    rows = read_chunks(path)
+    if any(row.get("method") != "structure_v2" for row in rows):
+        raise ValueError("structure_v2 청크가 필요합니다.")
+    lookup = ChunkLookup(rows)
     chunks = []
-    with path.open(encoding="utf-8") as stream:
-        for line in stream:
-            row = json.loads(line)
-            if row["method"] != "structure_v2":
-                raise ValueError("structure_v2 청크가 필요합니다.")
-            chunks.append(Document(page_content=row["text"], metadata={
-                "chunk_id": row["chunk_id"], "doc_id": row["doc_id"],
-                "page": row["page_start"], "page_end": row["page_end"],
-                "agency": row["org"], "title": row["biz"],
-            }))
+    for record in to_records(rows, skip_empty=False):
+        meta = record["metadata"]
+        chunks.append(Document(
+            id=record["id"],
+            page_content=record["text"],
+            metadata={
+                "chunk_id": record["id"], "doc_id": meta["doc_id"],
+                "page": meta["page_start"], "page_end": meta["page_end"],
+                "agency": meta["org"], "title": meta["biz"],
+            },
+        ))
     return chunks, lookup
 
 
@@ -86,7 +93,7 @@ def main():
     if missing:
         parser.error(f"색인에 정답 문서 누락 {sorted(missing)}")
     encoder = None
-    if args.tokens or args.openai:
+    if args.tokens:
         import tiktoken
         encoder = tiktoken.get_encoding("cl100k_base")
 
@@ -96,7 +103,8 @@ def main():
     output.mkdir(parents=True)
     sources = [*sorted((ROOT / "evaluation").glob("*.py")),
                *sorted((ROOT / "evaluation/metrics").glob("*.py")),
-               *[ROOT / "src" / f for f in ("chunking/recursive.py", "vectorstore/memory.py",
+               *[ROOT / "src" / f for f in ("chunking/embedding_input.py", "chunking/recursive.py",
+                  "vectorstore/memory.py",
                   "embeddings/rfp_demo.py", "embeddings/rfp_openai.py", "pipelines/rfp_settings.py",
                   "retrieval/rfp_search.py", "retrieval/contract.py", "utils/rfp_documents.py")]]
     config = dict(
