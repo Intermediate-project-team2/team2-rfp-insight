@@ -21,7 +21,9 @@ python -m evaluation.experiment
 python -m evaluation.experiment --openai
 ```
 
-기본값은 K=4다. `--k 4 5`를 추가하면 같은 색인에서 두 조건을 비교한다.
+서비스 K는 `RFP_CONFIG_FILE`로 선택한 TOML의 `retrieval.top_k`다. 기본 설정은 4다. 평가 K는 서비스 K를 따르며, `--k 4 5`를 추가하면 서비스 K 기록은 유지하고 같은 색인에서 4와 5를 비교한다.
+
+`RFP_DATA_DIR`을 지정하면 해당 폴더 아래의 `processed/structure_chunks.jsonl`과 `evaluation/v1/`을 읽는다. `--structure`는 청크 경로만 변경한다.
 
 ## 검색 라벨 필드
 
