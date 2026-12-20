@@ -13,15 +13,16 @@ from importlib.metadata import version
 from pathlib import Path
 
 from src.chunking.embedding_input import read_chunks
+from src.config import ConfigurationError, load_settings
 from src.embeddings.rfp_demo import DemoEmbeddings
-from src.pipelines.rfp_settings import EMBED_MODEL, STRUCTURE_PATH, default_top_k
+from src.pipelines.rfp_settings import EMBED_MODEL
 from src.retrieval.rfp_search import format_context
 from src.utils.rfp_documents import structure_documents
 
 from .analysis import DOCUMENT_K, analyze
 from .baseline import search_chroma
 from .chunk_lookup import ChunkLookup
-from .dataset import V1, load_v1
+from .dataset import load_v1
 from .evaluate import DOCUMENT_CANDIDATES, evaluate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,7 +49,7 @@ def git_version():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--structure", type=Path, default=STRUCTURE_PATH, help="structure_v2 JSONL")
+    parser.add_argument("--structure", type=Path, help="structure_v2 JSONL")
     parser.add_argument("--openai", action="store_true", help="실제 유료 임베딩 사용")
     parser.add_argument("--tokens", action="store_true", help="cl100k_base로 전달 컨텍스트 측정")
     parser.add_argument("--comparable-qid", action="append", default=[],
@@ -57,25 +58,31 @@ def main():
     parser.add_argument("--k", type=int, nargs="+", choices=range(1, 21), metavar="K",
                         help="평가할 청크 수(1~20). 생략하면 팀 공통 top_k만 사용")
     args = parser.parse_args()
-    service_k = default_top_k()
+    try:
+        settings = load_settings()
+    except ConfigurationError as exc:
+        parser.error(str(exc))
+    structure_path = args.structure or settings.data_dir / "processed/structure_chunks.jsonl"
+    v1_dir = settings.data_dir / "evaluation/v1"
+    service_k = settings.retrieval.top_k
     evaluation_ks = list(dict.fromkeys(args.k or [service_k]))
     print(f"서비스 K={service_k}, 평가 K={evaluation_ks}", flush=True)
     now = datetime.now(timezone.utc)
     output = args.output or ROOT / "evaluation/results" / now.strftime("run-%Y%m%d-%H%M%S-%f")
     if output.exists():
         parser.error("기존 결과를 덮어쓸 수 없습니다. 새 폴더를 지정하세요.")
-    paths = [args.structure, V1 / "v1_questions_50.json", V1 / "v1_retrieval_labels.json",
-             V1 / "v1_questions_50.sha256"]
+    paths = [structure_path, v1_dir / "v1_questions_50.json", v1_dir / "v1_retrieval_labels.json",
+             v1_dir / "v1_questions_50.sha256"]
     missing_files = [str(path) for path in paths if not path.is_file()]
     if missing_files:
         parser.error("평가 입력 파일 누락: " + ", ".join(missing_files))
     hashes = {p.name: digest(p) for p in paths}
-    cases = load_v1(V1).baseline
+    cases = load_v1(v1_dir).baseline
     if not cases:
         parser.error("평가 가능한 V1 문항이 없습니다.")
     if set(args.comparable_qid) - {c.qid for c in cases if c.search.filters}:
         parser.error("직접 비교 문항은 허용 필터가 있는 평가 문항이어야 합니다.")
-    chunks, lookup = load_structure(args.structure, hashes[args.structure.name])
+    chunks, lookup = load_structure(structure_path, hashes[structure_path.name])
     by_id = {c.metadata["chunk_id"]: c for c in chunks}
     docs = {c.metadata["doc_id"] for c in chunks}
     missing = {lookup.canonical(d) for c in cases for d in c.label.relevant_doc_ids} - docs

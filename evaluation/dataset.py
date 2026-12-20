@@ -13,7 +13,6 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-V1 = Path(__file__).resolve().parents[1] / "data/evaluation/v1"
 BASELINE = {"simple_fact", "single_document", "multi_document"} # 초기 베이스라인에서는 세 타입의 문서 유형만 검증
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -130,7 +129,7 @@ def _combine(q: Question, label: Label) -> Case:
                 q.evidence, label, reason)
 
 
-def load_v1(directory: Path = V1) -> Dataset:
+def load_v1(directory: Path) -> Dataset:
     """원본 해시와 ID 집합을 검증하고 원본 문항 순서로 결합한다."""
     raw = (directory / "v1_questions_50.json").read_bytes()
     checksum = (directory / "v1_questions_50.sha256").read_text(encoding="utf-8").split()
