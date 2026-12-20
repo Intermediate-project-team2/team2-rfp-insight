@@ -125,11 +125,12 @@ def test_configured_model_in_search_and_evaluation(structure_path, tmp_path, mon
 
     models = []
 
-    def fake_openai(*, model):
+    def fake_openai(*, model, api_key):
+        assert api_key == "test-only-key"
         models.append(model)
         return DemoEmbeddings()
 
-    monkeypatch.setattr(rfp_openai, "load_dotenv", lambda: None)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only-key")
     monkeypatch.setattr(rfp_openai, "OpenAIEmbeddings", fake_openai)
     monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--openai"])
     search()
@@ -140,3 +141,15 @@ def test_configured_model_in_search_and_evaluation(structure_path, tmp_path, mon
     assert models == ["test-model", "test-model"]
     assert config["model"] == "test-model"
     assert config["metadata_similarity_threshold"] == 0.8
+
+
+@pytest.mark.parametrize("command", ["search", "experiment"])
+def test_openai_requires_key_before_indexing(command, structure_path, monkeypatch, capsys):
+    from src.pipelines.rfp_baseline import main as search
+
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.setattr(sys, "argv", [command, "--openai"])
+    with pytest.raises(SystemExit) as error:
+        (search if command == "search" else main)()
+    assert error.value.code == 2
+    assert "OPENAI_API_KEY" in capsys.readouterr().err
