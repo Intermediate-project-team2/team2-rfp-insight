@@ -12,7 +12,6 @@ sys.path.insert(0, str(ROOT / "src" / "chunking"))
 sys.path.insert(0, str(ROOT / "src" / "pipeline"))
 
 import chunk_structure as CS  # noqa: E402
-import embedding_input as EI  # noqa: E402
 import final_validation as FV  # noqa: E402
 import make_boundary_overrides as MB  # noqa: E402,F401
 import review_table_boundaries as RB  # noqa: E402
@@ -154,15 +153,6 @@ def test_oversized_single_row_is_cut_not_dropped():
     assert all(body.count(ch) == 60 for ch in "가나다라마바아자차")        # 긴 행의 글자가 하나도 빠지지 않고 겹치지도 않음(머리 글에는 없는 글자)
     assert len([c for c in chunks if "긴항목" in c["text"]]) >= 2
     assert all(c["n_chars"] <= 400 for c in chunks)
-
-
-# ---------- 임베딩 입력 변환(청크 → id·text·metadata) ----------
-
-def test_to_records_rejects_duplicate_and_empty_ids():
-    with pytest.raises(ValueError):
-        EI.to_records([{"chunk_id": "a", "text": "x"}, {"chunk_id": "a", "text": "y"}])
-    with pytest.raises(ValueError):
-        EI.to_records([{"chunk_id": " ", "text": "x"}])
 
 
 # ---------- 표 경계 분류기(기록용) ----------

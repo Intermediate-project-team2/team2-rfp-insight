@@ -444,7 +444,6 @@ E004를 고치는 과정에서 영문 낱말 속 `vat`(Private 등)를 부가세
 | P12 제출 가이드라인 | 파일 없음 | - | - | 팀 저장소 규약·체크리스트·인수인계 문서·공유 노트 확인 | **BLOCKED(외부 조건)** |
 | P13 원본부터 재현 | - | - | 파싱 최종본 24938e41c30d3b7f·표 4a755cd5a92c65a6·기준 7f90909680d08aec·구조 64600ecacbe9695c 모두 확정본과 바이트 동일 | 임시 폴더 전체 실행(추가 설치 없음) | 완료 |
 
-**임베딩 영향(인계 14,564 대비)**: 변경 없음 14,336 · 메타만 변경(ID 변경 제외) 31 + ID만 변경 174 = 합계 205(모두 벡터 재사용, 메타·ID 매핑 갱신) · 본문 변경 22(재임베딩) · 삭제 23(벡터 폐기). 영향 문서 7개. 목록: `docs/chunking/embedding_impact_vs_handoff_14564.csv`.
 
 **남은 일(팀 승인·환경 제한)**: 팀 확인 전 판정 일괄 확인, 제출 가이드라인(P12), 머리 행 이어짐 506곳의 합치기 정책(분리 유지 확정, 팀 이견 시 재실험), 「낱말만 있는 머리 행」·「머리 행 글 칸 겹침」 85곳은 이번에 분류하지 않음, 표 ID 비동점 8개 쪽 그림 대조.
 
@@ -471,7 +470,7 @@ E004를 고치는 과정에서 영문 낱말 속 `vat`(Private 등)를 부가세
 | A 대비 임베딩 입력 변경 | - | 변경 없음 8,065 · 메타만 437 · ID만 4,699 · **본문 변경 1,226(재임베딩)** · 삭제 1,362 | 재임베딩 부담이 큼 |
 
 - **채택하지 않음: A 유지.** C는 재임베딩 1,226개 비용을 들이고도 표 지표가 거의 모두 나빠졌다. 병합 셀(rowspan·colspan)은 청크 글이 마크다운이라 표현되지 않고 `[표 안의 표]` 자리표시로만 남으므로 어느 방식도 달라지지 않는다.
-- 논리 표 연결은 `chunk_logical_tables.csv`(논리 표 ID↔표 ID)로 이미 보존돼 있고, 청크 스키마에 `logical_table_id`를 넣으면 인계 스키마(`embedding_input` 메타 키)가 바뀌어 넣지 않았다. 넣게 되면 META_KEYS 변경이므로 임베딩 담당과 먼저 합의해야 한다.
+- 논리 표 연결은 `chunk_logical_tables.csv`(논리 표 ID↔표 ID)로 이미 보존돼 있다. 청크 스키마에 `logical_table_id`를 넣으면 청크 메타 키가 바뀌어 넣지 않았다. 넣게 되면 다음 단계 담당과 먼저 합의해야 한다.
 - 검증 질문 100개로 근거 보존을 재는 것은 질문 목록이 저장소에 없어 하지 못했다. 대신 요구사항 번호 행 5,656개와 원문 글자 누락 0으로 갈음했다(질문 단위 근거 보존은 미측정).
 - 임계값: 열 정렬 점수 0.90은 표본에서 이어짐(0.948~1.0)과 새 표(0.738·0.986·0.998)를 가르지 못한다. 그래서 분류기 `review_table_boundaries.classify_boundary`는 후보 분류·근거 기록용으로만 두고 청크를 바꾸지 않는다(`review_table_boundaries.main`과 청킹은 이 함수를 부르지 않는 독립 함수이며 시험에서만 실행된다).
 
@@ -485,7 +484,6 @@ E004를 고치는 과정에서 영문 낱말 속 `vat`(Private 등)를 부가세
 |---|---|---|
 | (a) 복합 근거 표 경계 분류 | 규칙 `new_table_reason`은 이유 문자열만 반환, 점수·REVIEW 없음 | `review_table_boundaries.classify_boundary` 추가(기록용, 매개변수 검증, 이유 반환). 청크 변경 없음 |
 | (b) 판정 파일 경로 | `find_override_file`이 명시 경로 실패·환경변수·충돌 중단·필수 시 실패를 이미 갖춤 | 코드 변경 없음, 합성 테스트로 고정 |
-| (c) 임베딩 입력 기준 변경 분석 | 기존 `compare_chunk_content`는 (문서, 본문) 기준이고 ID·메타 구분 없음 | `final_validation.classify_embedding_changes` 추가(본문 해시 기준, 중복·빈 ID 오류). 인계 14,564 → 14,563: 변경 없음 14,336 · 메타만 31 · ID만 174 · 본문 변경 22 · 삭제 23, 새로 임베딩할 고유 입력 22개 |
 | (d) 검증 완화 금지 | - | 기준·기대값을 낮춘 곳 없음 |
 | (e) 합성 데이터 테스트 | 청킹 테스트 없었음 | `tests/test_chunking_synthetic.py` 30개 추가(전체 실행: 아래) |
 
@@ -505,7 +503,7 @@ E004를 고치는 과정에서 영문 낱말 속 `vat`(Private 등)를 부가세
 | 문서 | 통합된 곳 | 상태 |
 |---|---|---|
 | `backup_before_finish_20261218/pipeline_final_check_moved_1219/00_summary.md`, `02_number_discrepancy.md`, `03_open_issues.md`, `05_consistency_and_flow.md`, `06_reproducibility.md` | 8절 표(P01~P13), 8-3, 8-4 | 최종 제출 제외(보고서에 통합됨) |
-| `backup_before_finish_20261218/pipeline_final_check_moved_1219/p03_char_diff_cause_1218.md`, 팀 저장소 `docs/parsing/p03_char_diff_cause_1218.md` | 5절 한계 항목(글자 차이 원인 분류), 8절 P03 | 최종 제출 제외(보고서에 통합됨) |
+| `backup_before_finish_20261218/pipeline_final_check_moved_1219/p03_char_diff_cause_1218.md` | 5절 한계 항목(글자 차이 원인 분류), 8절 P03 | 최종 제출 제외(보고서에 통합됨) |
 | `table_rules_experiment/보고서_표_규칙_시험.md` | 8절(표 규칙 제안 미적용), 8-1 | 최종 제출 제외(보고서에 통합됨) |
 | `기술조사_최신버전_초안.md` | 5절 라이브러리 절, P10(tiktoken) | 최종 제출 제외(보고서에 통합됨) |
 | `backup_before_finish_20261218/notebooks_review_moved_1219/leader_review.ipynb` | `pipeline_end_to_end.ipynb` 상단 요약표와 검증 현황 | 최종 제출 제외(노트북에 통합됨) |
