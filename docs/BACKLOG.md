@@ -54,7 +54,7 @@ flowchart TB
 | [2. 인증, conversation 생성](#2-인증-conversation-생성) | `POST /auth/login`<br/>`POST /auth/logout`<br/>`GET /auth/me`<br/>`POST /conversations` | M2 | 완료 | login |
 | [3. message 전송, 조회](#3-message-전송-조회) | `POST /conversations/{conversation_id}/messages`<br/>`GET /conversations/{conversation_id}/messages` | M2 | 완료 | 질문 저장, 재시도, 되묻기에 이어서 답하기, 새로고침 후 대화 복원 |
 | [4. 공고 metadata](#4-공고-metadata) | `GET /documents/{doc_id}/metadata` | M2 | 구현 완료 | 공고 metadata 적재, 조회 |
-| [5. 에이전트 기본 답변](#5-에이전트-기본-답변) | `POST /conversations/{conversation_id}/messages` | M2 | 구현 완료, E2E 확인 전 | **핵심 기능 시연** |
+| [5. 에이전트 기본 답변](#5-에이전트-기본-답변) | `POST /conversations/{conversation_id}/messages` | M2 | 구현 완료 | **핵심 기능 시연** |
 | [6. 출처 검증, abstain](#6-출처-검증-abstain) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | 근거 없는 답변 차단 |
 | [7. 되묻기](#7-되묻기) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | 모호한 질문 처리 |
 | [8. PDF 조회](#8-pdf-조회) | `GET /documents/{doc_id}/raw` | M2 | 예정 | citation에서 원문 확인 |
@@ -575,11 +575,11 @@ sequenceDiagram
 
 **완료 기준**
 - [x] mock 그래프를 실제 그래프로 바꾼다. 3단계 테스트는 `tests/mock_graph.py`로 옮긴 mock 그래프로 그대로 통과한다.
-- [ ] 샘플 공고로 Case 2 ~ 8을 재현한다.
+- [x] 샘플 공고로 Case 2 \~ 8을 재현한다.
 - [x] 자동 테스트는 정해진 응답을 내는 가짜 LLM으로 실행한다. 실제 `OPENAI_API_KEY`를 쓰지 않는다.
-- [ ] 3단계에서 옮겨 온 TC-HIS-04, TC-MSG-07로 답변 생성 실패와 재시도를 실제 그래프로 확인한다.
+- [x] 3단계에서 옮겨 온 TC-HIS-04, TC-MSG-07로 답변 생성 실패와 재시도를 실제 그래프로 확인한다.
 
-> 구현은 끝났고, 실제 LLM을 부르는 E2E(아래 표)는 아직 실행하지 않았습니다. 체크하지 않은 두 항목은 E2E 결과가 나오면 체크합니다. 같은 흐름을 가짜 LLM으로 확인하는 자동 테스트는 `tests/test_graph.py`, `tests/test_agent_messages.py`에 있습니다.
+> 실제 LLM을 부르는 E2E(아래 표)는 Postman으로 직접 실행했습니다. 같은 흐름을 가짜 LLM으로 확인하는 자동 테스트는 `tests/test_graph.py`, `tests/test_agent_messages.py`에 있습니다.
 >
 > 정한 것
 > - **그래프**: `agent ⇄ tools → answer`입니다. `agent`가 도구를 고르고, 더 부를 도구가 없으면 `answer`가 답변을 씁니다. `grade`, `rewrite`, `verify`, abstain은 [6단계](#6-출처-검증-abstain), `ask_user`는 [7단계](#7-되묻기)에 추가합니다.
@@ -640,22 +640,22 @@ flowchart LR
 
 **테스트케이스**
 
-| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
-| --- | --- | --- | --- | --- | --- |
-| TC-AGT-01 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 질문: "스마트 가로등 통합관제 보안 요구사항 정리해줘" | 암호화 저장과 2단계 인증을 답함. citation은 `R023`의 31, 32쪽이고 `quote`가 있음 | - |
-| TC-AGT-02 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 질문: "스마트 가로등 통합관제 예산 얼마야?" | 3억 5천만 원. citation은 `R023`의 12쪽이고 `quote`는 `사업예산: 350,000,000원 (VAT 포함)` | - |
-| TC-AGT-03 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 질문: "스마트 가로등 통합관제와 유지보수 예산 비교해줘" | 유지보수가 1억 3천만 원 더 많음. citation은 `R023`의 12쪽, `R031`의 8쪽이고 `quote`가 있음 | - |
-| TC-AGT-04 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 질문: "1월 10일까지 마감하는 가로등 공고 보여줘" | `R023`, `R031` 2건. citation은 `R023`의 3쪽, `R031`의 4쪽이고 `quote`가 있음 | - |
-| TC-AGT-05 | 경계/공백 | login 상태, 샘플 공고 4건, 새 conversation | 질문: "예산 100억 넘는 가로등 공고 있어?" | 조건에 맞는 공고가 없다고 답함. citation 없음 | - |
-| TC-AGT-06 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 질문: "스마트 가로등 통합관제 마감까지 며칠 남았어?" | 2027년 1월 5일까지 남은 일수가 오늘 날짜 기준으로 맞음. citation은 `R023`의 3쪽이고 `quote`가 있음 | - |
-| TC-AGT-07 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 위치 컬럼이 없는 값: "스마트 가로등 통합관제 공고번호 알려줘" | 20261201234. `search` status가 오고, citation은 `R023`의 1쪽이며 `quote`에 공고번호가 있음 | - |
-| TC-AGT-08 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 질문: "안녕" | 인사로 답함. citation 없음 | - |
-| TC-AGT-09 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 1. 질문: "스마트 가로등 통합관제 예산 얼마야?"<br/>2. 같은 conversation에 질문: "그 사업 보안 요구사항은?" | 1. 3억 5천만 원<br/>2. 사업명을 말하지 않아도 `R023`의 보안 요구사항을 답함 | - |
-| TC-AGT-11 | 경계/공백 | login 상태, 샘플 공고 4건, 새 conversation | 문서에 위치가 없는 값: "공공도서관 통합예약시스템 마감 언제야?" | 2027년 1월 20일 10시. "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다"라고 적음. citation 없음(Case 3-1) | - |
-| TC-AGT-10 | 예외 | 잘못된 `OPENAI_API_KEY`로 `api` 실행, login 상태 | 질문: "안녕" | `error`(`AGENT_FAILED`). 응답과 log에 key 없음. log에는 오류 종류만 있음 | - |
-| TC-HIS-04 | 예외 | TC-AGT-10에 이어서 | `GET /conversations/{conversation_id}/messages` | 200, 마지막이 질문, `is_answering: false` | - |
-| TC-MSG-07 | 예외 | TC-HIS-04에 이어서 | 1. 올바른 `OPENAI_API_KEY`로 `api` 재시작<br/>2. 같은 질문 "안녕"을 다시 전송 | 1. 정상 시작<br/>2. `accepted`의 `message_id`가 TC-AGT-10과 같고, `result`(answer) 도착 | - |
-| TC-AGT-12 | 예외 | `.env`에서 `OPENAI_API_KEY`를 비움 | `docker compose up -d --build` | `api`가 시작하지 않음. log에 `OPENAI_API_KEY가 없습니다` | Pass |
+| TC ID     | 구분    | 사전 조건                                    | 테스트 스텝 및 입력 값                                                              | 기대 결과                                                                           | 결과   |
+| --------- | ----- | ---------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---- |
+| TC-AGT-01 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 보안 요구사항 정리해줘"                                            | 암호화 저장과 2단계 인증을 답함. citation은 `R023`의 31, 32쪽이고 `quote`가 있음                     | Pass |
+| TC-AGT-02 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 예산 얼마야?"                                                 | 3억 5천만 원. citation은 `R023`의 12쪽이고 `quote`는 `사업예산: 350,000,000원 (VAT 포함)`        | Pass |
+| TC-AGT-03 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제와 유지보수 예산 비교해줘"                                           | 유지보수가 1억 3천만 원 더 많음. citation은 `R023`의 12쪽, `R031`의 8쪽이고 `quote`가 있음            | Pass |
+| TC-AGT-04 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "1월 10일까지 마감하는 가로등 공고 보여줘"                                             | `R023`, `R031` 2건. citation은 `R023`의 3쪽, `R031`의 4쪽이고 `quote`가 있음               | Pass |
+| TC-AGT-05 | 경계/공백 | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "예산 100억 넘는 가로등 공고 있어?"                                                | 조건에 맞는 공고가 없다고 답함. citation 없음                                                  | Pass |
+| TC-AGT-06 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 마감까지 며칠 남았어?"                                            | 2027년 1월 5일까지 남은 일수가 오늘 날짜 기준으로 맞음. citation은 `R023`의 3쪽이고 `quote`가 있음          | Pass |
+| TC-AGT-07 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 위치 컬럼이 없는 값: "스마트 가로등 통합관제 공고번호 알려줘"                                       | 20261201234. `search` status가 오고, citation은 `R023`의 1쪽이며 `quote`에 공고번호가 있음      | Pass |
+| TC-AGT-08 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "안녕"                                                                   | 인사로 답함. citation 없음                                                             | Pass |
+| TC-AGT-09 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 1. 질문: "스마트 가로등 통합관제 예산 얼마야?"<br/>2. 같은 conversation에 질문: "그 사업 보안 요구사항은?" | 1. 3억 5천만 원<br/>2. 사업명을 말하지 않아도 `R023`의 보안 요구사항을 답함                             | Pass |
+| TC-AGT-11 | 경계/공백 | login 상태, 샘플 공고 4건, 새 conversation       | 문서에 위치가 없는 값: "공공도서관 통합예약시스템 마감 언제야?"                                      | 2027년 1월 20일 10시. "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다"라고 적음. citation 없음(Case 3-1) | Pass |
+| TC-AGT-10 | 예외    | 잘못된 `OPENAI_API_KEY`로 `api` 실행, login 상태 | 질문: "안녕"                                                                   | `error`(`AGENT_FAILED`). 응답과 log에 key 없음. log에는 오류 종류만 있음                       | Pass |
+| TC-HIS-04 | 예외    | TC-AGT-10에 이어서                           | `GET /conversations/{conversation_id}/messages`                            | 200, 마지막이 질문, `is_answering: false`                                             | Pass |
+| TC-MSG-07 | 예외    | TC-HIS-04에 이어서                           | 1. 올바른 `OPENAI_API_KEY`로 `api` 재시작<br/>2. 같은 질문 "안녕"을 다시 전송                | 1. 정상 시작<br/>2. `accepted`의 `message_id`가 TC-AGT-10과 같고, `result`(answer) 도착    | Pass |
+| TC-AGT-12 | 예외    | `.env`에서 `OPENAI_API_KEY`를 비움            | `docker compose up -d --build`                                             | `api`가 시작하지 않음. log에 `OPENAI_API_KEY가 없습니다`                                     | Pass |
 
 ### 6. 출처 검증, abstain
 
