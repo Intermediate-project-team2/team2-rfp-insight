@@ -174,6 +174,8 @@ team2-rfp-insight/
 
 검색 및 평가 CLI는 `retrieval.top_k`, `retrieval.metadata_similarity_threshold`(0~1), `embedding.model`을 모두 검증합니다. CLI가 임베딩 객체를 생성해 벡터 저장소에 넘기고, 기관명·사업명 비교에 사용할 유사도 기준을 검색 모듈에 전달합니다.
 
+검색·평가 CLI는 `--openai`를 사용할 때만 `OPENAI_API_KEY`가 필요합니다. Compose는 이 값을 `api` 컨테이너에 전달합니다. `load_settings()`가 읽은 `Settings.openai_api_key`를 CLI가 임베딩 생성 함수에 전달하며, 임베딩 모듈은 프로세스 환경변수를 변경하지 않습니다.
+
 ### 4.2. 소스코드에 반영되는 흐름
 > 이 흐름은 이해를 돕기 위해 `top_k`를 예시로 한 흐름입니다. 
 
