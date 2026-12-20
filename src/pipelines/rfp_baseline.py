@@ -1,12 +1,12 @@
-"""구조 청크를 메모리 Chroma에 색인하고 입력한 질문의 검색 결과를 표시한다."""
+"""저장된 Chroma 색인에서 입력한 질문의 검색 결과를 표시한다."""
 
 import argparse
 import asyncio
 from pathlib import Path
 
-from src.chunking.embedding_input import read_chunks
 from src.config import ConfigurationError, load_settings
-from src.embeddings.rfp_demo import DemoEmbeddings
+from src.pipelines.rfp_index import prepare_index, read_structure
+from src.vectorstore import chroma
 from src.retrieval.chroma import ChromaRetriever
 from src.retrieval.rfp_search import filter_doc_ids, format_context
 from src.utils.rfp_documents import document_aliases, structure_documents
@@ -33,7 +33,7 @@ async def _run():
     structure_path = args.structure or settings.data_dir / "processed/structure_chunks.jsonl"
     if not structure_path.is_file():
         parser.error(f"구조 청크 파일이 없습니다: {structure_path}")
-    rows = read_chunks(structure_path)
+    rows, source_hash = read_structure(structure_path)
     chunks = structure_documents(rows)
     if args.preview:
         for chunk in chunks[:3]:
@@ -41,18 +41,15 @@ async def _run():
         return
 
     aliases = document_aliases((r["doc_id"], r.get("duplicate_doc_ids", [])) for r in rows)
-    from src.vectorstore.memory import build_store
+    try:
+        with prepare_index(settings, args.openai, source_hash, len(chunks)) as (client, spec, embeddings):
+            store = chroma.open_store(client, spec, embeddings)
+            await _search(store, settings, args, chunks, aliases)
+    except (ConfigurationError, chroma.IndexUnavailable) as exc:
+        parser.error(str(exc))
 
-    if args.openai:
-        from src.embeddings.rfp_openai import create_embeddings
 
-        try:
-            embeddings = create_embeddings(settings.embedding, settings.openai_api_key)
-        except ConfigurationError as exc:
-            parser.error(str(exc))
-    else:
-        embeddings = DemoEmbeddings()
-    store = build_store(chunks, embeddings)
+async def _search(store, settings, args, chunks, aliases):
     k = args.k if args.k is not None else settings.retrieval.top_k
     retriever = ChromaRetriever(store, aliases)
     documents = {c.metadata["doc_id"]: c.metadata for c in chunks}

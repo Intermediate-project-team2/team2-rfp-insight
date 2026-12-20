@@ -13,9 +13,9 @@ from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 
-from src.chunking.embedding_input import read_chunks
 from src.config import ConfigurationError, load_settings
-from src.embeddings.rfp_demo import DemoEmbeddings
+from src.pipelines.rfp_index import prepare_index, read_structure
+from src.vectorstore import chroma
 from src.retrieval.chroma import ChromaRetriever
 from src.retrieval.contract import RetrievedChunk
 from src.retrieval.rfp_search import format_context
@@ -37,9 +37,9 @@ def digest(path):
 
 def load_structure(path, expected_hash):
     """원본 ID와 머리말을 유지한다. 인덱스에는 검색과 출처에 필요한 메타데이터만 넣는다."""
-    if digest(path) != expected_hash:
+    rows, source_hash = read_structure(path)
+    if source_hash != expected_hash:
         raise ValueError("청크 파일과 컬렉션의 SHA-256 불일치")
-    rows = read_chunks(path)
     return structure_documents(rows), ChunkLookup(rows)
 
 
@@ -99,72 +99,64 @@ async def _run():
         import tiktoken
         encoder = tiktoken.get_encoding("cl100k_base")
 
-    from src.vectorstore.memory import build_store
-    if args.openai:
-        from src.embeddings.rfp_openai import create_embeddings
-
-        try:
-            embeddings = create_embeddings(settings.embedding, settings.openai_api_key)
-        except ConfigurationError as exc:
-            parser.error(str(exc))
-    else:
-        embeddings = DemoEmbeddings()
-    store = build_store(chunks, embeddings)
-    indexed_chunks = store._collection.count()
-    if indexed_chunks != len(chunks):
-        raise ValueError(f"Chroma 색인 개수 불일치: 입력 {len(chunks)}, 저장 {indexed_chunks}")
-    print(f"Chroma 색인 검증 완료: 입력 {len(chunks)}, 저장 {indexed_chunks}", flush=True)
-    search = partial(
-        search_chroma, ChromaRetriever(store, lookup.aliases), documents=docs,
-        threshold=settings.retrieval.metadata_similarity_threshold,
-    )
-    output.mkdir(parents=True)
-    sources = [*sorted((ROOT / "evaluation").glob("*.py")),
-               *sorted((ROOT / "evaluation/metrics").glob("*.py")),
-               *[ROOT / "src" / f for f in ("chunking/embedding_input.py", "config.py",
-                  "vectorstore/memory.py",
-                  "embeddings/rfp_demo.py", "embeddings/rfp_openai.py", "pipelines/rfp_baseline.py",
-                  "retrieval/chroma.py", "retrieval/rfp_search.py", "retrieval/contract.py", "utils/rfp_documents.py")]]
-    config = dict(
-        run_id=output.name, started_utc=now.isoformat(), git_commit=git_version(),
-        source_sha256={str(p.relative_to(ROOT)): digest(p) for p in sources},
-        command=shlex.join(["python", "-m", "evaluation.experiment", *sys.argv[1:]]),
-        python=platform.python_version(), platform=platform.platform(),
-        packages={p: version(p) for p in ("chromadb", "langchain-chroma", "numpy")},
-        inputs_sha256=hashes, questions=len(cases), documents=len(docs), chunks=len(chunks),
-        indexed_chunks=indexed_chunks,
-        collection=store._collection.name, distance="cosine", matching="body_text",
-        metadata_similarity_threshold=settings.retrieval.metadata_similarity_threshold,
-        model=settings.embedding.model if args.openai else "DemoEmbeddings", semantic=args.openai,
-        dimensions=len(store.get(limit=1, include=["embeddings"])["embeddings"][0]),
-        input_policy="structure_v2_with_header",
-        service_k=service_k, evaluation_ks=evaluation_ks,
-        document_k=DOCUMENT_K, document_candidates=DOCUMENT_CANDIDATES,
-        concurrency=1, repeats=1, warmup=0, cache="same collection, no explicit reset",
-        tokenizer=encoder.name if encoder else None,
-    )
-    (output / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False),
-                                        encoding="utf-8")
-    rows = []
-    for k in evaluation_ks:
-        directory = output / f"k{k}"
-        await evaluate(cases, lookup, search, k, directory, comparable_qids=args.comparable_qid)
-        for line in (directory / "per_question.jsonl").read_text(encoding="utf-8").splitlines():
-            row = json.loads(line)
-            row["service_doc_ids"] = [h["doc_id"] for h in row["service_hits"]]
-            row["context_tokens"] = None
-            if not row["service_error"] and encoder:
-                hits = [
-                    RetrievedChunk(**h, text=structure_body(by_id[h["chunk_id"]].page_content))
-                    for h in row["service_hits"]
-                ]
-                row["context_tokens"] = len(encoder.encode_ordinary(format_context(hits, docs)))
-            rows.append(row)
-    with (output / "records.jsonl").open("x", encoding="utf-8") as stream:
-        for row in rows:
-            stream.write(json.dumps(row, ensure_ascii=False) + "\n")
-    analyze(rows, output)
-    print(f"{output} · {len(rows)}건 · {config['model']}")
+    try:
+        connection = prepare_index(settings, args.openai, hashes[structure_path.name], len(chunks))
+        with connection as (client, spec, embeddings):
+            store = chroma.open_store(client, spec, embeddings)
+            indexed_chunks = spec.chunk_count
+            search = partial(
+                search_chroma, ChromaRetriever(store, lookup.aliases), documents=docs,
+                threshold=settings.retrieval.metadata_similarity_threshold,
+            )
+            output.mkdir(parents=True)
+            sources = [*sorted((ROOT / "evaluation").glob("*.py")),
+                       *sorted((ROOT / "evaluation/metrics").glob("*.py")),
+                       *[ROOT / "src" / f for f in ("chunking/embedding_input.py", "config.py",
+                          "vectorstore/chroma.py", "pipelines/rfp_index.py",
+                          "embeddings/rfp_demo.py", "embeddings/rfp_openai.py", "pipelines/rfp_baseline.py",
+                          "retrieval/chroma.py", "retrieval/rfp_search.py", "retrieval/contract.py", "utils/rfp_documents.py")]]
+            config = dict(
+                run_id=output.name, started_utc=now.isoformat(), git_commit=git_version(),
+                source_sha256={str(p.relative_to(ROOT)): digest(p) for p in sources},
+                command=shlex.join(["python", "-m", "evaluation.experiment", *sys.argv[1:]]),
+                python=platform.python_version(), platform=platform.platform(),
+                packages={p: version(p) for p in ("chromadb", "langchain-chroma", "numpy")},
+                inputs_sha256=hashes, questions=len(cases), documents=len(docs), chunks=len(chunks),
+                indexed_chunks=indexed_chunks,
+                collection=spec.name, distance="cosine", matching="body_text",
+                metadata_similarity_threshold=settings.retrieval.metadata_similarity_threshold,
+                model=spec.model, semantic=args.openai,
+                dimensions=len(store.get(limit=1, include=["embeddings"])["embeddings"][0]),
+                input_policy="structure_v2_with_header",
+                service_k=service_k, evaluation_ks=evaluation_ks,
+                document_k=DOCUMENT_K, document_candidates=DOCUMENT_CANDIDATES,
+                concurrency=1, repeats=1, warmup=0, cache="persistent Chroma HTTP collection",
+                tokenizer=encoder.name if encoder else None,
+            )
+            (output / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False),
+                                                encoding="utf-8")
+            rows = []
+            for k in evaluation_ks:
+                directory = output / f"k{k}"
+                await evaluate(cases, lookup, search, k, directory, comparable_qids=args.comparable_qid)
+                for line in (directory / "per_question.jsonl").read_text(encoding="utf-8").splitlines():
+                    row = json.loads(line)
+                    row["service_doc_ids"] = [h["doc_id"] for h in row["service_hits"]]
+                    row["context_tokens"] = None
+                    if not row["service_error"] and encoder:
+                        hits = [
+                            RetrievedChunk(**h, text=structure_body(by_id[h["chunk_id"]].page_content))
+                            for h in row["service_hits"]
+                        ]
+                        row["context_tokens"] = len(encoder.encode_ordinary(format_context(hits, docs)))
+                    rows.append(row)
+            with (output / "records.jsonl").open("x", encoding="utf-8") as stream:
+                for row in rows:
+                    stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+            analyze(rows, output)
+            print(f"{output} · {len(rows)}건 · {config['model']}")
+    except (ConfigurationError, chroma.IndexUnavailable) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":
