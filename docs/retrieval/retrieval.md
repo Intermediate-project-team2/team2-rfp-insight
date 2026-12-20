@@ -28,16 +28,29 @@ K와 문서 필터 설정 → 질문 임베딩 → Chroma 코사인 거리순 �
 ```
 
 1. [rfp_baseline.py](../../src/pipelines/rfp_baseline.py)의 `main()`이 구조 청크를 읽어 Chroma에 색인하고 검색기를 준비한다.
-2. [rfp_search.py](../../src/retrieval/rfp_search.py)의 `get_retriever()`가 검색 개수와 필터를 설정한다. [baseline.toml](../../configs/baseline.toml)의 기본값은 **K=4**다. `--k`로 변경할 수 있다.
+2. [rfp_search.py](../../src/retrieval/rfp_search.py)의 `filter_doc_ids()`가 검색할 문서 ID를 추린다. [baseline.toml](../../configs/baseline.toml)의 기본값은 **K=4**다. `--k`로 변경할 수 있다.
 3. `--agency`나 `--title`을 지정하면 `matches()`가 기관명과 사업명을 비교해 대상 문서 ID를 추린다. 정규화한 문자열이 부분 일치하거나 문자열 유사도가 `retrieval.metadata_similarity_threshold` 이상이면 일치로 본다. 기본 설정은 0.75이며 벡터 검색 점수에는 적용하지 않는다. 두 조건을 지정하면 둘 다 충족해야 한다.
-4. `retriever.invoke(question)`이 색인과 같은 모델로 질문을 벡터화한다. Chroma는 코사인 거리가 가까운 순으로 최대 K개를 반환한다.
+4. [ChromaRetriever](../../src/retrieval/chroma.py)의 `retrieve()`가 색인과 같은 모델로 질문을 벡터화한다. Chroma는 코사인 거리가 가까운 순으로 최대 K개를 반환한다.
+
+## Agent 검색 계약
+
+검색 CLI와 평가는 [Retriever 계약](../../src/retrieval/contract.py)을 구현한 같은 클래스를 사용한다. 이미 색인된 코사인 거리 저장소를 전달하면 검색기 생성 시 재색인하지 않는다. 서버 연결은 별도 통합 단계에서 진행한다.
+
+```python
+from src.retrieval.chroma import ChromaRetriever
+
+retriever = ChromaRetriever(store, aliases)
+hits = await retriever.retrieve(query, doc_ids=doc_ids, top_k=settings.retrieval.top_k)
+```
+
+`doc_ids=None`은 전체 검색이다. 빈 목록이면 질문 임베딩 없이 빈 결과를 반환한다. 원본 청크의 `duplicate_doc_ids`로 만든 `aliases`를 전달하면 중복 문서 ID로도 대표 문서를 찾을 수 있다.
 
 ## 반환 형태
 
 | 호출 | 반환값 | 용도 |
 |---|---|---|
-| `retriever.invoke(question)` | `list[Document]` | 각 청크의 `page_content`와 `metadata`에서 본문과 출처를 읽는다. |
-| `format_context(results)` | `str` | CLI가 출력하는 문자열이다. 각 본문 앞에 문서 ID, 기관명, 사업명, 페이지를 붙인다. |
+| `await retriever.retrieve(query, doc_ids, top_k)` | `list[RetrievedChunk]` | 첫 줄 머리말을 제외한 본문, 문서·청크 ID, 페이지 범위, 유사도를 반환한다. |
+| `format_context(results, documents)` | `str` | CLI가 출력하는 문자열이다. 각 본문 앞에 문서 ID, 기관명, 사업명, 페이지를 붙인다. |
 | 평가용 [`search_chroma()`](../../evaluation/baseline.py) | `list[RetrievedChunk]` | 청크 ID, 문서 ID, 본문, 페이지 범위와 유사도 점수(`1 - 거리`)를 반환한다. |
 
 **결과 해석** · 점수 하한이 없어 관련성이 낮은 청크도 반환될 수 있다. 필터에 맞는 문서가 없으면 빈 목록을 반환한다.
@@ -47,5 +60,5 @@ K와 문서 필터 설정 → 질문 임베딩 → Chroma 코사인 거리순 �
 [test_chroma_store.py](../../tests/test_chroma_store.py)는 로컬 임베딩으로 컬렉션 간 격리, 검색 및 필터 동작을 검증한다. 아래 명령은 공통 API·DB 테스트 설정을 건너뛴다.
 
 ```bash
-python -m pytest -q --noconftest tests/test_chroma_store.py
+python -m pytest -q --noconftest tests/test_chroma_store.py tests/test_retrieval_contract.py
 ```

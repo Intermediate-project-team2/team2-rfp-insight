@@ -63,6 +63,14 @@ python -m evaluation.experiment --openai
 | [metrics/document.py](../../evaluation/metrics/document.py) | 고유 문서 상위 K개에 정답 문서가 있는지 판정한다. |
 | [metrics/latency.py](../../evaluation/metrics/latency.py) | 검색 시간을 측정하고 평균, P50, P95를 집계한다. |
 
+서비스 검색과 문서 후보 검색을 순차적으로 실행하며, 각 검색에서 [ChromaRetriever.retrieve()](../../src/retrieval/chroma.py)를 호출한다. 검색 소요 시간은 세 단계로 나누어 측정한다.
+
+- `filter` — 검색 조건에 따라 대상 문서 ID 목록을 결정한다.
+- `embedding_and_search` — 질문을 임베딩하고 벡터 검색을 수행한 뒤 결과를 `RetrievedChunk`로 변환한다.
+- `formatting` — 서비스 검색 결과에 출처를 추가한다.
+
+이전 구현에서는 `RetrievedChunk` 변환 시간을 `formatting`에 포함했다. 현재는 `embedding_and_search`에 포함하므로 버전 간 단계별 소요 시간을 비교할 때 이 차이를 고려해야 한다.
+
 ## 결과 읽기
 
 `evaluation/results/<실행 ID>/`에서 **`comparison.csv`** 를 먼저 확인한다. 아래는 2026-12-20 전체 검색 30문항의 기존 측정값이다.

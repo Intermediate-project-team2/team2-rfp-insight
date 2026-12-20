@@ -6,6 +6,7 @@
 |2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
 |2026-12-21 | 3장 폴더 구조에 임베딩·검색·평가 베이스라인과 관련 테스트 및 문서 추가 |
 |2026-12-21 | 검색 메타데이터 유사도 기준과 임베딩 모델명을 TOML 설정으로 이동 |
+|2026-12-21 | 3장에 검색 CLI와 평가에서 공유하는 비동기 Chroma 검색 구현 추가 |
 
 ## 1. 기술 스택
 
@@ -85,8 +86,9 @@ team2-rfp-insight/
 │   │   └── memory.py        # 실행별 메모리 Chroma 컬렉션 생성 및 배치 색인
 │   ├── retrieval/            # 관련 문서 검색
 │   │   ├── contract.py       # 검색 함수의 입출력 형식
-│   │   ├── rfp_search.py    # 기관명·사업명 필터 적용, 검색기 생성 및 출처 표시
-│   │   ├── sample.py         # 실제 검색이 나오기 전에 쓰는 샘플 검색
+│   │   ├── chroma.py        # Retriever 계약에 맞춘 비동기 Chroma 검색 및 결과 변환
+│   │   ├── rfp_search.py    # 기관명·사업명 필터와 출처 표시
+│   │   ├── sample.py         # 가상 공고를 사용하는 키워드 검색
 │   │   └── sample_chunks.jsonl # 샘플 검색용 가상 공고
 │   ├── llm/                  # LLM 연동 및 응답 생성
 │   ├── agents/               # Agent 구현
@@ -111,7 +113,7 @@ team2-rfp-insight/
 ├── evaluation/               # 검색 성능 평가
 │   ├── experiment.py         # 평가 CLI, 색인 검증 및 실험 설정 기록
 │   ├── dataset.py            # V1 질문 파일 검증 및 검색 라벨 연결
-│   ├── baseline.py           # Chroma 검색 및 RetrievedChunk 변환
+│   ├── baseline.py           # 평가용 검색 조건 변환 및 검색 시간 측정
 │   ├── evaluate.py           # 조건별 검색 실행, 문항별 기록 및 재채점
 │   ├── chunk_lookup.py       # 청크 ID로 원본 청크 조회
 │   ├── matching.py           # 검색 결과와 정답 인용 근거 대조
