@@ -8,6 +8,7 @@ services:
     # 컨테이너끼리는 db:5432로 연결하므로 .env의 RFP_DATABASE_URL(localhost)은 쓰지 않는다.
     environment:
       RFP_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-rfp}:${POSTGRES_PASSWORD:-rfp}@db:5432/${POSTGRES_DB:-rfp_insight}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       RFP_LOG_LEVEL: ${RFP_LOG_LEVEL:-INFO}
       # 컨테이너에는 configs/만 복사되므로 저장소 기준 상대경로(configs/...)만 쓴다.
       RFP_CONFIG_FILE: ${RFP_CONFIG_FILE:-configs/baseline.toml}

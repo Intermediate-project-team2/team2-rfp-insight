@@ -50,6 +50,7 @@ class Settings:
     database_url: str | None = field(default=None, repr=False)
     # session cookie의 서명 key. 서버를 켤 때만 필요하다.
     session_secret: str | None = field(default=None, repr=False)
+    openai_api_key: str | None = field(default=None, repr=False)
 
 
 def _describe(error: dict) -> str:
@@ -109,6 +110,10 @@ def load_settings(env_file: Path | None = None) -> Settings:
     def read_optional(name: str) -> str | None:
         return read(name, "") if name in os.environ or name in values else None
 
+    def read_or_none(name: str) -> str | None:
+        # Compose에서 빈 값으로 전달할 수 있다. OpenAI 사용 시에만 키를 검사한다.
+        return (os.environ.get(name) or values.get(name) or "").strip() or None
+
     database_url = read_optional("RFP_DATABASE_URL")
     session_secret = read_optional("RFP_SESSION_SECRET")
     return Settings(
@@ -119,4 +124,5 @@ def load_settings(env_file: Path | None = None) -> Settings:
         embedding=file_config.embedding,
         database_url=database_url,
         session_secret=session_secret,
+        openai_api_key=read_or_none("OPENAI_API_KEY"),
     )

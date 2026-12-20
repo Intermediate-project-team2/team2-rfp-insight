@@ -38,7 +38,10 @@ def main():
     if args.openai:
         from src.embeddings.rfp_openai import create_embeddings
 
-        embeddings = create_embeddings(settings.embedding.model)
+        try:
+            embeddings = create_embeddings(settings.embedding, settings.openai_api_key)
+        except ConfigurationError as exc:
+            parser.error(str(exc))
     else:
         embeddings = DemoEmbeddings()
     store = build_store(chunks, embeddings)
