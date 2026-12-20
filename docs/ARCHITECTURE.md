@@ -115,7 +115,8 @@ team2-rfp-insight/
 │   ├── mock_graph.py         # 고정 응답을 주는 LangGraph. 되묻기와 재개 테스트에 사용
 │   └── postman/              # Postman에 import해 실행 중인 서버를 직접 확인하는 요청 모음
 ├── scripts/                  # 실행 및 자동화 스크립트
-│   └── measure_name_similarity.py # 실제 공고로 이름 유사도를 재서 기준값을 정함
+│   ├── measure_name_similarity.py # 실제 공고로 이름 유사도를 재서 기준값을 정함
+│   └── trace_conversation.py # conversation에서 에이전트가 밟은 node, 도구, 걸린 시간을 보여 줌
 ├── docs/                     # 기술 문서 및 개발 가이드
 │   ├── API.md                # API 계약 문서
 │   ├── ARCHITECTURE.md       # 기술 스택, 폴더 구조, 설계 결정
@@ -409,7 +410,7 @@ flowchart TD
 
 - **`agent`**: 대화 기록과 도구 목록을 LLM에 보내 다음에 부를 도구를 받습니다.
 - **`tools`**: 도구를 실행합니다. 도구는 LLM이 읽을 결과와 출처 목록을 함께 돌려주고, 출처는 state의 `sources`에 `source_id`별로 쌓입니다. 인자가 틀리면 오류를 LLM에 알려 다시 고르게 합니다.
-- **`answer`**: LLM이 답변 본문과, 근거 번호 `[n]`마다 `source_id`와 인용할 문장을 냅니다. `doc_id`, `title`, `page`는 `build_citations`가 `sources`에서 채웁니다. 번호와 출처가 맞지 않으면 답변을 저장하지 않고 실패(`AGENT_FAILED`)로 끝냅니다.
+- **`answer`**: LLM이 답변 본문과, 근거 번호 `[n]`마다 `source_id`와 인용할 문장을 냅니다. 번호와 출처가 맞지 않으면 답변을 저장하지 않고 실패(`AGENT_FAILED`)로 끝냅니다.
 
 출처의 `source_id`는 세 종류입니다.
 
