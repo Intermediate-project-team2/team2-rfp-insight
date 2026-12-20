@@ -100,3 +100,55 @@ def test_first_complete_rank_with_repeated_header():
     assert result.citation_ranks == {0: 1, 1: 3}
     assert score_question("Q", result, 2).evidence_hit == 0
     assert score_question("Q", result, 3).evidence_rr == 1 / 3
+
+
+@pytest.mark.parametrize("quote,body,expected", [
+    ("개발・관리", "개발·관리", True),
+    ("사업 예산", "사업\n예산", True),
+    ("1.5억원", "15억원", False),
+    ("100원", "200원", False),
+    ("계\n금 300원", "| 계 | 금 300원 |", True),
+    ("개발・관리\n금 100원", "| A | 개발·관리 | 금 100원 |", True),
+    ("교육\n200원", "| 교육 | 100원 |\n| 관리 | 200원 |", False),
+    ("교육\n200원", "| 교육 | 1200원 |", False),
+    ("교육\n200원", "| 교육 | | 200원 |", False),
+    ("교육\n200원", "| 200원 | 교육 |", False),
+    ("1234", "| 12 | 34 |", False),
+])
+def test_quote_matching(quote, body, expected):
+    result = run(example([quote]), [chunk(0, body)])
+    assert result.evidence_ranks["G1"] == (1 if expected else None)
+
+
+def test_page_segments_preserve_offsets_and_separators():
+    row = chunk(0, "사업\n예 산\n\n기간")
+    row.update(pages=[3, 4], spans=[
+        ["\n\n", 3, 10, 12], ["\n", 3, 15, 18], ["\n\n", 4, 0, 2],
+    ])
+    result = run(example(["사업예산"], page=3), [row])
+    assert result.evidence_ranks == {"G1": 1} and not result.review
+    wrong = run(example(["기간"], page=3), [row])
+    assert wrong.missing_groups == ["G1"] and not wrong.review
+    assert run(example(["기간"], page=4), [row]).citation_ranks[0] == 1
+    assert run(example(["기간"]), [row]).citation_ranks[0] == 1
+
+
+@pytest.mark.parametrize("sep,end", [(" ", 2), ("\n", 1), ("\n", 3)])
+def test_unreliable_offsets_defer_to_later_confirmed_hit(sep, end):
+    row = chunk(0, "예산\n기간")
+    row.update(pages=[1, 2], spans=[["", 1, 0, 2], [sep, 2, 0, end]])
+    case = example(["예산"], page=1)
+    assert run(case, [row]).review
+    confirmed = run(case, [row, chunk(1, "예산")])
+    assert confirmed.citation_ranks[0] == 2 and not confirmed.review
+
+
+def test_multiple_alternate_pages_require_review():
+    row = chunk(0, "예산", also_pages=[2, 3], also_spans=[["", 2, 0, 1], ["", 3, 0, 1]])
+    assert run(example(["예산"], page=2), [row]).review
+
+
+def test_source_page_middle_dot_keeps_offsets():
+    result = run(example(["개발・관리"]), [chunk(0, "개발·관리", 2)],
+                 source_pages={"R006": {1: "앞 개발·관리"}})
+    assert result.citation_ranks[0] == 1 and not result.review

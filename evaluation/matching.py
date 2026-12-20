@@ -27,17 +27,84 @@ class MatchResult:
 
 
 def _normalize(text: str) -> str:
-    return "".join(text.split())
+    # 원문 좌표를 사용하는 _span_rank와 호환되도록 한 글자씩 치환한다.
+    return "".join(text.replace("・", "·").split())
+
+
+def _match_table_quote(quote: str, body: str) -> bool:
+    """여러 줄로 인용한 항목과 값을 같은 표 행의 연속된 셀과 비교한다."""
+    parts = [_normalize(line) for line in quote.splitlines() if line.strip()]
+    if len(parts) < 2:
+        return False
+    for line in body.splitlines():
+        line = line.strip()
+        if not (line.startswith("|") and line.endswith("|")):
+            continue
+        # 빈 내부 셀도 남겨 서로 떨어진 열이 합쳐지지 않게 한다.
+        cells = [_normalize(cell) for cell in line[1:-1].split("|")]
+        for start in range(len(cells) - len(parts) + 1):
+            if cells[start:start + len(parts)] == parts:
+                return True
+    return False
+
+
+def _match_quote(quote: str, body: str) -> bool:
+    normalized = _normalize(quote)
+    if not normalized:
+        return False
+    if normalized in _normalize(body):
+        return True
+    return "|" in body and _match_table_quote(quote, body)
+
+
+def _page_segments(chunk: SourceChunk) -> list[tuple[int, str]] | None:
+    """정규화 전 본문에서 같은 페이지의 연속 조각을 구분자와 함께 복원한다."""
+    body = chunk.body
+    segments = []
+    cursor = block_start = 0
+    previous = chunk.spans[0][1]
+    for i, (sep, page, start, end) in enumerate(chunk.spans):
+        if i:
+            if not body.startswith(sep, cursor):
+                return None
+            if previous != page:
+                segments.append((previous, body[block_start:cursor]))
+                block_start = cursor + len(sep)
+            cursor += len(sep)
+        cursor += end - start
+        if cursor > len(body):
+            return None
+        previous = page
+    if cursor != len(body):
+        return None
+    segments.append((previous, body[block_start:cursor]))
+    return segments
 
 
 def _text_rank(quote: str, page: int | None, candidates: list[tuple[int, SourceChunk]]):
+    pending = None
     for rank, chunk in candidates:
         if page is not None and page not in chunk.pages and page not in chunk.also_pages:
             continue
-        if quote in _normalize(chunk.body):
-            if page is not None and len(chunk.pages) > 1:
-                return rank, "복수 페이지 청크의 실제 인용 위치 확인 필요"
+        if not _match_quote(quote, chunk.body):
+            continue
+        if page is None or chunk.pages == [page] or chunk.also_pages == [page]:
             return rank, None
+
+        # also_spans에는 여러 중복 출처가 합쳐져 있어 본문 좌표를 그대로 쓸 수 없다.
+        segments = _page_segments(chunk) if page in chunk.pages else None
+        if segments is not None:
+            if any(p == page and _match_quote(quote, text) for p, text in segments):
+                return rank, None
+            if page not in chunk.also_pages and any(
+                _match_quote(quote, text) for _, text in segments
+            ):
+                continue  # 인용문이 다른 페이지에서만 확인됐다.
+        # 페이지 경계에 걸친 인용이나 복원 실패는 이후 확실한 출처가 없을 때만 보류한다.
+        if pending is None:
+            pending = rank
+    if pending is not None:
+        return pending, "복수 페이지 청크의 실제 인용 위치 확인 필요"
     return None, None
 
 
@@ -106,11 +173,12 @@ def match_results(
         citation = case.evidence[i]
         doc = lookup.canonical(citation.doc_id)
         candidates = [(r, c) for r, c in enumerate(chunks, 1) if c.doc_id == doc]
-        quote = _normalize(citation.quote)
         if source_pages is None:
-            rank, reason = _text_rank(quote, citation.page, candidates)
+            rank, reason = _text_rank(citation.quote, citation.page, candidates)
         else:
-            rank, reason = _span_rank(quote, citation.page, candidates, source_pages.get(doc, {}))
+            rank, reason = _span_rank(
+                _normalize(citation.quote), citation.page, candidates, source_pages.get(doc, {})
+            )
         ranks[i] = rank
         if reason:
             review[i] = reason
