@@ -11,6 +11,7 @@ INVALID_INPUT_MESSAGE = "요청 값이 올바르지 않습니다."
 # key의 경로는 route에 등록된 경로이므로 앞의 /api가 없다.
 INVALID_INPUT_MESSAGES = {
     ("POST", "/auth/login"): "이메일과 비밀번호를 입력해 주세요.",
+    ("POST", "/conversations/{conversation_id}/messages"): "질문을 입력해 주세요.",
 }
 
 

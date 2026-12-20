@@ -58,6 +58,7 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 | `RFP_LOG_LEVEL` | `INFO` | 서버 log 수준. uvicorn의 접속 log에는 적용되지 않음 |
 | `RFP_DATA_DIR` | `data` | 이 PC의 데이터 폴더. 컨테이너의 `/app/data`에 읽기 전용으로 연결 |
 | `RFP_CONFIG_FILE` | `configs/baseline.toml` | 읽을 설정 파일(`top_k` 등). 저장소 기준 상대경로만 사용 |
+| `RFP_MAX_QUESTION_LENGTH` | 4000 | 질문 한 건의 최대 글자 수. 1 이상의 정수. 모델의 입력 한도에 맞춰 조절 |
 | `RFP_SESSION_SECRET` | 없음 (필수) | login cookie의 서명 key. 32자 이상. PC와 서버마다 따로 만듦 |
 
 값을 바꾼 뒤에는 `docker compose up -d --wait`를 다시 실행해야 적용됩니다.
@@ -93,6 +94,13 @@ docker compose exec api python -m src add-consultant --email consultant1@example
 - script에서 실행할 때는 비밀번호를 표준 입력 한 줄로 넘깁니다: `echo "$PASSWORD" | docker compose exec -T api python -m src add-consultant ...`
 - Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`에 등록합니다.
 
+## Postman으로 확인
+
+`tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message 조회까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
+
+- collection 변수 `email`, `password`에는 [계정 등록](#계정-등록)으로 만든 값을 넣습니다. 값을 넣은 채로 export해 commit하지 않습니다.
+- API를 바꾸면 이 파일도 같은 PR에서 고칩니다.
+
 ## DB 구조 버전
 
 테이블 구조는 [Alembic](https://alembic.sqlalchemy.org/) revision으로 관리합니다. `api`가 시작할 때 `upgrade head`를 실행하므로, `git pull` 뒤 `docker compose up`만 해도 DB가 최신 구조가 됩니다.
@@ -100,7 +108,9 @@ docker compose exec api python -m src add-consultant --email consultant1@example
 | 테이블 | 관리 | 버전 기록 |
 | --- | --- | --- |
 | `consultants`, `conversations` 등 앱 테이블 | `src/db/migrations/versions/`의 revision | `alembic_version` |
-| `checkpoints` 등 LangGraph 테이블(3단계) | `AsyncPostgresSaver.setup()` | `checkpoint_migrations` |
+| `checkpoints`, `checkpoint_blobs`, `checkpoint_writes` (LangGraph) | `AsyncPostgresSaver.setup()`. `api`가 시작할 때 실행 | `checkpoint_migrations` |
+
+LangGraph 테이블의 구조와 저장 형식은 라이브러리가 정하므로 직접 고치지 않습니다. `requirements.txt`의 `langgraph`, `langgraph-checkpoint`, `langgraph-checkpoint-postgres` 버전을 올릴 때는 세 개를 함께 올리고, 기존 DB에서 되묻기에 이어서 답하기(BACKLOG TC-MSG-05)가 되는지 확인합니다. `conversations`와 FK는 없고 `thread_id`가 `c_7` 형식의 conversation ID입니다.
 
 **테이블을 바꿀 때**
 
