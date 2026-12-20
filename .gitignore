@@ -268,3 +268,7 @@ pytorch_model*.bin
 *.sqlite3
 /chroma_db/
 /qdrant_storage/
+
+# Postman
+postman/
+.postman
