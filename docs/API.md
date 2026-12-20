@@ -1741,6 +1741,6 @@ Frontend에 추가로 필요한 작업입니다.
 ### RAG
 
 - [x] `doc_id` 형식: `R023`. 데이터 파트의 `023`에 적재할 때 한 번만 `R`을 붙임
-- [ ] chunk, metadata(`budget_page` 등), summary의 `page`는 화면에 표시하는 PDF의 page 번호(1부터)로 저장
+- [x] chunk, metadata(`budget_page` 등), summary의 `page`는 화면에 표시하는 PDF의 page 번호(1부터)로 저장
 - [x] 예산의 VAT 포함 기준: 공고마다 `vat_included`로 제공. 원문에서 알 수 없으면 null
 - [x] metadata의 key 이름: 데이터 파트의 CSV 열 이름 그대로(`project_name`, `agency`, `budget_krw` 등)
