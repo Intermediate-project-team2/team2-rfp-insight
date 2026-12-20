@@ -8,7 +8,6 @@ import pytest
 
 from evaluation.analysis import classify
 from evaluation.experiment import digest, load_structure, main
-from src.config import DEFAULT_CONFIG_FILE, PROJECT_ROOT, load_config_file
 from src.retrieval.rfp_search import format_context
 
 
@@ -49,7 +48,7 @@ def test_structure_experiment(tmp_path, monkeypatch, override, structure_path):
     if override:
         sys.argv.extend(["--k", *map(str, override)])
     main()
-    service_k = load_config_file(PROJECT_ROOT / DEFAULT_CONFIG_FILE).retrieval.top_k
+    service_k = 9
     expected = list(dict.fromkeys(override or [service_k]))
     config = json.loads((output / "config.json").read_text())
     assert config["service_k"] == service_k
@@ -102,3 +101,15 @@ def test_interactive_search_uses_structure_input(structure_path, monkeypatch, ca
     search()
     result = capsys.readouterr().out
     assert "200원" in result and "100원" not in result
+
+
+@pytest.mark.parametrize(("options", "expected_k"), [([], 1), (["--k", "2"], 2)])
+def test_search_config_and_override(structure_path, monkeypatch, capsys, options, expected_k):
+    from src.pipelines.rfp_baseline import main as search
+
+    config_path = structure_path.parents[2] / "search.toml"
+    config_path.write_text("[retrieval]\ntop_k = 1\n")
+    monkeypatch.setenv("RFP_CONFIG_FILE", str(config_path))
+    monkeypatch.setattr(sys, "argv", ["search", "사업 예산", *options])
+    search()
+    assert capsys.readouterr().out.count(" | p.1]") == expected_k

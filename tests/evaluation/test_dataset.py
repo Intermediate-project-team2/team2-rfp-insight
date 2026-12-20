@@ -10,13 +10,13 @@ import json
 
 import pytest
 
-from evaluation.dataset import V1, load_v1
+from evaluation.dataset import load_v1
 
 
 @pytest.fixture
-def source(tmp_path):
+def source(tmp_path, v1_dir):
     """로컬 비공개 라벨 없이도 실제 질문 구조로 검증한다."""
-    raw = (V1 / "v1_questions_50.json").read_bytes()
+    raw = (v1_dir / "v1_questions_50.json").read_bytes()
     (tmp_path / "v1_questions_50.json").write_bytes(raw)
     (tmp_path / "v1_questions_50.sha256").write_text(hashlib.sha256(raw).hexdigest())
     labels = []
@@ -99,10 +99,10 @@ def test_incomplete_label(tmp_path, source):
     assert len(dataset.baseline) == 29
 
 
-def test_local_v1_labels():
-    if not (V1 / "v1_retrieval_labels.json").exists():
+def test_local_v1_labels(v1_dir):
+    if not (v1_dir / "v1_retrieval_labels.json").exists():
         pytest.skip("로컬 V1 검색 라벨이 없는 환경")
-    dataset = load_v1()
+    dataset = load_v1(v1_dir)
     assert len(dataset.baseline) == 30
     assert not dataset.exclusions["incomplete"]
     by_id = {c.qid: c for c in dataset.cases}

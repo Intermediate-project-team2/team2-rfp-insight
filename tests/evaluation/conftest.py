@@ -5,22 +5,29 @@ import json
 
 import pytest
 
-from evaluation import experiment
-from evaluation.dataset import V1
+from src import config
 
 
 @pytest.fixture
-def structure_path(tmp_path, monkeypatch):
+def v1_dir():
+    return config.PROJECT_ROOT / "data/evaluation/v1"
+
+
+@pytest.fixture
+def structure_path(tmp_path, monkeypatch, v1_dir):
     # 같은 질문에 서로 다른 정답 문서 두 개를 두고 기관 필터 효과를 검증한다.
     chunks = []
     for doc, org, text in [("A", "가시청", "사업 예산 100원"), ("B", "나시청", "사업 예산 200원")]:
         chunks.append(dict(chunk_id=f"{doc}#0000", doc_id=doc, org=org, biz="사업",
                            method="structure_v2", text=f"[{org}]\n{text}", pages=[1],
                            page_start=1, page_end=1, spans=[["", 1, 0, len(text)]]))
-    path = tmp_path / "structure.jsonl"
+    path = tmp_path / "inputs/processed/structure_chunks.jsonl"
+    path.parent.mkdir(parents=True)
+    labels_dir = tmp_path / "inputs/evaluation/v1"
+    labels_dir.mkdir(parents=True)
     path.write_text("\n".join(map(json.dumps, chunks)), encoding="utf-8")
 
-    questions = json.loads((V1 / "v1_questions_50.json").read_bytes())
+    questions = json.loads((v1_dir / "v1_questions_50.json").read_bytes())
     labels = []
     for q in questions:
         mode = {"multi_document": "multi_document", "follow_up": "conversational"}.get(
@@ -42,9 +49,14 @@ def structure_path(tmp_path, monkeypatch):
                                   match_type="all")])
         labels.append(dict(qid=q["qid"], retrieval=label))
     raw = json.dumps(questions).encode()
-    (tmp_path / "v1_questions_50.json").write_bytes(raw)
-    (tmp_path / "v1_questions_50.sha256").write_text(hashlib.sha256(raw).hexdigest())
-    (tmp_path / "v1_retrieval_labels.json").write_text(json.dumps(labels))
-    monkeypatch.setattr(experiment, "V1", tmp_path)
-    monkeypatch.setattr(experiment, "STRUCTURE_PATH", path)
+    (labels_dir / "v1_questions_50.json").write_bytes(raw)
+    (labels_dir / "v1_questions_50.sha256").write_text(hashlib.sha256(raw).hexdigest())
+    (labels_dir / "v1_retrieval_labels.json").write_text(json.dumps(labels))
+    # 개인 설정과 분리된 프로젝트 루트에서 상대 경로 해석까지 검증한다.
+    monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
+    config_path = tmp_path / "configs/experiment.toml"
+    config_path.parent.mkdir()
+    config_path.write_text("[retrieval]\ntop_k = 9\n")
+    monkeypatch.setenv("RFP_CONFIG_FILE", "configs/experiment.toml")
+    monkeypatch.setenv("RFP_DATA_DIR", "inputs")
     return path
