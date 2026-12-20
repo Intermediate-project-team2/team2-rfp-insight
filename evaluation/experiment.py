@@ -16,6 +16,7 @@ from langchain_core.documents import Document
 
 from src.chunking.embedding_input import read_chunks, to_records
 from src.chunking.recursive import split_documents
+from src.config import DEFAULT_CONFIG_FILE, load_config_file
 from src.embeddings.rfp_demo import DemoEmbeddings
 from src.pipelines.rfp_settings import CHUNK_OVERLAP, CHUNK_SIZE, EMBED_MODEL
 from src.retrieval.rfp_search import format_context
@@ -28,7 +29,6 @@ from .dataset import V1, load_legacy, load_v1
 from .evaluate import DOCUMENT_CANDIDATES, evaluate
 
 ROOT = Path(__file__).resolve().parents[1]
-SERVICE_K = (1, 3, 4, 5, 10, 20)
 
 
 def digest(path):
@@ -71,7 +71,12 @@ def main():
     parser.add_argument("--openai", action="store_true", help="실제 유료 임베딩 사용")
     parser.add_argument("--tokens", action="store_true", help="cl100k_base로 전달 컨텍스트 측정")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--k", type=int, nargs="+", choices=range(1, 21), metavar="K",
+                        help="평가할 청크 수(1~20). 생략하면 팀 공통 top_k만 사용")
     args = parser.parse_args()
+    service_k = load_config_file(ROOT / DEFAULT_CONFIG_FILE).retrieval.top_k
+    evaluation_ks = list(dict.fromkeys(args.k or [service_k]))
+    print(f"서비스 K={service_k}, 평가 K={evaluation_ks}", flush=True)
     now = datetime.now(timezone.utc)
     output = args.output or ROOT / "evaluation/results" / now.strftime("run-%Y%m%d-%H%M%S-%f")
     if output.exists():
@@ -124,14 +129,15 @@ def main():
         dimensions=len(store.get(limit=1, include=["embeddings"])["embeddings"][0]),
         input_policy="structure_v2_with_header" if args.structure else "recursive_page",
         recursive_settings=None if args.structure else dict(size=CHUNK_SIZE, overlap=CHUNK_OVERLAP),
-        service_k=SERVICE_K, document_k=DOCUMENT_K, document_candidates=DOCUMENT_CANDIDATES,
+        service_k=service_k, evaluation_ks=evaluation_ks,
+        document_k=DOCUMENT_K, document_candidates=DOCUMENT_CANDIDATES,
         concurrency=1, repeats=1, warmup=0, cache="same collection, no explicit reset",
         tokenizer=encoder.name if encoder else None,
     )
     (output / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False),
                                         encoding="utf-8")
     rows = []
-    for k in SERVICE_K:
+    for k in evaluation_ks:
         directory = output / f"k{k}"
         evaluate(cases, lookup, search, k, directory)
         for line in (directory / "per_question.jsonl").read_text(encoding="utf-8").splitlines():

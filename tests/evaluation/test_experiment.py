@@ -7,7 +7,8 @@ import sys
 import pytest
 
 from evaluation.analysis import classify
-from evaluation.experiment import SERVICE_K, digest, load_structure, main
+from evaluation.experiment import digest, load_structure, main
+from src.config import DEFAULT_CONFIG_FILE, PROJECT_ROOT, load_config_file
 from src.retrieval.rfp_search import format_context
 
 
@@ -21,7 +22,11 @@ def test_structure_input(tmp_path):
     assert lookup.canonical("R075") == "R006"
     assert chunks[0].page_content == chunk["text"]
     assert "p.1-2" in format_context(chunks)
-    assert chunks[0].metadata["chunk_id"] == chunk["chunk_id"]
+    assert chunks[0].id == chunk["chunk_id"]
+    assert chunks[0].metadata == {
+        "chunk_id": "R006#1", "doc_id": "R006", "page": 1, "page_end": 2,
+        "agency": "기관", "title": "사업",
+    }
     with pytest.raises(ValueError, match="SHA-256"):
         load_structure(path, "unknown")
 
@@ -36,22 +41,53 @@ def test_failure_review():
     assert classify(dict(row, missing_groups=[])) is None
 
 
-def test_sample_experiment(tmp_path, monkeypatch):
+@pytest.mark.parametrize("override", [[], [5], [1, 5, 1]])
+def test_sample_experiment(tmp_path, monkeypatch, override):
     monkeypatch.chdir(tmp_path)
     output = tmp_path / "results"
     monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
+    if override:
+        sys.argv.extend(["--k", *map(str, override)])
     main()
+    service_k = load_config_file(PROJECT_ROOT / DEFAULT_CONFIG_FILE).retrieval.top_k
+    expected = list(dict.fromkeys(override or [service_k]))
     config = json.loads((output / "config.json").read_text())
+    assert config["service_k"] == service_k
+    assert config["evaluation_ks"] == expected
+    assert config["document_k"] == [1, 5]
+    assert config["document_candidates"] == 50
+    assert config["indexed_chunks"] == config["chunks"] == 6
     assert config["dimensions"] == 2048 and not config["semantic"]
-    assert len((output / "records.jsonl").read_text().splitlines()) == 8 * len(SERVICE_K)
+    assert len((output / "records.jsonl").read_text().splitlines()) == 8 * len(expected)
     with (output / "comparison.csv").open(encoding="utf-8-sig") as stream:
         summary = {int(r["k"]): r for r in csv.DictReader(stream)
                    if r["scenario"] == "full" and r["evidence_groups"] == "all"}
-    assert set(summary) == set(SERVICE_K)
-    assert float(summary[1]["evidence_recall"]) == .5
-    assert float(summary[5]["evidence_recall"]) == 1
-    assert float(summary[5]["document_hit_at_1"]) == .5
-    assert float(summary[5]["document_hit_at_5"]) == 1
-    assert len((output / "failures.csv").read_text().splitlines()) == 3
+    assert set(summary) == set(expected)
+    for k, row in summary.items():
+        assert float(row["evidence_recall"]) == (.5 if k == 1 else 1)
+        assert float(row["document_hit_at_1"]) == .5
+        assert float(row["document_hit_at_5"]) == 1
+    assert len((output / "failures.csv").read_text().splitlines()) == (3 if 1 in expected else 1)
     with pytest.raises(SystemExit):
         main()
+
+
+def test_index_count_mismatch_stops_before_evaluation(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    from src.vectorstore import memory
+
+    build = memory.build_store
+    monkeypatch.setattr(memory, "build_store", lambda chunks, emb: build(chunks[:-1], emb))
+    output = tmp_path / "incomplete"
+    monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
+    with pytest.raises(ValueError, match="Chroma 색인 개수 불일치: 입력 6, 저장 5"):
+        main()
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("invalid", ["0", "21"])
+def test_invalid_k_before_indexing(monkeypatch, invalid):
+    monkeypatch.setattr(sys, "argv", ["experiment", "--k", invalid])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2

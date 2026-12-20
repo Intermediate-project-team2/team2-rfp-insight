@@ -8,7 +8,7 @@ from .evaluate import rescore
 from .metrics import document_hit_at_k, summarize_latency
 from .scoring import summarize_scores
 
-DOCUMENT_K = (1, 3, 5)
+DOCUMENT_K = (1, 5)
 
 
 def write_csv(path, rows, fields):
