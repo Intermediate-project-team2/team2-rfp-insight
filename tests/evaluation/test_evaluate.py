@@ -1,6 +1,8 @@
 """Phase 4의 독립 검색 경로, 예외 처리, 기록 재채점 및 구조 청크 검색을 검증한다."""
 
+import asyncio
 import json
+from unittest.mock import AsyncMock
 from functools import partial
 
 import pytest
@@ -10,6 +12,7 @@ from evaluation.dataset import load_v1
 from evaluation.evaluate import evaluate, summarize_file
 from evaluation.experiment import digest, load_structure
 from src.embeddings.rfp_demo import DemoEmbeddings
+from src.retrieval.chroma import ChromaRetriever
 from src.retrieval.contract import RetrievedChunk
 
 
@@ -27,7 +30,9 @@ def test_chroma_sample_and_replay(sample, tmp_path, monkeypatch):
     cases, chunks, lookup = sample
     store = build_store(chunks, DemoEmbeddings())
     out = tmp_path / "run"
-    results = evaluate(cases, lookup, partial(search_chroma, store, threshold=0.75), 4, out)
+    docs = {c.metadata["doc_id"]: c.metadata for c in chunks}
+    search = partial(search_chroma, ChromaRetriever(store, lookup.aliases), documents=docs, threshold=0.75)
+    results = asyncio.run(evaluate(cases, lookup, search, 4, out))
     overall = {r["scenario"]: r for r in results if r["category"] == "all"}
     assert set(overall) == {"full", "filtered"}
     assert overall["full"]["evidence_mrr"] == .75
@@ -52,13 +57,13 @@ def test_chroma_sample_and_replay(sample, tmp_path, monkeypatch):
 def test_independent_failures_and_empty_results(sample, tmp_path):
     cases, _, lookup = sample
 
-    def search(question, filters, timing):
+    async def search(question, filters, timing):
         if bool(filters) == (timing.purpose == "service"):
             raise TimeoutError
         return []
 
-    results = evaluate(cases[:1], lookup, search, 5, tmp_path / "run",
-                       comparable_qids=[cases[0].qid])
+    results = asyncio.run(evaluate(cases[:1], lookup, search, 5, tmp_path / "run",
+                       comparable_qids=[cases[0].qid]))
     full, filtered = [r for r in results if r["category"] == "all"]
     assert full["evidence_recall"] == 0 and full["document_hit_rate"] is None
     assert full["document_error_count"] == 1
@@ -72,8 +77,8 @@ def test_diagnostic_and_explicit_comparison(sample, tmp_path):
     cases[1].label.filters = {"doc_id": "A"}
     cases[1].search.filters.clear()
     out = tmp_path / "run"
-    results = evaluate(cases[:2], lookup, lambda *_: [], 5, out,
-                       comparable_qids=[cases[0].qid])
+    results = asyncio.run(evaluate(cases[:2], lookup, AsyncMock(return_value=[]), 5, out,
+                       comparable_qids=[cases[0].qid]))
     overall = {r["scenario"]: r for r in results if r["category"] == "all"}
     assert overall["full"]["questions"] == 2
     assert overall["paired_filtered"]["questions"] == overall["paired_full"]["questions"] == 1
@@ -87,4 +92,20 @@ def test_unknown_chunk_aborts(sample, tmp_path):
     hit = RetrievedChunk(chunk_id="unknown", doc_id="A", text="예산",
                          page_start=1, page_end=1, score=.9)
     with pytest.raises(ValueError, match="원본에 없는"):
-        evaluate(cases, lookup, lambda *_: [hit], 5, tmp_path / "run")
+        asyncio.run(evaluate(cases, lookup, AsyncMock(return_value=[hit]), 5, tmp_path / "run"))
+
+
+def test_evaluation_resolves_duplicate_doc_id(sample):
+    from evaluation.metrics.latency import RequestTiming
+    from src.vectorstore.memory import build_store
+
+    _, chunks, _ = sample
+    docs = {c.metadata["doc_id"]: c.metadata for c in chunks}
+    retriever = ChromaRetriever(build_store(chunks, DemoEmbeddings()), {"alias": "B"})
+    timing = RequestTiming("service", 4)
+    hits = asyncio.run(search_chroma(
+        retriever, "사업 예산 100원", {"doc_id": "alias"}, timing,
+        documents=docs, threshold=0.75,
+    ))
+    assert [(h.doc_id, h.text) for h in hits] == [("B", "사업 예산 200원")]
+    assert set(timing.stages_ms) == {"filter", "embedding_and_search", "formatting"}

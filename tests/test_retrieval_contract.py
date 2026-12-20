@@ -8,7 +8,28 @@ from pydantic import ValidationError
 from src.retrieval.contract import RetrievedChunk
 from src.retrieval.sample import SampleRetriever
 
-RETRIEVERS = [SampleRetriever]
+
+def chroma_retriever():
+    from langchain_core.documents import Document
+
+    from src.embeddings.rfp_demo import DemoEmbeddings
+    from src.retrieval.chroma import ChromaRetriever
+    from src.vectorstore.memory import build_store
+
+    chunks = [
+        Document(page_content=f"[출처]\n{text}", metadata={
+            "chunk_id": f"{doc_id}#{page}", "doc_id": doc_id, "page": page, "page_end": page,
+        })
+        for doc_id, page, text in [
+            ("R023", 31, "개인정보 암호화 저장"),
+            ("R023", 12, "사업예산"),
+            ("R031", 3, "사업예산 및 기간"),
+        ]
+    ]
+    return ChromaRetriever(build_store(chunks, DemoEmbeddings()))
+
+
+RETRIEVERS = [SampleRetriever, chroma_retriever]
 
 
 @pytest.fixture(params=RETRIEVERS)
@@ -35,12 +56,15 @@ def test_doc_ids_limit_the_search(retrieve):
 
 
 @pytest.mark.parametrize("kwargs", [
-    {"query": "블록체인"},
     {"query": "사업예산", "doc_ids": []},
     {"query": "사업예산", "doc_ids": ["R999"]},
 ])
 def test_no_match_returns_empty_list(retrieve, kwargs):
     assert retrieve(**kwargs) == []
+
+
+def test_sample_returns_empty_for_unmatched_keywords():
+    assert asyncio.run(SampleRetriever().retrieve("블록체인")) == []
 
 
 def test_top_k_limits_the_number_of_chunks(retrieve):

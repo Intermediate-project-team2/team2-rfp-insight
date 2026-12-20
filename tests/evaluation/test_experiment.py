@@ -8,7 +8,6 @@ import pytest
 
 from evaluation.analysis import classify
 from evaluation.experiment import digest, load_structure, main
-from src.retrieval.rfp_search import format_context
 
 
 def test_structure_input(tmp_path):
@@ -20,7 +19,6 @@ def test_structure_input(tmp_path):
     chunks, lookup = load_structure(path, digest(path))
     assert lookup.canonical("R075") == "R006"
     assert chunks[0].page_content == chunk["text"]
-    assert "p.1-2" in format_context(chunks)
     assert chunks[0].id == chunk["chunk_id"]
     assert chunks[0].metadata == {
         "chunk_id": "R006#1", "doc_id": "R006", "page": 1, "page_end": 2,
