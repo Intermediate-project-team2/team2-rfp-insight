@@ -75,7 +75,7 @@ python -m evaluation.experiment --openai
 | Document Hit Rate@1 / @5 | 고유 문서 상위 1개 / 5개에 정답 문서가 포함된 비율 | 96.67% / 100% |
 | 검색 지연 시간 | 평균 / P50 / P95 (ms) | 322.61 / 301.83 / 447.26 |
 
-실패 사례는 `failures.csv`, 문항별 검색 기록은 `records.jsonl`, 모델·입력 해시·색인 건수는 `config.json`에서 확인한다.
+실패 사례는 `failures.csv`, 문항별 검색 기록은 `records.jsonl`, 실제 사용한 모델명·메타데이터 유사도 기준·입력 해시·색인 건수는 `config.json`에서 확인한다.
 
 ## 평가 테스트
 

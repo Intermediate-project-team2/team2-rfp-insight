@@ -29,7 +29,7 @@ K와 문서 필터 설정 → 질문 임베딩 → Chroma 코사인 거리순 �
 
 1. [rfp_baseline.py](../../src/pipelines/rfp_baseline.py)의 `main()`이 구조 청크를 읽어 Chroma에 색인하고 검색기를 준비한다.
 2. [rfp_search.py](../../src/retrieval/rfp_search.py)의 `get_retriever()`가 검색 개수와 필터를 설정한다. [baseline.toml](../../configs/baseline.toml)의 기본값은 **K=4**다. `--k`로 변경할 수 있다.
-3. `--agency`나 `--title`을 지정하면 `matches()`가 기관명과 사업명을 비교해 대상 문서 ID를 추린다. 두 조건을 지정하면 둘 다 충족해야 한다.
+3. `--agency`나 `--title`을 지정하면 `matches()`가 기관명과 사업명을 비교해 대상 문서 ID를 추린다. 정규화한 문자열이 부분 일치하거나 문자열 유사도가 `retrieval.metadata_similarity_threshold` 이상이면 일치로 본다. 기본 설정은 0.75이며 벡터 검색 점수에는 적용하지 않는다. 두 조건을 지정하면 둘 다 충족해야 한다.
 4. `retriever.invoke(question)`이 색인과 같은 모델로 질문을 벡터화한다. Chroma는 코사인 거리가 가까운 순으로 최대 K개를 반환한다.
 
 ## 반환 형태

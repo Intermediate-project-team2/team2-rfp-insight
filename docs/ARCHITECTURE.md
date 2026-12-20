@@ -5,6 +5,7 @@
 |2026-12-16 | 최초 생성. FastAPI와 LangGraph를 구현하기 위한 `src/` 구조 추가. API 형식은 [API.md](API.md)를 따릅니다. | 
 |2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
 |2026-12-21 | 3장 폴더 구조에 임베딩·검색·평가 베이스라인과 관련 테스트 및 문서 추가 |
+|2026-12-21 | 검색 메타데이터 유사도 기준과 임베딩 모델명을 TOML 설정으로 이동 |
 
 ## 1. 기술 스택
 
@@ -93,14 +94,13 @@ team2-rfp-insight/
 │   │   ├── mock_graph.py     # 고정 응답을 주는 LangGraph. BACKLOG.md 5단계에서 실제 그래프로 바꾸고 삭제
 │   │   └── tools/            # Agent 도구
 │   ├── pipelines/            # 각 모듈의 기능을 하나의 실행 흐름으로 연결
-│   │   ├── rfp_baseline.py  # 구조 청크 미리보기, 색인 및 검색 CLI
-│   │   └── rfp_settings.py  # 검색과 평가에서 사용하는 임베딩 모델명
+│   │   └── rfp_baseline.py  # 구조 청크 미리보기, 색인 및 검색 CLI
 │   └── utils/                # 공통 유틸리티
 │       ├── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
 │       └── rfp_documents.py # 구조 청크 검증 및 LangChain Document 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
-│   └── baseline.toml         # 기본 설정 (top_k)
+│   └── baseline.toml         # 검색 개수, 메타데이터 유사도 기준, 임베딩 모델명
 │
 ├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
@@ -171,6 +171,8 @@ team2-rfp-insight/
 
 - `RFP_CONFIG_FILE`은 어느 파일을 읽을지만 정합니다.
 - 평가처럼 값을 바꿔 실행할 때는 `configs/baseline.toml`을 복사해 변경하고 싶은 설정을 수정한 후, `.env`의 `RFP_CONFIG_FILE`에 그 파일을 명시합니다.
+
+검색 및 평가 CLI는 `retrieval.top_k`, `retrieval.metadata_similarity_threshold`(0~1), `embedding.model`을 모두 검증합니다. CLI가 임베딩 객체를 생성해 벡터 저장소에 넘기고, 기관명·사업명 비교에 사용할 유사도 기준을 검색 모듈에 전달합니다.
 
 ### 4.2. 소스코드에 반영되는 흐름
 > 이 흐름은 이해를 돕기 위해 `top_k`를 예시로 한 흐름입니다. 
