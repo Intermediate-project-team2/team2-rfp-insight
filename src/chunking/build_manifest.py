@@ -39,9 +39,9 @@ def main(root: Path) -> list:
         for label in ("구조 기반 청크", "기준 청크"):
             if want[label] not in text and f"{stru['청크'] if label.startswith('구조') else base['청크']}" not in text:
                 warn.append(f"{rel}: {label} 수 {want[label]} 가 문서에 없음")
-    nb = root / "notebooks" / "chunking_step_by_step.ipynb"
+    nb = root / "notebooks" / "pipeline" / "pipeline_end_to_end.ipynb"
     if nb.exists() and want["구조 기반 청크"] not in nb.read_text(encoding="utf-8"):
-        warn.append(f"chunking_step_by_step.ipynb: 구조 기반 청크 수 {want['구조 기반 청크']} 가 노트북에 없음")
+        warn.append(f"pipeline_end_to_end.ipynb: 구조 기반 청크 수 {want['구조 기반 청크']} 가 노트북에 없음")
     for w in warn:
         print("경고:", w)
     return warn
