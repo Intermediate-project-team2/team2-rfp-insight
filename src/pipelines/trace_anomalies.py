@@ -133,6 +133,9 @@ def main() -> dict:
 
     # 원본 HWP 없이 PDF만 있는 문서: 공고번호·나라장터 값이 PDF 원본 글자 층에 있는지 직접 본다
     hwp_ref = root / "parsed" / "hwp_reference.jsonl"      # HWP 원본이 있는 Windows 에서만 생기는 선택 파일
+    if not hwp_ref.exists():
+        for k in [k for k in m if k.endswith(("_hwp_only", "_neither")) or k == "notice_not_in_doc"]:
+            m[k] = None
     if not (hwp_ref.exists() and has_pdf):
         m["pdf_only_docs"] = m["pdf_only_notice_found_in_pdf_text"] = None
     else:
@@ -173,6 +176,7 @@ def main() -> dict:
     m["chunks_structure"] = len(chunks)
     (OUT / "anomaly_measures.json").write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
 
+    na = lambda v, unit="": "측정 불가" if v is None else f"{v}{unit}"
     md = ["# 청킹 이상 사례 단계별 분류 (저장된 결과에서 다시 잰 값)", "",
           "원문은 넣지 않고 건수와 문서 번호만 적었다. 값은 `improvement/anomaly_measures.json`에 있다.", "",
           "| 이상 사례 | 실측 | 원인 단계 판단 | 근거 |", "|---|---|---|---|",
@@ -180,9 +184,9 @@ def main() -> dict:
           f"| 표 이음 판정 미정 | {m['boundary_undecided']}곳 | 파싱 오류 아님. 청킹 규칙의 한계와 판정 근거 부족 | 미정 중 다음 쪽 머리 행이 되풀이됨 {m['boundary_undecided_header_repeated']}곳(머리 행이 양쪽에 있어 청크 검색에 영향 적음), 표 좌표가 쪽을 이어 놓일 위치 {m['boundary_undecided_coord_join']}곳·아닌 위치 {m['boundary_undecided_coord_not']}곳. 좌표 규칙은 별도 판정이 있는 {lab_join + lab_new}곳에서 정밀도 {m['boundary_coord_precision_on_labeled']}, 재현율 {m['boundary_coord_recall_on_labeled']} |",
           f"| 금액 청크에서 못 찾음 | {m['amount_not_found']}건 {m['amount_not_found_docs']} | 메타데이터(외부 값·계산 값) | 나라장터 값이거나 항목 합계. 원본(HWP·PDF)에도 없음 |",
           f"| 금액 곁 부가세 표기 없음 | {m['vat_not_near_amount']}건 | 원문 표기 위치(판단 불가 일부) | 금액과 부가세 문구가 다른 줄·다른 쪽에 있음 |",
-          f"| 예산 인용문 원문 미발견 | HWP에만 있음 {m['budget_quote_hwp_only']}, 원본 없음 {m['budget_quote_no_hwp']}, 어디에도 없음 {m['budget_quote_neither']}, 나라장터 표기 제외 {m['budget_quote_external_mark']} | 검증 코드(표 칸 구분 기호 미처리), 메타데이터(인용문 범위) | 수정 뒤 한 청크 안에 있음 {m['budget_quote_in_one_chunk']}/{m['budget_quote_targets']} |",
-          f"| 입찰 마감 인용문 미발견 | HWP에만 있음 {m['deadline_quote_hwp_only']}, 원본 없음 {m['deadline_quote_no_hwp']}, 나라장터 표기 제외 {m['deadline_quote_external_mark']} | 외부 공고 정보 | 인용문 자체가 '나라장터 …' 출처 표기 |",
-          f"| 공고번호 미발견 | {m['notice_not_in_doc'] + m['notice_no_hwp']}건 | 외부 공고 정보 | HWP 원본에도 없음 {m['notice_not_in_doc']}건, 원본 HWP 없는 PDF 문서 {m['notice_no_hwp']}건(그중 PDF 글자 층에서 찾은 것 {'측정 불가' if m['pdf_only_docs'] is None else str(m['pdf_only_notice_found_in_pdf_text']) + '건'}) |",
+          f"| 예산 인용문 원문 미발견 | HWP에만 있음 {na(m['budget_quote_hwp_only'])}, 원본 없음 {m['budget_quote_no_hwp']}, 어디에도 없음 {na(m['budget_quote_neither'])}, 나라장터 표기 제외 {m['budget_quote_external_mark']} | 검증 코드(표 칸 구분 기호 미처리), 메타데이터(인용문 범위) | 수정 뒤 한 청크 안에 있음 {m['budget_quote_in_one_chunk']}/{m['budget_quote_targets']} |",
+          f"| 입찰 마감 인용문 미발견 | HWP에만 있음 {na(m['deadline_quote_hwp_only'])}, 원본 없음 {m['deadline_quote_no_hwp']}, 나라장터 표기 제외 {m['deadline_quote_external_mark']} | 외부 공고 정보 | 인용문 자체가 '나라장터 …' 출처 표기 |",
+          f"| 공고번호 미발견 | {'측정 불가' if m['notice_not_in_doc'] is None else str(m['notice_not_in_doc'] + m['notice_no_hwp']) + '건'} | 외부 공고 정보 | HWP 원본에도 없음 {na(m['notice_not_in_doc'], '건')}, 원본 HWP 없는 PDF 문서 {m['notice_no_hwp']}건(그중 PDF 글자 층에서 찾은 것 {'측정 불가' if m['pdf_only_docs'] is None else str(m['pdf_only_notice_found_in_pdf_text']) + '건'}) |",
           f"| 제목 경로 없음 | {m['heading_empty']}개 | 정상(표지·목차) | 1~3쪽에 있는 것 {m['heading_empty_page_le3']}개, {m['heading_empty_docs']}개 문서 |",
           f"| 머리 행 없는 표 조각 | {m['table_piece_no_header']}개 | 청킹 설계(머리 행 250자 상한) + 파싱이 머리 행을 표시하지 않음 | 250자 이하인데 없는 조각 {m['table_piece_no_header_le250']}개. 파싱 HTML에 `<th>` {m['table_header_th_tags']}개 |"]
     (OUT / "anomaly_trace.md").write_text("\n".join(md) + "\n", encoding="utf-8")

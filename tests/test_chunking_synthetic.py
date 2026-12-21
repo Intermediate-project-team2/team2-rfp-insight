@@ -349,6 +349,9 @@ def test_parsed_check_reports_missing_and_stale_intermediate_files(tmp_path, mon
     assert RP.check_parsed(rec), rec
     put("parsed/pages_clean.jsonl", page | {"text": "옛 본문"})
     assert not RP.check_parsed(rec) and "다름" in rec["result"]
+    put("parsed/pages_clean.jsonl", page)
+    put("parsed/tables.jsonl", {"table_id": "001_p001_t01", "html": "<table></table>", "bbox": [0, 0, 1, 1]})
+    assert not RP.check_parsed(rec) and "표가" in rec["result"]      # 좌표만 달라도 잡는다
 
 
 def test_run_pipeline_stage_fails_when_exit_code_is_zero_but_output_is_missing_or_stale(tmp_path, monkeypatch):

@@ -247,8 +247,15 @@ def override_sha():
     sys.path[:0] = [str(CODE.parent), str(CODE / "chunking")]
     from chunk_structure import find_override_file
     from src.config import load_override_file
-    path = find_override_file(load_override_file())
+    try:
+        path = find_override_file(load_override_file())
+    except FileNotFoundError:      # 지정한 파일이 없어 실패한 실행도 기록은 남긴다
+        return None
     return sha(path) if path else None
+
+
+def table_key(t):
+    return hash(json.dumps([t.get(k) for k in ("bbox", "n_rows", "n_cols", "html")], ensure_ascii=False))
 
 
 def check_parsed(rec):
@@ -265,10 +272,10 @@ def check_parsed(rec):
         pages, tables = {}, {}
         for r in each(final_dir / "rfp_parsed_final.jsonl"):
             pages[r["doc"], r["page"]] = hash(r["text"])
-            tables.update({t["table_id"]: hash(t["html"]) for t in r["tables"]})
+            tables.update({t["table_id"]: table_key(t) for t in r["tables"]})
         if pages != {(r["doc"], r["page"]): hash(r["text"]) for r in each(ROOT / "parsed" / "pages_clean.jsonl")}:
             problems.append("parsed/pages_clean.jsonl 의 쪽·본문이 파싱 최종본과 다름")
-        if tables != {"R" + t["table_id"]: hash(t["html"]) for t in each(ROOT / "parsed" / "tables.jsonl")}:
+        if tables != {"R" + t["table_id"]: table_key(t) for t in each(ROOT / "parsed" / "tables.jsonl")}:
             problems.append("parsed/tables.jsonl 의 표가 파싱 최종본과 다름")
     rec["errors"], rec["status"] = (len(problems), "FAIL") if problems else (0, "PASS")
     rec["result"] = ("실패: " + "; ".join(problems)) if problems else "parsed/ 가 파싱 최종본과 같음"
