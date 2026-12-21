@@ -5,6 +5,7 @@
 |2026-12-16 | 최초 생성. FastAPI와 LangGraph를 구현하기 위한 `src/` 구조 추가. API 형식은 [API.md](API.md)를 따릅니다. | 
 |2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
 |2026-12-19 | BACKLOG 4단계 구현. 공고 metadata 적재와 조회. `documents` 컬럼 이름을 데이터 파트의 CSV 열 이름으로 변경, summary endpoint는 mock 유지, 에이전트의 summary 도구는 두지 않음. 3장, 5.1, 6장, 7장, 8장 갱신 |
+|2026-12-21 | 로컬 LLM 서버(vLLM) 실행 스크립트(`scripts/local_models/`)와 사용법(`docs/local-models.md`) 추가. 1장 로컬 서빙 프레임워크 갱신 |
 
 ## 1. 기술 스택
 
@@ -19,7 +20,7 @@
 | | 배포 | Docker Compose, GCP VM (g2-standard-4), x86_64 |
 | **AI** | LLM | Qwen3.5-9B |
 | | LLM 호출 규격 | `ChatOpenAI` |
-| | 로컬 서빙 프레임워크 | 미정 (유력 후보: vLLM) |
+| | 로컬 서빙 프레임워크 | vLLM 0.35.0 (팀 VM, `RedHatAI/Qwen3.5-9B-FP8-dynamic`. [local-models.md](local-models.md)) |
 | | 임베딩 모델 | 미정 |
 | | 벡터 DB | Chroma (별도 컨테이너) |
 | | 실행 기록 관리 | Langfuse Cloud |

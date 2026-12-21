@@ -1,0 +1,148 @@
+# 로컬 LLM 서버 (팀 GCP VM)
+
+Hugging Face의 공개 모델을 팀 GCP VM의 GPU에 올려 두고, 팀 코드가 OpenAI API처럼 부르게 하는 방법입니다.
+12/19 회의 결정에 따라 실험과 결정은 OpenAI로 하고, 로컬 모델은 12/30에 바꿔 끼워 비교합니다.
+이 문서는 그때 쓸 서버를 미리 준비해 두는 용도입니다.
+
+- 서빙 프로그램: [vLLM](https://docs.vllm.ai) 0.35.0. 모델을 GPU에 올려 두고 요청이 오면 답을 돌려주는 서버입니다.
+- 모델: [`RedHatAI/Qwen3.5-9B-FP8-dynamic`](https://huggingface.co/RedHatAI/Qwen3.5-9B-FP8-dynamic). `docs/ARCHITECTURE.md`의 Qwen3.5-9B를 FP8(숫자를 8비트로 줄인 형식)로 저장한 공개 모델입니다. 원본(19.3GB)보다 작고, L4 GPU가 FP8을 바로 계산할 수 있습니다. Apache-2.0 라이선스이고 Hugging Face 토큰 없이 받을 수 있습니다.
+- 임베딩 모델 서버는 아직 띄우지 않았습니다(같은 방법으로 추가할 예정).
+
+**2026-12-21 팀 VM에서 확인한 것**: 설치(약 15분)와 모델 다운로드(약 5분) 후 서버를 켜는 데 약 2분.
+GPU 메모리 17.5GB 사용(모델 12.7GB + 대화 기록용 KV 캐시 5.5GB). 32,768 토큰짜리 요청을 동시에 4개까지 담을 수 있고,
+지어낸 짧은 질문 하나에 0.7초 만에 답했습니다. `check_llm.py`와 OpenAI Python 클라이언트(ChatOpenAI가 안에서 쓰는 것) 모두 통과했습니다.
+RFP 문서로 답변 품질을 재 보지는 않았습니다(12/30 비교 실험에서 합니다).
+
+## 1. 구성
+
+```
+팀 코드 (ChatOpenAI, base_url=http://127.0.0.1:8010/v1)
+   │  OpenAI와 같은 요청 형식 (/v1/chat/completions)
+   ▼
+vLLM 서버 (127.0.0.1:8010, 모델 이름 qwen3.5-9b)   ← 팀 VM의 GPU(L4 24GB)
+```
+
+| 항목 | 값 | 이유 |
+|---|---|---|
+| 주소 | `http://127.0.0.1:8010/v1` | 127.0.0.1에만 열어서 VM 안의 프로그램만 부를 수 있습니다. JupyterHub(8000)는 인터넷에 열려 있으므로 같은 방식으로 열지 않습니다 |
+| 포트 | 8010 | 8000은 JupyterHub, 8001은 JupyterHub 내부(proxy API)가 이미 씁니다 |
+| 모델 이름 | `qwen3.5-9b` | 요청과 팀 설정의 `[llm] model`에 쓰는 이름(`--served-model-name`) |
+| GPU 메모리 | 전체의 80% | 나머지는 임베딩 서버와 다른 작업 몫으로 남깁니다 |
+| 최대 길이 | 32,768 토큰 | 질문 + 검색한 자료 + 답을 합친 길이 |
+| 동시 요청 수 | 16 | 기본값 256이면 L4에서 시작에 실패합니다(7장) |
+| 이미지·영상 입력 | 끔 | Qwen3.5는 이미지도 받는 모델이지만 우리는 글만 씁니다. 끄면 KV 캐시가 2.8GB → 5.5GB로 늘어납니다 |
+| 생각 모드 | 기본으로 끔 | Qwen3.5는 답하기 전에 "생각" 글을 길게 쓰는 것이 기본입니다. 속도와 비교 공정성을 위해 끕니다 |
+
+## 2. 처음 한 번: 설치 (`scripts/local_models/setup_vllm.sh`)
+
+팀 VM은 sudo와 Docker가 없으므로 본인 홈 폴더의 가상환경에 설치합니다.
+팀이 같이 쓰는 `/opt/jhub-venv`에는 아무것도 설치하지 않습니다.
+
+1. 브라우저에서 팀 JupyterHub(`http://<VM 외부 IP>:8000`)에 로그인하고 **File → New → Terminal**을 엽니다.
+2. 저장소를 받고(처음 한 번) 설치 스크립트를 실행합니다. 20~30분쯤 걸리므로 tmux 안에서 실행합니다.
+
+   ```bash
+   git clone https://github.com/Intermediate-project-team2/team2-rfp-insight.git
+   cd team2-rfp-insight
+   tmux new -d -s setup 'bash scripts/local_models/setup_vllm.sh > ~/llm-serving-setup.log 2>&1'
+   tail -f ~/llm-serving-setup.log    # 진행 상황 보기. Ctrl+C로 보기만 멈춤
+   ```
+
+내려받는 양: vLLM과 PyTorch·CUDA 라이브러리 수 GB(설치 후 약 10GB), 모델 약 14GB.
+VM 디스크(약 100GB)에 남은 공간을 먼저 `df -h ~`로 확인하세요.
+
+**주의: `PYTHONPATH`.** 팀 JupyterHub 터미널은 `PYTHONPATH`에 공용 환경의 패키지 경로를 넣어 둡니다.
+그대로 개인 가상환경을 쓰면 pip가 공용 패키지를 먼저 읽어 설치가 깨집니다.
+두 스크립트는 시작할 때 `unset PYTHONPATH`를 합니다. 직접 명령을 칠 때도 먼저 `unset PYTHONPATH`를 하세요.
+
+## 3. 서버 켜기 (`scripts/local_models/serve_llm.sh`)
+
+```bash
+cd team2-rfp-insight
+tmux new -d -s llm 'bash scripts/local_models/serve_llm.sh > ~/llm-serving/llm.log 2>&1'
+tail -f ~/llm-serving/llm.log      # "Application startup complete"가 나오면 준비 완료
+```
+
+켜는 데 3~5분 걸립니다(모델을 GPU에 올리고, 처음에는 GPU용 코드를 컴파일함).
+tmux 안에서 켰으므로 터미널이나 브라우저를 닫아도 서버는 계속 돕니다.
+
+| 하고 싶은 것 | 명령 |
+|---|---|
+| 켜져 있는지 보기 | `tmux ls` (목록에 `llm`이 있으면 켜져 있음), `nvidia-smi` |
+| 기록 보기 | `tail -n 50 ~/llm-serving/llm.log` |
+| 끄기 | `tmux kill-session -t llm` (GPU 메모리가 비워집니다) |
+
+**GPU는 팀이 같이 씁니다.** 서버가 켜져 있는 동안 GPU 메모리를 약 18GB 차지합니다.
+노트북에서 GPU를 쓰는 작업과 부딪힐 수 있으니, 켜고 끌 때 팀 채팅에 알리고 다 쓰면 끄세요.
+
+**서버가 꺼지는 경우.** JupyterHub를 다시 시작하거나 VM을 다시 켜면, 터미널에서 켠 서버도 함께 꺼집니다
+(JupyterHub 사용자 서버가 `jupyterhub.service` 안에서 돌기 때문입니다). 다시 위 명령으로 켜면 됩니다.
+
+## 4. 점검 (`scripts/local_models/check_llm.py`)
+
+VM 터미널에서 실행합니다. 지어낸 질문 하나를 보내 답이 오는지 확인합니다(RFP 원문을 보내지 않음).
+표준 라이브러리만 써서 가상환경 없이 실행됩니다.
+
+```bash
+python3 -I scripts/local_models/check_llm.py
+# OK: qwen3.5-9b 응답 0.7초, 입력 토큰 43, 출력 토큰 15
+# 답변: 사업 기간은 계약일이 시작점인 8 개월입니다.
+```
+
+주소나 이름을 바꿨으면 `--base-url`, `--model`로 넘깁니다.
+
+## 5. 팀 코드에서 부르기
+
+vLLM은 OpenAI와 같은 요청 형식(OpenAI 호환 API)으로 답하므로, `ChatOpenAI`에 주소만 바꿔 주면 됩니다.
+PR #19·#23의 `create_llm`(`[llm] provider = "local"`)이 이 방식입니다.
+
+`.env` (VM 안에서 실행할 때)
+
+```bash
+RFP_LOCAL_LLM_BASE_URL=http://127.0.0.1:8010/v1
+```
+
+`configs/baseline.toml`
+
+```toml
+[llm]
+provider = "local"
+model = "qwen3.5-9b"   # serve_llm.sh의 --served-model-name과 같아야 함
+```
+
+직접 만들 때는 아래와 같습니다. 로컬 서버는 key를 검사하지 않으므로 진짜 OpenAI key를 넣지 않습니다.
+
+```python
+from langchain_openai import ChatOpenAI
+
+llm = ChatOpenAI(base_url="http://127.0.0.1:8010/v1", api_key="EMPTY", model="qwen3.5-9b", temperature=0)
+```
+
+생각 모드를 요청 하나에서만 켜려면 `extra_body={"chat_template_kwargs": {"enable_thinking": True}}`를 넘깁니다.
+켜면 생각 글은 응답의 `reasoning_content`로 따로 오고(`--reasoning-parser qwen3`), 답이 느려집니다.
+
+**VM 밖(개인 PC)에서 부르려면** 포트를 인터넷에 열지 말고 SSH 터널을 씁니다.
+SSH 터널은 내 PC의 포트를 SSH 연결을 통해 VM의 포트로 이어 주는 방법입니다.
+VM의 SSH 계정이 있어야 하며, 터널을 연 동안 내 PC의 `http://127.0.0.1:8010/v1`이 VM 서버로 이어집니다.
+
+```bash
+ssh -N -L 8010:127.0.0.1:8010 <VM 사용자>@<VM 외부 IP>
+```
+
+## 6. 비용과 데이터
+
+- OpenAI API를 쓰지 않으므로 팀 한도($20)는 줄지 않습니다.
+- VM은 프로젝트 동안 24시간 켜 두는 조건이라 서버를 켜도 GCP 비용이 따로 늘지 않습니다. 모델과 패키지를 내려받을 때 네트워크 사용량이 생깁니다(약 20GB, 한 번).
+- RFP 원문은 VM 안에서만 다룹니다. 서버가 127.0.0.1에만 열려 있어 외부로 나가지 않습니다.
+- Hugging Face 토큰은 필요 없습니다. 필요해지면 본인이 VM에서 직접 입력하고, 코드·문서·커밋에 넣지 않습니다.
+
+## 7. 문제 해결
+
+| 증상 | 원인과 해결 |
+|---|---|
+| `ImportError: cannot import name 'cli' from 'pip._internal...'` | `PYTHONPATH`가 공용 환경을 가리킴. `unset PYTHONPATH` 후 다시 실행 |
+| `max_num_seqs (256) exceeds available Mamba cache blocks` | 동시 요청 수가 너무 큼. `serve_llm.sh`는 `--max-num-seqs 16`을 씁니다 |
+| `CUDA out of memory` / 시작 실패 | 다른 프로그램이 GPU를 쓰는 중. `nvidia-smi`로 확인하고 팀과 시간을 맞추거나 `LLM_GPU_MEMORY`를 낮춤 |
+| `FlashInfer kernels are disabled` 경고 | 무시해도 됩니다. 대신 Triton/FlashAttention 커널을 씁니다 |
+| 점검에서 "서버에 연결할 수 없습니다" | 서버가 아직 켜지는 중이거나 꺼짐. `tmux ls`, `tail ~/llm-serving/llm.log` 확인 |
+| 점검에서 "모델이 없습니다" | `--model`(또는 `[llm] model`)과 `--served-model-name`이 다름 |
