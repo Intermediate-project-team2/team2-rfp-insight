@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.exceptions import AppError
 from src.services.auth_service import AuthService, read_session
 from src.services.chat_service import ChatService
+from src.services.document_service import DocumentService
 
 SESSION_COOKIE = "session"
 
@@ -42,11 +43,21 @@ def get_auth_service(session: Annotated[AsyncSession, Depends(get_session)]) -> 
     return AuthService(session)
 
 
+def get_document_service(session: Annotated[AsyncSession, Depends(get_session)]) -> DocumentService:
+    return DocumentService(session)
+
+
 def get_chat_service(request: Request) -> ChatService:
     return request.app.state.chat_service
+
+
+def get_max_question_length(request: Request) -> int:
+    return request.app.state.settings.max_question_length
 
 
 CurrentConsultantId = Annotated[int, Depends(current_consultant_id)]
 SessionSecret = Annotated[str, Depends(get_session_secret)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 ChatServiceDep = Annotated[ChatService, Depends(get_chat_service)]
+DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]
+MaxQuestionLength = Annotated[int, Depends(get_max_question_length)]

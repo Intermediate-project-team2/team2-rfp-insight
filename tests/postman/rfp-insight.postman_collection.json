@@ -1,0 +1,1168 @@
+{
+  "info": {
+    "name": "RFP Insight API",
+    "description": "실행 중인 서버에 요청을 보내 동작을 직접 확인합니다. 형식은 `docs/API.md`, 테스트케이스 번호는 `docs/BACKLOG.md`를 따릅니다.\n\n**준비**\n1. 서버 실행: `docker compose up --build -d --wait`\n2. 계정 등록: `docker compose exec api python -m src add-consultant --email <email> --name <이름>`\n3. 샘플 공고 적재: `docker compose exec api python -m src load-documents --file src/db/sample_documents.csv`\n4. collection의 Variables에서 `email`, `password`에 등록한 값을 넣습니다. `base_url`은 `.env`의 `RFP_API_PORT`를 바꿨다면 port를 맞춥니다.\n\n**실행**: 폴더 1 → 5 순서로 보냅니다. Collection Runner로 한 번에 실행해도 됩니다.\n\npassword를 넣은 채로 collection을 export해 commit하지 않습니다.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080/api"
+    },
+    {
+      "key": "email",
+      "value": ""
+    },
+    {
+      "key": "password",
+      "value": ""
+    },
+    {
+      "key": "conversation_id",
+      "value": ""
+    },
+    {
+      "key": "option",
+      "value": ""
+    },
+    {
+      "key": "before",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. 인증",
+      "item": [
+        {
+          "name": "서버 상태",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 ok\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.eql({ status: \"ok\" });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "collection 변수 `email`, `password`를 먼저 채웁니다. 응답의 `session` cookie는 Postman이 저장해 이후 요청에 자동으로 붙입니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200, session cookie 발급\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"session=\");",
+                  "    pm.expect(pm.response.json().email).to.eql(pm.variables.get(\"email\").trim().toLowerCase());",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "내 정보",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200, login한 consultant\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.have.all.keys(\"consultant_id\", \"name\", \"email\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. message 전송",
+      "item": [
+        {
+          "name": "conversation 생성",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 이 폴더의 나머지 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "질문 (TC-MSG-01)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "`accepted` → `status` 7번 → `result`(answer). 3단계의 mock 그래프는 질문 내용과 관계없이 같은 답을 줍니다. 답변에 약 2초가 걸립니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"스마트 가로등 사업 예산 얼마야?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "pm.test(\"accepted로 시작해 result로 끝난다\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[0].event).to.eql(\"accepted\");",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "});",
+                  "pm.test(\"accepted는 저장된 user message\", () => {",
+                  "    pm.expect(events[0].data.role).to.eql(\"user\");",
+                  "    pm.expect(events[0].data.message_id).to.match(/^m_[1-9][0-9]*$/);",
+                  "});",
+                  "pm.test(\"result는 answer이고 created_at은 KST\", () => {",
+                  "    const result = events[events.length - 1].data;",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "    pm.expect(result.created_at).to.match(/\\+09:00$/);",
+                  "});",
+                  "pm.test(\"status 7번\", () => {",
+                  "    pm.expect(events.filter((e) => e.event === \"status\").length).to.eql(7);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "되묻기가 나오는 질문 (TC-MSG-03 1번)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "mock 그래프는 이 질문에만 되묻습니다. `result`의 `type`이 `clarification`이고 `options`가 2개입니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"가로등 사업 마감 언제야?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "pm.test(\"result는 clarification, options 2개\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const result = events[events.length - 1].data;",
+                  "    pm.expect(result.type).to.eql(\"clarification\");",
+                  "    pm.expect(result.options).to.have.lengthOf(2);",
+                  "    pm.collectionVariables.set(\"option\", result.options[0]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "option으로 답하기 (TC-MSG-03 2번)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "앞 요청이 저장한 첫 번째 option을 보냅니다. 다른 질문을 보내도 되묻기의 답으로 처리합니다(TC-MSG-04).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"{{option}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "pm.test(\"accepted로 시작해 result로 끝난다\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[0].event).to.eql(\"accepted\");",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "});",
+                  "pm.test(\"accepted는 저장된 user message\", () => {",
+                  "    pm.expect(events[0].data.role).to.eql(\"user\");",
+                  "    pm.expect(events[0].data.message_id).to.match(/^m_[1-9][0-9]*$/);",
+                  "});",
+                  "pm.test(\"result는 answer이고 created_at은 KST\", () => {",
+                  "    const result = events[events.length - 1].data;",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "    pm.expect(result.created_at).to.match(/\\+09:00$/);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "답변 중에 한 번 더 보내기 (TC-MSG-06)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "**직접 해 보는 요청입니다.** '질문 (TC-MSG-01)'을 보내고 답변이 끝나기 전(약 2초 안)에 이 요청을 보내면 409 `CONVERSATION_BUSY`입니다. 답변이 끝난 뒤에 보내면 200으로 정상 처리됩니다. Collection Runner는 요청을 하나씩 보내므로 항상 200입니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"새 질문\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"답변 중이면 409, 아니면 200\", () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 409]);",
+                  "    if (pm.response.code === 409) {",
+                  "        pm.expect(pm.response.json().code).to.eql(\"CONVERSATION_BUSY\");",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "빈 질문 (TC-MSG-11 1번)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422 INVALID_INPUT\", () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INVALID_INPUT\");",
+                  "    pm.expect(pm.response.json().message).to.eql(\"질문을 입력해 주세요.\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4,001자 질문 (TC-MSG-11 2번)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "상한은 서버의 `RFP_MAX_QUESTION_LENGTH`(기본값 4000)입니다. 값을 바꿨다면 문구의 숫자도 달라집니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"{{too_long_content}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"too_long_content\", \"가\".repeat(4001));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422 INVALID_INPUT\", () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INVALID_INPUT\");",
+                  "    pm.expect(pm.response.json().message).to.eql(\"질문은 4,000자까지 보낼 수 있습니다.\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "없는 conversation에 질문 (TC-MSG-10 2번)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/c_999999999/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "c_999999999",
+                "messages"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"질문\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 NOT_FOUND\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"NOT_FOUND\");",
+                  "    pm.expect(pm.response.json().message).to.eql(\"대화를 찾을 수 없습니다.\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. 지난 message 조회",
+      "item": [
+        {
+          "name": "최신 page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "답변 중이면 `is_answering`이 `true`입니다(TC-HIS-03). '질문 (TC-MSG-01)'을 보낸 직후에 이 요청을 보내면 확인할 수 있습니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200, 목록 형식\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(body).to.have.all.keys(\"messages\", \"has_more\", \"is_answering\");",
+                  "});",
+                  "pm.test(\"오래된 순서\", () => {",
+                  "    const numbers = body.messages.map((m) => Number(m.message_id.slice(2)));",
+                  "    pm.expect(numbers).to.eql([...numbers].sort((a, b) => a - b));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "최신 2건 (TC-HIS-01)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages?limit=2",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "2"
+                }
+              ]
+            },
+            "description": "첫 `message_id`를 collection 변수 `before`에 저장합니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200, 목록 형식\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(body).to.have.all.keys(\"messages\", \"has_more\", \"is_answering\");",
+                  "});",
+                  "pm.test(\"2건, 더 오래된 message 있음\", () => {",
+                  "    pm.expect(body.messages).to.have.lengthOf(2);",
+                  "    pm.expect(body.has_more).to.eql(true);",
+                  "    pm.collectionVariables.set(\"before\", body.messages[0].message_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "그 이전 2건 (TC-HIS-02)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages?limit=2&before={{before}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "2"
+                },
+                {
+                  "key": "before",
+                  "value": "{{before}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200, 목록 형식\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(body).to.have.all.keys(\"messages\", \"has_more\", \"is_answering\");",
+                  "});",
+                  "pm.test(\"before보다 오래된 2건\", () => {",
+                  "    const before = Number(pm.variables.get(\"before\").slice(2));",
+                  "    pm.expect(body.messages).to.have.lengthOf(2);",
+                  "    body.messages.forEach((m) => pm.expect(Number(m.message_id.slice(2))).to.be.below(before));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "limit=0 (TC-HIS-06 1번)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages?limit=0",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422 INVALID_INPUT\", () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INVALID_INPUT\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "limit=101 (TC-HIS-06 2번)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages?limit=101",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "101"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422 INVALID_INPUT\", () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INVALID_INPUT\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "없는 before (TC-HIS-06 3번)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages?before=m_999999999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "before",
+                  "value": "m_999999999"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422 INVALID_INPUT\", () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INVALID_INPUT\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "없는 conversation (TC-HIS-05와 같은 응답)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/c_999999999/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "c_999999999",
+                "messages"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 NOT_FOUND\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"NOT_FOUND\");",
+                  "    pm.expect(pm.response.json().message).to.eql(\"대화를 찾을 수 없습니다.\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. 공고 metadata 조회",
+      "item": [
+        {
+          "name": "공고 metadata (TC-DOC-02)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/R023/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "R023",
+                "metadata"
+              ]
+            },
+            "description": "샘플 공고를 적재한 뒤 보냅니다. key 이름은 데이터 파트의 CSV 열 이름과 같습니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200, 가상 공고 R023\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(body.doc_id).to.eql(\"R023\");",
+                  "    pm.expect(body.project_name).to.eql(\"스마트 가로등 통합관제\");",
+                  "    pm.expect(body.budget_krw).to.eql(350000000);",
+                  "});",
+                  "pm.test(\"마감은 날짜, 시각, 원래 값으로 나뉨\", () => {",
+                  "    pm.expect(body.bid_deadline_date).to.eql(\"2027-01-05\");",
+                  "    pm.expect(body.bid_deadline_time).to.eql(\"17:00:00\");",
+                  "    pm.expect(body.bid_deadline_raw).to.eql(\"2027-01-05T17:00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "일부 값이 없는 공고 (TC-DOC-03)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/R047/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "R047",
+                "metadata"
+              ]
+            },
+            "description": "없는 값은 `null`, `tech_tags`는 빈 리스트입니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200, 없는 값은 null\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(body.budget_krw).to.eql(null);",
+                  "    pm.expect(body.bid_deadline_date).to.eql(null);",
+                  "    pm.expect(body.tech_tags).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "없는 공고 (TC-DOC-06)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/R999/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "R999",
+                "metadata"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 NOT_FOUND\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. logout 뒤",
+      "item": [
+        {
+          "name": "logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "login 없이 질문 (TC-MSG-10 1번)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"질문\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 NOT_AUTHENTICATED\", () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"NOT_AUTHENTICATED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "login 없이 조회",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 NOT_AUTHENTICATED\", () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"NOT_AUTHENTICATED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "login 없이 공고 metadata 조회 (TC-DOC-07)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/R023/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "R023",
+                "metadata"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 NOT_AUTHENTICATED\", () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"NOT_AUTHENTICATED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

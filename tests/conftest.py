@@ -1,14 +1,19 @@
 """테스트 공통 준비. DB 테스트는 개발 DB가 아니라 `<DB 이름>_test` 데이터베이스에서 실행한다."""
 
 import asyncio
+import json
 import os
-from collections.abc import Iterator
+import re
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine as create_sync_engine
 from sqlalchemy import inspect, make_url, text
 
+from src.__main__ import main
 from src.db.database import create_engine, create_session_factory
 from src.db.models import Base
 from src.main import create_app
@@ -17,12 +22,27 @@ from src.services.auth_service import AuthService
 TEST_SESSION_SECRET = "test-session-secret-0123456789abcdef"
 BASE_DATABASE_URL = os.environ.get("RFP_DATABASE_URL")
 LOGIN = {"email": "consultant1@example.com", "password": "demo-password"}
+API_MD = (Path(__file__).resolve().parents[1] / "docs" / "API.md").read_text(encoding="utf-8")
+# AsyncPostgresSaver가 만든 테이블. conversation id가 1부터 다시 시작하므로 앞 테스트의 thread(c_1) 기록을 지운다.
+CHECKPOINT_TABLES = ["checkpoints", "checkpoint_blobs", "checkpoint_writes"]
 
 
 @pytest.fixture(autouse=True)
 def session_secret(monkeypatch):
     """개발자의 .env와 관계없이 같은 secret으로 cookie를 만든다."""
     monkeypatch.setenv("RFP_SESSION_SECRET", TEST_SESSION_SECRET)
+
+
+@pytest.fixture(autouse=True)
+def instant_answers(monkeypatch):
+    """mock 그래프가 status 사이에 기다리지 않게 한다."""
+    monkeypatch.setattr("src.agents.mock_graph.DEFAULT_STATUS_INTERVAL_SECONDS", 0)
+
+
+@pytest.fixture
+def slow_answers(monkeypatch):
+    """답변 중인 상태를 확인할 수 있게 답변 하나가 1.4초 걸리게 한다."""
+    monkeypatch.setattr("src.agents.mock_graph.DEFAULT_STATUS_INTERVAL_SECONDS", 0.2)
 
 
 @pytest.fixture(scope="session")
@@ -44,14 +64,14 @@ def test_database_url() -> str:
 
 @pytest.fixture
 def database_url(test_database_url, monkeypatch) -> Iterator[str]:
-    """서버가 테스트 DB를 쓰게 하고, 테스트가 끝나면 앱 테이블을 비운다."""
+    """서버가 테스트 DB를 쓰게 하고, 테스트가 끝나면 앱 테이블과 checkpoint 테이블을 비운다."""
     monkeypatch.setenv("RFP_DATABASE_URL", test_database_url)
     yield test_database_url
     engine = create_sync_engine(test_database_url)
     try:
         with engine.begin() as connection:
             existing = set(inspect(connection).get_table_names())
-            tables = [name for name in Base.metadata.tables if name in existing]
+            tables = [name for name in [*Base.metadata.tables, *CHECKPOINT_TABLES] if name in existing]
             if tables:
                 connection.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
     finally:
@@ -98,3 +118,58 @@ def consultant_id(app_client, database_url) -> int:
 def logged_in_client(app_client, consultant_id) -> TestClient:
     assert app_client.post("/api/auth/login", json=LOGIN).status_code == 200
     return app_client
+
+
+@pytest.fixture
+def new_conversation() -> Callable[[TestClient], str]:
+    def new_conversation(client: TestClient) -> str:
+        response = client.post("/api/conversations")
+        assert response.status_code == 201
+        return response.json()["conversation_id"]
+
+    return new_conversation
+
+
+@pytest.fixture
+def ask() -> Callable[[TestClient, str, str], list[tuple[str, dict]]]:
+    """질문을 보내고 stream이 끝날 때까지 받은 (event, data) 목록을 돌려준다."""
+
+    def ask(client: TestClient, conversation_id: str, content: str) -> list[tuple[str, dict]]:
+        response = client.post(f"/api/conversations/{conversation_id}/messages", json={"content": content})
+        assert response.status_code == 200, response.text
+        assert response.headers["content-type"].startswith("text/event-stream")
+        return [(e, json.loads(d)) for e, d in re.findall(r"^event: (.+)\ndata: (.+)$", response.text, re.MULTILINE)]
+
+    return ask
+
+
+@pytest.fixture
+def documented_example() -> Callable[[int, str, str], str]:
+    """docs/API.md의 `## {number}.` 절에서 start 다음에 처음 나오는 language 예시를 돌려주는 함수."""
+
+    def documented_example(number: int, start: str, language: str) -> str:
+        section = re.split(r"^## ", API_MD.split(f"\n## {number}. ")[1], flags=re.MULTILINE)[0]
+        return re.search(rf"```{language}\n(.*?)```", section.split(start)[1], re.DOTALL)[1]
+
+    return documented_example
+
+
+@pytest.fixture
+def load_documents() -> Callable[[Path], int]:
+    """python -m src load-documents --file <path>를 실행하고 종료 코드를 돌려주는 함수."""
+
+    def load_documents(path: Path) -> int:
+        return main(["load-documents", "--file", str(path)])
+
+    return load_documents
+
+
+@pytest.fixture
+def wait_until() -> Callable[[Callable[[], bool]], None]:
+    def wait_until(condition: Callable[[], bool], timeout: float = 5.0) -> None:
+        deadline = time.monotonic() + timeout
+        while not condition():
+            assert time.monotonic() < deadline, "조건이 시간 안에 만족되지 않았습니다."
+            time.sleep(0.01)
+
+    return wait_until

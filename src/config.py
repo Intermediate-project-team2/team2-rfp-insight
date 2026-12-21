@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 DEFAULT_CONFIG_FILE = "configs/baseline.toml"
+DEFAULT_MAX_QUESTION_LENGTH = 4000
 
 
 class ConfigurationError(ValueError):
@@ -54,6 +55,8 @@ class Settings:
     vectorstore: VectorStoreConfig
     chroma_host: str | None
     chroma_port: int
+    # 질문 한 건의 최대 글자 수. 모델의 입력 한도에 맞춰 조절한다(docs/API.md 6번).
+    max_question_length: int
     # 서버를 켤 때만 필요하다. password가 들어 있으므로 repr에서 숨긴다.
     database_url: str | None = field(default=None, repr=False)
     # session cookie의 서명 key. 서버를 켤 때만 필요하다.
@@ -114,6 +117,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
     if not config_file.is_absolute():
         config_file = PROJECT_ROOT / config_file
     file_config = load_config_file(config_file)
+    raw_length = read("RFP_MAX_QUESTION_LENGTH", str(DEFAULT_MAX_QUESTION_LENGTH))
+    if not (raw_length.isascii() and raw_length.isdigit() and int(raw_length) >= 1):
+        raise ConfigurationError("RFP_MAX_QUESTION_LENGTH는 1 이상의 정수여야 합니다.")
 
     def read_optional(name: str) -> str | None:
         return read(name, "") if name in os.environ or name in values else None
@@ -136,6 +142,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         vectorstore=file_config.vectorstore,
         chroma_host=read_optional("RFP_CHROMA_HOST"),
         chroma_port=int(port),
+        max_question_length=int(raw_length),
         database_url=database_url,
         session_secret=session_secret,
         openai_api_key=read_or_none("OPENAI_API_KEY"),
