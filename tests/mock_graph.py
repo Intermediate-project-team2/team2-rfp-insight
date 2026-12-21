@@ -1,5 +1,6 @@
-"""LLM 없이 고정 응답을 주는 그래프(BACKLOG 3단계). 5단계에서 실제 그래프로 바꾸고 이 파일을 지운다.
+"""LLM 없이 고정 응답을 주는 그래프. chat_service와 endpoint가 그래프를 다루는 방식을 확인하는 테스트에만 쓴다.
 
+실제 그래프(src/agents/graph.py)는 BACKLOG 7단계 전까지 되묻지 않으므로, 되묻기와 재개는 이 그래프로 확인한다.
 질문 내용은 보지 않는다. CLARIFICATION_QUESTION만 되묻고, 나머지는 모두 같은 답을 준다.
 """
 

@@ -9,7 +9,9 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from mock_graph import build_mock_graph
 from sqlalchemy import create_engine as create_sync_engine
 from sqlalchemy import inspect, make_url, text
 
@@ -21,7 +23,9 @@ from src.services.auth_service import AuthService
 
 TEST_SESSION_SECRET = "test-session-secret-0123456789abcdef"
 BASE_DATABASE_URL = os.environ.get("RFP_DATABASE_URL")
+FAKE_OPENAI_API_KEY = "test-key-not-real"
 LOGIN = {"email": "consultant1@example.com", "password": "demo-password"}
+SAMPLE_DOCUMENTS = Path(__file__).resolve().parents[1] / "src" / "db" / "sample_documents.csv"
 API_MD = (Path(__file__).resolve().parents[1] / "docs" / "API.md").read_text(encoding="utf-8")
 # AsyncPostgresSaver가 만든 테이블. conversation id가 1부터 다시 시작하므로 앞 테스트의 thread(c_1) 기록을 지운다.
 CHECKPOINT_TABLES = ["checkpoints", "checkpoint_blobs", "checkpoint_writes"]
@@ -34,15 +38,24 @@ def session_secret(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def fake_openai_api_key(monkeypatch):
+    """개발자의 .env에 실제 key가 있어도 테스트는 쓰지 않는다. 환경변수가 .env보다 우선한다.
+
+    실수로 OpenAI를 호출해도 인증 실패로 끝나 비용이 청구되지 않는다.
+    """
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_OPENAI_API_KEY)
+
+
+@pytest.fixture(autouse=True)
 def instant_answers(monkeypatch):
     """mock 그래프가 status 사이에 기다리지 않게 한다."""
-    monkeypatch.setattr("src.agents.mock_graph.DEFAULT_STATUS_INTERVAL_SECONDS", 0)
+    monkeypatch.setattr("mock_graph.DEFAULT_STATUS_INTERVAL_SECONDS", 0)
 
 
 @pytest.fixture
 def slow_answers(monkeypatch):
     """답변 중인 상태를 확인할 수 있게 답변 하나가 1.4초 걸리게 한다."""
-    monkeypatch.setattr("src.agents.mock_graph.DEFAULT_STATUS_INTERVAL_SECONDS", 0.2)
+    monkeypatch.setattr("mock_graph.DEFAULT_STATUS_INTERVAL_SECONDS", 0.2)
 
 
 @pytest.fixture(scope="session")
@@ -78,10 +91,15 @@ def database_url(test_database_url, monkeypatch) -> Iterator[str]:
         engine.dispose()
 
 
+def create_mock_app() -> FastAPI:
+    """LLM 없이 고정 응답을 주는 그래프(tests/mock_graph.py)로 만든 앱."""
+    return create_app(graph_builder=lambda checkpointer, session_factory, settings: build_mock_graph(checkpointer))
+
+
 @pytest.fixture
 def app_client(database_url) -> Iterator[TestClient]:
-    """테스트 DB에 연결해 시작한 서버."""
-    with TestClient(create_app()) as client:
+    """테스트 DB에 연결해 시작한 서버. 질문에는 mock 그래프가 답한다."""
+    with TestClient(create_mock_app()) as client:
         yield client
 
 
@@ -173,3 +191,26 @@ def wait_until() -> Callable[[Callable[[], bool]], None]:
             time.sleep(0.01)
 
     return wait_until
+
+
+@pytest.fixture
+def sample_documents(app_client, load_documents) -> None:
+    """가상 공고 4건(R023, R031, R047, R052)을 적재한다."""
+    assert load_documents(SAMPLE_DOCUMENTS) == 0
+
+
+@pytest.fixture
+def with_sessions(database_url) -> Callable:
+    """work(session_factory) coroutine을 테스트 DB에 연결해 실행하고 결과를 돌려주는 함수."""
+
+    def with_sessions(work):
+        async def run():
+            engine = create_engine(database_url)
+            try:
+                return await work(create_session_factory(engine))
+            finally:
+                await engine.dispose()
+
+        return asyncio.run(run())
+
+    return with_sessions

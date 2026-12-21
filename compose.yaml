@@ -12,6 +12,9 @@ services:
       # 컨테이너에는 configs/만 복사되므로 저장소 기준 상대경로(configs/...)만 쓴다.
       RFP_CONFIG_FILE: ${RFP_CONFIG_FILE:-configs/baseline.toml}
       RFP_MAX_QUESTION_LENGTH: ${RFP_MAX_QUESTION_LENGTH:-4000}
+      # LLM 연결. key는 .env에만 둔다. 설정 파일의 provider에 필요한 값이 비어 있으면 서버가 시작하지 않는다.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      RFP_LOCAL_LLM_BASE_URL: ${RFP_LOCAL_LLM_BASE_URL:-}
       # login cookie의 서명 key. 기본값이 없으므로 .env에 없으면 docker compose 명령이 실행되지 않는다.
       RFP_SESSION_SECRET: ${RFP_SESSION_SECRET:?.env에 RFP_SESSION_SECRET을 설정하세요 (.env.example 참고)}
     # RFP_DATA_DIR은 이 PC의 경로이므로 환경변수로 넘기지 않고 폴더를 연결한다. 컨테이너에서는 항상 /app/data다.

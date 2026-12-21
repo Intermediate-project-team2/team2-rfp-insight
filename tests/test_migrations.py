@@ -98,3 +98,16 @@ def test_server_does_not_start_when_database_is_newer_than_code(database_url):
                 pass
     finally:
         set_version(database_url, head)
+
+
+def test_similar_name_search_is_available_after_server_start(database_url):
+    # crud.search_documents가 쓰는 pg_trgm 확장. revision 0004가 켠다.
+    run_alembic(database_url, command.downgrade, "base")
+    with TestClient(create_app()):
+        pass
+    engine = create_sync_engine(database_url)
+    try:
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT word_similarity('가로등', '가로등')")).scalar() == 1.0
+    finally:
+        engine.dispose()

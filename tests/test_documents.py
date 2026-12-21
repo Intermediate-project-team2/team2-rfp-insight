@@ -13,12 +13,6 @@ SAMPLE = Path(__file__).resolve().parents[1] / "src" / "db" / "sample_documents.
 METADATA = 10  # API.md의 `## 10. GET /documents/{doc_id}/metadata`
 
 
-@pytest.fixture
-def sample_documents(app_client, load_documents) -> None:
-    """가상 공고 R023, R031, R047."""
-    assert load_documents(SAMPLE) == 0
-
-
 @pytest.mark.parametrize(("doc_id", "case"), [("R023", "**Case 1"), ("R047", "**Case 2")])
 def test_metadata_matches_documented_example(logged_in_client, sample_documents, documented_example, doc_id, case):
     # TC-DOC-02, TC-DOC-03

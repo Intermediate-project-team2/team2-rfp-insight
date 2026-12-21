@@ -52,9 +52,9 @@ flowchart TB
 | [0. 검색 계약](#0-검색-계약) | | | 구현 완료, 팀 확인 중 | 검색 구현과 에이전트를 따로 개발 |
 | [1. 실행 기반](#1-실행-기반) | `GET /health`<br/>나머지는 mock | M2 | 완료 | Docker로 로컬 실행, **Frontend 연동 시작** |
 | [2. 인증, conversation 생성](#2-인증-conversation-생성) | `POST /auth/login`<br/>`POST /auth/logout`<br/>`GET /auth/me`<br/>`POST /conversations` | M2 | 완료 | login |
-| [3. message 전송, 조회](#3-message-전송-조회) | `POST /conversations/{conversation_id}/messages`<br/>`GET /conversations/{conversation_id}/messages` | M2 | 구현 완료, 리뷰 중 | 질문 저장, 재시도, 되묻기에 이어서 답하기, 새로고침 후 대화 복원 |
+| [3. message 전송, 조회](#3-message-전송-조회) | `POST /conversations/{conversation_id}/messages`<br/>`GET /conversations/{conversation_id}/messages` | M2 | 완료 | 질문 저장, 재시도, 되묻기에 이어서 답하기, 새로고침 후 대화 복원 |
 | [4. 공고 metadata](#4-공고-metadata) | `GET /documents/{doc_id}/metadata` | M2 | 구현 완료 | 공고 metadata 적재, 조회 |
-| [5. 에이전트 기본 답변](#5-에이전트-기본-답변) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | **핵심 기능 시연** |
+| [5. 에이전트 기본 답변](#5-에이전트-기본-답변) | `POST /conversations/{conversation_id}/messages` | M2 | 구현 완료 | **핵심 기능 시연** |
 | [6. 출처 검증, abstain](#6-출처-검증-abstain) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | 근거 없는 답변 차단 |
 | [7. 되묻기](#7-되묻기) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | 모호한 질문 처리 |
 | [8. PDF 조회](#8-pdf-조회) | `GET /documents/{doc_id}/raw` | M2 | 예정 | citation에서 원문 확인 |
@@ -93,7 +93,7 @@ config:
 ---
 flowchart LR
   TOOL["에이전트 도구"] -- "query, doc_ids, top_k" --> C{{"<b>Retriever</b><br/>contract.py"}}
-  C -- "지금" --> SAMPLE["<b>SampleRetriever</b><br/>가상 공고 3건에서<br/>질문의 단어가 있는<br/>chunk를 찾음"]:::now
+  C -- "지금" --> SAMPLE["<b>SampleRetriever</b><br/>가상 공고 4건에서<br/>질문의 단어가 있는<br/>chunk를 찾음"]:::now
   C -. "9단계" .-> REAL["<b>실제 검색</b><br/>벡터 검색"]:::ext
 
   classDef now fill:#DCFCE7,stroke:#16A34A,color:#14532D
@@ -405,7 +405,7 @@ sequenceDiagram
   end
 ```
 
-mock 그래프(`src/agents/mock_graph.py`)는 질문 내용을 보지 않습니다. "가로등 사업 마감 언제야?"만 되묻고(Case 9), 그 외에는 항상 Case 3의 답변을 줍니다. `status`를 0.3초 간격으로 7번 보내므로 답변 하나에 약 2초가 걸리고, **답변 중**은 질문을 보낸 뒤 이 2초 사이를 말합니다.
+아래 E2E는 mock 그래프로 실행했습니다. 5단계에서 서버의 그래프를 실제 그래프로 바꿨고, mock 그래프는 `tests/mock_graph.py`로 옮겨 자동 테스트에만 씁니다. 그래서 되묻기(TC-MSG-03 ~ 05)는 [7단계](#7-되묻기) 전까지 실행 중인 서버에서 재현되지 않고, Postman collection에서도 뺐습니다. mock 그래프는 질문 내용을 보지 않습니다. "가로등 사업 마감 언제야?"만 되묻고(Case 9), 그 외에는 항상 Case 3의 답변을 줍니다. `status`를 0.3초 간격으로 7번(`summary` step을 지운 5단계부터는 6번) 보내므로 답변 하나에 약 2초가 걸리고, **답변 중**은 질문을 보낸 뒤 이 2초 사이를 말합니다.
 
 **테스트케이스**
 
@@ -552,7 +552,7 @@ sequenceDiagram
   end
 ```
 
-샘플 공고는 `src/db/sample_documents.csv`의 가상 공고 3건(`R023`, `R031`, `R047`)이고, 실제 CSV는 commit하지 않고 `data/processed/`에 둡니다. 적재 방법은 [development.md](development.md#공고-적재)에 있습니다.
+샘플 공고는 `src/db/sample_documents.csv`의 가상 공고(`R023`, `R031`, `R047`. 5단계에서 `R052`를 추가해 4건)이고, 실제 CSV는 commit하지 않고 `data/processed/`에 둡니다. 적재 방법은 [development.md](development.md#공고-적재)에 있습니다.
 
 **테스트케이스**
 
@@ -574,22 +574,36 @@ sequenceDiagram
 **목표**: 실제 LLM이 도구를 골라 citation이 있는 답변을 만듭니다.
 
 **완료 기준**
-- [ ] mock 그래프를 실제 그래프로 바꾸고 3단계 테스트가 그대로 통과한다.
-- [ ] 샘플 공고로 Case 2 ~ 8을 재현한다.
-- [ ] 자동 테스트는 정해진 응답을 내는 가짜 LLM으로 실행한다.
-- [ ] 3단계에서 옮겨 온 TC-HIS-04, TC-MSG-07로 답변 생성 실패와 재시도를 실제 그래프로 확인한다.
+- [x] mock 그래프를 실제 그래프로 바꾼다. 3단계 테스트는 `tests/mock_graph.py`로 옮긴 mock 그래프로 그대로 통과한다.
+- [x] 샘플 공고로 Case 2 \~ 8을 재현한다.
+- [x] 자동 테스트는 정해진 응답을 내는 가짜 LLM으로 실행한다. 실제 `OPENAI_API_KEY`를 쓰지 않는다.
+- [x] 3단계에서 옮겨 온 TC-HIS-04, TC-MSG-07로 답변 생성 실패와 재시도를 실제 그래프로 확인한다.
 
-> 시작 전 확인: 상세 설계를 먼저 검토받습니다. 이 단계부터 `OPENAI_API_KEY`가 필요합니다.
+> 실제 LLM을 부르는 E2E(아래 표)는 Postman으로 직접 실행했습니다. 같은 흐름을 가짜 LLM으로 확인하는 자동 테스트는 `tests/test_graph.py`, `tests/test_agent_messages.py`에 있습니다.
 >
-> summary 도구(`select_summary_with_doc_ids`)는 이 단계에서 만들지 않습니다. mock도 두지 않습니다. 일정이 남으면 마지막에 [11단계](#11-공고-summary)에서 만듭니다.
-> - `documents`에 있는 값(예산, 사업기간, 마감, 공고번호 등)은 `select_metadata_with_doc_ids`로 답합니다. 예산, 사업기간, 마감은 근거 page(`budget_page`, `duration_page`, `deadline_page`)를 citation의 `page`로 씁니다(TC-AGT-02, 03, 06).
-> - metadata에 없는 정보는 모두 `retrieve_with_query_and_doc_ids`로 찾습니다.
-> - 이유: 지금 필요하지 않은 도구를 미리 만들지 않고(YAGNI), 그래프 로직이 불필요하게 복잡해지는 것을 막습니다.
-> - 보낼 도구가 없는 SSE의 `summary` step은 이 단계에서 그래프를 바꿀 때 뺍니다. API.md의 step 표와 Case 3 제목, `Step`(`src/agents/state.py`), `STATUS_MESSAGES`(`src/schemas/chat.py`)를 함께 고치고 Frontend에 알립니다.
+> 정한 것
+> - **그래프**: `agent ⇄ tools → answer`입니다. `agent`가 도구를 고르고, 더 부를 도구가 없으면 `answer`가 답변을 씁니다. `grade`, `rewrite`, `verify`, abstain은 [6단계](#6-출처-검증-abstain), `ask_user`는 [7단계](#7-되묻기)에 추가합니다.
+> - **LLM 연결**: 설정 파일의 `[llm]`(`provider`, `model`, `timeout_seconds`, `max_retries`)에 따라 OpenAI API 또는 로컬 모델에 연결합니다. 설정에 필요한 `OPENAI_API_KEY`나 `RFP_LOCAL_LLM_BASE_URL`이 없으면 서버가 시작하지 않습니다.
+> - **시간 제한**: LLM 요청 한 번에 120초, 재시도 2번입니다. 모든 호출이 끝나므로 409 `CONVERSATION_BUSY`가 계속되지 않습니다. 그래프 전체의 시간 제한은 따로 두지 않았습니다. 도구 호출이 계속 반복되면 LangGraph의 기본 반복 한도(25)에서 `AGENT_FAILED`가 됩니다.
+> - **도구 5개**: `select_rfp_with_metadata`, `select_metadata_with_doc_ids`, `retrieve_with_query_and_doc_ids`, `calculate`, `days_between`. `days_between`은 날짜 차이를 계산하는 도구로, 계산식에 날짜 문법을 넣지 않으려고 따로 뒀습니다.
+> - **검색 결과**: 검색 도구는 점수가 낮아도 `top_k`개를 그대로 돌려줍니다. 관련 없는 결과는 6단계의 `grade`가 거릅니다.
+> - **citation**: 도구가 값마다 출처(`doc_id`, 사업명, `page`, 원문)를 붙이고, LLM은 출처 번호만 고릅니다. `doc_id`, `title`, `page`는 코드가 채우므로 LLM이 지어낼 수 없습니다. chunk 원문에 없는 `quote`는 버리고, 번호와 출처가 맞지 않는 답변은 저장하지 않습니다(`AGENT_FAILED`).
+> - **metadata 답변의 근거**: 예산은 `budget_page`와 `budget_quote`, 사업기간은 `duration_page`와 `duration_text`, 마감은 `deadline_page`와 `deadline_quote`를 씁니다. 공고번호처럼 위치를 모르는 값은 본문을 검색해 근거를 찾습니다.
+> - **문서에 위치가 없는 값**: 검색해도 근거가 없으면 citation 없이 답하고 "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다"라고 적습니다(Case 3-1). 실제 100건에서 마감 83건 중 75건, 예산 2건이 나라장터에서 가져온 값입니다.
+> - **공고 찾기**: `src/db/crud.py`의 `search_documents`가 조건으로 공고를 찾습니다. 조건은 기관명, 사업명(비슷한 이름), 주제어, 사업 유형, 분야, 예산, 사업기간(개월), 마감이고, `duplicate_of`가 있는 공고는 항상 뺍니다. 비슷한 이름의 기준값은 `configs/baseline.toml`의 `min_name_similarity`이고, 정한 근거는 [development.md](development.md#비슷한-이름-찾기)에 있습니다.
+> - **summary 도구**: `select_summary_with_doc_ids`는 만들지 않았고 mock도 두지 않았습니다. metadata에 없는 정보는 모두 `retrieve_with_query_and_doc_ids`로 찾습니다. 일정이 남으면 [11단계](#11-공고-summary)에서 만듭니다.
+> - **`summary` step 삭제**: 보낼 도구가 없어 SSE의 `status`가 7종류에서 6종류가 됐습니다. `verify`는 6단계부터 보냅니다. Frontend에 알립니다.
+> - **3단계 테스트**: 실제 그래프는 7단계 전까지 되묻지 않습니다. 되묻기와 재개를 확인하는 3단계 테스트는 `tests/`로 옮긴 mock 그래프로 실행합니다.
+> - **실패 log**: 오류 문구는 남기지 않고 오류 종류와 실패한 위치만 남깁니다. OpenAI의 오류 문구에 API key 일부가 들어 있을 수 있습니다.
 >
-> 조건으로 공고를 찾는 함수(`select_rfp_with_metadata`가 쓸 검색)를 이 단계에서 `src/db/crud.py`에 추가합니다. `duplicate_of`가 있는 공고는 목록과 되묻기 후보에서 뺍니다.
+> 다음 단계로 넘긴 것
+> - 버려진 `quote`나 맞지 않는 번호를 다시 쓰게 하는 것은 6단계의 `verify`가 합니다. 지금은 `quote`만 비우거나 답변 실패로 끝냅니다.
+> - 후보가 여러 건이면 지금은 답변에 후보 목록을 보여 줍니다. `options`가 있는 clarification은 7단계입니다.
+> - 대화가 길어져도 이전 message를 줄이지 않습니다. 9단계 평가에서 필요하면 정합니다.
 >
-> 그래프 실행의 시간 제한(timeout)을 이 단계에서 정합니다. 지금은 제한이 없어, LLM 호출이 끝나지 않으면 그 conversation은 서버를 재시작할 때까지 409 `CONVERSATION_BUSY`입니다.
+> 데이터 파트에 확인할 것
+> - `duration_text`가 공고 원문 그대로인지. `quote`로 내보내므로 원문과 다르면 6단계의 `verify`에서 걸립니다.
+> - `deadline_source`가 `나라장터`인 마감 75건이 공고 문서에는 정말 없는지.
 
 ```mermaid
 ---
@@ -603,39 +617,45 @@ flowchart LR
   Q3["<b>TC-AGT-03</b><br/>두 사업 예산<br/>비교해줘"] --> META
   Q4["<b>TC-AGT-04</b><br/>1월 10일까지<br/>마감하는 공고"] --> RFP["select_rfp"]
   Q5["<b>TC-AGT-05</b><br/>예산 100억<br/>넘는 공고"] --> RFP
-  Q6["<b>TC-AGT-06</b><br/>마감까지<br/>며칠 남았어?"] --> META2["select_metadata"] --> CALC["calculate"]
-  Q7["<b>TC-AGT-07</b><br/>공고번호<br/>알려줘"] --> META3["select_metadata"]
+  Q6["<b>TC-AGT-06</b><br/>마감까지<br/>며칠 남았어?"] --> META2["select_metadata"] --> CALC["days_between"]
+  Q7["<b>TC-AGT-07</b><br/>공고번호<br/>알려줘"] --> META3["select_metadata"] --> R2["retrieve"]
+  Q11["<b>TC-AGT-11</b><br/>나라장터 기준<br/>마감 언제야?"] --> META4["select_metadata"] --> R3["retrieve"]
   Q8["<b>TC-AGT-08</b><br/>안녕"] --> NONE["도구 없음"]
 
   R --> A1["Case 2<br/>page, quote"]
-  META --> A2["Case 3, 4<br/>page"]
+  META --> A2["Case 3, 4<br/>page, quote"]
   RFP --> A3["Case 5, 6<br/>목록 또는 없음"]
-  CALC --> A4["Case 7<br/>page, 계산 결과"]
-  META3 --> A5["answer<br/>page는 null"]
+  CALC --> A4["Case 7<br/>page, quote, 계산 결과"]
+  R2 --> A5["answer<br/>본문에서 찾은 page, quote"]
+  R3 --> A7["Case 3-1<br/>나라장터 기준,<br/>citation 없음"]
   NONE --> A6["Case 8<br/>citation 없음"]
 
   classDef tool fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
-  class R,RFP,META,META2,META3,CALC tool
+  class R,R2,R3,RFP,META,META2,META3,META4,CALC tool
 ```
 
 문장은 실행할 때마다 달라질 수 있으므로 값과 citation으로 판단합니다.
 
+샘플 공고는 `src/db/sample_documents.csv`의 가상 공고 4건입니다. `R052`(공공도서관 통합예약시스템 구축)는 마감이 나라장터 기준이라 공고 문서에 위치가 없습니다. 실제 LLM을 부르므로 `.env`에 `OPENAI_API_KEY`가 있어야 합니다. 실행 방법은 [development.md](development.md#실제-llm으로-확인)에 있습니다.
+
 **테스트케이스**
 
-| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
-| --- | --- | --- | --- | --- | --- |
-| TC-AGT-01 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 질문: "스마트 가로등 통합관제 보안 요구사항 정리해줘" | 암호화 저장과 2단계 인증을 답함. citation은 `R023`의 31, 32쪽이고 `quote`가 있음 | - |
-| TC-AGT-02 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 질문: "스마트 가로등 통합관제 예산 얼마야?" | 3억 5천만 원. citation은 `R023`의 12쪽 | - |
-| TC-AGT-03 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 질문: "스마트 가로등 통합관제와 유지보수 예산 비교해줘" | 유지보수가 1억 3천만 원 더 많음. citation은 `R023`의 12쪽, `R031`의 8쪽 | - |
-| TC-AGT-04 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 질문: "1월 10일까지 마감하는 가로등 공고 보여줘" | `R023`, `R031` 2건. citation의 `page`는 `null` | - |
-| TC-AGT-05 | 경계/공백 | login 상태, 샘플 공고 3건, 새 conversation | 질문: "예산 100억 넘는 가로등 공고 있어?" | 조건에 맞는 공고가 없다고 답함. citation 없음 | - |
-| TC-AGT-06 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 질문: "스마트 가로등 통합관제 마감까지 며칠 남았어?" | 2027년 1월 5일까지 남은 일수가 오늘 날짜 기준으로 맞음. citation은 `R023`의 3쪽 | - |
-| TC-AGT-07 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 질문: "스마트 가로등 통합관제 공고번호 알려줘" | 20261201234. citation은 `R023`, `page`는 `null` | - |
-| TC-AGT-08 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 질문: "안녕" | 인사로 답함. citation 없음 | - |
-| TC-AGT-09 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 1. 질문: "스마트 가로등 통합관제 예산 얼마야?"<br/>2. 같은 conversation에 질문: "그 사업 보안 요구사항은?" | 1. 3억 5천만 원<br/>2. 사업명을 말하지 않아도 `R023`의 보안 요구사항을 답함 | - |
-| TC-AGT-10 | 예외 | 잘못된 `OPENAI_API_KEY`로 `api` 실행, login 상태 | 질문: "안녕" | `error`(`AGENT_FAILED`). 응답과 log에 key 없음 | - |
-| TC-HIS-04 | 예외 | TC-AGT-10에 이어서 | `GET /conversations/{conversation_id}/messages` | 200, 마지막이 질문, `is_answering: false` | - |
-| TC-MSG-07 | 예외 | TC-HIS-04에 이어서 | 1. 올바른 `OPENAI_API_KEY`로 `api` 재시작<br/>2. 같은 질문 "안녕"을 다시 전송 | 1. 정상 시작<br/>2. `accepted`의 `message_id`가 TC-AGT-10과 같고, `result`(answer) 도착 | - |
+| TC ID     | 구분    | 사전 조건                                    | 테스트 스텝 및 입력 값                                                              | 기대 결과                                                                           | 결과   |
+| --------- | ----- | ---------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---- |
+| TC-AGT-01 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 보안 요구사항 정리해줘"                                            | 암호화 저장과 2단계 인증을 답함. citation은 `R023`의 31, 32쪽이고 `quote`가 있음                     | Pass |
+| TC-AGT-02 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 예산 얼마야?"                                                 | 3억 5천만 원. citation은 `R023`의 12쪽이고 `quote`는 `사업예산: 350,000,000원 (VAT 포함)`        | Pass |
+| TC-AGT-03 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제와 유지보수 예산 비교해줘"                                           | 유지보수가 1억 3천만 원 더 많음. citation은 `R023`의 12쪽, `R031`의 8쪽이고 `quote`가 있음            | Pass |
+| TC-AGT-04 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "1월 10일까지 마감하는 가로등 공고 보여줘"                                             | `R023`, `R031` 2건. citation은 `R023`의 3쪽, `R031`의 4쪽이고 `quote`가 있음               | Pass |
+| TC-AGT-05 | 경계/공백 | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "예산 100억 넘는 가로등 공고 있어?"                                                | 조건에 맞는 공고가 없다고 답함. citation 없음                                                  | Pass |
+| TC-AGT-06 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 마감까지 며칠 남았어?"                                            | 2027년 1월 5일까지 남은 일수가 오늘 날짜 기준으로 맞음. citation은 `R023`의 3쪽이고 `quote`가 있음          | Pass |
+| TC-AGT-07 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 위치 컬럼이 없는 값: "스마트 가로등 통합관제 공고번호 알려줘"                                       | 20261201234. `search` status가 오고, citation은 `R023`의 1쪽이며 `quote`에 공고번호가 있음      | Pass |
+| TC-AGT-08 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "안녕"                                                                   | 인사로 답함. citation 없음                                                             | Pass |
+| TC-AGT-09 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 1. 질문: "스마트 가로등 통합관제 예산 얼마야?"<br/>2. 같은 conversation에 질문: "그 사업 보안 요구사항은?" | 1. 3억 5천만 원<br/>2. 사업명을 말하지 않아도 `R023`의 보안 요구사항을 답함                             | Pass |
+| TC-AGT-11 | 경계/공백 | login 상태, 샘플 공고 4건, 새 conversation       | 문서에 위치가 없는 값: "공공도서관 통합예약시스템 마감 언제야?"                                      | 2027년 1월 20일 10시. "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다"라고 적음. citation 없음(Case 3-1) | Pass |
+| TC-AGT-10 | 예외    | 잘못된 `OPENAI_API_KEY`로 `api` 실행, login 상태 | 질문: "안녕"                                                                   | `error`(`AGENT_FAILED`). 응답과 log에 key 없음. log에는 오류 종류만 있음                       | Pass |
+| TC-HIS-04 | 예외    | TC-AGT-10에 이어서                           | `GET /conversations/{conversation_id}/messages`                            | 200, 마지막이 질문, `is_answering: false`                                             | Pass |
+| TC-MSG-07 | 예외    | TC-HIS-04에 이어서                           | 1. 올바른 `OPENAI_API_KEY`로 `api` 재시작<br/>2. 같은 질문 "안녕"을 다시 전송                | 1. 정상 시작<br/>2. `accepted`의 `message_id`가 TC-AGT-10과 같고, `result`(answer) 도착    | Pass |
+| TC-AGT-12 | 예외    | `.env`에서 `OPENAI_API_KEY`를 비움            | `docker compose up -d --build`                                             | `api`가 시작하지 않음. log에 `OPENAI_API_KEY가 없습니다`                                     | Pass |
 
 ### 6. 출처 검증, abstain
 
@@ -677,8 +697,8 @@ TC-ABS-03 ~ 05는 실제 LLM으로 항상 같은 상황을 만들 수 없어, �
 
 | TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
 | --- | --- | --- | --- | --- | --- |
-| TC-ABS-01 | 정상 | login 상태, 샘플 공고 3건 | 본문과 다른 표현으로 질문: "스마트 가로등 통합관제 해킹 대비는 어떻게 해야 해?" | `search` status가 2번 이상 온 뒤 answer. citation은 `R023`의 31쪽 또는 32쪽 | - |
-| TC-ABS-02 | 예외 | login 상태, 샘플 공고 3건 | 질문: "스마트 가로등 통합관제 작년 낙찰자 누구야?" | abstain(Case 11 문구), citation 없음 | - |
+| TC-ABS-01 | 정상 | login 상태, 샘플 공고 4건 | 본문과 다른 표현으로 질문: "스마트 가로등 통합관제 해킹 대비는 어떻게 해야 해?" | `search` status가 2번 이상 온 뒤 answer. citation은 `R023`의 31쪽 또는 32쪽 | - |
+| TC-ABS-02 | 예외 | login 상태, 샘플 공고 4건 | 질문: "스마트 가로등 통합관제 작년 낙찰자 누구야?" | abstain(Case 11 문구), citation 없음 | - |
 | TC-ABS-03 | 예외 | 가짜 LLM이 도구 호출만 반복, login 상태 | 질문: "스마트 가로등 통합관제 예산 얼마야?" | 도구를 6번 호출한 뒤 abstain(Case 12 문구) | - |
 | TC-ABS-04 | 예외 | 가짜 LLM이 첫 답변에만 틀린 출처를 넣음, login 상태 | 질문: "스마트 가로등 통합관제 예산 얼마야?" | `answer`, `verify` status가 2번씩 온 뒤 answer | - |
 | TC-ABS-05 | 예외 | 가짜 LLM이 모든 답변에 틀린 출처를 넣음, login 상태 | 질문: "스마트 가로등 통합관제 예산 얼마야?" | abstain(Case 13 문구), 틀린 답변은 전송되지 않음 | - |
@@ -715,9 +735,9 @@ flowchart LR
 
 | TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
 | --- | --- | --- | --- | --- | --- |
-| TC-ASK-01 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 후보가 1건인 질문: "학사정보시스템 보안 요구사항 알려줘" | 되묻지 않고 answer. citation은 `R047`의 9쪽 | - |
-| TC-ASK-02 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 후보가 2건인 질문: "가로등 사업 마감 언제야?" | clarification(Case 9), `options`에 `R023`, `R031` | - |
-| TC-ASK-03 | 정상 | login 상태, 샘플 공고 3건, 새 conversation | 대상을 알 수 없는 질문: "그 공고 요약해줘" | clarification(Case 10), `options: []` | - |
+| TC-ASK-01 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 후보가 1건인 질문: "학사정보시스템 보안 요구사항 알려줘" | 되묻지 않고 answer. citation은 `R047`의 9쪽 | - |
+| TC-ASK-02 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 후보가 2건인 질문: "가로등 사업 마감 언제야?" | clarification(Case 9), `options`에 `R023`, `R031` | - |
+| TC-ASK-03 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 대상을 알 수 없는 질문: "그 공고 요약해줘" | clarification(Case 10), `options: []` | - |
 | TC-ASK-04 | 정상 | TC-ASK-02의 clarification을 받은 상태 | option 전송: "R023: 스마트 가로등 통합관제" | 2027년 1월 5일 17시. citation은 `R023` | - |
 | TC-ASK-05 | 정상 | TC-ASK-02의 clarification을 받은 상태 | 직접 입력: "유지보수 쪽이요" | 2027년 1월 7일 15시. citation은 `R031` | - |
 | TC-ASK-06 | 예외 | TC-ASK-02의 clarification을 받은 상태 | 다른 질문 전송: "클라우드 공고 있어?" | 공고를 임의로 골라 마감일을 답하지 않음. 새 질문에 답하거나 다시 되물음 | - |
