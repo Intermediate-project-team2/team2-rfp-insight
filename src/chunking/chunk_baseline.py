@@ -6,7 +6,7 @@
 - 표를 따로 다루지 않는다. 표가 잘리는 정도는 check_chunks.py 가 잰다.
 
 사용: python -I -X utf8 src/chunking/chunk_baseline.py <프로젝트 루트> [SIZE] [OVERLAP]
-출력: chunks/baseline_<SIZE>_<OVERLAP>.jsonl
+출력: data/processed/baseline_<SIZE>_<OVERLAP>.jsonl
 """
 import sys
 from pathlib import Path
@@ -75,7 +75,7 @@ def chunk_doc(info: dict, pages: dict, limit: int, overlap: int) -> list:
 
 
 def main(root: Path, limit: int = 1000, overlap: int = 200) -> Path:
-    path = root / "chunks" / f"baseline_{limit}_{overlap}.jsonl"
+    path = root / "data" / "processed" / f"baseline_{limit}_{overlap}.jsonl"
     print(C.write(path, [c for info, pages in C.load(root) for c in chunk_doc(info, pages, limit, overlap)]))
     return path
 

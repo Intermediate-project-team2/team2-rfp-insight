@@ -2,7 +2,7 @@
 
 입력은 `파싱_최종본/rfp_parsed_final.jsonl` (중복 문서 R075·R098 제외, 98개 문서). **원문이 들어 있어 GitHub에 올리지 않는다.** 팀원 확인 전.
 
-> **저장소에는 이 폴더의 `README.md`, `chunk_validation.md`, `chunk_evaluation_metrics.md`, `boundary_overrides.csv`만 올렸다.** 아래 표의 나머지 파일은 `run_chunking.py`를 실행하면 데이터 폴더의 `chunks/`에 만들어진다.
+> **저장소에는 이 폴더의 `README.md`, `chunk_validation.md`, `chunk_evaluation_metrics.md`, `boundary_overrides.csv`만 올렸다.** 아래 표의 나머지 파일은 `run_chunking.py`를 실행하면 데이터 폴더의 `data/processed/`에 만들어진다.
 
 | 파일 | 내용 |
 |---|---|

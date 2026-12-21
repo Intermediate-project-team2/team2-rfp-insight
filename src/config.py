@@ -46,6 +46,8 @@ class Settings:
     database_url: str | None = field(default=None, repr=False)
     # session cookie의 서명 key. 서버를 켤 때만 필요하다.
     session_secret: str | None = field(default=None, repr=False)
+    # 청킹의 표 경계 판정 파일을 바꿔 쓸 때만 지정한다. 없으면 docs/chunking/ 의 파일을 쓴다.
+    override_file: Path | None = None
 
 
 def _describe(error: dict) -> str:
@@ -110,6 +112,8 @@ def load_settings(env_file: Path | None = None) -> Settings:
 
     database_url = read_optional("RFP_DATABASE_URL")
     session_secret = read_optional("RFP_SESSION_SECRET")
+    override = read_optional("RFP_OVERRIDE_FILE")
+    override_file = None if override is None else (PROJECT_ROOT / override)
     return Settings(
         data_dir=data_dir,
         log_level=level,
@@ -118,4 +122,5 @@ def load_settings(env_file: Path | None = None) -> Settings:
         max_question_length=int(raw_length),
         database_url=database_url,
         session_secret=session_secret,
+        override_file=override_file,
     )

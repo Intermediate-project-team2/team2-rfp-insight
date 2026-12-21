@@ -38,8 +38,8 @@ def main(project: Path) -> None:
     L.append("## 입력·산출물 해시 (sha256 앞 16자)\n")
     pdfs = sorted((project / "PDF").glob("*.pdf"))
     L.append(f"- PDF {len(pdfs)}개 묶음 해시: " + hashlib.sha256("".join(sha(p) for p in pdfs).encode()).hexdigest()[:16])
-    for rel in ["parsed/pages.jsonl", "parsed/pages_clean.jsonl", "parsed/tables.jsonl", "chunks/baseline_1000_200.jsonl",
-                "chunks/structure_chunks.jsonl"]:
+    for rel in ["parsed/pages.jsonl", "parsed/pages_clean.jsonl", "parsed/tables.jsonl", "data/processed/baseline_1000_200.jsonl",
+                "data/processed/structure_chunks.jsonl"]:
         p = project / rel
         L.append(f"- {rel}: " + (f"{sha(p)} ({datetime.datetime.fromtimestamp(p.stat().st_mtime):%H:%M})" if p.exists() else "없음"))
 
@@ -86,7 +86,7 @@ def main(project: Path) -> None:
 
     # 3) 청크
     for name in (("baseline_1000_200", "structure_chunks") if "--chunks" in sys.argv else ()):
-        p = project / "chunks" / f"{name}.jsonl"
+        p = project / "data" / "processed" / f"{name}.jsonl"
         if not p.exists():
             continue
         ch = jl(p)

@@ -2,7 +2,7 @@
 
 노트북 02장과 그 해석 글의 수치가 모두 이 파일의 `explore()`에서 나온다(같은 함수를 노트북과 문서 만들기가 함께 쓴다).
 원문은 출력하지 않고 개수·길이만 돌려준다.
-사용: python -I -X utf8 src/chunking/explore_input.py <프로젝트 루트>   → chunks/chunk_input_exploration.json
+사용: python -I -X utf8 src/chunking/explore_input.py <프로젝트 루트>   → data/processed/chunk_input_exploration.json
 """
 import json
 import re
@@ -99,7 +99,7 @@ def explore(root: Path) -> dict:
 def main(root: Path) -> dict:
     out = explore(root)
     slim = {k: v for k, v in out.items() if k not in ("쪽 글자 수", "문단 길이", "표 길이", "요구사항 길이", "문서별 쪽 수", "문서별 글자 수", "문서별 표 비율")}
-    (root / "chunks" / "chunk_input_exploration.json").write_text(json.dumps(slim, ensure_ascii=False, indent=1), encoding="utf-8")
+    (root / "data" / "processed" / "chunk_input_exploration.json").write_text(json.dumps(slim, ensure_ascii=False, indent=1), encoding="utf-8")
     return slim
 
 

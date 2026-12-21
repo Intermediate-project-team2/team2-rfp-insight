@@ -12,7 +12,7 @@
      - 금액을 찾지 못한 문서는 단계별로 원인을 나눈다: 파싱 텍스트에 있음 / HWP 원본에만 있음 / HWP 원본에도 없음 / HWP 없음
      - 사업기간, 입찰 마감, 공고번호: 인용문·번호가 청크에 있는가. 없으면 파싱 텍스트·HWP 원본 어디에도 없는 값(공고 메타데이터 출처)인지 구분
 사용: python -I -X utf8 src/chunking/check_quality.py <프로젝트 루트>
-출력: chunks/chunk_quality_check.json, chunks/chunk_quality_check.md (원문 인용 없음)
+출력: data/processed/chunk_quality_check.json, data/processed/chunk_quality_check.md (원문 인용 없음)
 """
 import csv
 import json
@@ -375,12 +375,12 @@ def main(root: Path) -> dict:
     res = {}
     for name in FILES:
         by = {}
-        for line in (root / "chunks" / FILES[name]).read_text(encoding="utf-8").splitlines():
+        for line in (root / "data" / "processed" / FILES[name]).read_text(encoding="utf-8").splitlines():
             c = json.loads(line)
             by.setdefault(c["doc_id"], []).append(c)
         res[name] = {"숫자 보존": numbers(docs, by), "부모·자식 무결성": {**parents(by), "조각 사이 빠진 글": gaps(docs, by)},
                      "구조·제목": structure_checks(by), "표 단위 표기": unit_notes(docs, by), "근거 보존": evidence(root, docs, by)}
-    (root / "chunks" / "chunk_quality_check.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    (root / "data" / "processed" / "chunk_quality_check.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     lines = ["# 청킹 품질 검사 (임베딩·검색 없이 코드로 잰 것)", "",
              "검색·답변 정확도는 재지 않았습니다(담당 범위 밖). 근거 보존율의 기준은 메타데이터 CSV(팀 초안·확인 전)이며, 원문에도 없는 값은 청크 탓으로 세지 않고 원인을 따로 적었습니다.", ""]
     for sec in ("숫자 보존", "부모·자식 무결성", "구조·제목", "표 단위 표기", "근거 보존"):
@@ -389,7 +389,7 @@ def main(root: Path) -> dict:
         for k in keys:
             lines += [f"- {k}"] + [f"  - {n}: {json.dumps(res[n][sec].get(k), ensure_ascii=False)}" for n in FILES]
         lines.append("")
-    (root / "chunks" / "chunk_quality_check.md").write_text("\n".join(lines), encoding="utf-8")
+    (root / "data" / "processed" / "chunk_quality_check.md").write_text("\n".join(lines), encoding="utf-8")
     return res
 
 

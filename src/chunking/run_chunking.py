@@ -1,7 +1,7 @@
 """청킹 전체 실행: 기준선 → 구조 기반 → 검사 → 검증 문서. 파싱 최종본이 바뀌면 이것만 다시 실행한다.
 
-사용(프로젝트 루트에서): python -I -X utf8 src/chunking/run_chunking.py
-출력: chunks/baseline_1000_200.jsonl, structure_chunks.jsonl, chunk_check.json, chunk_validation.md
+사용(프로젝트 루트에서): python -I -X utf8 src/chunking/run_chunking.py [데이터 폴더]
+출력: data/processed/baseline_1000_200.jsonl, structure_chunks.jsonl, chunk_check.json, chunk_validation.md
 """
 import contextlib
 import io
@@ -88,14 +88,14 @@ def step(name, fn, log):
     return result
 
 
-def main(root: Path) -> None:
-    (root / "chunks").mkdir(exist_ok=True)               # 처음 실행하는 폴더에는 chunks 가 없을 수 있다
+def main(root: Path, override_file: Path | None = None) -> None:
+    (root / "data" / "processed").mkdir(parents=True, exist_ok=True)  # 처음 실행하는 폴더에는 data/processed 가 없을 수 있다
     log = []
     started = time.strftime("%Y-%m-%d %H:%M:%S")
     step("입력 점검 (check_input)", lambda: check_input.main(root), log)
     step("기준 청킹 (chunk_baseline)", lambda: chunk_baseline.main(root), log)
-    step("표 경계 검수 판정 (make_boundary_overrides)", lambda: make_boundary_overrides.main(root), log)
-    step("구조 기반 청킹 (chunk_structure)", lambda: chunk_structure.main(root, require_overrides=True), log)
+    step("표 경계 검수 판정 (make_boundary_overrides)", lambda: make_boundary_overrides.main(root, override_file), log)
+    step("구조 기반 청킹 (chunk_structure)", lambda: chunk_structure.main(root, require_overrides=True, override_file=override_file), log)
     result = step("전수 검사 (check_chunks)", lambda: check_chunks.main(root), log)
     step("규칙 확인 (check_rules)", lambda: check_rules.main(root), log)
     step("표본 대조 (sample_check)", lambda: sample_check.main(root), log)
@@ -106,7 +106,7 @@ def main(root: Path) -> None:
     table = ["| 항목 | " + " | ".join(names) + " |", "|---|" + "---|" * len(names)]
     table += [f"| {k} | " + " | ".join(f"{result[n].get(k, 0):,}" for n in names) + " |" for k in keys]
     stamp = time.strftime("%m-%d %H:%M", time.localtime((root / C.INPUT).stat().st_mtime))
-    (root / "chunks" / "chunk_validation.md").write_text(
+    (root / "data" / "processed" / "chunk_validation.md").write_text(
         DOC.format(now=time.strftime("%m-%d %H:%M"), input=C.INPUT, stamp=stamp, table="\n".join(table)), encoding="utf-8")
     step("문서 만들기 (write_docs)", lambda: write_docs.main(root), log)
     step("품질 검사: 숫자·근거 보존 (check_quality)", lambda: check_quality.main(root), log)
@@ -124,10 +124,14 @@ def main(root: Path) -> None:
         if "청킹 (" in n:
             out += [f"- {n}: `{lines[0]}`"] if lines else []
     for name, (file, _) in check_rules.FILES.items():
-        k = json.loads((root / "chunks" / "chunk_rule_check.json").read_text(encoding="utf-8"))[name]
+        k = json.loads((root / "data" / "processed" / "chunk_rule_check.json").read_text(encoding="utf-8"))[name]
         out.append(f"- {name} = `{k['파일']}`, 줄 수 {k['줄 수']:,}, method 값 {k['method 값']}")
-    (root / "chunks" / "chunk_run_log.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+    (root / "data" / "processed" / "chunk_run_log.md").write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
-    main(Path(__file__).resolve().parents[2])
+    code_root = Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(code_root))
+    from src.config import load_settings  # noqa: E402  (설정은 진입점에서만 읽는다)
+
+    main(Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else code_root, load_settings().override_file)

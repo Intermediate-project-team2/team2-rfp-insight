@@ -16,9 +16,12 @@ from collections import Counter
 from pathlib import Path
 
 
-def main(root: Path):
+BASE_FILE = Path(__file__).resolve().parents[2] / "docs" / "chunking" / "boundary_overrides.csv"
+
+
+def main(root: Path, base: Path | None = None):
     """반환: 판정 건수(int). 앞 단계 결과가 없으면 None(BLOCKED)."""
-    ch = root / "chunks"
+    ch = root / "data" / "processed"
     need = [ch / "chunk_boundary_review.csv", ch / "chunk_table_boundary_log.csv"]
     if not all(p.exists() for p in need):
         print("BLOCKED: 검수 판정 파일을 만들지 않음. 앞 단계 결과가 없다: " + ", ".join(p.name for p in need if not p.exists()) + " (처음 실행이면 청킹을 한 번 더 돌린다)")
@@ -32,7 +35,8 @@ def main(root: Path):
     if dup:
         raise ValueError(f"경계 키(문서, 다음 쪽)가 중복됨: {dup[:5]}{' …' if len(dup) > 5 else ''} ({len(dup)}건)")
     log = {(x["doc_id"], x["next_page"]): x for x in log_rows}
-    old_file = ch / "boundary_overrides.csv"
+    out_file = ch / "boundary_overrides.csv"                 # 데이터 폴더의 기록용 사본
+    old_file = Path(base) if base else BASE_FILE             # 기준 판정 파일(저장소 docs/chunking)
     manual = set()                              # 쪽 그림을 직접 보고 정한 판정(source 가 '쪽 그림'으로 시작)은 근거 종합이 달라도 덮어쓰지 않는다
     if old_file.exists():
         olds = Counter((x["doc_id"], x["next_page"]) for x in rd(old_file))
@@ -57,7 +61,14 @@ def main(root: Path):
         for x in keep:
             x.setdefault("source", "")
     out = sorted(out + keep, key=lambda x: (x["doc_id"], int(x["next_page"])))
-    with open(old_file, "w", encoding="utf-8-sig", newline="") as f:
+    if not out:
+        print("경계 검수 판정 0건: 근거가 없어 파일을 쓰지 않음")
+        return 0
+    key = lambda rows: {(x["doc_id"], x["next_page"], x["decision"]) for x in rows}
+    added = key(out) - key(rd(old_file) if old_file.exists() else [])
+    if added:
+        print(f"주의: 기준 판정 파일에 없는 판정 {len(added)}건. 청킹에 쓰려면 docs/chunking/boundary_overrides.csv 에 반영해야 한다")
+    with open(out_file, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["doc_id", "next_page", "decision", "input_sha256", "reason", "source"])
         w.writeheader()
         w.writerows(out)

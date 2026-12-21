@@ -3,7 +3,7 @@
 파싱 최종본 폴더의 문서(README·검증보고서·스키마검증·검수용·점검 목록)에 대응하는 청킹 문서를 만든다.
 청크 파일과 검사 결과(chunk_check.json, chunk_sample_check.json)를 읽기만 한다. 청크 본문은 chunk_review_sample.md 에만 들어간다.
 사용: python -I -X utf8 src/chunking/write_docs.py <프로젝트 루트>
-출력: chunks/chunk_schema_validation.md, chunk_review_list.csv, chunk_review_sample.md, README.md, (chunk_validation.md 에 해시 절)
+출력: data/processed/chunk_schema_validation.md, chunk_review_list.csv, chunk_review_sample.md, README.md, (chunk_validation.md 에 해시 절)
 """
 import csv
 import hashlib
@@ -116,7 +116,7 @@ def schema(root: Path):
     rows, fails, cross = [], [], {}
     for name, file in FILES.items():
         model = StructChunk if name == "구조 기반" else BaseChunk
-        lines = load_chunks(root / "chunks" / file)
+        lines = load_chunks(root / "data" / "processed" / file)
         ok, chunks = 0, []
         for n, line in enumerate(lines, 1):
             try:
@@ -168,9 +168,9 @@ def write_schema(root: Path) -> dict:
             "n_chars=글자 수, spans 범위, also_pages·also_spans 짝, (구조) chunk_type 값, part≤n_parts, 요구사항 청크에 번호, 머리말 형식,",
             "chunk_id 유일·문서별 0부터 연속, 표 ID 가 `파싱_최종본/tables.jsonl` 에 있음, 쪽이 문서 쪽 수 이내, 조각 번호 연속.", "",
             "검사하지 않은 것: 글 내용의 정확성(별도 검사), 제목 경로가 맞는지, 검색 성능."]
-    (root / "chunks" / "chunk_schema_validation.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+    (root / "data" / "processed" / "chunk_schema_validation.md").write_text("\n".join(out) + "\n", encoding="utf-8")
     if fails:
-        with open(root / "chunks" / "chunk_schema_failures.csv", "w", encoding="utf-8-sig", newline="") as f:
+        with open(root / "data" / "processed" / "chunk_schema_failures.csv", "w", encoding="utf-8-sig", newline="") as f:
             w = csv.writer(f)
             w.writerow(["방식", "chunk_id", "사유"])
             w.writerows(fails)
@@ -179,7 +179,7 @@ def write_schema(root: Path) -> dict:
 
 def write_list(root: Path, bad_groups: list) -> dict:
     """사람이 볼 곳 목록. 청크 번호·쪽·길이만 적는다(원문 없음)."""
-    chunks = C.read_jsonl(root / "chunks" / FILES["구조 기반"])
+    chunks = C.read_jsonl(root / "data" / "processed" / FILES["구조 기반"])
     rows = []
     for c in chunks:
         body = c["text"].split("\n", 1)[1] if "\n" in c["text"] else ""
@@ -191,7 +191,7 @@ def write_list(root: Path, bad_groups: list) -> dict:
             rows.append(("제목 경로 없음", c))
     g = {c["parent_id"] for c in chunks if c["parent_id"] in bad_groups}
     rows += [("조각 번호 불연속", c) for c in chunks if c["parent_id"] in g]
-    path = root / "chunks" / "chunk_review_list.csv"
+    path = root / "data" / "processed" / "chunk_review_list.csv"
     with open(path, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(["사유", "chunk_id", "문서", "쪽", "청크 유형", "글자 수"])
@@ -202,9 +202,9 @@ def write_list(root: Path, bad_groups: list) -> dict:
 
 def write_review(root: Path) -> int:
     """눈으로 검사하는 자료: 표본 쪽마다 구조 기반 청크를 쪽 순서로 적는다. 원문이 들어 있어 GitHub 에 올리지 않는다."""
-    S = json.loads((root / "chunks" / "chunk_sample_check.json").read_text(encoding="utf-8"))
+    S = json.loads((root / "data" / "processed" / "chunk_sample_check.json").read_text(encoding="utf-8"))
     by = defaultdict(list)
-    for c in C.read_jsonl(root / "chunks" / FILES["구조 기반"]):
+    for c in C.read_jsonl(root / "data" / "processed" / FILES["구조 기반"]):
         by[c["doc_id"]].append(c)
     out = ["# 검수용 청크 표본 (구조 기반)", "",
            f"**원문이 들어 있습니다. GitHub·노션에 올리지 않습니다.** 시드 {S['시드']}로 뽑은 문서 {len(S['문서'])}개, 쪽 {S['표본 쪽 수']}개. "
@@ -218,7 +218,7 @@ def write_review(root: Path) -> int:
             for c in near:
                 n += 1
                 out += [f"**{c['chunk_id']}** · {c['chunk_type']} · {c['page_start']}-{c['page_end']}쪽 · {c['n_chars']}자 · 표 {len(c['table_ids'])}개", "", "```text", c["text"], "```", ""]
-    T = json.loads((root / "chunks" / "chunk_type_samples.json").read_text(encoding="utf-8"))
+    T = json.loads((root / "data" / "processed" / "chunk_type_samples.json").read_text(encoding="utf-8"))
     byid = {c["chunk_id"]: c for d in by.values() for c in d}
     out += ["", "# 유형별 표본 (시드 고정, 유형마다 10개)", ""]
     for kind, ids in T["유형별 표본"].items():
@@ -226,12 +226,12 @@ def write_review(root: Path) -> int:
         for i in ids:
             c = byid[i]
             out += [f"**{c['chunk_id']}** · {c['chunk_type']} · {c['page_start']}-{c['page_end']}쪽 · {c['n_chars']}자 · 조각 {c['part']}/{c['n_parts']}", "", "```text", c["text"], "```", ""]
-    (root / "chunks" / "chunk_review_sample.md").write_text("\n".join(out), encoding="utf-8")
+    (root / "data" / "processed" / "chunk_review_sample.md").write_text("\n".join(out), encoding="utf-8")
     return n
 
 
 def write_hash(root: Path) -> None:
-    p = root / "chunks" / "chunk_validation.md"
+    p = root / "data" / "processed" / "chunk_validation.md"
     s = p.read_text(encoding="utf-8")
     s = re.split(r"\n## 입력·산출물 해시", s)[0].rstrip() + "\n"
     inp = root / C.INPUT
@@ -239,14 +239,14 @@ def write_hash(root: Path) -> None:
              f"- {C.INPUT}: {sha(inp)} ({time.strftime('%m-%d %H:%M', time.localtime(inp.stat().st_mtime))})",
              f"- {C.META}: {sha(root / C.META)}"]
     for f in (*FILES.values(), "chunk_check.json", "chunk_sample_check.json"):
-        q = root / "chunks" / f
-        lines.append(f"- chunks/{f}: {sha(q)} ({time.strftime('%m-%d %H:%M', time.localtime(q.stat().st_mtime))})")
+        q = root / "data" / "processed" / f
+        lines.append(f"- data/processed/{f}: {sha(q)} ({time.strftime('%m-%d %H:%M', time.localtime(q.stat().st_mtime))})")
     lines.append("- 같은 입력으로 다시 돌리면 같은 청크가 나온다(무작위 요소 없음). 다시 돌릴 때 해시가 바뀌면 입력이 바뀐 것이다.")
     p.write_text(s + "\n".join(lines) + "\n", encoding="utf-8")
 
 
 def write_readme(root: Path, info: dict) -> None:
-    chk = json.loads((root / "chunks" / "chunk_check.json").read_text(encoding="utf-8"))
+    chk = json.loads((root / "data" / "processed" / "chunk_check.json").read_text(encoding="utf-8"))
     a, b = chk["기준(1000/200)"], chk["구조 기반"]
     s = f"""# 청크 결과
 
@@ -277,7 +277,7 @@ def write_readme(root: Path, info: dict) -> None:
 - 코드: `src/chunking/` (check_input → chunk_baseline → chunk_structure → check_chunks → check_rules → sample_check → write_docs, 공통 함수 chunk_common). 한 번에 실행: `python -I -X utf8 src/chunking/run_chunking.py`
 - 한계: 검색 성능 미측정. 제목 경로·요구사항 인식은 글 모양으로 추정한 값이라 정확도를 재지 않았다. 일반 표는 칸 수가 같고 머리 행이 다시 나오지 않을 때만 쪽을 넘어 잇고, 잘못 잇는 곳이 있을 수 있다. 자세한 것은 `chunk_validation.md`.
 """
-    (root / "chunks" / "README.md").write_text(s, encoding="utf-8")
+    (root / "data" / "processed" / "README.md").write_text(s, encoding="utf-8")
 
 
 def main(root: Path) -> None:

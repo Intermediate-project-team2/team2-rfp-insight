@@ -9,7 +9,7 @@
   - 빠짐 후보 = 숫자 빠짐 또는 글자 적음. 추가만 = 늘어난 것만 있음.
 이 검사는 자동 대조이며 사람이 쪽 그림을 읽은 것이 아니다. 차이 쪽은 검수 후보 목록으로만 남긴다(정답 판정 아님).
 사용: python -I -X utf8 src/chunking/audit_page_quality.py <프로젝트 루트>
-출력: chunks/chunk_page_audit.csv (쪽별), chunks/chunk_page_audit.json (집계). 원문 인용 없음.
+출력: data/processed/chunk_page_audit.csv (쪽별), data/processed/chunk_page_audit.json (집계). 원문 인용 없음.
 """
 import csv
 import json
@@ -92,7 +92,7 @@ def main(root: Path) -> dict:
         finally:
             if pdf is not None:
                 pdf.close()
-    out = root / "chunks"
+    out = root / "data" / "processed"
     with open(out / "chunk_page_audit.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()

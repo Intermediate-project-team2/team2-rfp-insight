@@ -9,7 +9,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src" / "chunking"))
-sys.path.insert(0, str(ROOT / "src" / "pipeline"))
+sys.path.insert(0, str(ROOT / "src" / "pipelines"))
 
 import chunk_structure as CS  # noqa: E402
 import final_validation as FV  # noqa: E402
@@ -96,35 +96,32 @@ def _write(path: Path, body: str):
     path.write_text(body, encoding="utf-8")
 
 
-def test_override_file_missing_explicit_path_fails(tmp_path, monkeypatch):
-    monkeypatch.delenv("RFP_OVERRIDE_FILE", raising=False)
-    with pytest.raises(FileNotFoundError):
-        CS.find_override_file(tmp_path, tmp_path / "없음.csv")
-
-
-def test_override_file_env_path_is_used_and_missing_env_path_fails(tmp_path, monkeypatch):
+def test_override_file_explicit_path_is_used_and_missing_path_fails(tmp_path):
     f = tmp_path / "x.csv"
     _write(f, "a")
-    monkeypatch.setenv("RFP_OVERRIDE_FILE", str(f))
-    assert CS.find_override_file(tmp_path) == f.resolve()
-    monkeypatch.setenv("RFP_OVERRIDE_FILE", str(tmp_path / "없음.csv"))
+    assert CS.find_override_file(f) == f.resolve()
     with pytest.raises(FileNotFoundError):
-        CS.find_override_file(tmp_path)
+        CS.find_override_file(tmp_path / "없음.csv")
 
 
-def test_override_file_conflict_stops_and_identical_copies_pass(tmp_path, monkeypatch):
-    monkeypatch.delenv("RFP_OVERRIDE_FILE", raising=False)
-    a, b = tmp_path / "chunks" / "boundary_overrides.csv", tmp_path / "docs" / "chunking" / "boundary_overrides.csv"
-    _write(a, "x")
-    _write(b, "x")
-    assert CS.find_override_file(tmp_path) is not None
-    _write(b, "y")
-    with pytest.raises(ValueError):
-        CS.find_override_file(tmp_path)
+def test_override_file_default_is_repo_docs_only(tmp_path):
+    _write(tmp_path / "data" / "processed" / "boundary_overrides.csv", "x")
+    assert CS.find_override_file() == CS.OVERRIDE_FILE
+    assert CS.OVERRIDE_FILE.parts[-3:] == ("docs", "chunking", "boundary_overrides.csv")
+
+
+def test_boundary_overrides_not_written_without_evidence(tmp_path):
+    import make_boundary_overrides as MB
+    d = tmp_path / "data" / "processed"
+    d.mkdir(parents=True)
+    (d / "chunk_boundary_review.csv").write_text("문서,다음 쪽,근거 종합\n", encoding="utf-8-sig")
+    (d / "chunk_table_boundary_log.csv").write_text("doc_id,next_page,auto,reason,input_sha256\n", encoding="utf-8-sig")
+    for _ in range(2):
+        assert MB.main(tmp_path, tmp_path / "없음.csv") == 0
+    assert not (d / "boundary_overrides.csv").exists()
 
 
 def test_main_requires_override_file(tmp_path, monkeypatch):
-    monkeypatch.delenv("RFP_OVERRIDE_FILE", raising=False)
     monkeypatch.setattr(CS, "OVERRIDE_FILE", tmp_path / "없는위치" / "boundary_overrides.csv")
     with pytest.raises(FileNotFoundError):
         CS.main(tmp_path)
@@ -229,7 +226,7 @@ def test_char_diff_ignores_whitespace_and_counts_pdf_only_text():
 # ---- run_pipeline 실행 목적(--mode)
 def _run_pipeline(*args):
     import subprocess
-    return subprocess.run([sys.executable, "-I", "-X", "utf8", str(ROOT / "src" / "pipeline" / "run_pipeline.py"), *args],
+    return subprocess.run([sys.executable, "-I", "-X", "utf8", str(ROOT / "src" / "pipelines" / "run_pipeline.py"), *args],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
@@ -293,7 +290,7 @@ def test_run_pipeline_records_do_not_collide_between_runs(tmp_path):
 
 
 def _load_run_pipeline():
-    spec = importlib.util.spec_from_file_location("run_pipeline_under_test", ROOT / "src" / "pipeline" / "run_pipeline.py")
+    spec = importlib.util.spec_from_file_location("run_pipeline_under_test", ROOT / "src" / "pipelines" / "run_pipeline.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)                  # main() 으로 감싸져 있어 import 만으로는 아무것도 실행되지 않는다
     return m
@@ -409,13 +406,13 @@ def test_logical_table_groups_require_same_doc_and_connected_table_ids():
 def test_make_boundary_overrides_blocked_when_inputs_missing_and_duplicate_keys_stop(tmp_path):
     import subprocess
     import make_boundary_overrides as MB
-    (tmp_path / "chunks").mkdir()
+    (tmp_path / "data" / "processed").mkdir(parents=True)
     assert MB.main(tmp_path) is None                                     # 성공(건수)과 구분되는 BLOCKED
     r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(ROOT / "src" / "chunking" / "make_boundary_overrides.py"), str(tmp_path)], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 2 and "BLOCKED" in r.stdout
     head_r = "문서,다음 쪽,근거 종합,머리 행 반복,글 읽기,그림 읽기,HWP 대응\n"
-    (tmp_path / "chunks" / "chunk_boundary_review.csv").write_text(head_r + "R1,2,이어짐,아니오,이어짐,이어짐,없음\n", encoding="utf-8-sig")
+    (tmp_path / "data" / "processed" / "chunk_boundary_review.csv").write_text(head_r + "R1,2,이어짐,아니오,이어짐,이어짐,없음\n", encoding="utf-8-sig")
     head_l = "doc_id,next_page,auto,reason,input_sha256\n"
-    (tmp_path / "chunks" / "chunk_table_boundary_log.csv").write_text(head_l + "R1,2,split,x,h\nR1,2,split,x,h\n", encoding="utf-8-sig")
+    (tmp_path / "data" / "processed" / "chunk_table_boundary_log.csv").write_text(head_l + "R1,2,split,x,h\nR1,2,split,x,h\n", encoding="utf-8-sig")
     with pytest.raises(ValueError, match="중복"):
         MB.main(tmp_path)

@@ -4,9 +4,9 @@
 검토 필요 여부와 조치를 적는다. 읽기 결과는 사람이 한 것이 아니라 코드와 따로 한 별도 읽기이며, 정답이 아니다.
   - 글 읽기: 앞 표의 머리 행·끝 행과 다음 표의 첫 행(글)만 보고 판정
   - 그림 읽기: PDF 쪽 그림(앞 쪽 아래 + 다음 쪽 위)을 보고 판정
-읽기 결과 파일(chunks/chunk_boundary_reading_input.json)은 키가 '문서|쪽'이며, 없으면 읽기 칸은 '없음'으로 둔다.
+읽기 결과 파일(data/processed/chunk_boundary_reading_input.json)은 키가 '문서|쪽'이며, 없으면 읽기 칸은 '없음'으로 둔다.
 사용: python -I -X utf8 src/chunking/review_table_boundaries.py <프로젝트 루트>
-출력: chunks/chunk_boundary_review.csv, chunks/chunk_boundary_review.md (원문 인용 없음)
+출력: data/processed/chunk_boundary_review.csv, data/processed/chunk_boundary_review.md (원문 인용 없음)
 """
 import csv
 import json
@@ -147,12 +147,12 @@ def group_logical_tables(rows: list[dict]) -> list[dict]:
 def main(root: Path) -> dict:
     import match_hwp_tables as MH
     reads = {}
-    src = root / "chunks" / "chunk_boundary_reading_input.json"
+    src = root / "data" / "processed" / "chunk_boundary_reading_input.json"
     if src.exists():
         reads = json.loads(src.read_text(encoding="utf-8"))
     rows = boundaries(root)
     log = {}
-    logf = root / "chunks" / "chunk_table_boundary_log.csv"
+    logf = root / "data" / "processed" / "chunk_table_boundary_log.csv"
     if logf.exists():
         with open(logf, encoding="utf-8-sig", newline="") as f:
             log = {(x["doc_id"], int(x["next_page"])): x for x in csv.DictReader(f)}
@@ -184,18 +184,18 @@ def main(root: Path) -> dict:
         rep[(r["자동 판정"], r["근거 종합"], r["머리 행 반복"])] += 1
         rel[r["두 읽기 관계"]] += 1
     pending = [r for r in rows if r["검토 필요"].startswith("예") and not (r["자동 판정"] != "이었음" and r["머리 행 반복"] == "예")]
-    with open(root / "chunks" / "chunk_boundary_pending.csv", "w", encoding="utf-8-sig", newline="") as f:
+    with open(root / "data" / "processed" / "chunk_boundary_pending.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["문서", "앞 쪽", "다음 쪽", "자동 판정", "판정 이유", "글 읽기", "그림 읽기", "HWP 대응", "근거 종합", "머리 행 반복", "검토 필요"], extrasaction="ignore")
         w.writeheader()
         w.writerows(pending)
-    out = root / "chunks" / "chunk_boundary_review.csv"
+    out = root / "data" / "processed" / "chunk_boundary_review.csv"
     cols = ["문서", "앞 쪽", "다음 쪽", "앞 표 ID", "다음 표 ID", "자동 판정", "최종 판정", "판정 이유", "판정 출처", "글 읽기", "그림 읽기", "두 읽기 관계", "HWP 대응", "근거 종합", "머리 행 반복", "검토 필요", "조치"]
     with open(out, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
     groups = group_logical_tables(rows)
-    with open(root / "chunks" / "chunk_logical_tables.csv", "w", encoding="utf-8-sig", newline="") as f:
+    with open(root / "data" / "processed" / "chunk_logical_tables.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["논리 표 ID", "문서", "시작 쪽", "끝 쪽", "경계 수", "표 ID", "연결 근거"])
         w.writeheader()
         w.writerows(groups)
@@ -212,7 +212,7 @@ def main(root: Path) -> dict:
              "", f"이은 곳 중 근거 종합이 '새 표'인 곳(오연결 후보)은 {kinds[('이었음', '새 표')]}곳, '이어짐'인 곳은 {kinds[('이었음', '이어짐')]}곳, 정해지지 않은 곳은 {kinds[('이었음', '미정')]}곳입니다. 잇지 않은 곳 중 근거 종합이 '이어짐'인 곳은 {kinds[('아니었음', '이어짐')]}곳이며, 대부분은 다음 쪽에서 앞 표의 머리 행이 되풀이되는 표입니다(쪽마다 머리 행이 있어 청크에는 문제가 없고 별도 표 단위로 나뉩니다).",
              f"잇지 않은 곳 중 근거 종합이 '이어짐'인 {kinds[('아니었음', '이어짐')]}곳을 나누면, 다음 쪽에서 머리 행이 되풀이되는 곳이 {rep[('아니었음', '이어짐', '예')]}곳, 되풀이되지 않는데 이어짐으로 종합된 곳(놓친 이음 후보)이 {rep[('아니었음', '이어짐', '아니오')]}곳입니다.",
              "HWP 대응은 같은 글이 여러 표에 있거나 글이 서로 다르게 변환된 표에서는 정해지지 않으며(대응 실패·모호), HWP 원본이 없는 문서는 'HWP 없음'입니다."]
-    (root / "chunks" / "chunk_boundary_review.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (root / "data" / "processed" / "chunk_boundary_review.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     res = {"경계": n, "자동으로 이은 곳": auto_join, "오연결 후보": kinds[("이었음", "새 표")], "미연결 후보": kinds[("아니었음", "이어짐")], "머리 행 반복 없는 미연결 후보": rep[("아니었음", "이어짐", "아니오")],
            "논리 표 묶음": len(groups), "검수 대기 경계": len(pending), "근거 종합 미정": sum(v for (a, b), v in kinds.items() if b == "미정"), "두 읽기 충돌": rel["판정 충돌"]}
     print(res)

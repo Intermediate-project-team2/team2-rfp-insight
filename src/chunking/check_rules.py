@@ -6,7 +6,7 @@ check_chunks.py 가 '틀린 것이 있는가'를 본다면, 여기서는 '규칙
 - 긴 표의 행 단위 나눔과 머리 행 반복, 너무 긴 행을 행 안에서 자른 수
 - 중복 문서 처리 (R006·R017에 기록, R075·R098 청크 없음)
 사용: python -I -X utf8 src/chunking/check_rules.py <프로젝트 루트>
-출력: chunks/chunk_rule_check.json (원문 인용 없음)
+출력: data/processed/chunk_rule_check.json (원문 인용 없음)
 """
 import json
 import sys
@@ -25,7 +25,7 @@ def main(root: Path) -> dict:
     docs = C.load(root)
     chunks = {}
     for name, (file, method) in FILES.items():
-        rows = C.read_jsonl(root / "chunks" / file)
+        rows = C.read_jsonl(root / "data" / "processed" / file)
         chunks[name] = rows
         out[name] = {"파일": file, "줄 수": len(rows), "method 값": dict(Counter(c["method"] for c in rows)),
                      "method 가 기대와 같은 줄": sum(c["method"] == method for c in rows)}
@@ -119,7 +119,7 @@ def main(root: Path) -> dict:
     out["머리말이 있는 청크"] = sum(c["text"].startswith(f"[{c['doc_id']} | ") for c in s)
     out["여러 쪽에 걸친 요구사항 청크"] = sum(1 for c in s if c["chunk_type"] == "requirement" and c["page_end"] > c["page_start"])
 
-    (root / "chunks" / "chunk_rule_check.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    (root / "data" / "processed" / "chunk_rule_check.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     for k, v in out.items():
         print(k, v)
     return out

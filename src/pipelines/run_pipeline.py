@@ -1,11 +1,11 @@
 """파싱 → 파싱 검증 → 메타데이터 검증 → 청킹(기준·구조 기반) → 청킹 검증 → 이상 사례 추적 → 개선 이력 점검을 한 번에 돌린다.
 
 사용(프로젝트 루트에서):
-  python -I -X utf8 src/pipeline/run_pipeline.py                 # 저장된 파싱 결과를 읽고 검증·청킹·점검만 돈다(기본)
-  python -I -X utf8 src/pipeline/run_pipeline.py --reparse [RapidOCR 폴더]   # 원본 HWP·PDF 전체 재추출부터(무겁다: 수십 분)
-  python -I -X utf8 src/pipeline/run_pipeline.py --rebuild-metadata          # 메타데이터를 파싱 결과에서 다시 만든 뒤 검증
-  python -I -X utf8 src/pipeline/run_pipeline.py --skip-chunking             # 청킹 단계와 청킹 결과에 기대는 단계(이상 추적·개선 이력)를 건너뜀
-  python -I -X utf8 src/pipeline/run_pipeline.py --root <데이터 폴더>         # 코드 폴더와 데이터 폴더가 다를 때
+  python -I -X utf8 src/pipelines/run_pipeline.py                 # 저장된 파싱 결과를 읽고 검증·청킹·점검만 돈다(기본)
+  python -I -X utf8 src/pipelines/run_pipeline.py --reparse [RapidOCR 폴더]   # 원본 HWP·PDF 전체 재추출부터(무겁다: 수십 분)
+  python -I -X utf8 src/pipelines/run_pipeline.py --rebuild-metadata          # 메타데이터를 파싱 결과에서 다시 만든 뒤 검증
+  python -I -X utf8 src/pipelines/run_pipeline.py --skip-chunking             # 청킹 단계와 청킹 결과에 기대는 단계(이상 추적·개선 이력)를 건너뜀
+  python -I -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더>         # 코드 폴더와 데이터 폴더가 다를 때
 
 실행 목적(--mode, 기본 reproduce = 위 기본 동작 그대로):
   reproduce  저장된 파싱 결과로 확정 산출물을 다시 만든다. 개선 이력표의 건수·값 고정 대조(check_history)까지 한다.
@@ -220,24 +220,24 @@ def flow() -> bool:
         for nm, cause in (("4 청킹(기준선·구조 기반)과 청킹 검증", "청킹·청킹 검증"), ("5 이상 사례 추적", "이상 추적"), ("6 개선 이력 점검", "개선 이력")):
             skipped(nm, cause, "--skip-chunking: 청킹 결과에 기대는 단계라 건너뜀")
         return True
-    outs = [ROOT / "chunks" / "baseline_1000_200.jsonl", ROOT / "chunks" / "structure_chunks.jsonl"]
-    st = Stage("4 청킹(기준선·구조 기반)과 청킹 검증 run_chunking.py", "청킹·청킹 검증", [FINAL], outs + [ROOT / "chunks" / "chunk_validation.md"])
+    outs = [ROOT / "data" / "processed" / "baseline_1000_200.jsonl", ROOT / "data" / "processed" / "structure_chunks.jsonl"]
+    st = Stage("4 청킹(기준선·구조 기반)과 청킹 검증 run_chunking.py", "청킹·청킹 검증", [FINAL], outs + [ROOT / "data" / "processed" / "chunk_validation.md"])
 
     def chunk(rec):
-        ok = need(rec, *run_py(CODE / "chunking" / "run_chunking.py", logname="run_chunking"), stage=st)
+        ok = need(rec, *run_py(CODE / "chunking" / "run_chunking.py", ROOT, logname="run_chunking"), stage=st)
         rec["chunks"] = {p.name: lines(p) for p in outs}
         rec["sha256_16"] = {p.name: sha(p) for p in outs}
         return ok
     if not execute(st, chunk):
         return False
     # 5. 이상 사례 추적(원인 단계 분류)
-    if not script_stage("5 이상 사례 추적 trace_anomalies.py", "이상 추적", CODE / "pipeline" / "trace_anomalies.py", [ROOT / "chunks"], [ROOT / "improvement" / "anomaly_measures.json"], "trace_anomalies", ROOT):
+    if not script_stage("5 이상 사례 추적 trace_anomalies.py", "이상 추적", CODE / "pipelines" / "trace_anomalies.py", [ROOT / "data" / "processed"], [ROOT / "improvement" / "anomaly_measures.json"], "trace_anomalies", ROOT):
         return False
     # 6. 개선 이력 점검: 이력표의 '수정 후 실측값'이 지금 다시 잰 값과 같은지(건수·값 고정 대조라 reproduce 에서만 한다)
     if args.mode != "reproduce":
         skipped("6 개선 이력 점검 check_history.py", "개선 이력", f"--mode {args.mode}: 고정 건수·값 대조는 reproduce 에서만 함")
         return True
-    return script_stage("6 개선 이력 점검 check_history.py", "개선 이력", CODE / "pipeline" / "check_history.py", [ROOT / "improvement" / "improvement_log.csv"], [], "check_history", ROOT)
+    return script_stage("6 개선 이력 점검 check_history.py", "개선 이력", CODE / "pipelines" / "check_history.py", [CODE.parent / "docs" / "pipeline" / "improvement_log.csv"], [], "check_history", ROOT)
 
 
 def write_records(started, ended, ok, integrity):
@@ -246,8 +246,8 @@ def write_records(started, ended, ok, integrity):
                "options": {"reparse": args.reparse is not None, "rebuild_metadata": args.rebuild_metadata, "skip_chunking": args.skip_chunking,
                            "mode": args.mode, "ocr_lib_given": bool(args.ocr_lib or args.reparse)},
                "mode": args.mode, "code_sha256_16": tree_sha([CODE], {".py"}), "raw_integrity": integrity,
-               "output_sha256_16": {n: sha(ROOT / n) for n in ("파싱_최종본/rfp_parsed_final.jsonl", "파싱_최종본/tables.jsonl", "chunks/baseline_1000_200.jsonl",
-                                                              "chunks/structure_chunks.jsonl", "chunks/boundary_overrides.csv")},
+               "output_sha256_16": {n: sha(ROOT / n) for n in ("파싱_최종본/rfp_parsed_final.jsonl", "파싱_최종본/tables.jsonl", "data/processed/baseline_1000_200.jsonl",
+                                                              "data/processed/structure_chunks.jsonl", "data/processed/boundary_overrides.csv")},
                "metadata_sha256_16": {n: sha(ROOT / n) for n in ("공유자료/최종/메타데이터_98건.csv",)},
                "success": ok, "failed_stage": failed.name if failed else None, "failed_cause_stage": failed.cause if failed else None,
                "total_errors": total_err, "stages": records}

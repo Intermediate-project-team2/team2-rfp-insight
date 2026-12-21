@@ -10,13 +10,13 @@
 | `check_history.py` | `improvement/improvement_log.csv`의 수정 후 실측값이 지금 잰 값과 같은지 점검 |
 
 ```bash
-python -I -X utf8 src/pipeline/run_pipeline.py                        # 저장된 파싱 결과를 읽고 검증·청킹·점검 (기본 = --mode reproduce)
-python -I -X utf8 src/pipeline/run_pipeline.py --reparse [OCR 폴더]    # 원본 HWP·PDF 전체 재추출부터 (무거움)
-python -I -X utf8 src/pipeline/run_pipeline.py --mode validate       # 저장된 결과에 스키마·표·품질·참조 검증과 청킹만(고정 건수·해시 대조 6단계 제외, 기록에는 SKIPPED)
-python -I -X utf8 src/pipeline/run_pipeline.py --mode full --ocr-lib <OCR 폴더>   # 원본 PDF·HWP부터 전부 다시 만듦(6단계 제외, 원본 전후 해시 확인, 수십 분~1시간)
-python -I -X utf8 src/pipeline/run_pipeline.py --rebuild-metadata      # 메타데이터를 파싱 결과에서 다시 만든 뒤 검증
-python -I -X utf8 src/pipeline/run_pipeline.py --skip-chunking         # 청킹과 청킹에 기대는 단계(5·6)는 SKIPPED 로 기록하고 건너뜀
-python -I -X utf8 src/pipeline/run_pipeline.py --root <데이터 폴더>     # 코드 폴더와 데이터 폴더가 다를 때
+python -I -X utf8 src/pipelines/run_pipeline.py                        # 저장된 파싱 결과를 읽고 검증·청킹·점검 (기본 = --mode reproduce)
+python -I -X utf8 src/pipelines/run_pipeline.py --reparse [OCR 폴더]    # 원본 HWP·PDF 전체 재추출부터 (무거움)
+python -I -X utf8 src/pipelines/run_pipeline.py --mode validate       # 저장된 결과에 스키마·표·품질·참조 검증과 청킹만(고정 건수·해시 대조 6단계 제외, 기록에는 SKIPPED)
+python -I -X utf8 src/pipelines/run_pipeline.py --mode full --ocr-lib <OCR 폴더>   # 원본 PDF·HWP부터 전부 다시 만듦(6단계 제외, 원본 전후 해시 확인, 수십 분~1시간)
+python -I -X utf8 src/pipelines/run_pipeline.py --rebuild-metadata      # 메타데이터를 파싱 결과에서 다시 만든 뒤 검증
+python -I -X utf8 src/pipelines/run_pipeline.py --skip-chunking         # 청킹과 청킹에 기대는 단계(5·6)는 SKIPPED 로 기록하고 건너뜀
+python -I -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더>     # 코드 폴더와 데이터 폴더가 다를 때
 ```
 
 원문이 든 입력·결과 폴더는 저장소에 올리지 않습니다. 실행 기록에는 상대 경로·건수·오류 수만 있습니다.

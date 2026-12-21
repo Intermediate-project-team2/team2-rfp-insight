@@ -60,13 +60,14 @@ def reproduction_indicators(work, confirmed, before_hashes):
     def full(p):
         return hashlib.sha256(Path(p).read_bytes()).hexdigest()
     out = {}
-    for name, rel in (("baseline_reproduction_identical", "chunks/baseline_1000_200.jsonl"),
-                      ("structure_reproduction_identical", "chunks/structure_chunks.jsonl"),
+    for name, rel in (("baseline_reproduction_identical", "data/processed/baseline_1000_200.jsonl"),
+                      ("structure_reproduction_identical", "data/processed/structure_chunks.jsonl"),
                       ("parsed_source_identical", "파싱_최종본/rfp_parsed_final.jsonl")):
-        a, b = full(Path(work) / rel), full(Path(confirmed) / rel)
+        old = Path(confirmed) / rel.replace("data/processed/", "chunks/")
+        a, b = full(Path(work) / rel), full(Path(confirmed) / rel if (Path(confirmed) / rel).exists() else old)
         out[name] = {"identical": a == b, "this_run_sha256_16": a[:16], "confirmed_sha256_16": b[:16], "file": rel}
     for name, f in (("before_after_baseline_identical", "baseline_1000_200.jsonl"), ("before_after_structure_identical", "structure_chunks.jsonl")):
-        a = full(Path(work) / "chunks" / f)
+        a = full(Path(work) / "data" / "processed" / f)
         out[name] = {"identical": a == before_hashes.get(f), "after_sha256_16": a[:16], "before_sha256_16": (before_hashes.get(f) or "")[:16], "file": f}
     return out
 

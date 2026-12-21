@@ -1,4 +1,5 @@
 -r requirements.txt
+-r requirements-data.txt
 
 # Local tests and a kernel for the existing JupyterHub service.
 pytest==9.2.0

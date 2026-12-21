@@ -1,4 +1,4 @@
-"""실행 기록: 입력·코드·결과 파일의 SHA-256 과 핵심 수치를 한 파일(chunks/chunk_manifest.json)에 남기고,
+"""실행 기록: 입력·코드·결과 파일의 SHA-256 과 핵심 수치를 한 파일(data/processed/chunk_manifest.json)에 남기고,
 보고서·노트북·검증 문서의 청크 수가 검사 결과 JSON 과 같은지 대조한다. 어긋나면 경고를 돌려준다.
 
 사용: python -I -X utf8 src/chunking/build_manifest.py <프로젝트 루트>  (run_chunking.py 가 마지막에 부른다)
@@ -17,7 +17,7 @@ def sha(path: Path) -> str:
 
 
 def main(root: Path) -> list:
-    chunks = root / "chunks"
+    chunks = root / "data" / "processed"
     check = json.loads((chunks / "chunk_check.json").read_text(encoding="utf-8"))
     names = list(check)
     base, stru = check[names[0]], check["구조 기반"]
@@ -31,7 +31,7 @@ def main(root: Path) -> list:
     # 문서의 청크 수가 검사 결과와 같은지 (파일이 있는 것만)
     warn = []
     want = {"구조 기반 청크": f"{stru['청크']:,}", "기준 청크": f"{base['청크']:,}", "본문 200자 미만": f"{stru['본문 200자 미만 청크']:,}"}
-    for rel in ("RFP_파싱_검증_보고서.md", "chunks/chunk_validation.md", "chunks/README.md"):
+    for rel in ("RFP_파싱_검증_보고서.md", "data/processed/chunk_validation.md", "data/processed/README.md"):
         f = root / rel
         if not f.exists():
             continue

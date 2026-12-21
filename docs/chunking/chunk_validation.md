@@ -93,8 +93,8 @@
 
 - 파싱_최종본/rfp_parsed_final.jsonl: 24938e41c30d3b7f (12-17 07:26)
 - 공유자료/최종/메타데이터_98건.csv: 09b01d41905c1ece
-- chunks/baseline_1000_200.jsonl: 7f90909680d08aec (12-19 00:00)
-- chunks/structure_chunks.jsonl: 64600ecacbe9695c (12-19 00:00)
-- chunks/chunk_check.json: a0849415be0dc901 (12-19 00:00)
-- chunks/chunk_sample_check.json: 0f11fe6edbea28bb (12-19 00:00)
+- data/processed/baseline_1000_200.jsonl: 7f90909680d08aec (12-19 00:00)
+- data/processed/structure_chunks.jsonl: 64600ecacbe9695c (12-19 00:00)
+- data/processed/chunk_check.json: a0849415be0dc901 (12-19 00:00)
+- data/processed/chunk_sample_check.json: 0f11fe6edbea28bb (12-19 00:00)
 - 같은 입력으로 다시 돌리면 같은 청크가 나온다(무작위 요소 없음). 다시 돌릴 때 해시가 바뀌면 입력이 바뀐 것이다.

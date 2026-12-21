@@ -2,7 +2,7 @@
 
 원문(파싱 최종본)을 다시 읽어, 청크에 적힌 위치(spans)와 대조한다. 검색 성능은 재지 않는다.
 사용: python -I -X utf8 src/chunking/check_chunks.py <프로젝트 루트>
-출력: chunks/chunk_check.json (원문 인용 없음)
+출력: data/processed/chunk_check.json (원문 인용 없음)
 """
 import json
 import statistics
@@ -154,10 +154,10 @@ def main(root: Path) -> dict:
     docs = C.load(root)
     result = {}
     for name, (file, limit) in METHODS.items():
-        with open(root / "chunks" / file, encoding="utf-8") as f:
+        with open(root / "data" / "processed" / file, encoding="utf-8") as f:
             chunks = [json.loads(line) for line in f]
             result[name] = check(docs, chunks, limit)
-    (root / "chunks" / "chunk_check.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    (root / "data" / "processed" / "chunk_check.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     keys = list(dict.fromkeys(k for v in result.values() for k in v))
     print("항목 |", " | ".join(result))
     for k in keys:

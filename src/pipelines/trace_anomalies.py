@@ -1,7 +1,7 @@
 """청킹 검증에서 나온 이상 사례를 저장된 결과 파일에서 다시 재서, 원인 단계별로 분류한 표를 만든다.
 
-사용(프로젝트 루트에서): python -I -X utf8 src/pipeline/trace_anomalies.py [루트]
-입력: chunks/ 의 검사 결과(품질검사·규칙확인·경계검토표·검사), chunks/structure_chunks.jsonl, 파싱_최종본/tables.jsonl, PDF/ (쪽 높이)
+사용(프로젝트 루트에서): python -I -X utf8 src/pipelines/trace_anomalies.py [루트]
+입력: data/processed/ 의 검사 결과(품질검사·규칙확인·경계검토표·검사), data/processed/structure_chunks.jsonl, 파싱_최종본/tables.jsonl, PDF/ (쪽 높이)
 출력: improvement/anomaly_measures.json (실측값, 개선 이력 점검이 읽는다), improvement/anomaly_trace.md (분류 표)
 
 원문(RFP 본문·청크 본문)은 출력에 넣지 않는다. 문서 번호와 건수만 적는다.
@@ -15,7 +15,7 @@ from collections import Counter
 from pathlib import Path
 
 root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
-CH = root / "chunks"
+CH = root / "data" / "processed"
 OUT = root / "improvement"
 OUT.mkdir(exist_ok=True)
 
@@ -32,7 +32,7 @@ def pick(kind: str) -> Path:
     for name in ALIASES[kind]:
         if (CH / name).exists():
             return CH / name
-    raise FileNotFoundError(f"chunks/ 에서 {kind} 결과 파일을 찾지 못했다: {ALIASES[kind]}")
+    raise FileNotFoundError(f"data/processed/ 에서 {kind} 결과 파일을 찾지 못했다: {ALIASES[kind]}")
 
 
 def jload(p: Path):
