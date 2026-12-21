@@ -46,8 +46,6 @@ class Settings:
     database_url: str | None = field(default=None, repr=False)
     # session cookie의 서명 key. 서버를 켤 때만 필요하다.
     session_secret: str | None = field(default=None, repr=False)
-    # 청킹의 표 경계 판정 파일을 바꿔 쓸 때만 지정한다. 없으면 docs/chunking/ 의 파일을 쓴다.
-    override_file: Path | None = None
 
 
 def _describe(error: dict) -> str:
@@ -75,6 +73,17 @@ def load_config_file(path: Path) -> FileConfig:
     except ValidationError as error:
         details = ", ".join(_describe(item) for item in error.errors())
         raise ConfigurationError(f"설정 파일({path.name})을 확인하세요: {details}") from None
+
+
+def load_override_file(env_file: Path | None = None) -> Path | None:
+    """청킹의 표 경계 판정 파일 지정(RFP_OVERRIDE_FILE). 서버 설정과 무관하게 이 값만 읽는다. 상대경로는 저장소 루트 기준."""
+    path = env_file if env_file is not None else PROJECT_ROOT / ".env"
+    try:
+        values = dotenv_values(path, interpolate=False) if path.is_file() else {}
+    except (OSError, UnicodeError):
+        raise ConfigurationError("환경변수 파일을 읽을 수 없습니다.") from None
+    value = (os.environ.get("RFP_OVERRIDE_FILE", values.get("RFP_OVERRIDE_FILE")) or "").strip()
+    return PROJECT_ROOT / value if value else None
 
 
 def load_settings(env_file: Path | None = None) -> Settings:
@@ -112,8 +121,6 @@ def load_settings(env_file: Path | None = None) -> Settings:
 
     database_url = read_optional("RFP_DATABASE_URL")
     session_secret = read_optional("RFP_SESSION_SECRET")
-    override = read_optional("RFP_OVERRIDE_FILE")
-    override_file = None if override is None else (PROJECT_ROOT / override)
     return Settings(
         data_dir=data_dir,
         log_level=level,
@@ -122,5 +129,4 @@ def load_settings(env_file: Path | None = None) -> Settings:
         max_question_length=int(raw_length),
         database_url=database_url,
         session_secret=session_secret,
-        override_file=override_file,
     )

@@ -132,6 +132,6 @@ def main(root: Path, override_file: Path | None = None) -> None:
 if __name__ == "__main__":
     code_root = Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(code_root))
-    from src.config import load_settings  # noqa: E402  (설정은 진입점에서만 읽는다)
+    from src.config import load_override_file  # noqa: E402  (설정은 진입점에서만 읽는다)
 
-    main(Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else code_root, load_settings().override_file)
+    main(Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else code_root, load_override_file())
