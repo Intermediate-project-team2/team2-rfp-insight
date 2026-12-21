@@ -27,6 +27,15 @@ class _FileSection(BaseModel):
 class RetrievalConfig(_FileSection):
     # strict: "4", 4.0, true를 정수로 바꾸지 않는다.
     top_k: int = Field(ge=1, le=20, strict=True)
+    metadata_similarity_threshold: float = Field(ge=0, le=1, strict=True)
+
+
+class EmbeddingConfig(_FileSection):
+    model: str = Field(pattern=r"\S")
+
+
+class VectorStoreConfig(_FileSection):
+    collection_name: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$")
 
 
 class LLMConfig(_FileSection):
@@ -45,6 +54,8 @@ class FileConfig(_FileSection):
     """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 모든 key가 필수다."""
 
     retrieval: RetrievalConfig
+    embedding: EmbeddingConfig
+    vectorstore: VectorStoreConfig
     llm: LLMConfig
     document_search: DocumentSearchConfig
 
@@ -55,6 +66,10 @@ class Settings:
     log_level: str
     config_file: Path
     retrieval: RetrievalConfig
+    embedding: EmbeddingConfig
+    vectorstore: VectorStoreConfig
+    chroma_host: str | None
+    chroma_port: int
     llm: LLMConfig
     document_search: DocumentSearchConfig
     # 질문 한 건의 최대 글자 수. 모델의 입력 한도에 맞춰 조절한다(docs/API.md 6번).
@@ -95,6 +110,17 @@ def load_config_file(path: Path) -> FileConfig:
         raise ConfigurationError(f"설정 파일({path.name})을 확인하세요: {details}") from None
 
 
+def load_override_file(env_file: Path | None = None) -> Path | None:
+    """청킹의 표 경계 판정 파일 지정(RFP_OVERRIDE_FILE). 서버 설정과 무관하게 이 값만 읽는다. 상대경로는 저장소 루트 기준."""
+    path = env_file if env_file is not None else PROJECT_ROOT / ".env"
+    try:
+        values = dotenv_values(path, interpolate=False) if path.is_file() else {}
+    except (OSError, UnicodeError):
+        raise ConfigurationError("환경변수 파일을 읽을 수 없습니다.") from None
+    value = (os.environ.get("RFP_OVERRIDE_FILE", values.get("RFP_OVERRIDE_FILE")) or "").strip()
+    return PROJECT_ROOT / value if value else None
+
+
 def load_settings(env_file: Path | None = None) -> Settings:
     """Read .env without changing os.environ; environment variables take priority."""
     path = env_file if env_file is not None else PROJECT_ROOT / ".env"
@@ -133,6 +159,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
     def read_optional(name: str) -> str | None:
         return read(name, "") if name in os.environ or name in values else None
 
+    port = read("RFP_CHROMA_PORT", "8000")
+    if not port.isascii() or not port.isdigit() or len(port) > 5 or not 1 <= int(port) <= 65535:
+        raise ConfigurationError("RFP_CHROMA_PORT는 1~65535 사이의 정수여야 합니다.")
     database_url = read_optional("RFP_DATABASE_URL")
     session_secret = read_optional("RFP_SESSION_SECRET")
     return Settings(
@@ -140,6 +169,10 @@ def load_settings(env_file: Path | None = None) -> Settings:
         log_level=level,
         config_file=config_file,
         retrieval=file_config.retrieval,
+        embedding=file_config.embedding,
+        vectorstore=file_config.vectorstore,
+        chroma_host=read_optional("RFP_CHROMA_HOST"),
+        chroma_port=int(port),
         llm=file_config.llm,
         document_search=file_config.document_search,
         openai_api_key=read_or_none("OPENAI_API_KEY"),

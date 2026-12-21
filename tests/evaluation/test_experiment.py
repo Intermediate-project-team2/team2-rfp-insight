@@ -1,0 +1,174 @@
+"""구조 청크 변환, K별 집계와 실패 분류를 외부 API 없이 검증한다."""
+
+import csv
+import json
+import sys
+
+import pytest
+
+from evaluation.analysis import classify
+from evaluation.experiment import digest, load_structure, main
+
+
+def test_structure_input(tmp_path):
+    path = tmp_path / "chunks.jsonl"
+    chunk = dict(chunk_id="R006#1", doc_id="R006", duplicate_doc_ids=["R075"],
+                 method="structure_v2", pages=[1, 2], page_start=1, page_end=2,
+                 text="[사업]\n예산", org="기관", biz="사업", spans=[["", 1, 0, 1], ["", 2, 0, 1]])
+    path.write_text(json.dumps(chunk))
+    chunks, lookup = load_structure(path, digest(path))
+    assert lookup.canonical("R075") == "R006"
+    assert chunks[0].page_content == chunk["text"]
+    assert chunks[0].id == chunk["chunk_id"]
+    assert chunks[0].metadata == {
+        "chunk_id": "R006#1", "doc_id": "R006", "page": 1, "page_end": 2,
+        "agency": "기관", "title": "사업",
+    }
+    with pytest.raises(ValueError, match="SHA-256"):
+        load_structure(path, "unknown")
+
+
+def test_failure_review():
+    row = dict(service_error=None, document_error=None, review={}, document_fixed=False,
+               evidence_ranks={"a": 1, "b": None}, missing_groups=["b"], filters={},
+               relevant_doc_ids=["A"], service_doc_ids=["A"], document_ranks=["A"])
+    assert classify(row) == "근거 일부 누락"
+    assert classify(dict(row, review={"0": "검토"})) == "채점 검토"
+    assert classify(dict(row, service_error="TimeoutError")) == "검색 오류"
+    assert classify(dict(row, missing_groups=[])) is None
+
+
+@pytest.fixture
+def indexed(structure_path, tmp_path, monkeypatch):
+    import chromadb
+    from src.pipelines import rfp_index
+
+    monkeypatch.setattr(rfp_index.chroma, "create_client",
+                        lambda *_: chromadb.PersistentClient(path=str(tmp_path / "chroma")))
+    monkeypatch.setattr(sys, "argv", ["rfp_index"])
+    rfp_index.main()
+    return structure_path
+
+
+@pytest.mark.parametrize("override", [[], [5], [1, 5, 1]])
+def test_structure_experiment(tmp_path, monkeypatch, override, indexed):
+    monkeypatch.chdir(tmp_path)
+    output = tmp_path / "results"
+    monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
+    if override:
+        sys.argv.extend(["--k", *map(str, override)])
+    main()
+    service_k = 9
+    expected = list(dict.fromkeys(override or [service_k]))
+    config = json.loads((output / "config.json").read_text())
+    assert config["service_k"] == service_k
+    assert config["evaluation_ks"] == expected
+    assert config["document_k"] == [1, 5]
+    assert config["document_candidates"] == 50
+    assert config["indexed_chunks"] == config["chunks"] == 2
+    assert config["dimensions"] == 2048 and not config["semantic"]
+    assert len((output / "records.jsonl").read_text().splitlines()) == 4 * len(expected)
+    with (output / "comparison.csv").open(encoding="utf-8-sig") as stream:
+        summary = {int(r["k"]): r for r in csv.DictReader(stream)
+                   if r["scenario"] == "full" and r["evidence_groups"] == "all"}
+    assert set(summary) == set(expected)
+    for k, row in summary.items():
+        assert float(row["evidence_recall"]) == (.5 if k == 1 else 1)
+        assert float(row["document_hit_at_1"]) == .5
+        assert float(row["document_hit_at_5"]) == 1
+    assert len((output / "failures.csv").read_text().splitlines()) == (2 if 1 in expected else 1)
+    with pytest.raises(SystemExit):
+        main()
+
+
+def test_index_count_mismatch_stops_before_evaluation(tmp_path, monkeypatch, indexed, capsys):
+    monkeypatch.chdir(tmp_path)
+    import chromadb
+
+    with chromadb.PersistentClient(path=str(tmp_path / "chroma")) as client:
+        client.list_collections()[0].delete(ids=["A#0000"])
+    output = tmp_path / "incomplete"
+    monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
+    with pytest.raises(SystemExit):
+        main()
+    assert "Chroma 색인 개수 불일치" in capsys.readouterr().err
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("invalid", ["0", "21"])
+def test_invalid_k_before_indexing(monkeypatch, invalid):
+    monkeypatch.setattr(sys, "argv", ["experiment", "--k", invalid])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
+
+
+def test_interactive_search_uses_structure_input(indexed, monkeypatch, capsys):
+    structure_path = indexed
+    from src.pipelines.rfp_baseline import main as search
+
+    monkeypatch.chdir(structure_path.parent)
+    monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--structure", str(structure_path),
+                                      "--agency", "나시청"])
+    search()
+    result = capsys.readouterr().out
+    assert "200원" in result and "100원" not in result
+
+
+@pytest.mark.parametrize(("options", "expected_k"), [([], 1), (["--k", "2"], 2)])
+def test_search_config_and_override(indexed, monkeypatch, capsys, options, expected_k):
+    structure_path = indexed
+    from src.pipelines.rfp_baseline import main as search
+
+    config_path = structure_path.parents[2] / "search.toml"
+    config_path.write_text(
+        '[retrieval]\ntop_k = 1\nmetadata_similarity_threshold = 0.8\n'
+        '[embedding]\nmodel = "test-model"\n'
+        '[vectorstore]\ncollection_name = "rfp-test"\n'
+        '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds = 1\nmax_retries = 0\n'
+        '[document_search]\nmin_name_similarity = 0.6\n'
+    )
+    monkeypatch.setenv("RFP_CONFIG_FILE", str(config_path))
+    monkeypatch.setattr(sys, "argv", ["search", "사업 예산", *options])
+    search()
+    assert capsys.readouterr().out.count(" | p.1]") == expected_k
+
+
+def test_configured_model_in_search_and_evaluation(indexed, tmp_path, monkeypatch):
+    from src.embeddings import rfp_openai
+    from src.embeddings.rfp_demo import DemoEmbeddings
+    from src.pipelines.rfp_baseline import main as search
+
+    models = []
+
+    def fake_openai(*, model, api_key):
+        assert api_key == "test-only-key"
+        models.append(model)
+        return DemoEmbeddings()
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only-key")
+    monkeypatch.setattr(rfp_openai, "OpenAIEmbeddings", fake_openai)
+    from src.pipelines import rfp_index
+    monkeypatch.setattr(sys, "argv", ["rfp_index", "--openai"])
+    rfp_index.main()
+    monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--openai"])
+    search()
+    output = tmp_path / "results"
+    monkeypatch.setattr(sys, "argv", ["experiment", "--openai", "--output", str(output)])
+    main()
+    config = json.loads((output / "config.json").read_text())
+    assert models == ["test-model"] * 3
+    assert config["model"] == "test-model"
+    assert config["metadata_similarity_threshold"] == 0.8
+
+
+@pytest.mark.parametrize("command", ["search", "experiment"])
+def test_openai_requires_key_before_indexing(command, structure_path, monkeypatch, capsys):
+    from src.pipelines.rfp_baseline import main as search
+
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.setattr(sys, "argv", [command, "--openai"])
+    with pytest.raises(SystemExit) as error:
+        (search if command == "search" else main)()
+    assert error.value.code == 2
+    assert "OPENAI_API_KEY" in capsys.readouterr().err

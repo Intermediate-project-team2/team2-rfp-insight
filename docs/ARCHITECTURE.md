@@ -4,8 +4,10 @@
 | -- | -- |
 |2026-12-16 | 최초 생성. FastAPI와 LangGraph를 구현하기 위한 `src/` 구조 추가. API 형식은 [API.md](API.md)를 따릅니다. | 
 |2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
+|2026-12-18 | 생성 평가 코드(`evaluation/generation/`)와 채점 모델 설정(`configs/generation_judge.json`) 추가 |
 |2026-12-19 | BACKLOG 4단계 구현. 공고 metadata 적재와 조회. `documents` 컬럼 이름을 데이터 파트의 CSV 열 이름으로 변경, summary endpoint는 mock 유지, 에이전트의 summary 도구는 두지 않음. 3장, 5.1, 6장, 7장, 8장 갱신 |
 |2026-12-20 | BACKLOG 5단계 구현. mock 그래프를 실제 LLM 그래프(`agent`, `tools`, `answer`)로 교체, LLM 연결과 도구 5개 추가, SSE의 `summary` step 삭제. 3장, 4장, 5.1, 7장, 8장 갱신 |
+|2026-12-21 | 임베딩·검색·평가 베이스라인 구현 및 Chroma 영구 저장 구성. 3장 폴더 구조, 4장 설정, 8장 결정 갱신 |
 |2026-12-21 | 로컬 LLM 서버(vLLM) 실행 스크립트(`scripts/local_models/`)와 사용법(`docs/local-models.md`) 추가. 1장 LLM, 로컬 서빙 프레임워크, 임베딩 모델을 팀 노션의 기술 스택에 맞춤. 8장 LLM 연결 갱신(tool calling, Docker Compose에서 쓰는 주소), 미정 항목을 모델 비교 방식 결정으로 바꿈. `compose.yaml`에 `host.docker.internal` 추가 |
 
 ## 1. 기술 스택
@@ -82,11 +84,18 @@ team2-rfp-insight/
 │   │   └── migrations/       # Alembic 실행 환경(env.py)과 revision(versions/)
 │   ├── parsers/              # 문서 파싱
 │   ├── chunking/             # 텍스트 분할
+│   │   └── embedding_input.py # 청크 JSONL 로딩 및 임베딩 입력 변환
 │   ├── embeddings/           # 임베딩 모델 연동
+│   │   ├── rfp_demo.py      # 로컬 테스트용 문자 기반 임베딩
+│   │   └── rfp_openai.py    # OpenAI 임베딩 모델 생성
 │   ├── vectorstore/          # 벡터 데이터 저장 및 관리
+│   │   ├── chroma.py        # HTTP 연결, 색인 생성 및 재사용 검증
+│   │   └── memory.py        # 테스트 전용 메모리 Chroma
 │   ├── retrieval/            # 관련 문서 검색
 │   │   ├── contract.py       # 검색 함수의 입출력 형식
-│   │   ├── sample.py         # 실제 검색이 나오기 전에 쓰는 샘플 검색
+│   │   ├── chroma.py        # Retriever 계약에 맞춘 비동기 Chroma 검색 및 결과 변환
+│   │   ├── rfp_search.py    # 기관명·사업명 필터와 출처 표시
+│   │   ├── sample.py         # 가상 공고를 사용하는 키워드 검색
 │   │   └── sample_chunks.jsonl # 샘플 검색용 가상 공고
 │   ├── llm/                  # LLM 연동 및 응답 생성
 │   │   └── client.py         # 설정에 따라 OpenAI API 또는 로컬 모델에 연결
@@ -100,20 +109,42 @@ team2-rfp-insight/
 │   │       ├── retrieve.py   # retrieve_with_query_and_doc_ids
 │   │       └── calculate.py  # calculate, days_between
 │   ├── pipelines/            # 각 모듈의 기능을 하나의 실행 흐름으로 연결
+│   │   ├── rfp_index.py     # 최초 색인 CLI와 공통 연결 설정
+│   │   └── rfp_baseline.py  # 청크 미리보기 및 기존 색인 검색 CLI
 │   └── utils/                # 공통 유틸리티
-│       └── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
+│       ├── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
+│       └── rfp_documents.py # 구조 청크 검증 및 LangChain Document 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
-│   └── baseline.toml         # 기본 설정 (top_k, LLM, 공고 이름의 유사도 기준값)
+│   ├── baseline.toml         # 기본 설정 (검색, 임베딩, 컬렉션, LLM 및 공고 이름 유사도 설정)
+│   └── generation_judge.json # 생성 평가 채점 모델 설정과 단가
 │
 ├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
 │   ├── processed/            # 파싱 및 전처리 결과
 │   ├── vectorstore/          # 벡터 인덱스
-|   └── evaluation/           # 평가용 데이터 세트
+│   └── evaluation/           # 평가용 데이터 세트
+│
+├── evaluation/               # 검색 성능 평가
+│   ├── experiment.py         # 평가 CLI, 색인 검증 및 실험 설정 기록
+│   ├── dataset.py            # V1 질문 파일 검증 및 검색 라벨 연결
+│   ├── baseline.py           # 평가용 검색 조건 변환 및 검색 시간 측정
+│   ├── evaluate.py           # 조건별 검색 실행, 문항별 기록 및 재채점
+│   ├── chunk_lookup.py       # 청크 ID로 원본 청크 조회
+│   ├── matching.py           # 검색 결과와 정답 인용 근거 대조
+│   ├── scoring.py            # 문항별 점수 계산 및 집계
+│   ├── analysis.py           # 실험 결과 비교표 및 실패 사례 분석
+│   └── metrics/              # 근거 검색, 문서 순위 및 지연 시간 지표
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
+├── evaluation/               # 평가 코드 (평가 데이터는 data/evaluation/)
+│   └── generation/           # 생성 평가: 채점 모델로 채점, 요약, 실행 비교
+│
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
+│   ├── evaluation/           # 평가 데이터 로딩, 근거 매칭, 지표 및 실험 실행 테스트
+│   ├── test_chroma_index.py # 디스크 색인 재사용 및 오류 처리
+│   ├── test_chroma_docker.py # 선택 실행하는 컨테이너 재생성 테스트
+│   ├── test_chroma_store.py  # Chroma 컬렉션 격리, 검색 및 필터 테스트
 │   ├── fake_llm.py           # 정해진 응답을 내는 가짜 LLM. 테스트는 실제 LLM을 부르지 않음
 │   ├── mock_graph.py         # 고정 응답을 주는 LangGraph. 되묻기와 재개 테스트에 사용
 │   └── postman/              # Postman에 import해 실행 중인 서버를 직접 확인하는 요청 모음
@@ -125,16 +156,21 @@ team2-rfp-insight/
 │   ├── ARCHITECTURE.md       # 기술 스택, 폴더 구조, 설계 결정
 │   ├── BACKLOG.md            # 개발 순서, 단계별 완료 기준과 테스트케이스
 │   ├── development.md        # 개발환경 및 개인 커널 안내
+│   ├── retrieval/            # 검색 베이스라인 가이드
+│   │   ├── embedding-indexing.md # 청크 임베딩 및 Chroma 색인
+│   │   ├── retrieval.md      # 검색 CLI 사용법 및 결과 형식
+│   │   └── retrieval-evaluation.md # 검색 평가 실행 및 결과 해석
 │   └── environment-inspection.md # 읽기 전용 환경 정보 수집 안내
 │
 ├── alembic.ini               # alembic 명령 설정. DB 주소는 src/config.py에서 읽음
 ├── Dockerfile                # api 이미지
 ├── .dockerignore             # 이미지에 넣을 파일 제한
-├── compose.yaml              # api, db 컨테이너 실행
+├── compose.yaml              # api, db, chroma 컨테이너 실행
 ├── .gitignore                # Git 추적 제외 규칙
 ├── .python-version           # Python 버전 기준
 ├── .env.example              # 인증정보 없는 설정 예제
 ├── requirements.txt          # 실행 의존성
+├── requirements-data.txt     # 데이터 파트(파싱·청킹·노트북) 의존성. API 이미지에는 넣지 않음
 ├── requirements-dev.txt      # 개발 및 커널 의존성
 ├── pytest.ini                # 테스트 설정
 ├── CONTRIBUTING.md           # 프로젝트 협업 가이드
@@ -146,6 +182,7 @@ team2-rfp-insight/
     - 문서 파싱 → 청킹 → 임베딩 → 적재 → 검색 → (평가) → 생성 → (평가) 시퀀스를  적절히 조립한 코드가 위치한다. 
 - 기능 코드:
   - `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/`에서 호출 가능한 모듈 형식으로 개발한다.
+- `evaluation/`: 평가 코드는 `src/`를 가져다 쓸 수 있지만, `src/`는 `evaluation/`을 가져다 쓰지 않는다. 사용법은 [evaluation/generation/README.md](../evaluation/generation/README.md)
 
 ## 4. 서버 및 모델/RAG 설정 적용
 
@@ -162,6 +199,12 @@ team2-rfp-insight/
 
 - `RFP_CONFIG_FILE`은 어느 파일을 읽을지만 정합니다.
 - 평가처럼 값을 바꿔 실행할 때는 `configs/baseline.toml`을 복사해 변경하고 싶은 설정을 수정한 후, `.env`의 `RFP_CONFIG_FILE`에 그 파일을 명시합니다.
+
+검색 및 평가 CLI는 `retrieval.top_k`, `retrieval.metadata_similarity_threshold`(0~1), `embedding.model`을 모두 검증합니다. CLI가 임베딩 객체를 생성해 벡터 저장소에 넘기고, 기관명·사업명 비교에 사용할 유사도 기준을 검색 모듈에 전달합니다.
+
+검색·평가 CLI는 `--openai`를 사용할 때만 `OPENAI_API_KEY`가 필요합니다. Compose는 이 값을 `api` 컨테이너에 전달합니다. `load_settings()`가 읽은 `Settings.openai_api_key`를 CLI가 임베딩 생성 함수에 전달하며, 임베딩 모듈은 프로세스 환경변수를 변경하지 않습니다.
+
+`vectorstore.collection_name`은 컬렉션 이름의 접두사다. 임베딩 제공자, 모델명과 원본 청크 파일에 따라 색인을 분리한다. `RFP_CHROMA_HOST`와 `RFP_CHROMA_PORT`는 [개발환경 가이드](development.md)에서 관리한다.
 
 ### 4.2. 소스코드에 반영되는 흐름
 > 이 흐름은 이해를 돕기 위해 `top_k`를 예시로 한 흐름입니다. 
@@ -476,10 +519,10 @@ flowchart TD
 
 | 항목 | 결정 |
 | --- | --- |
-| 배포 | Docker Compose로 `api`와 `db` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, 데이터 폴더(`RFP_DATA_DIR`, 기본값 `data/`)는 `api`의 `/app/data`에 읽기 전용으로 연결 |
+| 배포 | Docker Compose로 `api`, `db`, `chroma` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, 데이터 폴더(`RFP_DATA_DIR`, 기본값 `data/`)는 `api`의 `/app/data`에 읽기 전용으로 연결 |
 | DB | SQLAlchemy `AsyncSession` |
 | DB 드라이버 | psycopg 3 하나로 통일. `AsyncPostgresSaver`에 필요하고 SQLAlchemy도 지원 |
-| 벡터 DB | Chroma. `compose.yaml`에 컨테이너를 추가하고 `api`가 HTTP로 연결(9단계). 검색 범위는 PostgreSQL에서 고른 `doc_ids`로 지정 |
+| 벡터 DB | `api`는 시작 시 Chroma HTTP 연결만 확인한다. `rfp_index`가 별도로 색인하고 `chroma-data` 볼륨에 저장한다. 9단계 Agent 통합 시 PostgreSQL에서 고른 `doc_ids`로 검색 범위를 지정 |
 | 체크포인터 | `AsyncPostgresSaver`. 앱 테이블과 같은 데이터베이스에 저장하고, 서버를 켤 때 `setup()`으로 테이블을 준비. SQLAlchemy를 쓰지 않으므로 psycopg 연결 pool을 따로 둠 |
 | 테이블 구조 버전 | Alembic. 서버를 켤 때 `upgrade head`를 자동으로 실행. 앱 테이블만 관리하고 checkpoint 테이블은 `setup()`에 맡김. 규칙은 [development.md](development.md#db-구조-버전) |
 | ID | DB는 `BIGINT` identity, API는 `c_7`처럼 앞에 글자를 붙인 문자열. conversation은 LangGraph `thread_id`도 `c_7` |

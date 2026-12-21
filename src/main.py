@@ -77,11 +77,16 @@ async def lifespan(app: FastAPI, graph_builder: GraphBuilder) -> AsyncIterator[N
         settings.document_search.min_name_similarity,
     )
     engine = create_engine(settings.database_url)
+    app.state.chroma_client = None
     try:
         await check_connection(engine)
         await upgrade_to_head(engine)
         # 설정은 여기서 한 번만 읽는다. 이후 코드는 app.state.settings에서 필요한 값만 인자로 받는다.
         app.state.settings = settings
+        # Compose에서는 chroma 호스트를 지정한다. 검색 색인은 서버 시작과 독립적이다.
+        if settings.chroma_host:
+            from src.vectorstore.chroma import create_client
+            app.state.chroma_client = create_client(settings.chroma_host, settings.chroma_port)
         session_factory = create_session_factory(engine)
         app.state.session_factory = session_factory
         async with create_checkpointer_pool(settings.database_url) as checkpointer_pool:
@@ -97,6 +102,8 @@ async def lifespan(app: FastAPI, graph_builder: GraphBuilder) -> AsyncIterator[N
                 # pool을 닫기 전에 실행 중인 답변을 멈춘다.
                 await chat_service.close()
     finally:
+        if app.state.chroma_client is not None:
+            app.state.chroma_client.close()
         await engine.dispose()
 
 

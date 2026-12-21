@@ -7,13 +7,24 @@ from src.config import PROJECT_ROOT, ConfigurationError, load_settings
 
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch):
-    names = ("RFP_DATA_DIR", "RFP_LOG_LEVEL", "RFP_CONFIG_FILE", "RFP_DATABASE_URL", "OPENAI_API_KEY", "RFP_LOCAL_LLM_BASE_URL")
+    names = ("RFP_DATA_DIR", "RFP_LOG_LEVEL", "RFP_CONFIG_FILE", "RFP_DATABASE_URL", "OPENAI_API_KEY", "RFP_LOCAL_LLM_BASE_URL",
+             "RFP_CHROMA_HOST", "RFP_CHROMA_PORT", "RFP_MAX_QUESTION_LENGTH")
     for name in names:
         monkeypatch.delenv(name, raising=False)
 
 
 LLM_SECTION = '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds = 1\nmax_retries = 0\n'
 SEARCH_SECTION = "[document_search]\nmin_name_similarity = 0.5\n"
+
+
+def valid_config(*, top_k=4, threshold="0.8", embedding='model = "test-model"',
+                 llm=LLM_SECTION, search=SEARCH_SECTION):
+    return (
+        f"[retrieval]\ntop_k = {top_k}\nmetadata_similarity_threshold = {threshold}\n"
+        f"[embedding]\n{embedding}\n"
+        '[vectorstore]\ncollection_name = "rfp-test"\n'
+        + llm + search
+    )
 
 
 def env_file_with(tmp_path, contents: str = ""):
@@ -35,14 +46,16 @@ def test_baseline_is_read_when_no_file_is_selected(tmp_path):
 
 
 def test_env_file_selects_config_file(tmp_path):
-    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 8\n" + LLM_SECTION + SEARCH_SECTION)
+    config_file = config_file_with(tmp_path, valid_config(top_k=8))
     settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
     assert settings.config_file == config_file
     assert settings.retrieval.top_k == 8
+    assert settings.embedding.model == "test-model"
+    assert settings.retrieval.metadata_similarity_threshold == 0.8
 
 
 def test_environment_variable_overrides_env_file_selection(tmp_path, monkeypatch):
-    selected = config_file_with(tmp_path, "[retrieval]\ntop_k = 2\n" + LLM_SECTION + SEARCH_SECTION)
+    selected = config_file_with(tmp_path, valid_config(top_k=2))
     monkeypatch.setenv("RFP_CONFIG_FILE", str(selected))
     settings = load_settings(env_file_with(tmp_path, "RFP_CONFIG_FILE=configs/baseline.toml\n"))
     assert settings.retrieval.top_k == 2
@@ -79,8 +92,35 @@ def test_wrong_value_or_unknown_key_is_rejected(tmp_path, contents, location):
         load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
 
 
+@pytest.mark.parametrize("threshold", ["-0.1", "1.1", "true", '"0.5"'])
+def test_invalid_metadata_threshold(tmp_path, threshold):
+    path = config_file_with(tmp_path, valid_config(threshold=threshold))
+    with pytest.raises(ConfigurationError, match="retrieval.metadata_similarity_threshold"):
+        load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={path}\n"))
+
+
+@pytest.mark.parametrize("model", ["", 'model = "   "'])
+def test_embedding_model_required(tmp_path, model):
+    path = config_file_with(tmp_path, valid_config(embedding=model))
+    with pytest.raises(ConfigurationError, match="embedding.model"):
+        load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={path}\n"))
+
+
+def test_chroma_settings(tmp_path, monkeypatch):
+    env = env_file_with(tmp_path, "RFP_CHROMA_HOST=chroma\nRFP_CHROMA_PORT=8100\n")
+    monkeypatch.delenv("RFP_CHROMA_HOST", raising=False)
+    monkeypatch.delenv("RFP_CHROMA_PORT", raising=False)
+    settings = load_settings(env)
+    assert (settings.chroma_host, settings.chroma_port) == ("chroma", 8100)
+    assert settings.vectorstore.collection_name == "rfp-structure-v2"
+    for invalid in ("0", "65536", "x"):
+        monkeypatch.setenv("RFP_CHROMA_PORT", invalid)
+        with pytest.raises(ConfigurationError, match="RFP_CHROMA_PORT"):
+            load_settings(env)
+
+
 def test_llm_section_is_read(tmp_path):
-    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 4\n" + LLM_SECTION + SEARCH_SECTION)
+    config_file = config_file_with(tmp_path, valid_config(top_k=4))
     settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
     assert settings.llm.provider == "openai"
     assert settings.llm.model == "test-model"
@@ -101,7 +141,7 @@ def test_llm_section_is_read(tmp_path):
 def test_wrong_llm_value_is_rejected(tmp_path, line, location):
     key = line.split(" = ")[0]
     kept = "".join(row + "\n" for row in LLM_SECTION.splitlines() if not row.startswith(key))
-    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 4\n" + kept + line + "\n" + SEARCH_SECTION)
+    config_file = config_file_with(tmp_path, valid_config(llm=kept + line + "\n"))
     with pytest.raises(ConfigurationError, match=location):
         load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
 
@@ -127,7 +167,7 @@ def test_empty_llm_credentials_are_none(tmp_path):
 
 
 def test_document_search_section_is_read(tmp_path):
-    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 4\n" + LLM_SECTION + SEARCH_SECTION)
+    config_file = config_file_with(tmp_path, valid_config(top_k=4))
     settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
     assert settings.document_search.min_name_similarity == 0.5
 
@@ -135,6 +175,6 @@ def test_document_search_section_is_read(tmp_path):
 @pytest.mark.parametrize("value", ["-0.1", "1.1", '"0.5"', "true"])
 def test_wrong_name_similarity_is_rejected(tmp_path, value):
     section = f"[document_search]\nmin_name_similarity = {value}\n"
-    config_file = config_file_with(tmp_path, "[retrieval]\ntop_k = 4\n" + LLM_SECTION + section)
+    config_file = config_file_with(tmp_path, valid_config(search=section))
     with pytest.raises(ConfigurationError, match="document_search.min_name_similarity"):
         load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))

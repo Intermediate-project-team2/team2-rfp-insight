@@ -8,7 +8,6 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from conftest import create_mock_app
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine as create_sync_engine
 from sqlalchemy import text
@@ -129,14 +128,16 @@ def test_another_question_is_taken_as_the_reply_to_the_clarification(logged_in_c
     assert events[-1][1]["type"] == "answer"
 
 
-def test_clarification_can_be_answered_after_the_server_restarts(database_url, register, new_conversation, ask):
-    with TestClient(create_mock_app()) as client:
+def test_clarification_can_be_answered_after_the_server_restarts(
+    database_url, register, new_conversation, ask, mock_app_factory,
+):
+    with TestClient(mock_app_factory()) as client:
         register(LOGIN_EMAIL, "김입찰", LOGIN_PASSWORD)
         assert client.post("/api/auth/login", json=LOGIN_BODY).status_code == 200
         conversation_id = new_conversation(client)
         assert ask(client, conversation_id, CLARIFICATION_QUESTION)[-1][1]["type"] == "clarification"
 
-    with TestClient(create_mock_app()) as client:
+    with TestClient(mock_app_factory()) as client:
         assert client.post("/api/auth/login", json=LOGIN_BODY).status_code == 200
         events = ask(client, conversation_id, OPTIONS[0])
 
@@ -226,9 +227,9 @@ def test_question_longer_than_the_limit_is_rejected(logged_in_client, new_conver
     assert events[-1][0] == "result"
 
 
-def test_question_limit_follows_the_setting(database_url, register, new_conversation, ask, monkeypatch):
+def test_question_limit_follows_the_setting(database_url, register, new_conversation, ask, monkeypatch, mock_app_factory):
     monkeypatch.setenv("RFP_MAX_QUESTION_LENGTH", "10")
-    with TestClient(create_mock_app()) as client:
+    with TestClient(mock_app_factory()) as client:
         register(LOGIN_EMAIL, "김입찰", LOGIN_PASSWORD)
         assert client.post("/api/auth/login", json=LOGIN_BODY).status_code == 200
         conversation_id = new_conversation(client)

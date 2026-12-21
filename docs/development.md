@@ -28,22 +28,20 @@ Scenario A의 GPU·CUDA·모델 의존성은 별도 관리합니다.
 
 ## Docker로 서버 실행
 
-FastAPI(`api`)와 PostgreSQL 17(`db`)을 함께 실행합니다. 저장소 루트에서 실행합니다.
+FastAPI(`api`), PostgreSQL 17(`db`), Chroma(`chroma`)를 함께 실행합니다. 저장소 루트에서 실행합니다.
 
 ```bash
 docker compose up --build -d --wait
 curl http://localhost:8080/api/health    # {"status":"ok"}
 ```
 
-
-| 명령                                                                          | 용도                         |
-| --------------------------------------------------------------------------- | -------------------------- |
-| `docker compose watch`                                                      | `src/`를 고치면 서버를 자동으로 다시 시작 |
-| `docker compose logs -f api`                                                | 서버 log 확인                  |
-| `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` | DB 접속                      |
-| `docker compose down`                                                       | 종료. DB 데이터는 volume에 남음     |
-| `docker compose down -v`                                                    | 종료하고 **DB 데이터까지 삭제**       |
-
+| 명령 | 용도 |
+| --- | --- |
+| `docker compose watch` | `src/`를 고치면 서버를 자동으로 다시 시작 |
+| `docker compose logs -f api` | 서버 log 확인 |
+| `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` | DB 접속 |
+| `docker compose down` | 종료. PostgreSQL과 Chroma 데이터는 volume에 남음 |
+| `docker compose down -v` | 종료하고 **PostgreSQL과 Chroma 색인 볼륨 모두 삭제** |
 
 8080이나 5432를 이미 쓰고 있으면 `.env`의 `RFP_API_PORT`, `RFP_DB_PORT`를 바꿉니다.
 `RFP_DB_PORT`를 바꾸면 `RFP_DATABASE_URL`의 port도 같은 값으로 바꿉니다.
@@ -61,7 +59,9 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 | `RFP_LOG_LEVEL`           | `INFO`                  | 서버 log 수준. uvicorn의 접속 log에는 적용되지 않음                  |
 | `RFP_DATA_DIR`            | `data`                  | 이 PC의 데이터 폴더. 컨테이너의 `/app/data`에 읽기 전용으로 연결           |
 | `RFP_CONFIG_FILE`         | `configs/baseline.toml` | 읽을 설정 파일(`top_k`, LLM 등). 저장소 기준 상대경로만 사용             |
-| `OPENAI_API_KEY`          | 없음                      | OpenAI API key. 설정 파일의 `[llm] provider`가 `openai`면 필수 |
+| `OPENAI_API_KEY`          | 없음                      | OpenAI LLM 또는 OpenAI 임베딩 사용 시 필수 |
+| `RFP_CHROMA_HOST` | CLI는 localhost | Compose 내부 API는 chroma 사용 |
+| `RFP_CHROMA_PORT` | 8000 | 호스트에서 접속할 Chroma 포트 |
 | `RFP_LOCAL_LLM_BASE_URL`  | 없음                      | 로컬 모델 서버의 주소. `provider`가 `local`이면 필수                |
 | `RFP_MAX_QUESTION_LENGTH` | 4000                    | 질문 한 건의 최대 글자 수. 1 이상의 정수. 모델의 입력 한도에 맞춰 조절           |
 | `RFP_SESSION_SECRET`      | 없음 (필수)                 | login cookie의 서명 key. 32자 이상. PC와 서버마다 따로 만듦          |
@@ -70,10 +70,10 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 값을 바꾼 뒤에는 `docker compose up -d --wait`를 다시 실행해야 적용됩니다.
 
 - `POSTGRES_*`는 영문, 숫자, `-`, `_`만 씁니다. 연결 주소에 그대로 들어가므로 `@`, `:`, `/`가 있으면 연결되지 않습니다.
-- `POSTGRES_*`는 DB volume을 처음 만들 때만 적용됩니다. 이미 실행한 적이 있으면 `docker compose down -v`로 **DB 데이터를 지운 뒤** 다시 실행해야 합니다.
+- `POSTGRES_*`는 DB volume을 처음 만들 때만 적용됩니다. 기존 DB 설정 변경 전에는 데이터를 백업하세요. `down -v`는 Chroma 색인까지 삭제합니다.
 - `.env`의 `RFP_DATABASE_URL`은 Docker 없이 서버를 실행할 때만 쓰입니다. Docker의 `api`는 위 값으로 만든 주소를 씁니다.
 - `RFP_DATA_DIR`의 폴더가 없으면 `api`가 시작하지 않습니다.
-- `OPENAI_API_KEY`가 없으면 `api`가 시작하지 않고 log에 `OPENAI_API_KEY가 없습니다. .env에 넣으세요.`를 표시합니다. key는 `.env`에만 두고 commit하지 않습니다.
+- OpenAI LLM을 사용할 때 `OPENAI_API_KEY`가 없으면 `api`가 시작하지 않고 log에 `OPENAI_API_KEY가 없습니다. .env에 넣으세요.`를 표시합니다. key는 `.env`에만 두고 commit하지 않습니다.
 - `RFP_SESSION_SECRET`은 기본값이 없습니다. `.env`에 없으면 `docker compose down`, `logs`를 포함한 모든 `docker compose` 명령이 설정 안내를 표시하고 실행되지 않습니다. 아래 명령으로 만든 값을 `.env`에 넣습니다.
   ```bash
   python -c "import secrets; print(secrets.token_urlsafe(32))"
@@ -88,6 +88,21 @@ RFP_DATABASE_URL=postgresql+psycopg://rfp:rfp@localhost:5432/rfp_insight python 
 - 테스트는 지정한 DB가 아니라 이름 뒤에 `_test`를 붙인 DB(`rfp_insight_test`)에서 실행합니다. 테스트를 시작할 때마다 이 DB를 지우고 새로 만들며, 개발 DB의 데이터는 건드리지 않습니다.
 - `RFP_SESSION_SECRET`은 테스트가 정해진 값을 쓰므로 따로 설정하지 않아도 됩니다.
 - 테스트는 실제 LLM을 부르지 않습니다. 정해진 응답을 내는 가짜 LLM(`tests/fake_llm.py`)을 쓰고, `tests/conftest.py`가 `OPENAI_API_KEY`를 가짜 값으로 고정합니다. `.env`에 실제 key가 있어도 쓰이지 않으므로 몇 번을 실행해도 비용이 없습니다.
+
+## Chroma 서버와 색인
+
+저장소 루트에서 `docker compose up -d --wait chroma`로 Chroma만 실행할 수 있습니다. Compose가 전체 설정을 읽으므로 `RFP_SESSION_SECRET`도 준비하세요. 접속 기본값은 아래와 같습니다.
+
+```dotenv
+RFP_CHROMA_HOST=localhost
+RFP_CHROMA_PORT=8000
+```
+
+로컬 검색·평가 CLI는 설정을 생략해도 이 주소를 사용합니다. 호스트 포트만 바꾸려면 `RFP_CHROMA_PORT`를 변경하세요. Compose 내부의 API는 항상 `chroma:8000`을 사용합니다. Docker 없이 FastAPI를 실행하면 `RFP_CHROMA_HOST`를 명시한 경우에만 서버 시작 시 연결합니다.
+
+최초 한 번 [색인 CLI](retrieval/embedding-indexing.md)를 실행하세요. API가 시작할 때는 문서를 임베딩하지 않습니다. `docker compose down` 후에도 `chroma-data` 볼륨이 유지됩니다. 색인에는 원문과 메타데이터도 포함되므로 공유하거나 커밋하지 마세요.
+
+Docker 환경에서는 `RFP_TEST_CHROMA_DOCKER=1 python -m pytest -q --noconftest tests/test_chroma_docker.py`로 컨테이너 재생성 후 재사용을 검사합니다. 별도 프로젝트 이름과 임시 포트를 사용하며 테스트 종료 시 그 프로젝트의 볼륨만 삭제합니다.
 
 ## 계정 등록
 
@@ -267,7 +282,7 @@ LangGraph 테이블의 구조와 저장 형식은 라이브러리가 정하므�
 
 - develop에 병합된 revision은 고치지 않습니다. 바꿀 것이 있으면 새 revision을 만듭니다.
 - PR을 연 동안 다른 revision이 develop에 병합되면, rebase한 뒤 번호와 `down_revision`을 다시 맞춥니다. 맞추지 않으면 head가 2개가 되어 테스트가 실패합니다.
-- 다른 branch로 바꿨는데 DB가 코드보다 최신이면 `api`가 시작하지 않고 log에 모르는 revision 번호를 표시합니다. 원래 branch에서 `alembic downgrade <돌아갈 revision>`을 실행하거나, `docker compose down -v`로 **DB 데이터를 지운 뒤** 다시 시작합니다.
+- 다른 branch로 바꿨는데 DB가 코드보다 최신이면 `api`가 시작하지 않고 log에 모르는 revision 번호를 표시합니다. 원래 branch에서 `alembic downgrade <돌아갈 revision>`을 실행한 후 다시 시작합니다. DB 초기화 목적으로 `down -v`를 실행하면 Chroma 색인도 삭제됩니다.
 
 
 | 명령                                   | 용도                                  |

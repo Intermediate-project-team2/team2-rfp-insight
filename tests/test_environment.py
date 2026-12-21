@@ -13,7 +13,7 @@ from src.config import ConfigurationError, load_settings
 
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch):
-    for name in ("RFP_DATA_DIR", "RFP_LOG_LEVEL", "RFP_CONFIG_FILE"):
+    for name in ("RFP_DATA_DIR", "RFP_LOG_LEVEL", "RFP_CONFIG_FILE", "OPENAI_API_KEY"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -89,3 +89,27 @@ def test_check_needs_no_network(tmp_path, monkeypatch, capsys):
     env_file.write_text(f"RFP_DATA_DIR={tmp_path}\n", encoding="utf-8")
     assert main(["check", "--env-file", str(env_file)]) == 0
     assert "OK" in capsys.readouterr().out
+
+
+def test_embeddings_preserve_environment_and_settings(tmp_path, monkeypatch):
+    from src.embeddings.rfp_openai import create_embeddings
+
+    # 인자 없이 load_dotenv()를 호출하면 이 임시 파일을 읽도록 격리한다.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("dotenv.main.find_dotenv", lambda: str(tmp_path / ".env"))
+    monkeypatch.delenv("LANGSMITH_TRACING", raising=False)
+    monkeypatch.delenv("RFP_SESSION_SECRET", raising=False)
+    (tmp_path / ".env").write_text(
+        "RFP_LOG_LEVEL=DEBUG\nLANGSMITH_TRACING=true\nRFP_SESSION_SECRET=test-only\n"
+    )
+    selected = tmp_path / "selected.env"
+    selected.write_text("RFP_LOG_LEVEL=ERROR\nOPENAI_API_KEY=test-file-key\n")
+    settings = load_settings(selected)
+    assert settings.openai_api_key == "test-file-key"
+    assert "test-file-key" not in repr(settings)
+    before = dict(os.environ)
+    create_embeddings(settings.embedding, settings.openai_api_key)
+    assert not any(before.get(k) != os.environ.get(k) for k in before.keys() | os.environ.keys())
+    assert load_settings(selected).log_level == settings.log_level == "ERROR"
+    monkeypatch.setenv("OPENAI_API_KEY", "test-process-key")
+    assert load_settings(selected).openai_api_key == "test-process-key"
