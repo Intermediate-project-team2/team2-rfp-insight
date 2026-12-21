@@ -21,7 +21,6 @@ KstDatetime = Annotated[datetime, AfterValidator(_to_kst)]
 STATUS_MESSAGES: dict[Step, str] = {
     "analyze": "질문을 분석하는 중입니다",
     "find": "공고를 찾는 중입니다",
-    "summary": "공고 요약을 확인하는 중입니다",
     "search": "공고 본문을 검색하는 중입니다",
     "calculate": "계산하는 중입니다",
     "answer": "답변을 작성하는 중입니다",

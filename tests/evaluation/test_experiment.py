@@ -125,6 +125,8 @@ def test_search_config_and_override(indexed, monkeypatch, capsys, options, expec
         '[retrieval]\ntop_k = 1\nmetadata_similarity_threshold = 0.8\n'
         '[embedding]\nmodel = "test-model"\n'
         '[vectorstore]\ncollection_name = "rfp-test"\n'
+        '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds = 1\nmax_retries = 0\n'
+        '[document_search]\nmin_name_similarity = 0.6\n'
     )
     monkeypatch.setenv("RFP_CONFIG_FILE", str(config_path))
     monkeypatch.setattr(sys, "argv", ["search", "사업 예산", *options])

@@ -85,7 +85,7 @@ with chromadb.PersistentClient(path="index") as client:
 
 def test_api_connects_without_indexing(tmp_path, monkeypatch):
     import asyncio
-    from unittest.mock import AsyncMock
+    from unittest.mock import AsyncMock, MagicMock
 
     from src import main
     from src.config import load_settings
@@ -100,13 +100,15 @@ def test_api_connects_without_indexing(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "check_connection", AsyncMock())
     monkeypatch.setattr(main, "upgrade_to_head", AsyncMock())
     monkeypatch.setattr(main, "create_session_factory", Mock())
+    monkeypatch.setattr(main, "create_checkpointer_pool", MagicMock())
+    monkeypatch.setattr(main, "AsyncPostgresSaver", Mock(return_value=AsyncMock()))
     client = Mock()
     connect = Mock(return_value=client)
     monkeypatch.setattr(chroma.chromadb, "HttpClient", connect)
 
     async def run():
-        app = main.create_app()
-        async with main.lifespan(app):
+        app = main.create_app(graph_builder=Mock())
+        async with app.router.lifespan_context(app):
             assert app.state.chroma_client is client
             connect.assert_called_once_with(host="chroma", port=8000)
             client.heartbeat.assert_called_once()

@@ -68,9 +68,9 @@ def test_sample_documents_are_stored_with_typed_values(database_url, load_docume
     # 서버를 켠 적 없는 DB에서도 테이블을 만든 뒤 적재한다.
     assert load_documents(SAMPLE) == 0
 
-    assert "OK: 공고 3건 적재 (새로 3, 갱신 0)" in capsys.readouterr().out
+    assert "OK: 공고 4건 적재 (새로 4, 갱신 0)" in capsys.readouterr().out
     documents = stored(database_url)
-    assert sorted(documents) == ["R023", "R031", "R047"]
+    assert sorted(documents) == ["R023", "R031", "R047", "R052"]
     assert documents["R023"] == {
         "doc_id": "R023",
         "duplicate_of": None,
@@ -137,8 +137,8 @@ def test_loading_the_same_file_twice_does_not_add_rows(database_url, load_docume
 
     assert load_documents(SAMPLE) == 0
 
-    assert "OK: 공고 3건 적재 (새로 0, 갱신 3)" in capsys.readouterr().out
-    assert len(stored(database_url)) == 3
+    assert "OK: 공고 4건 적재 (새로 0, 갱신 4)" in capsys.readouterr().out
+    assert len(stored(database_url)) == 4
 
 
 def test_changed_values_replace_the_stored_ones(database_url, load_documents, tmp_path, capsys):
