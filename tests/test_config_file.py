@@ -75,3 +75,46 @@ def test_wrong_value_or_unknown_key_is_rejected(tmp_path, contents, location):
     config_file = config_file_with(tmp_path, contents)
     with pytest.raises(ConfigurationError, match=location):
         load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
+
+@pytest.mark.parametrize(
+    ("original", "replacement", "location"),
+    [
+        ('provider = "openai"', 'provider = "invalid"', "llm.provider"),
+        ('model = "test-model"', 'model = ""', "llm.model"),
+        ('model = "test-model"', 'model = "   "', "llm.model"),
+        ("timeout_seconds = 1", "timeout_seconds = 0", "llm.timeout_seconds"),
+        ("max_retries = 0", "max_retries = -1", "llm.max_retries"),
+    ],
+)
+def test_invalid_llm_config_is_rejected(
+    tmp_path, original, replacement, location
+):
+    llm_section = LLM_SECTION.replace(original, replacement)
+
+    config_file = config_file_with(
+        tmp_path,
+        "[retrieval]\ntop_k = 4\n" + llm_section,
+    )
+
+    with pytest.raises(ConfigurationError, match=location):
+        load_settings(
+            env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n")
+        )
+
+
+def test_llm_model_whitespace_is_stripped(tmp_path):
+    llm_section = LLM_SECTION.replace(
+        'model = "test-model"',
+        'model = " test-model "',
+    )
+
+    config_file = config_file_with(
+        tmp_path,
+        "[retrieval]\ntop_k = 4\n" + llm_section,
+    )
+
+    settings = load_settings(
+        env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n")
+    )
+
+    assert settings.llm.model == "test-model"
