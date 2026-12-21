@@ -11,7 +11,7 @@ V1 50문항 중 단순 사실(F), 단일 문서(S), 복수 문서(M) 각 10문�
 - [v1_questions_50.json](../../data/evaluation/v1/v1_questions_50.json)에는 질문과 인용 근거가 있다.
 - `v1_retrieval_labels.json`과 `v1_questions_50.sha256`은 같은 버전으로 별도 전달받는다. 각각 검색 라벨과 질문 파일 검증에 사용한다.
 
-프로젝트 루트에서 아래 명령 중 하나를 실행한다. 평가 실행기가 직접 색인하므로 검색 CLI를 먼저 실행할 필요가 없다.
+프로젝트 루트에서 아래 명령 중 하나를 실행한다. 먼저 [색인 CLI](embedding-indexing.md)로 같은 모델과 구조 청크를 색인한다. 평가 실행기는 기존 색인을 HTTP로 열며 새로 만들지 않는다.
 
 ```bash
 # 로컬 임베딩으로 실행 흐름 확인
@@ -24,6 +24,12 @@ python -m evaluation.experiment --openai
 서비스 K는 `RFP_CONFIG_FILE`로 선택한 TOML의 `retrieval.top_k`다. 기본 설정은 4다. 평가 K는 서비스 K를 따르며, `--k 4 5`를 추가하면 서비스 K 기록은 유지하고 같은 색인에서 4와 5를 비교한다.
 
 `RFP_DATA_DIR`을 지정하면 해당 폴더 아래의 `processed/structure_chunks.jsonl`과 `evaluation/v1/`을 읽는다. `--structure`는 청크 경로만 변경한다.
+
+## 메타데이터 필터 평가 기준
+
+[베이스라인](../../configs/baseline.toml)은 `retrieval.metadata_similarity_threshold = 1.0`을 사용한다. 기관명·사업명을 정규화한 뒤 필터 문자열이 해당 필드에 포함되면 일치로 판정한다. 예를 들어 `서울`은 `서울시청`과 일치하지만 `서울시장`은 `서울시청`과 일치하지 않는다. 이 기준은 전체 검색이나 벡터 유사도 점수에 영향을 주지 않는다.
+
+Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.75 등으로 낮춰 유사한 표기까지 허용했을 때 필터 검색의 근거 Recall과 오탐 사례가 어떻게 달라지는지 비교한다. 실행별 적용값은 `config.json`의 `metadata_similarity_threshold`에서 확인한다.
 
 ## 검색 라벨 필드
 
@@ -52,7 +58,7 @@ python -m evaluation.experiment --openai
                                              지표 집계 → 결과 저장 및 실패 분석
 ```
 
-1. [dataset.py](../../evaluation/dataset.py)가 질문 해시와 라벨을 검사한다. [experiment.py](../../evaluation/experiment.py)가 색인 후 입력 청크 수와 저장 건수를 비교한다.
+1. [dataset.py](../../evaluation/dataset.py)가 질문 해시와 라벨을 검사한다. [experiment.py](../../evaluation/experiment.py)가 기존 색인의 원본 해시, 모델과 저장 건수를 검증한다.
 2. [evaluate.py](../../evaluation/evaluate.py)와 [baseline.py](../../evaluation/baseline.py)가 전체 검색과 필터 검색을 구분한다. 근거 평가용 상위 4개와 문서 순위용 후보 50개를 별도로 검색한다.
 3. [chunk_lookup.py](../../evaluation/chunk_lookup.py)가 원본 청크를 찾고 [matching.py](../../evaluation/matching.py)가 문서·페이지·본문을 인용과 대조한다.
 4. [scoring.py](../../evaluation/scoring.py)가 문항별 점수를 계산하고 [analysis.py](../../evaluation/analysis.py)가 비교표와 실패 목록을 만든다.

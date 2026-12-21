@@ -13,14 +13,28 @@
 | 1 | [embedding_input.py](../../src/chunking/embedding_input.py) · `read_chunks()` | JSONL을 한 줄에 한 청크씩 읽는다. |
 | 2 | [rfp_documents.py](../../src/utils/rfp_documents.py) · `structure_documents()` | 필수 필드를 검사하고 1번 파일의 `to_records()`로 변환한 뒤 LangChain 문서로 만든다. |
 | 3 | [baseline.toml](../../configs/baseline.toml) · [rfp_openai.py](../../src/embeddings/rfp_openai.py) | `--openai`를 지정하면 `create_embeddings()`가 선택한 TOML의 `embedding.model`(기본 설정은 `text-embedding-3-small`)을 준비한다. 기본 실행은 [rfp_demo.py](../../src/embeddings/rfp_demo.py)의 로컬 임베딩을 쓴다. |
-| 4 | [memory.py](../../src/vectorstore/memory.py) · `build_store()` | Chroma 컬렉션을 만들고 256개씩 `add_documents()`를 호출한다. 이때 본문을 벡터로 변환하고 벡터·텍스트·메타데이터를 함께 저장한다. |
+| 4 | [chroma.py](../../src/vectorstore/chroma.py) · `index_documents()` | Chroma 컬렉션을 만들고 256개씩 `add_documents()`를 호출한다. 이때 본문을 벡터로 변환하고 벡터·텍스트·메타데이터를 함께 저장한다. |
 
 원본 `chunk_id`가 저장 ID다. 검색용 메타데이터에는 `chunk_id`, `doc_id`, `agency`, `title`, `page`, `page_end`를 남긴다. 평가에 필요한 `spans` 등은 원본 JSONL에서 ID로 조회한다.
 
 임베딩에는 머리말과 본문을 모두 사용한다. 검색 결과의 `RetrievedChunk.text`에는 첫 줄 머리말을 제외한 본문만 담는다. 본문이 없으면 색인 전에 오류를 반환한다.
 
-## 저장 범위와 변경 가능성
+## 최초 색인과 재사용
 
-검색과 평가는 실행할 때마다 **새 메모리 컬렉션**을 만든다. 종료하면 색인이 사라지므로 유료 모델로 재실행하면 전체 청크의 임베딩 비용이 다시 발생한다.
+프로젝트 루트에서 [Docker 설정](../development.md)을 준비한 뒤 Chroma를 실행한다. 아래 두 색인 명령 중 사용할 모델에 맞는 하나를 선택한다.
 
-향후 영구 저장이나 서버형 DB를 도입하면 베이스라인의 컬렉션 생성·재사용 방식, 중복 색인 방지 로직, 평가 시 저장 건수 확인 방식이 달라질 수 있다.
+```bash
+docker compose up -d --wait chroma
+# 로컬 데모
+python -m src.pipelines.rfp_index
+# OpenAI 유료 색인
+python -m src.pipelines.rfp_index --openai
+```
+
+`--structure 파일경로`를 지정했다면 검색·평가에도 같은 파일과 모델 옵션을 사용한다. 기본 파일은 `RFP_DATA_DIR` 아래의 `processed/structure_chunks.jsonl`이다.
+
+컬렉션 이름은 `vectorstore.collection_name` 접두사, 제공자, 모델명과 원본 파일의 해시로 결정된다. 같은 색인 명령을 반복하거나 K만 바꿀 때는 완료된 색인을 재사용한다. 검색·평가는 문서를 다시 임베딩하지 않는다. OpenAI 사용 시 질문 임베딩 비용은 발생한다.
+
+파일이나 모델을 바꾸면 새 색인 명령이 필요하며 이전 컬렉션은 보존한다. 색인이 중단되면 `building` 상태가 남는다. 진행 중인 작업이 없는지 확인한 뒤 다른 접두사로 새 색인을 만들 수 있다. 이미 임베딩한 청크에도 비용이 다시 발생할 수 있다. `ready` 상태, 모델, 파일 해시, 거리 기준, 저장 건수와 차원이 맞는 컬렉션만 사용한다.
+
+데이터는 `chroma-data` 볼륨에 저장된다. `docker compose down`으로 종료해도 유지되지만 `docker compose down -v`는 PostgreSQL 데이터와 색인을 함께 삭제한다.
