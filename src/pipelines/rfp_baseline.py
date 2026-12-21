@@ -5,7 +5,7 @@ import asyncio
 from pathlib import Path
 
 from src.config import ConfigurationError, load_settings
-from src.pipelines.rfp_index import prepare_index, read_structure
+from src.pipelines.rfp_index import add_embedding_options, prepare_index, read_structure, uses_configured_embeddings
 from src.vectorstore import chroma
 from src.retrieval.chroma import ChromaRetriever
 from src.retrieval.rfp_search import filter_doc_ids, format_context
@@ -20,7 +20,7 @@ async def _run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("question", nargs="?")
     parser.add_argument("--structure", type=Path)
-    parser.add_argument("--openai", action="store_true", help="실제 유료 임베딩 사용")
+    add_embedding_options(parser)
     parser.add_argument("--agency")
     parser.add_argument("--title")
     parser.add_argument("-k", "--k", type=int, choices=range(1, 21))
@@ -42,7 +42,8 @@ async def _run():
 
     aliases = document_aliases((r["doc_id"], r.get("duplicate_doc_ids", [])) for r in rows)
     try:
-        with prepare_index(settings, args.openai, source_hash, len(chunks)) as (client, spec, embeddings):
+        use_configured = uses_configured_embeddings(args, settings)
+        with prepare_index(settings, use_configured, source_hash, len(chunks)) as (client, spec, embeddings):
             store = chroma.open_store(client, spec, embeddings)
             await _search(store, settings, args, chunks, aliases)
     except (ConfigurationError, chroma.IndexUnavailable) as exc:

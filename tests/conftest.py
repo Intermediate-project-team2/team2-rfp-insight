@@ -101,7 +101,7 @@ def database_url(test_database_url, monkeypatch) -> Iterator[str]:
 def mock_app_factory() -> Callable[[], FastAPI]:
     """LLM 없이 고정 응답을 주는 그래프(tests/mock_graph.py)로 만든 앱."""
     def create_mock_app() -> FastAPI:
-        return create_app(graph_builder=lambda checkpointer, session_factory, settings: build_mock_graph(checkpointer))
+        return create_app(graph_builder=lambda checkpointer, session_factory, settings, retriever: build_mock_graph(checkpointer))
 
     return create_mock_app
 

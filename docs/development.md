@@ -30,6 +30,8 @@ Scenario A의 GPU·CUDA·모델 의존성은 별도 관리합니다.
 
 FastAPI(`api`), PostgreSQL 17(`db`), Chroma(`chroma`)를 함께 실행합니다. 저장소 루트에서 실행합니다.
 
+`api`는 시작할 때 Chroma 색인을 열어 검색에 씁니다. 처음 실행하기 전에 [Chroma 서버와 색인](#chroma-서버와-색인)의 순서로 색인을 만드세요. 색인이 없으면 `api`가 시작하지 않습니다.
+
 ```bash
 docker compose up --build -d --wait
 curl http://localhost:8080/api/health    # {"status":"ok"}
@@ -60,9 +62,10 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 | `RFP_DATA_DIR`            | `data`                  | 이 PC의 데이터 폴더. 컨테이너의 `/app/data`에 읽기 전용으로 연결           |
 | `RFP_CONFIG_FILE`         | `configs/baseline.toml` | 읽을 설정 파일(`top_k`, LLM 등). 저장소 기준 상대경로만 사용             |
 | `OPENAI_API_KEY`          | 없음                      | OpenAI LLM 또는 OpenAI 임베딩 사용 시 필수 |
-| `RFP_CHROMA_HOST` | CLI는 localhost | Compose 내부 API는 chroma 사용 |
+| `RFP_CHROMA_HOST` | CLI는 localhost | Compose 내부 API는 chroma 사용. Docker 없이 API를 실행할 때 값이 없으면 가상 공고 4건으로 검색 |
 | `RFP_CHROMA_PORT` | 8000 | 호스트에서 접속할 Chroma 포트 |
 | `RFP_LOCAL_LLM_BASE_URL`  | 없음                      | 로컬 모델 서버의 주소. `provider`가 `local`이면 필수                |
+| `RFP_LOCAL_EMBEDDING_BASE_URL` | 없음 | 로컬 임베딩 서버(OpenAI 호환)의 주소. `[embedding]`의 `provider`가 `local`이면 필수 |
 | `RFP_MAX_QUESTION_LENGTH` | 4000                    | 질문 한 건의 최대 글자 수. 1 이상의 정수. 모델의 입력 한도에 맞춰 조절           |
 | `RFP_SESSION_SECRET`      | 없음 (필수)                 | login cookie의 서명 key. 32자 이상. PC와 서버마다 따로 만듦          |
 
@@ -73,6 +76,7 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 - `POSTGRES_*`는 DB volume을 처음 만들 때만 적용됩니다. 기존 DB 설정 변경 전에는 데이터를 백업하세요. `down -v`는 Chroma 색인까지 삭제합니다.
 - `.env`의 `RFP_DATABASE_URL`은 Docker 없이 서버를 실행할 때만 쓰입니다. Docker의 `api`는 위 값으로 만든 주소를 씁니다.
 - `RFP_DATA_DIR`의 폴더가 없으면 `api`가 시작하지 않습니다.
+- `api`는 시작할 때 `RFP_DATA_DIR`의 `processed/structure_chunks.jsonl`을 읽어 색인 이름을 정합니다. 파일이 없으면 log에 `구조 청크 파일이 없습니다`, 그 파일과 설정으로 만든 색인이 없으면 `색인 없음: ...`을 남기고 시작하지 않습니다.
 - OpenAI LLM을 사용할 때 `OPENAI_API_KEY`가 없으면 `api`가 시작하지 않고 log에 `OPENAI_API_KEY가 없습니다. .env에 넣으세요.`를 표시합니다. key는 `.env`에만 두고 commit하지 않습니다.
 - `RFP_SESSION_SECRET`은 기본값이 없습니다. `.env`에 없으면 `docker compose down`, `logs`를 포함한 모든 `docker compose` 명령이 설정 안내를 표시하고 실행되지 않습니다. 아래 명령으로 만든 값을 `.env`에 넣습니다.
   ```bash
@@ -98,9 +102,16 @@ RFP_CHROMA_HOST=localhost
 RFP_CHROMA_PORT=8000
 ```
 
-로컬 검색·평가 CLI는 설정을 생략해도 이 주소를 사용합니다. 호스트 포트만 바꾸려면 `RFP_CHROMA_PORT`를 변경하세요. Compose 내부의 API는 항상 `chroma:8000`을 사용합니다. Docker 없이 FastAPI를 실행하면 `RFP_CHROMA_HOST`를 명시한 경우에만 서버 시작 시 연결합니다.
+로컬 검색·평가 CLI는 설정을 생략해도 이 주소를 사용합니다. 호스트 포트만 바꾸려면 `RFP_CHROMA_PORT`를 변경하세요. Compose 내부의 API는 항상 `chroma:8000`을 사용합니다. Docker 없이 FastAPI를 실행하면 `RFP_CHROMA_HOST`를 명시한 경우에만 Chroma 색인으로 검색하고, 없으면 가상 공고 4건(`src/retrieval/sample_chunks.jsonl`)으로 검색합니다.
 
-최초 한 번 [색인 CLI](retrieval/embedding-indexing.md)를 실행하세요. API가 시작할 때는 문서를 임베딩하지 않습니다. `docker compose down` 후에도 `chroma-data` 볼륨이 유지됩니다. 색인에는 원문과 메타데이터도 포함되므로 공유하거나 커밋하지 마세요.
+`api`가 검색할 색인은 최초 한 번 [색인 CLI](retrieval/embedding-indexing.md)로 만듭니다. `api`가 시작할 때는 문서를 임베딩하지 않고, 이미 만든 색인만 엽니다.
+
+1. 청킹 담당자가 전달한 구조 청크 파일을 `data/processed/structure_chunks.jsonl`에 둡니다.
+2. `docker compose up -d --wait chroma`로 Chroma만 실행합니다.
+3. `api`와 같은 설정 파일(`RFP_CONFIG_FILE`)로 색인합니다. `[embedding]`의 `provider`가 `openai`면 `python -m src.pipelines.rfp_index --openai`(유료), `local`이면 `python -m src.pipelines.rfp_index --configs-provider`입니다.
+4. `docker compose up --build -d --wait`로 전체를 실행합니다. `docker compose logs api`에 `검색 색인: rfp-structure-v2-openai-...`가 나오면 그 색인으로 검색합니다.
+
+색인 이름에는 `[embedding]`의 `provider`, `model`과 청크 파일의 해시가 들어갑니다. 셋 중 하나를 바꾸면 3번부터 다시 실행합니다. 질문마다 질문 한 건을 임베딩하는 비용은 발생합니다. `docker compose down` 후에도 `chroma-data` 볼륨이 유지됩니다. 색인에는 원문과 메타데이터도 포함되므로 공유하거나 커밋하지 마세요.
 
 Docker 환경에서는 `RFP_TEST_CHROMA_DOCKER=1 python -m pytest -q --noconftest tests/test_chroma_docker.py`로 컨테이너 재생성 후 재사용을 검사합니다. 별도 프로젝트 이름과 임시 포트를 사용하며 테스트 종료 시 그 프로젝트의 볼륨만 삭제합니다.
 
