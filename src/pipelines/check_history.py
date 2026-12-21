@@ -21,7 +21,14 @@ root = Path(argv[0]).resolve() if argv else Path.cwd()
 repo = Path(__file__).resolve().parents[2]
 log = repo / "docs" / "pipeline" / "improvement_log.csv"
 rev_path = repo / "src" / "pipelines" / "baseline_revisions.csv"
-OPTIONAL_KEYS = {"chunk_files_identical_to_before"}   # 비교 기준(improvement/before/)이 있는 곳에서만 잴 수 있는 값
+
+
+def unmeasurable(key: str) -> bool:
+    """잴 때 필요한 파일이 이 데이터 폴더에 없는 값. 비교 기준(improvement/before/)이나 표 경계 읽기 결과가 있는 곳에서만 잰다."""
+    if key == "chunk_files_identical_to_before":
+        return not (root / "improvement" / "before" / "manifest_before.json").exists()
+    return key.startswith("boundary_") and not (root / "data" / "processed" / "chunk_boundary_reading_input.json").exists()
+
 measures = json.loads((root / "improvement" / "anomaly_measures.json").read_text(encoding="utf-8"))
 rows = list(csv.DictReader(open(log, encoding="utf-8-sig", newline="")))
 revs = list(csv.DictReader(open(rev_path, encoding="utf-8-sig", newline=""))) if rev_path.exists() else []
@@ -40,7 +47,7 @@ for r in rows:
     checked += 1
     want = json.loads(r["expected_after"])
     got = measures.get(key, "<없음>")
-    if key in OPTIONAL_KEYS and key not in measures:
+    if unmeasurable(key):
         unmeasured.append(f"{r['오류 ID']} {key}")
         continue
     if got == want:
@@ -69,7 +76,7 @@ for b in explained:
 for b in pending:
     print("  어긋남(승인 대기):", b)
 for b in unmeasured:
-    print("  측정 못 함(비교 기준 파일 없음):", b)
+    print("  측정 못 함(필요한 파일 없음):", b)
 if pending:
     print(f"경고: 팀 확인 전 변경 기록 {len(pending)}건(통과로 처리, --strict 면 종료 코드 3)")
 sys.exit(1 if bad else (3 if pending and strict else 0))
