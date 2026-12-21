@@ -8,6 +8,7 @@
 |2026-12-19 | BACKLOG 4단계 구현. 공고 metadata 적재와 조회. `documents` 컬럼 이름을 데이터 파트의 CSV 열 이름으로 변경, summary endpoint는 mock 유지, 에이전트의 summary 도구는 두지 않음. 3장, 5.1, 6장, 7장, 8장 갱신 |
 |2026-12-20 | BACKLOG 5단계 구현. mock 그래프를 실제 LLM 그래프(`agent`, `tools`, `answer`)로 교체, LLM 연결과 도구 5개 추가, SSE의 `summary` step 삭제. 3장, 4장, 5.1, 7장, 8장 갱신 |
 |2026-12-21 | 임베딩·검색·평가 베이스라인 구현 및 Chroma 영구 저장 구성. 3장 폴더 구조, 4장 설정, 8장 결정 갱신 |
+|2026-12-21 | 로컬 LLM 서버(vLLM) 실행 스크립트(`scripts/local_models/`)와 사용법(`docs/local-models.md`) 추가. 1장 LLM, 로컬 서빙 프레임워크, 임베딩 모델을 팀 노션의 기술 스택에 맞춤. 8장 LLM 연결 갱신(tool calling, Docker Compose에서 쓰는 주소), 미정 항목을 모델 비교 방식 결정으로 바꿈. `compose.yaml`에 `host.docker.internal` 추가 |
 
 ## 1. 기술 스택
 
@@ -20,12 +21,14 @@
 | | 에이전트 | LangGraph 1.x, LangChain 1.x |
 | | DB | PostgreSQL 17, SQLAlchemy 2.x, psycopg 3, AsyncPostgresSaver |
 | | 배포 | Docker Compose, GCP VM (g2-standard-4), x86_64 |
-| **AI** | LLM | Qwen3.5-9B |
+| **AI** | LLM | OpenAI API(`gpt-6-luna`). 로컬은 Qwen3.5-9B |
 | | LLM 호출 규격 | `ChatOpenAI` |
-| | 로컬 서빙 프레임워크 | 미정 (유력 후보: vLLM) |
-| | 임베딩 모델 | 미정 |
+| | 로컬 서빙 프레임워크 | vLLM 0.35.0 (팀 VM, `RedHatAI/Qwen3.5-9B-FP8-dynamic`. [local-models.md](local-models.md)) |
+| | 임베딩 모델 | OpenAI API(`text-embedding-3-small`). 로컬은 [`telepix/PIXIE-Rune-v1.5`](https://huggingface.co/telepix/PIXIE-Rune-v1.5) |
 | | 벡터 DB | Chroma (별도 컨테이너) |
 | | 실행 기록 관리 | Langfuse Cloud |
+
+- 성능 개선과 결정은 OpenAI API로 하고, 로컬 모델은 마지막에 바꿔 끼워 한 번 비교합니다(8장 모델 비교 방식).
 
 ## 2. 개념적 시스템 구성
 
@@ -539,7 +542,7 @@ flowchart TD
 | 공고 적재 | `python -m src load-documents --file <CSV>`. 같은 `doc_id`는 값을 바꾸고(upsert), 틀린 값이 하나라도 있으면 아무것도 저장하지 않음. 한 문장으로 실행해 `duplicate_of`가 같은 파일의 다른 공고를 가리킬 수 있음 |
 | 중복 공고 | 내용이 같은 공고(`R075` = `R006` 등)도 모두 저장하고 `duplicate_of`에 원래 공고를 적음. `doc_id`로 조회하면 자기 값을 반환 |
 | summary | 테이블을 두지 않음. `GET /documents/{doc_id}/summary`는 mock이고 만드는 방식은 BACKLOG 11단계에서 정함. 에이전트의 summary 도구는 만들지 않고 mock도 두지 않음. metadata에 없는 정보는 모두 `retrieve_with_query_and_doc_ids`로 찾음. 필요해지기 전에 만들지 않고(YAGNI) 그래프 로직을 단순하게 두기 위함이며, 일정이 남으면 11단계에서 추가 |
-| LLM 연결 | `langchain-openai`의 `ChatOpenAI` 하나로 OpenAI API와 로컬 모델(OpenAI 호환 서버)에 연결. `[llm]`의 `provider`가 `openai`면 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_LLM_BASE_URL`을 씀. 로컬 모델 서버는 아직 없고, 주소를 넣으면 연결됨 |
+| LLM 연결 | `langchain-openai`의 `ChatOpenAI` 하나로 OpenAI API와 로컬 모델(OpenAI 호환 서버)에 연결. `[llm]`의 `provider`가 `openai`면 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_LLM_BASE_URL`을 씀. 로컬 LLM 서버는 팀 VM의 vLLM(모델 이름 `qwen3.5-9b`, tool calling 켬). 서버는 Docker 다리 주소(`172.17.0.1:8010`, VM 안과 VM의 컨테이너에서만 닿음)에 열고, VM에서 Docker 없이 실행하면 `http://172.17.0.1:8010/v1`, Docker Compose로 실행하면 `http://host.docker.internal:8010/v1`로 부름. 켜고 끄는 법은 [local-models.md](local-models.md) |
 | LLM 시간 제한 | 요청 한 번에 `timeout_seconds`(120초), 실패하면 `max_retries`(2번)까지 다시 시도. 그래프 전체의 시간 제한은 두지 않음. 도구 호출 횟수 한도는 6단계에서 추가하고, 그 전에는 LangGraph의 기본 반복 한도(25)에서 실패로 끝남 |
 | citation | 도구가 값마다 출처(`doc_id`, 사업명, page, 원문)를 붙이고 LLM은 `source_id`만 고름. `doc_id`, `title`, `page`는 코드가 채워 LLM이 지어낼 수 없게 함. metadata 값의 `quote`는 `documents`의 원문을 그대로 쓰고, chunk의 `quote`는 chunk에 있는 문장만 내보냄 |
 | 문서에 위치가 없는 값 | 나라장터에서 가져온 마감처럼 공고 문서에 위치가 없는 값은 본문을 검색해 근거를 찾고, 없으면 citation 없이 "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다"라고 답함. 사실에는 사용자가 문서에서 바로 확인할 수 있는 근거를 붙이는 것이 원칙이므로, 근거가 없다는 것도 숨기지 않음 |
@@ -549,6 +552,6 @@ flowchart TD
 | 테스트의 LLM | 자동 테스트는 정해진 응답을 내는 가짜 LLM(`tests/fake_llm.py`)을 `build_graph`에 넘김. `tests/conftest.py`가 `OPENAI_API_KEY`를 가짜 값으로 고정하므로 `.env`에 실제 key가 있어도 쓰이지 않음. 실제 LLM은 Postman E2E에서만 부름 |
 | SSE의 `summary` step | 삭제. 보낼 도구가 없음. `status`의 step은 6종류 |
 | 실패 log | 그래프가 실패하면 오류 종류와 실패한 위치만 남기고 오류 문구는 남기지 않음. LLM 제공자의 오류 문구에 API key 일부가 들어 있을 수 있음 |
-| 미정 | 임베딩 모델, 로컬 LLM의 서빙 도구와 주소 |
+| 모델 비교 방식 | OpenAI Track(임베딩, LLM 모두 OpenAI API)으로 성능을 개선하고 결정함. Local Track(임베딩, LLM 모두 로컬 모델)은 마지막에 한 번 적용해 비교하고 결정에는 쓰지 않음(2026-12-19 회의). 로컬 임베딩 서버는 아직 없음 |
 
 ## 9. 논의 필요 사항

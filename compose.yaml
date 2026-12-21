@@ -19,6 +19,10 @@ services:
       RFP_LOCAL_LLM_BASE_URL: ${RFP_LOCAL_LLM_BASE_URL:-}
       # login cookie의 서명 key. 기본값이 없으므로 .env에 없으면 docker compose 명령이 실행되지 않는다.
       RFP_SESSION_SECRET: ${RFP_SESSION_SECRET:?.env에 RFP_SESSION_SECRET을 설정하세요 (.env.example 참고)}
+    # 컨테이너 안의 127.0.0.1은 컨테이너 자신이므로, VM(호스트)에서 도는 로컬 LLM 서버는 이 이름으로 부른다.
+    # host-gateway는 Docker 다리 주소(보통 172.17.0.1)다. 사용법은 docs/local-models.md 5장
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # RFP_DATA_DIR은 이 PC의 경로이므로 환경변수로 넘기지 않고 폴더를 연결한다. 컨테이너에서는 항상 /app/data다.
     volumes:
       - type: bind
