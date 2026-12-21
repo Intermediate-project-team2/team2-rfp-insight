@@ -279,7 +279,8 @@ def load_answers(path: Path, questions: dict[str, Question]) -> tuple[dict[str, 
         else:
             missing.append(qid)
             answers[qid] = Answer(qid=qid, answer=None, contexts=(), model=None, latency_sec=None,
-                                  input_tokens=None, output_tokens=None, error="답변 파일에 없음")
+                                  input_tokens=None, output_tokens=None, error="답변 파일에 없음",
+                                  missing=True)  # 요약에서 "빠진 답변"으로 따로 센다
     warnings = [f"답변이 없는 문항 {len(missing)}개: {', '.join(missing)}"] if missing else []
     return answers, warnings
 

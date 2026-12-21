@@ -4,12 +4,14 @@ summary.json에는 질문·답변·근거·채점 모델이 적은 이유 같은
 failures.md에는 RFP 내용이 들어가므로 data/ 폴더 안에만 두고 공유하지 않는다.
 """
 
+import hashlib
 import json
 import statistics
 from pathlib import Path
 
 from .cost import call_cost_usd
 from .prompts import JUDGE_PROMPT_VERSION
+from .runner import question_fingerprint
 from .schema import CATEGORY_ORDER, Answer, Judgment, Question, RunInfo
 from .settings import JudgeConfig, Price
 
@@ -37,6 +39,17 @@ def _mean(values: list[float]) -> float | None:
     return round(statistics.mean(values), 1) if values else None
 
 
+def current_judgments(questions: dict[str, Question], judgments: dict[str, Judgment]) -> dict[str, Judgment]:
+    """지금 질문셋과 같은 기준(문항 지문)으로 매긴 판정만 남긴다.
+
+    정답셋을 고친 뒤 다시 채점하지 않은 문항(--no-call, 비용 상한 등)의 판정은 옛 기준의 점수이고,
+    matched_key_facts 번호도 새 key_facts의 다른 항목을 가리킬 수 있다. 그래서 summary.json과 failures.md
+    모두 그 문항을 "아직 채점 안 함"으로 다룬다. 지문이 없는 옛 판정(None)도 같은 기준인지 알 수 없어 뺀다.
+    """
+    return {qid: j for qid, j in judgments.items()
+            if qid in questions and j.question_sha == question_fingerprint(questions[qid])}
+
+
 def summarize(run_info: RunInfo, questions: dict[str, Question], answers: dict[str, Answer],
               judgments: dict[str, Judgment], config: JudgeConfig, judge_cost_usd: float | None = None) -> dict:
     """채점 결과를 숫자로 정리한다(설계 5-6). compare가 읽으므로 키 이름을 바꾸지 않는다.
@@ -44,6 +57,9 @@ def summarize(run_info: RunInfo, questions: dict[str, Question], answers: dict[s
     judge_cost_usd: 이 실행 폴더에서 채점에 쓴 돈 전부(files.spent_judge_cost). 주지 않으면 판정들의 비용만 더한다.
     판정들에는 문항마다 마지막 시도만 남아 있어서, 다시 채점한 비용이 빠질 수 있다.
     """
+    # 지금 질문셋과 다른 기준(문항)으로 매긴 결과는 쓰지 않는다. 아래에서 "아직 채점 안 함"으로 세어 V1 판정을 보류하게 된다
+    judgments = current_judgments(questions, judgments)
+
     # 판정에 쓰는 문항 = 채점됨(scored) + 생성 실패(generation_error).
     # 채점 못 함(unscored)과 아직 채점 안 한 문항은 분모에서 뺀다.
     judged = [(questions[qid], judgments[qid]) for qid in questions
@@ -81,6 +97,8 @@ def summarize(run_info: RunInfo, questions: dict[str, Question], answers: dict[s
         "unscored": statuses.count("unscored"),
         "not_scored_yet": statuses.count(None),
         "overridden": sum(1 for qid in questions if qid in judgments and judgments[qid].overridden),
+        # 답변 파일에 줄이 없던 문항. 생성 실패로도 세지만, 실행이 덜 끝났다는 뜻이라 따로 센다
+        "missing_answer": sum(1 for qid in questions if qid in answers and answers[qid].missing),
     }
 
     # 유형별 성공 수. CATEGORY_ORDER 순서로, 질문셋에 있는 유형만
@@ -118,6 +136,10 @@ def summarize(run_info: RunInfo, questions: dict[str, Question], answers: dict[s
         "created_at": run_info.created_at,
         "changed": run_info.changed,
         "question_set": run_info.question_set,
+        # 질문셋 내용의 지문. 이름(V1)이 같아도 정답셋을 고치면 달라지고, compare는 이 값이 같은 실행끼리만 비교한다
+        # qid 순서로 정렬해서 만들므로 파일에서 문항 순서만 바꾼 것은 같은 질문셋으로 본다
+        "question_set_sha": hashlib.sha256("".join(
+            question_fingerprint(questions[qid]) for qid in sorted(questions)).encode("utf-8")).hexdigest()[:16],
         "context_mode": run_info.context_mode,
         "run_info": run_info.raw,  # 실험 설정 전체(temperature, top-k 등)
         "judge": {"model": config.judge_model, "reasoning_effort": config.reasoning_effort,
@@ -134,8 +156,8 @@ def summarize(run_info: RunInfo, questions: dict[str, Question], answers: dict[s
         "tokens": {"input_mean": _mean(input_tokens), "output_mean": _mean(output_tokens)},
         "cost_usd": {"generation": round(sum(generation_costs), 6) if generation_costs else None,
                      "judge": round(judge_cost_usd, 6)},
-        # 채점 못 한 문항이 하나라도 있으면 V1 판정은 보류
-        "v1_ready": counts["unscored"] == 0 and counts["not_scored_yet"] == 0,
+        # 채점 못 한 문항이나 답변 파일에 없는 문항이 하나라도 있으면 V1 판정은 보류
+        "v1_ready": counts["unscored"] == 0 and counts["not_scored_yet"] == 0 and counts["missing_answer"] == 0,
     }
 
 
@@ -152,6 +174,7 @@ def _quote(text: str) -> str:
 def write_failures(path: Path, questions: dict[str, Question], answers: dict[str, Answer],
                    judgments: dict[str, Judgment]) -> None:
     """성공하지 못한 문항을 질문셋 순서로 적는다. 사람이 실패 원인을 읽는 용도이고, RFP 내용이 들어 있다."""
+    judgments = current_judgments(questions, judgments)  # 옛 기준의 판정은 요약과 똑같이 "아직 채점 안 함"
     lines = [
         "# 실패한 답변 모음",
         "",

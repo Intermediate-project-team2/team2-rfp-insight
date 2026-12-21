@@ -5,6 +5,7 @@ import json
 import pytest
 
 from evaluation.generation.files import load_questions
+from evaluation.generation.runner import question_fingerprint
 from evaluation.generation.schema import Context, Judgment, RunInfo
 from evaluation.generation.scoring import accuracy_score, is_success
 from evaluation.generation.summary import summarize, write_failures, write_summary
@@ -37,7 +38,7 @@ def judged(question, verdict=None, status="scored", cost=0.001, overridden=False
                     unscored_reason="채점 모델 응답 형식 오류" if status == "unscored" else None,
                     judge_model="gpt-6.1-terra", judge_prompt_version="judge-v1", judge_reasoning_effort="low",
                     judge_input_tokens=100, judge_output_tokens=20, judge_cost_usd=cost,
-                    scored_at="2026-12-18T10:00:00")
+                    scored_at="2026-12-18T10:00:00", question_sha=question_fingerprint(question))
 
 
 def by_qid(items):
@@ -147,6 +148,76 @@ def test_unscored_excluded_and_not_ready():
     assert s["denominators"]["accuracy"] == 1 and s["v1_ready"] is False
     assert s["counts"]["unscored"] == 1
     assert s["success_by_category"]["simple_fact"] == {"success": 1, "total": 2, "unscored": 1}
+
+
+def test_answer_missing_from_file_is_counted_and_not_ready():
+    # 답변 파일에 없는 문항은 생성 실패로 채점되지만, 따로 세고 V1 판정은 보류한다.
+    # 예: --limit 5로 만든 답변 파일을 50문항 질문셋으로 채점하면 45문항이 빠진다(불완전한 실행)
+    a = make_question(qid="T-F-01")
+    b = make_question(qid="T-F-02")
+    qs = {"T-F-01": a, "T-F-02": b}
+    answers = {"T-F-01": make_answer(qid="T-F-01"),
+               "T-F-02": make_answer(qid="T-F-02", answer=None, contexts=(), error="답변 파일에 없음", missing=True)}
+    s = summarize(RUN_INFO, qs, answers, by_qid([judged(a), judged(b, status="generation_error")]), CONFIG)
+    assert s["counts"]["missing_answer"] == 1
+    assert s["counts"]["generation_error"] == 1  # 생성 실패로도 그대로 센다
+    assert s["v1_ready"] is False
+
+
+def test_generation_error_in_file_is_not_missing_answer():
+    # 파일에 있는 생성 실패 줄은 정상적으로 끝난 실행의 일부이므로 판정을 막지 않는다
+    a = make_question(qid="T-F-01")
+    qs = {"T-F-01": a}
+    s = summarize(RUN_INFO, qs, answers_for(qs, answer=None, error="timeout"),
+                  by_qid([judged(a, status="generation_error")]), CONFIG)
+    assert s["counts"]["missing_answer"] == 0 and s["v1_ready"] is True
+
+
+def test_judgment_for_changed_question_is_not_used():
+    # 정답셋을 고친 뒤 다시 채점하지 않은 결과(--no-call, 비용 상한 등)는 옛 기준의 점수이므로 요약에 쓰지 않는다.
+    # 그 문항은 "아직 채점 안 함"으로 세고 V1 판정은 보류한다
+    a = make_question(qid="T-F-01")
+    b = make_question(qid="T-F-02")
+    qs = {"T-F-01": a, "T-F-02": b}
+    changed_b = make_question(qid="T-F-02", key_facts=("사업 기간 8개월", "착수일", "종료일"))
+    s = summarize(RUN_INFO, {**qs, "T-F-02": changed_b}, answers_for(qs), by_qid([judged(a), judged(b)]), CONFIG)
+    assert s["counts"]["scored"] == 1 and s["counts"]["not_scored_yet"] == 1
+    assert s["success_by_category"]["simple_fact"] == {"success": 1, "total": 2, "unscored": 1}
+    assert s["v1_ready"] is False
+
+
+def test_failures_md_does_not_use_judgment_for_changed_question(tmp_path):
+    # 옛 기준의 판정을 failures.md에 쓰면 matched_key_facts 번호가 새 key_facts의 다른 항목을 가리킨다.
+    # 요약과 똑같이 "아직 채점 안 함"으로 적는다
+    old_q = make_question(qid="T-F-01", key_facts=("사업 기간 8개월",))
+    new_q = make_question(qid="T-F-01", key_facts=("착수일", "사업 기간 8개월"))
+    stale = judged(old_q, verdict=make_verdict(matched_key_facts=[1], reason="옛 기준 이유"))
+    path = tmp_path / "failures.md"
+    write_failures(path, {"T-F-01": new_q}, answers_for({"T-F-01": new_q}), by_qid([stale]))
+    text = path.read_text(encoding="utf-8")
+    assert "T-F-01" in text and "아직 채점 안 함" in text
+    assert "옛 기준 이유" not in text and "빠진 key_facts" not in text
+
+
+def test_question_set_fingerprint_does_not_depend_on_order():
+    # 질문셋 파일에서 문항 순서만 바꾼 것은 같은 질문셋이다
+    a = make_question(qid="T-F-01")
+    b = make_question(qid="T-F-02")
+    forward = summarize(RUN_INFO, {"T-F-01": a, "T-F-02": b}, answers_for({"T-F-01": a, "T-F-02": b}), {}, CONFIG)
+    backward = summarize(RUN_INFO, {"T-F-02": b, "T-F-01": a}, answers_for({"T-F-01": a, "T-F-02": b}), {}, CONFIG)
+    assert forward["question_set_sha"] == backward["question_set_sha"]
+
+
+def test_summary_records_question_set_fingerprint():
+    # 질문셋 이름(V1)이 같아도 내용이 바뀌면 지문이 달라진다. compare가 이 값으로 실행을 나눈다
+    a = make_question(qid="T-F-01")
+    qs = {"T-F-01": a}
+    before = summarize(RUN_INFO, qs, answers_for(qs), by_qid([judged(a)]), CONFIG)
+    changed = make_question(qid="T-F-01", min_key_facts=1)
+    after = summarize(RUN_INFO, {"T-F-01": changed}, answers_for(qs), by_qid([judged(changed)]), CONFIG)
+    assert len(before["question_set_sha"]) == 16
+    assert before["question_set_sha"] != after["question_set_sha"]
+    assert before["question_set_sha"] == summarize(RUN_INFO, qs, answers_for(qs), {}, CONFIG)["question_set_sha"]
 
 
 def test_missing_judgment_is_not_scored_yet():

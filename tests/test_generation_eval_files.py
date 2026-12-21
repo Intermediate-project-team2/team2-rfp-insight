@@ -145,6 +145,17 @@ def test_load_answers_missing_question_becomes_generation_error(tmp_path):
     assert answers["T-F-02"].error == "답변 파일에 없음"
     assert answers["T-F-02"].answer is None and answers["T-F-02"].contexts == ()
     assert any("T-F-02" in w for w in warnings)
+    # 파일에 없어서 채운 문항인지 표시가 남는다(요약에서 따로 세려고). 파일에 있던 문항은 False
+    assert answers["T-F-02"].missing is True
+    assert answers["T-F-01"].missing is False
+
+
+def test_load_answers_error_line_is_not_missing(tmp_path):
+    # 파일에 있는데 생성에 실패한 줄(error가 있음)은 "파일에 없음"이 아니다
+    path = write_lines(tmp_path / "answers.jsonl",
+                       [answer_line(), answer_line(qid="T-F-02", answer=None, error="timeout")])
+    answers, _ = load_answers(path, QS)
+    assert answers["T-F-02"].error == "timeout" and answers["T-F-02"].missing is False
 
 
 def test_load_answers_null_answer_without_error_gets_message(tmp_path):

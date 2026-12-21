@@ -12,9 +12,10 @@ from evaluation.generation.runner import (
     VersionMismatchError,
     answer_fingerprint,
     calls_needed,
-    changed_answers,
+    changed_since_scoring,
     check_existing,
     estimate_run,
+    question_fingerprint,
     score_run,
     select_qids,
 )
@@ -36,12 +37,13 @@ def paths_for(tmp_path):
     return run_paths(tmp_path, "exp-001")
 
 
-def run(tmp_path, *, judge, qids, answers=None, overrides=None, budget=None, config=None, call=True):
+def run(tmp_path, *, judge, qids, answers=None, overrides=None, budget=None, config=None, call=True,
+        questions=None):
     """score_run을 짧게 부르는 도우미. 실행 폴더는 tmp_path 안에 만든다."""
     paths = paths_for(tmp_path)
     paths.dir.mkdir(parents=True, exist_ok=True)
     return score_run(
-        paths=paths, questions=QS, answers=answers or ANSWERS, overrides=overrides or {},
+        paths=paths, questions=questions or QS, answers=answers or ANSWERS, overrides=overrides or {},
         judge=judge, config=config or CONFIG, budget=budget or Budget(1.0), qids=qids, call=call,
         now=lambda: "2026-12-18T10:00:00",
     )
@@ -166,14 +168,109 @@ def test_override_is_kept_when_answer_changes(tmp_path):
     assert judge.prompts == [] and judgments(tmp_path)["T-F-01"].overridden
 
 
-def test_calls_needed_and_changed_answers_include_changed_answer(tmp_path):
+def test_calls_needed_and_changed_include_changed_answer(tmp_path):
     run(tmp_path, judge=FakeJudge([ok_result(), ok_result()]), qids=["T-F-01", "T-F-02"])
     new_answers = {**ANSWERS, "T-F-02": make_answer(qid="T-F-02", answer="바뀐 답변")}
     existing = judgments(tmp_path)
-    assert calls_needed(list(QS), new_answers, existing, {}) == ["T-F-02"]
-    assert changed_answers(list(QS), new_answers, existing, {}) == ["T-F-02"]
-    # 처음 채점하는 문항은 "바뀐 답변"이 아니다
-    assert changed_answers(list(QS), ANSWERS, {}, {}) == []
+    assert calls_needed(list(QS), QS, new_answers, existing, {}) == ["T-F-02"]
+    assert changed_since_scoring(list(QS), QS, new_answers, existing, {}) == ["T-F-02"]
+    # 처음 채점하는 문항은 "바뀐 문항"이 아니다
+    assert changed_since_scoring(list(QS), QS, ANSWERS, {}, {}) == []
+
+
+# --- 정답셋(문항)이 바뀌면 다시 채점 (PR #17 2차 리뷰 2번) ---
+
+# key_facts를 1개 → 3개로 늘린 T-F-01 (동욱 님 재현과 같은 상황)
+CHANGED_QS = {**QS, "T-F-01": make_question(qid="T-F-01", key_facts=("사업 기간 8개월", "착수일", "종료일"))}
+
+
+def test_judgment_saves_question_fingerprint(tmp_path):
+    # 어떤 채점 기준(문항)으로 채점했는지 지문을 남긴다. 문항 글 자체는 남기지 않는다
+    run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
+    sha = judgments(tmp_path)["T-F-01"].question_sha
+    assert sha == question_fingerprint(QS["T-F-01"]) and len(sha) == 16
+    assert "사업 기간은?" not in paths_for(tmp_path).judgments.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("change", [
+    dict(key_facts=("사업 기간 8개월", "착수일")),
+    dict(min_key_facts=1),
+    dict(required_key_facts=["사업 기간 8개월"]),
+    dict(must_not=["6개월이라고 답함"]),
+    dict(reference_answer="계약일로부터 6개월입니다."),
+    dict(question="사업 기간은 몇 개월인가요?"),
+])
+def test_question_fingerprint_changes_with_any_scoring_field(change):
+    assert question_fingerprint(make_question()) == question_fingerprint(make_question())
+    assert question_fingerprint(make_question()) != question_fingerprint(make_question(**change))
+
+
+@pytest.mark.parametrize("change", [
+    dict(review_note="메모 수정"),  # 질문셋 JSON에만 있고 Question에 담지 않는 칸
+    dict(answerable="partial"),
+    dict(evidence=[{"doc_id": "R001", "quote": "고친 근거"}]),
+    dict(absence_check={"near_miss_evidence": []}),
+])
+def test_question_fingerprint_ignores_fields_not_used_for_scoring(change):
+    # 채점 프롬프트와 점수 계산에 쓰지 않는 칸은 바꿔도 다시 채점하지 않는다(돈이 들고 비교 묶음이 갈리므로).
+    # evidence·absence_check는 정답 근거 방식(gold)의 contexts가 되는데, 그 변화는 답변 지문(answer_sha)이 잡는다
+    assert question_fingerprint(make_question()) == question_fingerprint(make_question(**change))
+
+
+def test_every_question_field_is_sorted_into_scoring_or_not():
+    # Question에 칸이 새로 생기면 채점에 쓰는지 정해서 둘 중 한 곳에 넣어야 이 테스트가 통과한다
+    from dataclasses import fields
+
+    from evaluation.generation.runner import NOT_SCORING_FIELDS, SCORING_FIELDS
+    names = {f.name for f in fields(make_question())}
+    assert set(SCORING_FIELDS) | set(NOT_SCORING_FIELDS) == names
+    assert not set(SCORING_FIELDS) & set(NOT_SCORING_FIELDS)
+
+
+def test_changed_question_is_scored_again(tmp_path):
+    run(tmp_path, judge=FakeJudge([ok_result(matched_key_facts=[1])]), qids=["T-F-01"])
+    judge = FakeJudge([ok_result(matched_key_facts=[1])])
+    report = run(tmp_path, judge=judge, qids=["T-F-01"], questions=CHANGED_QS)
+    assert len(judge.prompts) == 1 and report.scored == 1 and report.skipped == 0
+    j = judgments(tmp_path)["T-F-01"]
+    # 3개 중 1개만 맞혔으므로 이제 2점이 아니다(옛 기준이면 1개 중 1개 = 2점)
+    assert j.accuracy != 2 and j.question_sha == question_fingerprint(CHANGED_QS["T-F-01"])
+
+
+def test_old_judgment_without_question_fingerprint_is_scored_again(tmp_path):
+    run(tmp_path, judge=FakeJudge([ok_result()]), qids=["T-F-01"])
+    path = paths_for(tmp_path).judgments
+    record = json.loads(path.read_text(encoding="utf-8"))
+    del record["question_sha"]
+    path.write_text(json.dumps(record, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert judgments(tmp_path)["T-F-01"].question_sha is None
+    judge = FakeJudge([ok_result()])
+    run(tmp_path, judge=judge, qids=["T-F-01"])
+    assert len(judge.prompts) == 1
+
+
+def test_override_is_rewritten_when_question_changes(tmp_path):
+    # 사람이 고친 값은 그대로 쓰지만, 점수는 바뀐 기준(key_facts 3개)으로 다시 계산해서 새로 적는다
+    overrides = {"T-F-01": make_verdict(matched_key_facts=[1])}
+    run(tmp_path, judge=FakeJudge([]), overrides=overrides, qids=["T-F-01"])
+    assert judgments(tmp_path)["T-F-01"].accuracy == 2
+    run(tmp_path, judge=FakeJudge([]), overrides=overrides, qids=["T-F-01"], questions=CHANGED_QS)
+    j = judgments(tmp_path)["T-F-01"]
+    assert j.overridden and j.accuracy != 2 and j.question_sha == question_fingerprint(CHANGED_QS["T-F-01"])
+
+
+def test_generation_error_is_rewritten_when_question_changes(tmp_path):
+    failed = {**ANSWERS, "T-F-01": make_answer(answer=None, error="timeout")}
+    run(tmp_path, judge=FakeJudge([]), qids=["T-F-01"], answers=failed)
+    run(tmp_path, judge=FakeJudge([]), qids=["T-F-01"], answers=failed, questions=CHANGED_QS)
+    assert judgments(tmp_path)["T-F-01"].question_sha == question_fingerprint(CHANGED_QS["T-F-01"])
+
+
+def test_calls_needed_and_changed_include_changed_question(tmp_path):
+    run(tmp_path, judge=FakeJudge([ok_result(), ok_result()]), qids=["T-F-01", "T-F-02"])
+    existing = judgments(tmp_path)
+    assert calls_needed(list(QS), CHANGED_QS, ANSWERS, existing, {}) == ["T-F-01"]
+    assert changed_since_scoring(list(QS), CHANGED_QS, ANSWERS, existing, {}) == ["T-F-01"]
 
 
 def test_generation_error_is_failure_without_call(tmp_path):
@@ -321,7 +418,7 @@ def test_calls_needed_skips_override_error_and_scored(tmp_path):
     qs3 = {**QS, "T-F-03": make_question(qid="T-F-03"), "T-F-04": make_question(qid="T-F-04")}
     answers = {**ANSWERS, "T-F-03": make_answer(qid="T-F-03", answer=None, error="x"),
                "T-F-04": make_answer(qid="T-F-04")}
-    needed = calls_needed(list(qs3), answers, judgments(tmp_path), {"T-F-02": make_verdict()})
+    needed = calls_needed(list(qs3), qs3, answers, judgments(tmp_path), {"T-F-02": make_verdict()})
     assert needed == ["T-F-04"]
 
 

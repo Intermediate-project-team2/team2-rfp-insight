@@ -133,6 +133,9 @@ class Answer:
     input_tokens: int | None
     output_tokens: int | None
     error: str | None                  # 생성 실패 메시지. 성공하면 None
+    # 답변 파일에 이 문항의 줄이 아예 없어서 "생성 실패"로 채워 넣었는지.
+    # 파일에 있는 생성 실패 줄(error가 있음)과 구별한다. 빠진 문항이 있으면 실행이 덜 끝난 것이므로 V1 판정을 보류한다.
+    missing: bool = False
 
 
 @dataclass(frozen=True)
@@ -171,6 +174,9 @@ class Judgment:
     # 같은 실험 폴더의 답변을 다시 만들면 지문이 달라져서 다시 채점한다. 해시라서 RFP 글은 남지 않는다.
     # 이 칸이 생기기 전에 만든 judgments.jsonl에는 없으므로 기본값을 None으로 두고 맨 뒤에 둔다.
     answer_sha: str | None = None
+    # 어떤 문항(채점 기준)으로 채점했는지 나타내는 지문(문항의 칸으로 만든 해시 16자리, runner.question_fingerprint).
+    # 정답셋을 고치면 지문이 달라져서 다시 채점하고, 요약도 옛 기준의 점수를 쓰지 않는다. 기본값과 위치는 answer_sha와 같은 이유.
+    question_sha: str | None = None
 
     def to_dict(self) -> dict:
         """파일에 쓰기 위해 dict로 바꾼다."""

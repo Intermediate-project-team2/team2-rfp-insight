@@ -15,8 +15,10 @@ from dotenv import dotenv_values
 from .schema import Verdict
 from .settings import JudgeConfig
 
-# 켜져 있으면 프롬프트(RFP 원문 포함)가 외부 기록 서비스로 나갈 수 있는 설정
-TRACING_VARIABLES = ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2")
+# 켜져 있으면 프롬프트(RFP 원문 포함)가 외부 기록 서비스로 나갈 수 있는 설정.
+# langsmith는 LANGSMITH_/LANGCHAIN_ 두 접두사 × TRACING_V2/TRACING 두 이름, 모두 4개를 본다
+# (langsmith/utils.py의 tracing_is_enabled). 하나만 켜져 있어도 기록되므로 4개 모두 검사한다.
+TRACING_VARIABLES = ("LANGSMITH_TRACING", "LANGSMITH_TRACING_V2", "LANGCHAIN_TRACING", "LANGCHAIN_TRACING_V2")
 TRUE_WORDS = ("true", "1", "yes")
 
 

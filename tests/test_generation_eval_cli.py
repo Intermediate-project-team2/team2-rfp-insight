@@ -11,7 +11,7 @@ import pytest
 from evaluation.generation import __main__ as cli
 from evaluation.generation.__main__ import main
 from evaluation.generation.cost import count_tokens
-from evaluation.generation.judge import JudgeFatalError, JudgeResult
+from evaluation.generation.judge import TRACING_VARIABLES, JudgeFatalError, JudgeResult
 from generation_eval_helpers import REPO_ROOT, FakeJudge, make_verdict
 
 # 지어낸 질문셋 2문항 (질문셋 JSON과 같은 모양)
@@ -42,7 +42,7 @@ def ok_result():
 def safe_environment(tmp_path, monkeypatch):
     """모든 테스트에 적용: 데이터 폴더는 tmp_path, 설정은 테스트용, 진짜 .env는 읽지 않고, 인터넷은 막는다."""
     monkeypatch.setenv("RFP_DATA_DIR", str(tmp_path))
-    for name in ("OPENAI_API_KEY", "LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2"):
+    for name in ("OPENAI_API_KEY", *TRACING_VARIABLES):
         monkeypatch.delenv(name, raising=False)
     config_path = tmp_path / "generation_judge.json"
     config_path.write_text(json.dumps(CONFIG), encoding="utf-8")
@@ -242,12 +242,29 @@ def test_cli_score_rescores_changed_answers_and_says_so(run_dir, capsys):
     assert main(["score", "--run", "exp-001", "--yes"], judge_factory=factory) == 0
     out = capsys.readouterr().out
     assert len(factory.made[0].prompts) == 1
-    assert "답변이 바뀐 문항 1개" in out and "채점 1 · 건너뜀 1" in out
+    assert "답변이나 채점 기준(질문셋)이 바뀐 문항 1개" in out and "채점 1 · 건너뜀 1" in out
     # estimate도 같은 안내를 보여 준다(돈이 드는 문항 수가 왜 늘었는지 알 수 있게)
     lines[1]["answer"] = "이것도 새 답변입니다."
     path.write_text("".join(json.dumps(a, ensure_ascii=False) + "\n" for a in lines), encoding="utf-8")
     assert main(["estimate", "--run", "exp-001"]) == 0
-    assert "답변이 바뀐 문항 1개" in capsys.readouterr().out
+    assert "답변이나 채점 기준(질문셋)이 바뀐 문항 1개" in capsys.readouterr().out
+
+
+def test_cli_score_rescores_after_question_set_changes(run_dir, capsys):
+    # 동욱 님 재현: key_facts 1개로 채점 → 질문셋에서 3개로 바꾸고 다시 score → 전에는 "채점 0 · 건너뜀 1", 정확성 100%
+    main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()] * 2))
+    qs_path = run_dir.parent.parent / "v1" / "v1_questions_50.json"
+    questions = json.loads(qs_path.read_text(encoding="utf-8"))
+    questions[0]["key_facts"] = ["사업 기간 8개월", "착수일", "종료일"]
+    qs_path.write_text(json.dumps(questions, ensure_ascii=False), encoding="utf-8")
+    capsys.readouterr()
+    factory = fake_factory([ok_result()])  # 1번만 맞혔다고 답하는 채점 모델
+    assert main(["score", "--run", "exp-001", "--yes"], judge_factory=factory) == 0
+    out = capsys.readouterr().out
+    assert len(factory.made[0].prompts) == 1
+    assert "채점 기준(질문셋)이 바뀐 문항" in out and "채점 1 · 건너뜀 1" in out
+    summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+    assert summary["metrics"]["accuracy_pct"] != 100.0
 
 
 def test_cli_no_call_warns_about_changed_answers(run_dir, capsys):
@@ -259,7 +276,7 @@ def test_cli_no_call_warns_about_changed_answers(run_dir, capsys):
     path.write_text("".join(json.dumps(a, ensure_ascii=False) + "\n" for a in lines), encoding="utf-8")
     capsys.readouterr()
     assert main(["score", "--run", "exp-001", "--no-call"], environ={}) == 0
-    assert "답변이 바뀐 문항 1개" in capsys.readouterr().err
+    assert "답변이나 채점 기준(질문셋)이 바뀐 문항 1개" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("argv", [
@@ -309,6 +326,11 @@ def test_cli_prints_load_warnings(run_dir, capsys):
     assert main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()])) == 0
     out = capsys.readouterr().out
     assert "주의: 답변이 없는 문항 1개" in out and "생성 실패 1" in out
+    # 답변이 빠진 실행은 V1 판정을 보류한다(동욱 님 재현: 2문항 중 1문항만 있는 answers → v1_ready: True였음)
+    summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+    assert summary["counts"]["missing_answer"] == 1 and summary["v1_ready"] is False
+    assert main(["compare"]) == 0
+    assert "보류" in capsys.readouterr().out
 
 
 def test_cli_bad_input_file_is_one_line(run_dir, capsys):

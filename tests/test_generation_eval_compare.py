@@ -18,10 +18,11 @@ LETTERS = dict(zip("FSMNC", CATEGORY_ORDER))
 
 
 def summ(run_id, created_at, ready=True, context_mode="retrieved", judge_cost=0.0, effort="none",
-         changed="바꾼 것", **success):
+         changed="바꾼 것", question_set_sha="aaaa1111bbbb2222", **success):
     """summary.json 모양의 지어낸 자료. 성공 수를 주지 않은 유형은 10."""
     return {
         "run_id": run_id, "created_at": created_at, "changed": changed, "question_set": "V1",
+        "question_set_sha": question_set_sha,
         "context_mode": context_mode, "run_info": {},
         "judge": {"model": "gpt-6.1-terra", "reasoning_effort": effort, "temperature": None,
                   "prompt_version": "judge-v1"},
@@ -57,12 +58,25 @@ def test_best_is_highest_so_far_not_baseline():
     assert rows[2].failed_categories == ("simple_fact",)
 
 
-def test_failed_run_still_updates_best():
-    # b는 F에서 실패했지만 C=10이 최고 기록이 되어, c의 C=8은 실패
+def test_failed_run_does_not_update_best():
+    # 최고 기록은 "기준"과 "통과"한 실행에서만 올린다(PR #17 2차 리뷰).
+    # b는 F에서 실패했으므로 b의 C=10은 최고 기록이 되지 않는다. c는 a의 기록(C=7) 기준으로 C=8 → 통과
     rows = judge_group([summ("a", "2026-12-19", C=7), summ("b", "2026-12-20", F=5, C=10),
                         summ("c", "2026-12-21", C=8)], margin=1)
+    assert [r.verdict for r in rows] == ["기준", "실패", "통과"]
+
+
+def test_failed_run_low_score_does_not_lower_the_bar():
+    # 실패한 실행의 낮은 점수도 기준에 영향을 주지 않는다: c는 여전히 a의 F=10과 비교된다
+    rows = judge_group([summ("a", "2026-12-19", F=10), summ("b", "2026-12-20", F=5),
+                        summ("c", "2026-12-21", F=8)], margin=1)
     assert [r.verdict for r in rows] == ["기준", "실패", "실패"]
-    assert rows[2].failed_categories == ("follow_up",)
+    assert rows[2].failed_categories == ("simple_fact",)
+
+
+def test_report_explains_best_comes_from_passing_runs():
+    report = format_report([summ("a", "2026-12-19")], margin=1)
+    assert "최고 기록은 기준과 통과한 실행에서만" in report
 
 
 def test_margin_zero():
@@ -98,12 +112,30 @@ def test_groups_do_not_mix():
     b = summ("b", "2026-12-20", context_mode="retrieved")
     assert group_key(a) != group_key(b)
     report = format_report([a, b], margin=1)
-    assert report.count("기준") == 2
+    assert report.count("| 기준 |") == 2  # 표의 판정 칸만 센다(위 설명 문장에도 "기준"이 있으므로)
+
+
+def test_changed_question_set_is_a_separate_group():
+    # 정답셋을 고치기 전(a)과 후(b)의 실행은 이름이 V1로 같아도 다른 표에 나온다(점수를 비교할 수 없으므로)
+    a = summ("a", "2026-12-19", question_set_sha="aaaa1111bbbb2222")
+    b = summ("b", "2026-12-20", F=5, question_set_sha="cccc3333dddd4444")
+    assert group_key(a) != group_key(b)
+    report = format_report([a, b], margin=1)
+    assert report.count("## V1") == 2
+    assert "aaaa1111" in report and "cccc3333" in report
+    assert report.count("| 기준 |") == 2  # b는 자기 묶음의 첫 실행이라 "기준"
+
+
+def test_old_summary_without_question_set_fingerprint_still_works():
+    # 이 기능 전에 만든 summary.json에도 표가 나와야 한다(Traceback 없이)
+    old = summ("a", "2026-12-19")
+    del old["question_set_sha"]
+    assert "a" in format_report([old], margin=1)
 
 
 def test_group_key_includes_reasoning_effort():
     assert group_key(summ("a", "x", effort="none")) != group_key(summ("b", "x", effort="low"))
-    assert group_key(summ("a", "x")) == ("V1", "gpt-6.1-terra", "none", "judge-v1", "retrieved")
+    assert group_key(summ("a", "x")) == ("V1", "aaaa1111bbbb2222", "gpt-6.1-terra", "none", "judge-v1", "retrieved")
 
 
 # --- 비용 ---

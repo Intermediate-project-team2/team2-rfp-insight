@@ -75,47 +75,78 @@ def answer_fingerprint(answer: Answer) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
-def _already_scored(existing: Judgment | None, overrides: dict[str, Verdict], answer: Answer) -> bool:
+# 채점에 쓰는 문항의 칸. 채점 프롬프트(prompts.py)나 점수 계산(scoring.py), 유형별 집계(summary.py)에 들어간다.
+# 이 칸이 바뀌면 옛 점수는 옛 기준으로 매긴 것이므로 다시 채점한다.
+SCORING_FIELDS = (
+    "qid", "category", "history", "question", "expected_behavior", "reference_answer",
+    "key_facts", "must_not", "min_key_facts", "required_key_facts", "scoring_note",
+)
+# 채점에 쓰지 않는 칸. 바꿔도 다시 채점하지 않는다(돈이 들고, compare의 비교 묶음도 갈리므로).
+# evidence·absence_check는 정답 근거 방식(gold)의 contexts를 만드는 재료인데,
+# 그 contexts가 바뀌면 답변 지문(answer_sha)이 달라져서 그쪽에서 다시 채점된다.
+NOT_SCORING_FIELDS = ("answerable", "evidence", "absence_check")
+
+
+def question_fingerprint(question: Question) -> str:
+    """문항(채점 기준)의 지문. SCORING_FIELDS의 칸이 하나라도 바뀌면 다른 값이 나온다.
+
+    채점 결과에 이 값을 함께 저장해 두고, 다음 실행에서 지금 질문셋의 지문과 비교한다.
+    정답셋을 고치면(예: key_facts를 1개 → 3개) 옛 점수는 옛 기준으로 매긴 것이고,
+    matched_key_facts의 번호도 다른 항목을 가리킬 수 있으므로 다시 채점해야 한다.
+    """
+    values = asdict(question)
+    payload = json.dumps({name: values[name] for name in SCORING_FIELDS}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def _same_inputs(existing: Judgment, question: Question, answer: Answer) -> bool:
+    """기존 결과가 지금과 같은 답변·같은 문항으로 만들어졌는지. 지문이 없는 옛 결과(None)는 알 수 없으므로 False."""
+    return (existing.answer_sha == answer_fingerprint(answer)
+            and existing.question_sha == question_fingerprint(question))
+
+
+def _already_scored(existing: Judgment | None, overrides: dict[str, Verdict], question: Question,
+                    answer: Answer) -> bool:
     """채점 모델을 다시 부를 필요가 없는 기존 결과인지.
 
     - 사람이 고친 결과: overrides.jsonl에 그 줄이 남아 있으면 그대로 쓴다.
       그 줄이 지워졌다면 다시 채점 모델이 채점하게 한다.
-    - 채점 모델의 결과: 그때 채점한 답변과 지금 답변의 지문이 같을 때만 그대로 쓴다.
-      지문이 없는 옛 결과(None)는 같은 답변인지 알 수 없으므로 다시 채점한다.
+    - 채점 모델의 결과: 그때 채점한 답변·문항과 지금 답변·문항의 지문이 둘 다 같을 때만 그대로 쓴다.
+      지문이 없는 옛 결과(None)는 같은지 알 수 없으므로 다시 채점한다.
     """
     if existing is None or existing.status != "scored":
         return False
     if existing.overridden:
         return existing.qid in overrides
-    return existing.answer_sha == answer_fingerprint(answer)
+    return _same_inputs(existing, question, answer)
 
 
-def calls_needed(qids: list[str], answers: dict[str, Answer], existing: dict[str, Judgment],
-                 overrides: dict[str, Verdict]) -> list[str]:
+def calls_needed(qids: list[str], questions: dict[str, Question], answers: dict[str, Answer],
+                 existing: dict[str, Judgment], overrides: dict[str, Verdict]) -> list[str]:
     """실제로 채점 모델을 불러야 하는 문항. 사람이 고친 문항, 생성 실패 문항, 이미 채점한 문항은 뺀다.
 
-    이미 채점했더라도 답변이 바뀌었으면(지문이 다르면) 다시 불러야 하는 문항에 넣는다.
+    이미 채점했더라도 답변이나 문항(채점 기준)이 바뀌었으면 다시 불러야 하는 문항에 넣는다.
     """
     return [
         qid for qid in qids
         if qid not in overrides
         and answers[qid].error is None
-        and not _already_scored(existing.get(qid), overrides, answers[qid])
+        and not _already_scored(existing.get(qid), overrides, questions[qid], answers[qid])
     ]
 
 
-def changed_answers(qids: list[str], answers: dict[str, Answer], existing: dict[str, Judgment],
-                    overrides: dict[str, Verdict]) -> list[str]:
-    """채점 모델이 채점한 적은 있지만, 그 뒤로 답변이 바뀌어 다시 채점해야 하는 문항.
+def changed_since_scoring(qids: list[str], questions: dict[str, Question], answers: dict[str, Answer],
+                          existing: dict[str, Judgment], overrides: dict[str, Verdict]) -> list[str]:
+    """채점 모델이 채점한 적은 있지만, 그 뒤로 답변이나 문항(채점 기준)이 바뀌어 다시 채점해야 하는 문항.
 
-    화면에 "답변이 바뀐 문항 N개"라고 알려 주는 데 쓴다(왜 돈이 드는 문항이 늘었는지 알 수 있게).
+    화면에 "바뀐 문항 N개"라고 알려 주는 데 쓴다(왜 돈이 드는 문항이 늘었는지 알 수 있게).
     """
     changed = []
     for qid in qids:
         old = existing.get(qid)
         if (qid not in overrides and answers[qid].error is None and old is not None
                 and old.status == "scored" and not old.overridden
-                and old.answer_sha != answer_fingerprint(answers[qid])):
+                and not _same_inputs(old, questions[qid], answers[qid])):
             changed.append(qid)
     return changed
 
@@ -196,6 +227,7 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
             judge_reasoning_effort=config.reasoning_effort, judge_input_tokens=0, judge_output_tokens=0,
             judge_cost_usd=0.0, scored_at=now(),
             answer_sha=answer_fingerprint(answers[qid]),  # 어떤 답변을 채점했는지 남긴다
+            question_sha=question_fingerprint(q),        # 어떤 채점 기준(문항)으로 채점했는지 남긴다
         )
         fields.update(values)
         return Judgment(**fields)
@@ -214,8 +246,9 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
                 # 사람이 고쳐야 하므로 실행을 멈춘다
                 raise EvalInputError(f"overrides.jsonl의 {qid}: {error}") from None
             report.overridden += 1
-            if old is not None and old.overridden and old.verdict == verdict:
-                continue  # 같은 내용이 이미 있으면 다시 쓰지 않는다
+            if (old is not None and old.overridden and old.verdict == verdict
+                    and old.question_sha == question_fingerprint(q)):
+                continue  # 같은 내용·같은 기준이 이미 있으면 다시 쓰지 않는다(기준이 바뀌면 점수를 다시 계산해 쓴다)
             accuracy = accuracy_score(q, verdict)
             write(base(qid, status="scored", verdict=verdict, overridden=True, accuracy=accuracy,
                        success=is_success(q, verdict, accuracy)))
@@ -224,14 +257,15 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
         # 2) 생성 실패: 후보 모델의 실패이므로 채점 모델 없이 "실패"로 센다
         if answer.error is not None:
             report.generation_errors += 1
-            if old is not None and old.status == "generation_error":
-                continue
+            if (old is not None and old.status == "generation_error"
+                    and old.question_sha == question_fingerprint(q)):
+                continue  # 같은 기준으로 이미 적었으면 다시 쓰지 않는다
             accuracy = None if q.expected_behavior == "no_answer" else 0
             write(base(qid, status="generation_error", accuracy=accuracy, success=False))
             continue
 
-        # 3) 이미 채점한 문항은 건너뛴다(이어서 채점). 단, 답변이 바뀌었으면 다시 채점한다
-        if _already_scored(old, overrides, answer):
+        # 3) 이미 채점한 문항은 건너뛴다(이어서 채점). 단, 답변이나 문항(채점 기준)이 바뀌었으면 다시 채점한다
+        if _already_scored(old, overrides, q, answer):
             report.skipped += 1
             continue
 

@@ -14,6 +14,7 @@ from evaluation.generation.judge import (
     JudgeFatalError,
     JudgeResult,
     JudgeSetupError,
+    TRACING_VARIABLES,
     OpenAIJudge,
     check_tracing_off,
     load_api_key,
@@ -55,6 +56,33 @@ def test_tracing_on_is_refused():
         check_tracing_off({}, {"LANGCHAIN_TRACING_V2": "1"})
     # 환경 변수가 .env보다 우선한다 → 꺼져 있으므로 통과
     check_tracing_off({"LANGSMITH_TRACING": "false"}, {"LANGSMITH_TRACING": "true"})
+
+
+@pytest.mark.parametrize("name", [
+    "LANGSMITH_TRACING", "LANGSMITH_TRACING_V2", "LANGCHAIN_TRACING", "LANGCHAIN_TRACING_V2",
+])
+def test_every_tracing_variable_is_refused(name):
+    # langsmith는 네 이름 중 하나만 켜져 있어도 기록을 시작한다. 환경 변수와 .env 양쪽 모두 막아야 한다
+    with pytest.raises(JudgeSetupError, match=name):
+        check_tracing_off({name: "true"}, {})
+    with pytest.raises(JudgeSetupError, match=name):
+        check_tracing_off({}, {name: "true"})
+
+
+def test_tracing_variables_match_what_langsmith_reads():
+    # langsmith가 실제로 보는 이름: {LANGSMITH, LANGCHAIN} × {TRACING_V2, TRACING} (langsmith/utils.py의 tracing_is_enabled)
+    # langsmith를 올렸을 때 이름이 바뀌면 이 테스트가 알려 준다
+    from langsmith import utils
+
+    utils.get_env_var.cache_clear()  # get_env_var는 결과를 기억하므로 먼저 지운다
+    for name in TRACING_VARIABLES:
+        with pytest.MonkeyPatch.context() as mp:
+            for other in TRACING_VARIABLES:
+                mp.delenv(other, raising=False)
+            mp.setenv(name, "true")
+            utils.get_env_var.cache_clear()
+            assert utils.tracing_is_enabled(ctx={"enabled": None}) is True, name
+    utils.get_env_var.cache_clear()
 
 
 def test_tracing_check_ignores_case_and_empty_values():

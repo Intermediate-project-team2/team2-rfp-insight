@@ -63,10 +63,14 @@ def load_summaries(runs_dir: Path) -> list[dict]:
     return summaries
 
 
-def group_key(summary: dict) -> tuple[str, str, str, str, str]:
-    """비교해도 되는 실행끼리 묶는 열쇠. 이 다섯 가지가 같아야 점수를 비교할 수 있다."""
+def group_key(summary: dict) -> tuple[str, str | None, str, str, str, str]:
+    """비교해도 되는 실행끼리 묶는 열쇠. 이 여섯 가지가 같아야 점수를 비교할 수 있다.
+
+    question_set_sha: 질문셋 내용의 지문. 정답셋을 고치기 전과 후의 실행은 이름(V1)이 같아도 다른 묶음이 된다.
+    이 값이 생기기 전에 만든 summary.json에는 없으므로 get으로 읽는다(None끼리 한 묶음).
+    """
     judge = summary["judge"]
-    return (summary["question_set"], judge["model"], judge["reasoning_effort"],
+    return (summary["question_set"], summary.get("question_set_sha"), judge["model"], judge["reasoning_effort"],
             judge["prompt_version"], summary["context_mode"])
 
 
@@ -83,9 +87,11 @@ def _success_counts(summary: dict) -> dict[str, int]:
 def judge_group(summaries: list[dict], margin: int) -> list[CompareRow]:
     """같은 묶음의 실행들을 날짜 순서로 판정한다.
 
-    - 채점 못 한 문항이 있는 실행(v1_ready가 false) → "보류". 최고 기록에도 넣지 않는다.
+    - 채점 못 한 문항이나 답변 파일에 없는 문항이 있는 실행(v1_ready가 false) → "보류". 최고 기록에도 넣지 않는다.
     - 보류가 아닌 첫 실행 → "기준"
     - 그다음 실행 → 모든 유형에서 "성공 수 ≥ 앞선 실행들의 최고 기록 − margin"이면 "통과", 아니면 "실패"
+    - 최고 기록은 "기준"과 "통과"한 실행에서만 올린다. 실패한 실행의 점수가 다음 실험의 기준이 되면 안 되기 때문이다.
+      (실패한 실행의 점수는 표에 그대로 나오므로 참고는 할 수 있다)
     """
     rows = []
     best: dict[str, int] = {}  # 유형별 최고 기록
@@ -102,7 +108,7 @@ def judge_group(summaries: list[dict], margin: int) -> list[CompareRow]:
                 if success.get(category, 0) < best.get(category, 0) - margin:
                     failed.append(category)
             verdict = "실패" if failed else "통과"
-        if verdict != "보류":
+        if verdict in ("기준", "통과"):  # 실패·보류한 실행은 최고 기록을 올리지 않는다
             for category, count in success.items():
                 best[category] = max(best.get(category, 0), count)
         rows.append(CompareRow(
@@ -137,7 +143,8 @@ def format_report(summaries: list[dict], margin: int) -> str:
         "",
         "유형: " + ", ".join(f"{_short(c)} {CATEGORY_LABELS[c]}" for c in CATEGORY_ORDER),
         f"판정: 모든 유형에서 성공 수 ≥ 앞선 실행들의 최고 기록 − {margin} 이면 통과. "
-        "채점 못 한 문항이 있으면 보류.",
+        "최고 기록은 기준과 통과한 실행에서만 올립니다. "
+        "채점 못 한 문항이나 답변이 빠진 문항이 있으면 보류.",
         "",
     ]
     groups: dict[tuple, list[dict]] = {}
@@ -148,10 +155,12 @@ def format_report(summaries: list[dict], margin: int) -> str:
 
     # 묶음은 가장 먼저 돌린 실행의 날짜 순서로
     for key, members in sorted(groups.items(), key=lambda kv: min(s["created_at"] for s in kv[1])):
-        question_set, model, effort, prompt_version, context_mode = key
+        question_set, question_set_sha, model, effort, prompt_version, context_mode = key
         rows = judge_group(members, margin)
         categories = _ordered_categories(c for s in members for c in s["success_by_category"])
-        lines += [f"## {question_set} · 채점 모델 {model} (추론 {effort}) · 프롬프트 {prompt_version} · 자료 {context_mode}", ""]
+        # 같은 V1이라도 정답셋을 고쳤으면 다른 표가 되므로, 지문 앞 8자리로 구별해 보여 준다
+        sha_label = f" ({question_set_sha[:8]})" if question_set_sha else ""
+        lines += [f"## {question_set}{sha_label} · 채점 모델 {model} (추론 {effort}) · 프롬프트 {prompt_version} · 자료 {context_mode}", ""]
         header = ["실행", "날짜", "바꾼 것", *[_short(c) for c in categories],
                   *[name for _, name in METRIC_COLUMNS], "채점 비용", "판정"]
         lines += ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
