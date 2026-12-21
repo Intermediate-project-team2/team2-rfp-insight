@@ -11,8 +11,8 @@ from evaluation.baseline import search_chroma
 from evaluation.dataset import load_v1
 from evaluation.evaluate import evaluate, summarize_file
 from evaluation.experiment import digest, load_structure
-from src.embeddings.rfp_demo import DemoEmbeddings
-from src.retrieval.chroma import ChromaRetriever
+from src.embeddings.demo_embeddings import DemoEmbeddings
+from src.retrieval.chroma_retriever import ChromaRetriever
 from src.retrieval.contract import RetrievedChunk
 
 

@@ -5,11 +5,12 @@ import asyncio
 from pathlib import Path
 
 from src.config import ConfigurationError, load_settings
-from src.pipelines.rfp_index import prepare_index, read_structure
+from src.retrieval.chroma_retriever import ChromaRetriever
+from src.retrieval.context import format_context
+from src.retrieval.filters import filter_doc_ids
 from src.vectorstore import chroma
-from src.retrieval.chroma import ChromaRetriever
-from src.retrieval.rfp_search import filter_doc_ids, format_context
-from src.utils.rfp_documents import document_aliases, structure_documents
+from src.vectorstore.documents import document_aliases, structure_documents
+from src.vectorstore.index import prepare_index, read_structure
 
 
 def main():

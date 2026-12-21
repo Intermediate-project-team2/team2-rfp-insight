@@ -7,7 +7,7 @@ import chromadb
 import pytest
 from langchain_core.documents import Document
 
-from src.embeddings.rfp_demo import DemoEmbeddings
+from src.embeddings.demo_embeddings import DemoEmbeddings
 from src.vectorstore.chroma import IndexSpec, IndexUnavailable, index_documents, open_store
 
 SPEC = IndexSpec("test-rfp", "DemoEmbeddings", "a" * 64, 1, "demo")
@@ -62,7 +62,7 @@ def test_separate_process_reuses_index(tmp_path):
 import sys
 import chromadb
 from langchain_core.documents import Document
-from src.embeddings.rfp_demo import DemoEmbeddings
+from src.embeddings.demo_embeddings import DemoEmbeddings
 from src.vectorstore.chroma import IndexSpec, index_documents, open_store
 
 class QueryOnly(DemoEmbeddings):

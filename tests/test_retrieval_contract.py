@@ -6,14 +6,14 @@ import pytest
 from pydantic import ValidationError
 
 from src.retrieval.contract import RetrievedChunk
-from src.retrieval.sample import SampleRetriever
+from src.retrieval.sample_retriever import SampleRetriever
 
 
 def chroma_retriever():
     from langchain_core.documents import Document
 
-    from src.embeddings.rfp_demo import DemoEmbeddings
-    from src.retrieval.chroma import ChromaRetriever
+    from src.embeddings.demo_embeddings import DemoEmbeddings
+    from src.retrieval.chroma_retriever import ChromaRetriever
     from src.vectorstore.memory import build_store
 
     chunks = [

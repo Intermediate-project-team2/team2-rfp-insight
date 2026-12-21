@@ -11,7 +11,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field, NonNegativeInt, PositiveInt
 
 from src.retrieval.contract import RetrievedChunk
-from src.utils.rfp_documents import document_aliases, structure_body
+from src.vectorstore.documents import document_aliases, structure_body
 
 Span = tuple[str, PositiveInt, NonNegativeInt, PositiveInt]
 

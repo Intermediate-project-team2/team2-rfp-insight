@@ -71,7 +71,7 @@ def open_store(client, spec: IndexSpec, embeddings) -> Chroma:
         collection = client.get_collection(spec.name)
     except NotFoundError:
         raise IndexUnavailable(
-            f"색인 없음: {spec.name}. 같은 옵션으로 python -m src.pipelines.rfp_index 를 실행하세요."
+            f"색인 없음: {spec.name}. 같은 옵션으로 python -m src.pipelines.rag.build_index 를 실행하세요."
         ) from None
     _verify_ready(collection, spec)
     return _store(client, spec, embeddings)

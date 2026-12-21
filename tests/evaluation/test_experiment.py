@@ -41,12 +41,12 @@ def test_failure_review():
 @pytest.fixture
 def indexed(structure_path, tmp_path, monkeypatch):
     import chromadb
-    from src.pipelines import rfp_index
+    from src.pipelines.rag import build_index
 
-    monkeypatch.setattr(rfp_index.chroma, "create_client",
+    monkeypatch.setattr(build_index.chroma, "create_client",
                         lambda *_: chromadb.PersistentClient(path=str(tmp_path / "chroma")))
-    monkeypatch.setattr(sys, "argv", ["rfp_index"])
-    rfp_index.main()
+    monkeypatch.setattr(sys, "argv", ["build_index"])
+    build_index.main()
     return structure_path
 
 
@@ -105,7 +105,7 @@ def test_invalid_k_before_indexing(monkeypatch, invalid):
 
 def test_interactive_search_uses_structure_input(indexed, monkeypatch, capsys):
     structure_path = indexed
-    from src.pipelines.rfp_baseline import main as search
+    from src.pipelines.rag.search import main as search
 
     monkeypatch.chdir(structure_path.parent)
     monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--structure", str(structure_path),
@@ -118,7 +118,7 @@ def test_interactive_search_uses_structure_input(indexed, monkeypatch, capsys):
 @pytest.mark.parametrize(("options", "expected_k"), [([], 1), (["--k", "2"], 2)])
 def test_search_config_and_override(indexed, monkeypatch, capsys, options, expected_k):
     structure_path = indexed
-    from src.pipelines.rfp_baseline import main as search
+    from src.pipelines.rag.search import main as search
 
     config_path = structure_path.parents[2] / "search.toml"
     config_path.write_text(
@@ -135,9 +135,9 @@ def test_search_config_and_override(indexed, monkeypatch, capsys, options, expec
 
 
 def test_configured_model_in_search_and_evaluation(indexed, tmp_path, monkeypatch):
-    from src.embeddings import rfp_openai
-    from src.embeddings.rfp_demo import DemoEmbeddings
-    from src.pipelines.rfp_baseline import main as search
+    from src.embeddings import openai_embeddings
+    from src.embeddings.demo_embeddings import DemoEmbeddings
+    from src.pipelines.rag.search import main as search
 
     models = []
 
@@ -147,10 +147,10 @@ def test_configured_model_in_search_and_evaluation(indexed, tmp_path, monkeypatc
         return DemoEmbeddings()
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-only-key")
-    monkeypatch.setattr(rfp_openai, "OpenAIEmbeddings", fake_openai)
-    from src.pipelines import rfp_index
-    monkeypatch.setattr(sys, "argv", ["rfp_index", "--openai"])
-    rfp_index.main()
+    monkeypatch.setattr(openai_embeddings, "OpenAIEmbeddings", fake_openai)
+    from src.pipelines.rag import build_index
+    monkeypatch.setattr(sys, "argv", ["build_index", "--openai"])
+    build_index.main()
     monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--openai"])
     search()
     output = tmp_path / "results"
@@ -164,7 +164,7 @@ def test_configured_model_in_search_and_evaluation(indexed, tmp_path, monkeypatc
 
 @pytest.mark.parametrize("command", ["search", "experiment"])
 def test_openai_requires_key_before_indexing(command, structure_path, monkeypatch, capsys):
-    from src.pipelines.rfp_baseline import main as search
+    from src.pipelines.rag.search import main as search
 
     monkeypatch.setenv("OPENAI_API_KEY", "")
     monkeypatch.setattr(sys, "argv", [command, "--openai"])

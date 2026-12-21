@@ -86,17 +86,20 @@ team2-rfp-insight/
 │   ├── chunking/             # 텍스트 분할
 │   │   └── embedding_input.py # 청크 JSONL 로딩 및 임베딩 입력 변환
 │   ├── embeddings/           # 임베딩 모델 연동
-│   │   ├── rfp_demo.py      # 로컬 테스트용 문자 기반 임베딩
-│   │   └── rfp_openai.py    # OpenAI 임베딩 모델 생성
+│   │   ├── demo_embeddings.py   # 로컬 테스트용 문자 기반 임베딩
+│   │   └── openai_embeddings.py # OpenAI 임베딩 모델 생성
 │   ├── vectorstore/          # 벡터 데이터 저장 및 관리
-│   │   ├── chroma.py        # HTTP 연결, 색인 생성 및 재사용 검증
-│   │   └── memory.py        # 테스트 전용 메모리 Chroma
+│   │   ├── chroma.py         # HTTP 연결, 색인 생성 및 재사용 검증
+│   │   ├── documents.py      # 구조 청크 검증 및 LangChain Document 변환, 중복 공고 ID 묶기
+│   │   ├── index.py          # 청크 파일 읽기(해시 포함), 임베딩 선택과 Chroma 연결 준비
+│   │   └── memory.py         # 테스트 전용 메모리 Chroma
 │   ├── retrieval/            # 관련 문서 검색
 │   │   ├── contract.py       # 검색 함수의 입출력 형식
-│   │   ├── chroma.py        # Retriever 계약에 맞춘 비동기 Chroma 검색 및 결과 변환
-│   │   ├── rfp_search.py    # 기관명·사업명 필터와 출처 표시
-│   │   ├── sample.py         # 가상 공고를 사용하는 키워드 검색
-│   │   └── sample_chunks.jsonl # 샘플 검색용 가상 공고
+│   │   ├── chroma_retriever.py # Retriever 계약에 맞춘 비동기 Chroma 검색 및 결과 변환
+│   │   ├── sample_retriever.py # 가상 공고를 사용하는 키워드 검색
+│   │   ├── sample_chunks.jsonl # 샘플 검색용 가상 공고
+│   │   ├── filters.py        # 기관명·사업명으로 검색할 공고 범위 정하기
+│   │   └── context.py        # 검색 결과에 출처를 붙여 글로 만들기
 │   ├── llm/                  # LLM 연동 및 응답 생성
 │   │   └── client.py         # 설정에 따라 OpenAI API 또는 로컬 모델에 연결
 │   ├── agents/               # Agent 구현
@@ -109,11 +112,11 @@ team2-rfp-insight/
 │   │       ├── retrieve.py   # retrieve_with_query_and_doc_ids
 │   │       └── calculate.py  # calculate, days_between
 │   ├── pipelines/            # 각 모듈의 기능을 하나의 실행 흐름으로 연결
-│   │   ├── rfp_index.py     # 최초 색인 CLI와 공통 연결 설정
-│   │   └── rfp_baseline.py  # 청크 미리보기 및 기존 색인 검색 CLI
+│   │   └── rag/              # 색인과 검색 실행
+│   │       ├── build_index.py # 최초 색인 CLI
+│   │       └── search.py     # 청크 미리보기 및 기존 색인 검색 CLI
 │   └── utils/                # 공통 유틸리티
-│       ├── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
-│       └── rfp_documents.py # 구조 청크 검증 및 LangChain Document 변환
+│       └── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
 │   ├── baseline.toml         # 기본 설정 (검색, 임베딩, 컬렉션, LLM 및 공고 이름 유사도 설정)
@@ -522,7 +525,7 @@ flowchart TD
 | 배포 | Docker Compose로 `api`, `db`, `chroma` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, 데이터 폴더(`RFP_DATA_DIR`, 기본값 `data/`)는 `api`의 `/app/data`에 읽기 전용으로 연결 |
 | DB | SQLAlchemy `AsyncSession` |
 | DB 드라이버 | psycopg 3 하나로 통일. `AsyncPostgresSaver`에 필요하고 SQLAlchemy도 지원 |
-| 벡터 DB | `api`는 시작 시 Chroma HTTP 연결만 확인한다. `rfp_index`가 별도로 색인하고 `chroma-data` 볼륨에 저장한다. 9단계 Agent 통합 시 PostgreSQL에서 고른 `doc_ids`로 검색 범위를 지정 |
+| 벡터 DB | `api`는 시작 시 Chroma HTTP 연결만 확인한다. `pipelines/rag/build_index.py`가 별도로 색인하고 `chroma-data` 볼륨에 저장한다. 9단계 Agent 통합 시 PostgreSQL에서 고른 `doc_ids`로 검색 범위를 지정 |
 | 체크포인터 | `AsyncPostgresSaver`. 앱 테이블과 같은 데이터베이스에 저장하고, 서버를 켤 때 `setup()`으로 테이블을 준비. SQLAlchemy를 쓰지 않으므로 psycopg 연결 pool을 따로 둠 |
 | 테이블 구조 버전 | Alembic. 서버를 켤 때 `upgrade head`를 자동으로 실행. 앱 테이블만 관리하고 checkpoint 테이블은 `setup()`에 맡김. 규칙은 [development.md](development.md#db-구조-버전) |
 | ID | DB는 `BIGINT` identity, API는 `c_7`처럼 앞에 글자를 붙인 문자열. conversation은 LangGraph `thread_id`도 `c_7` |

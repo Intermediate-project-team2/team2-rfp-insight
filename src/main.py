@@ -19,7 +19,7 @@ from src.db.database import check_connection, create_checkpointer_pool, create_e
 from src.db.migrate import upgrade_to_head
 from src.exceptions import register_exception_handlers
 from src.llm.client import create_llm
-from src.retrieval.sample import SampleRetriever
+from src.retrieval.sample_retriever import SampleRetriever
 from src.services.chat_service import ChatService
 
 logger = logging.getLogger(__name__)

@@ -14,12 +14,12 @@ from importlib.metadata import version
 from pathlib import Path
 
 from src.config import ConfigurationError, load_settings
-from src.pipelines.rfp_index import prepare_index, read_structure
-from src.vectorstore import chroma
-from src.retrieval.chroma import ChromaRetriever
+from src.retrieval.chroma_retriever import ChromaRetriever
+from src.retrieval.context import format_context
 from src.retrieval.contract import RetrievedChunk
-from src.retrieval.rfp_search import format_context
-from src.utils.rfp_documents import structure_body, structure_documents
+from src.vectorstore import chroma
+from src.vectorstore.documents import structure_body, structure_documents
+from src.vectorstore.index import prepare_index, read_structure
 
 from .analysis import DOCUMENT_K, analyze
 from .baseline import search_chroma
@@ -112,9 +112,10 @@ async def _run():
             sources = [*sorted((ROOT / "evaluation").glob("*.py")),
                        *sorted((ROOT / "evaluation/metrics").glob("*.py")),
                        *[ROOT / "src" / f for f in ("chunking/embedding_input.py", "config.py",
-                          "vectorstore/chroma.py", "pipelines/rfp_index.py",
-                          "embeddings/rfp_demo.py", "embeddings/rfp_openai.py", "pipelines/rfp_baseline.py",
-                          "retrieval/chroma.py", "retrieval/rfp_search.py", "retrieval/contract.py", "utils/rfp_documents.py")]]
+                          "vectorstore/chroma.py", "vectorstore/index.py", "pipelines/rag/build_index.py",
+                          "embeddings/demo_embeddings.py", "embeddings/openai_embeddings.py",
+                          "pipelines/rag/search.py", "retrieval/chroma_retriever.py", "retrieval/filters.py",
+                          "retrieval/context.py", "retrieval/contract.py", "vectorstore/documents.py")]]
             config = dict(
                 run_id=output.name, started_utc=now.isoformat(), git_commit=git_version(),
                 source_sha256={str(p.relative_to(ROOT)): digest(p) for p in sources},

@@ -180,7 +180,7 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
    ```
 3. Postman collection의 `5. 에이전트 기본 답변` 폴더를 위에서부터 보냅니다. 기대 결과는 [BACKLOG.md 5단계](BACKLOG.md#5-에이전트-기본-답변)의 테스트케이스 표에 있습니다.
 
-- 본문 검색은 아직 `src/retrieval/sample_chunks.jsonl`의 가짜로 만든 가상 공고만 찾습니다. 실제 100건을 적재하더라도 `src/retrieval/sample.py`의 `SampleRetriever`를 쓰는 한, 본문 검색은 가짜 `sample_chunks.jsonl`에서만 찾습니다.
+- 본문 검색은 아직 `src/retrieval/sample_chunks.jsonl`의 가짜로 만든 가상 공고만 찾습니다. 실제 100건을 적재하더라도 `src/retrieval/sample_retriever.py`의 `SampleRetriever`를 쓰는 한, 본문 검색은 가짜 `sample_chunks.jsonl`에서만 찾습니다.
 - 답변이 실패하면 `docker compose logs api`에 오류 종류와 실패한 위치가 남습니다. 오류 문구는 남기지 않습니다.
 - 에이전트가 어떤 도구를 어떤 순서로 불렀는지는 [에이전트 흐름 추적](#에이전트-흐름-추적)으로 봅니다.
 

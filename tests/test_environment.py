@@ -92,7 +92,7 @@ def test_check_needs_no_network(tmp_path, monkeypatch, capsys):
 
 
 def test_embeddings_preserve_environment_and_settings(tmp_path, monkeypatch):
-    from src.embeddings.rfp_openai import create_embeddings
+    from src.embeddings.openai_embeddings import create_embeddings
 
     # 인자 없이 load_dotenv()를 호출하면 이 임시 파일을 읽도록 격리한다.
     monkeypatch.chdir(tmp_path)

@@ -69,7 +69,7 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
 | [metrics/document.py](../../evaluation/metrics/document.py) | 고유 문서 상위 K개에 정답 문서가 있는지 판정한다. |
 | [metrics/latency.py](../../evaluation/metrics/latency.py) | 검색 시간을 측정하고 평균, P50, P95를 집계한다. |
 
-서비스 검색과 문서 후보 검색을 순차적으로 실행하며, 각 검색에서 [ChromaRetriever.retrieve()](../../src/retrieval/chroma.py)를 호출한다. 검색 소요 시간은 세 단계로 나누어 측정한다.
+서비스 검색과 문서 후보 검색을 순차적으로 실행하며, 각 검색에서 [ChromaRetriever.retrieve()](../../src/retrieval/chroma_retriever.py)를 호출한다. 검색 소요 시간은 세 단계로 나누어 측정한다.
 
 - `filter` — 검색 조건에 따라 대상 문서 ID 목록을 결정한다.
 - `embedding_and_search` — 질문을 임베딩하고 벡터 검색을 수행한 뒤 결과를 `RetrievedChunk`로 변환한다.
