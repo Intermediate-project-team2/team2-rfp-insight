@@ -212,6 +212,23 @@ def test_cli_no_call_rebuilds_summary_without_key(run_dir):
     assert (run_dir / "summary.json").exists()
 
 
+def test_cli_resumes_after_last_line_cut_in_korean(run_dir, capsys):
+    # 동욱 님 재현(PR #17 3차 리뷰 3번): 마지막 줄이 한글 중간에서 끊기면 "UTF-8이 아닙니다"로 멈춰 이어서 채점할 수 없었다
+    main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()] * 2))
+    path = run_dir / "judgments.jsonl"
+    lines = path.read_bytes().splitlines(keepends=True)
+    last = json.loads(lines[-1])
+    last["verdict"]["reason"] = "금액이 다릅니다."
+    data = json.dumps(last, ensure_ascii=False).encode("utf-8")
+    path.write_bytes(b"".join(lines[:-1]) + data[:data.index("금".encode("utf-8")) + 1])
+    capsys.readouterr()
+    assert main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()])) == 0
+    captured = capsys.readouterr()
+    # 경고는 다른 "주의:" 안내처럼 화면(stdout)에 나온다
+    assert "마지막 줄(2번째)" in captured.out and "UTF-8" not in captured.out + captured.err
+    assert "채점 1 · 건너뜀 1" in captured.out
+
+
 def test_cli_missing_key(run_dir, capsys):
     assert main(["score", "--run", "exp-001", "--yes"], environ={}) == 1
     assert "OPENAI_API_KEY" in capsys.readouterr().err
@@ -242,12 +259,12 @@ def test_cli_score_rescores_changed_answers_and_says_so(run_dir, capsys):
     assert main(["score", "--run", "exp-001", "--yes"], judge_factory=factory) == 0
     out = capsys.readouterr().out
     assert len(factory.made[0].prompts) == 1
-    assert "답변이나 채점 기준(질문셋)이 바뀐 문항 1개" in out and "채점 1 · 건너뜀 1" in out
+    assert "overrides.jsonl이 바뀐 문항 1개" in out and "채점 1 · 건너뜀 1" in out
     # estimate도 같은 안내를 보여 준다(돈이 드는 문항 수가 왜 늘었는지 알 수 있게)
     lines[1]["answer"] = "이것도 새 답변입니다."
     path.write_text("".join(json.dumps(a, ensure_ascii=False) + "\n" for a in lines), encoding="utf-8")
     assert main(["estimate", "--run", "exp-001"]) == 0
-    assert "답변이나 채점 기준(질문셋)이 바뀐 문항 1개" in capsys.readouterr().out
+    assert "overrides.jsonl이 바뀐 문항 1개" in capsys.readouterr().out
 
 
 def test_cli_score_rescores_after_question_set_changes(run_dir, capsys):
@@ -262,13 +279,13 @@ def test_cli_score_rescores_after_question_set_changes(run_dir, capsys):
     assert main(["score", "--run", "exp-001", "--yes"], judge_factory=factory) == 0
     out = capsys.readouterr().out
     assert len(factory.made[0].prompts) == 1
-    assert "채점 기준(질문셋)이 바뀐 문항" in out and "채점 1 · 건너뜀 1" in out
+    assert "채점 기준(질문셋)·overrides.jsonl이 바뀐 문항" in out and "채점 1 · 건너뜀 1" in out
     summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
     assert summary["metrics"]["accuracy_pct"] != 100.0
 
 
 def test_cli_no_call_warns_about_changed_answers(run_dir, capsys):
-    # --no-call은 채점 모델을 부르지 않으므로, 답변이 바뀌었으면 옛 점수가 섞인다는 경고를 보여 준다
+    # --no-call은 채점 모델을 부르지 않으므로, 답변이 바뀌었으면 경고하고 그 문항의 옛 점수는 요약에 쓰지 않는다
     main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()] * 2))
     path = run_dir / "answers.jsonl"
     lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
@@ -276,7 +293,25 @@ def test_cli_no_call_warns_about_changed_answers(run_dir, capsys):
     path.write_text("".join(json.dumps(a, ensure_ascii=False) + "\n" for a in lines), encoding="utf-8")
     capsys.readouterr()
     assert main(["score", "--run", "exp-001", "--no-call"], environ={}) == 0
-    assert "답변이나 채점 기준(질문셋)이 바뀐 문항 1개" in capsys.readouterr().err
+    assert "overrides.jsonl이 바뀐 문항 1개" in capsys.readouterr().err
+    summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+    assert summary["counts"]["not_scored_yet"] == 1 and summary["v1_ready"] is False
+
+
+def test_cli_no_call_does_not_use_removed_override(run_dir, capsys):
+    # 동욱 님 재현(PR #17 3차 리뷰 1번): overrides.jsonl에서 줄을 지우고 --no-call로 요약하면
+    # 지운 사람 판정이 경고 없이 요약에 들어갔다. 이제 경고하고, 그 문항은 "아직 채점 안 함"으로 센다
+    override = {"qid": "V1-F-01", "refused": False, "must_not_hit": False, "matched_key_facts": [1],
+                "faithful": True, "context_kept": None}
+    (run_dir / "overrides.jsonl").write_text(json.dumps(override) + "\n", encoding="utf-8")
+    main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()]))
+    (run_dir / "overrides.jsonl").write_text("", encoding="utf-8")
+    capsys.readouterr()
+    assert main(["score", "--run", "exp-001", "--no-call"], environ={}) == 0
+    assert "바뀐 문항 1개" in capsys.readouterr().err
+    summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+    assert summary["counts"]["overridden"] == 0 and summary["counts"]["not_scored_yet"] == 1
+    assert summary["v1_ready"] is False
 
 
 @pytest.mark.parametrize("argv", [
@@ -331,6 +366,21 @@ def test_cli_prints_load_warnings(run_dir, capsys):
     assert summary["counts"]["missing_answer"] == 1 and summary["v1_ready"] is False
     assert main(["compare"]) == 0
     assert "보류" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("command", [["score", "--run", "exp-001", "--yes"], ["estimate", "--run", "exp-001"]])
+def test_cli_bad_override_stops_before_any_call(run_dir, capsys, command):
+    # 동욱 님 재현(PR #17 3차 리뷰 2번): 두 번째 문항의 override 번호가 범위를 벗어나면,
+    # 첫 번째 문항을 채점 모델에 보내 돈을 쓴 뒤에야 멈췄다. 이제 예상 비용을 보여 주기 전에 멈춘다
+    override = {"qid": "V1-S-01", "refused": False, "must_not_hit": False, "matched_key_facts": [5],
+                "faithful": True, "context_kept": None}
+    (run_dir / "overrides.jsonl").write_text(json.dumps(override) + "\n", encoding="utf-8")
+    factory = fake_factory([ok_result()])
+    assert main(command, judge_factory=factory) == 1
+    captured = capsys.readouterr()
+    assert factory.made == [] and "최대 예상 비용" not in captured.out
+    assert "overrides.jsonl의 V1-S-01" in captured.err and "Traceback" not in captured.err
+    assert not (run_dir / "judgments.jsonl").exists()
 
 
 def test_cli_bad_input_file_is_one_line(run_dir, capsys):

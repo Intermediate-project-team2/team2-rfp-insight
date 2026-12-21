@@ -5,7 +5,7 @@ import json
 import pytest
 
 from evaluation.generation.files import load_questions
-from evaluation.generation.runner import question_fingerprint
+from evaluation.generation.runner import answer_fingerprint, question_fingerprint
 from evaluation.generation.schema import Context, Judgment, RunInfo
 from evaluation.generation.scoring import accuracy_score, is_success
 from evaluation.generation.summary import summarize, write_failures, write_summary
@@ -20,8 +20,11 @@ CONFIG = make_config()
 NO_ANSWER = dict(expected_behavior="no_answer", answerable="no", category="not_in_document")
 
 
-def judged(question, verdict=None, status="scored", cost=0.001, overridden=False):
-    """문항과 채점 모델 응답으로 Judgment를 만든다. 점수와 성공은 scoring.py로 계산한다."""
+def judged(question, verdict=None, status="scored", cost=0.001, overridden=False, answer=None):
+    """문항과 채점 모델 응답으로 Judgment를 만든다. 점수와 성공은 scoring.py로 계산한다.
+
+    answer: 이 판정이 채점한 답변. 주지 않으면 answers_for가 만드는 기본 답변이다(그래야 요약에 쓰인다).
+    """
     if status == "scored":
         verdict = verdict or make_verdict(faithful=None if question.expected_behavior == "no_answer" else True,
                                           context_kept=True if question.history else None,
@@ -38,7 +41,8 @@ def judged(question, verdict=None, status="scored", cost=0.001, overridden=False
                     unscored_reason="채점 모델 응답 형식 오류" if status == "unscored" else None,
                     judge_model="gpt-6.1-terra", judge_prompt_version="judge-v1", judge_reasoning_effort="low",
                     judge_input_tokens=100, judge_output_tokens=20, judge_cost_usd=cost,
-                    scored_at="2026-12-18T10:00:00", question_sha=question_fingerprint(question))
+                    scored_at="2026-12-18T10:00:00", question_sha=question_fingerprint(question),
+                    answer_sha=answer_fingerprint(answer or make_answer(qid=question.qid)))
 
 
 def by_qid(items):
@@ -199,6 +203,49 @@ def test_failures_md_does_not_use_judgment_for_changed_question(tmp_path):
     assert "옛 기준 이유" not in text and "빠진 key_facts" not in text
 
 
+# --- 지금 입력(답변·overrides)과 맞지 않는 판정 (PR #17 3차 리뷰 1번) ---
+# --no-call이나 비용 상한으로 다시 채점하지 못한 문항은 옛 판정이 남는다. 요약은 그 판정을 쓰지 않고
+# "아직 채점 안 함"으로 세어 V1 판정을 보류한다(오류 없이 틀린 숫자가 나오지 않게).
+
+def test_judgment_from_removed_override_is_not_used():
+    a = make_question(qid="T-F-01")
+    qs = {"T-F-01": a}
+    s = summarize(RUN_INFO, qs, answers_for(qs), by_qid([judged(a, overridden=True)]), CONFIG, overrides={})
+    assert s["counts"]["overridden"] == 0 and s["counts"]["not_scored_yet"] == 1 and s["v1_ready"] is False
+
+
+def test_generation_error_after_answer_regenerated_is_not_used():
+    a = make_question(qid="T-F-01")
+    qs = {"T-F-01": a}
+    s = summarize(RUN_INFO, qs, answers_for(qs), by_qid([judged(a, status="generation_error")]), CONFIG)
+    assert s["counts"]["generation_error"] == 0 and s["counts"]["not_scored_yet"] == 1
+    assert s["v1_ready"] is False
+
+
+def test_judgment_for_changed_answer_is_not_used():
+    a = make_question(qid="T-F-01")
+    qs = {"T-F-01": a}
+    s = summarize(RUN_INFO, qs, answers_for(qs, answer="새로 만든 답변"), by_qid([judged(a)]), CONFIG)
+    assert s["counts"]["scored"] == 0 and s["counts"]["not_scored_yet"] == 1 and s["v1_ready"] is False
+
+
+def test_override_not_yet_written_is_not_mixed_with_model_judgment():
+    # overrides.jsonl에 새로 넣었지만 아직 judgments.jsonl에 반영되지 않은 문항은 채점 모델 판정을 쓰지 않는다
+    a = make_question(qid="T-F-01")
+    qs = {"T-F-01": a}
+    s = summarize(RUN_INFO, qs, answers_for(qs), by_qid([judged(a)]), CONFIG, overrides={"T-F-01": make_verdict()})
+    assert s["counts"]["not_scored_yet"] == 1
+
+
+def test_failures_md_does_not_use_judgment_from_removed_override(tmp_path):
+    a = make_question(qid="T-F-01")
+    stale = judged(a, verdict=make_verdict(matched_key_facts=[], reason="지운 사람 판정"), overridden=True)
+    path = tmp_path / "failures.md"
+    write_failures(path, {"T-F-01": a}, answers_for({"T-F-01": a}), by_qid([stale]), overrides={})
+    text = path.read_text(encoding="utf-8")
+    assert "아직 채점 안 함" in text and "지운 사람 판정" not in text
+
+
 def test_question_set_fingerprint_does_not_depend_on_order():
     # 질문셋 파일에서 문항 순서만 바꾼 것은 같은 질문셋이다
     a = make_question(qid="T-F-01")
@@ -232,7 +279,8 @@ def test_missing_judgment_is_not_scored_yet():
 def test_counts_overridden():
     a = make_question(qid="T-F-01")
     qs = {"T-F-01": a}
-    s = summarize(RUN_INFO, qs, answers_for(qs), by_qid([judged(a, overridden=True)]), CONFIG)
+    s = summarize(RUN_INFO, qs, answers_for(qs), by_qid([judged(a, overridden=True)]), CONFIG,
+                  overrides={"T-F-01": make_verdict()})
     assert s["counts"]["overridden"] == 1 and s["counts"]["scored"] == 1
 
 
@@ -330,7 +378,7 @@ def failure_fixture():
                "T-F-03": make_answer(qid="T-F-03", answer=None, error="timeout")}
     js = by_qid([judged(ok),
                  judged(bad, make_verdict(reason="금액이 다릅니다.", matched_key_facts=[2], faithful=False,
-                                          unsupported_claims=["1억 원"])),
+                                          unsupported_claims=["1억 원"]), answer=answers["T-F-02"]),
                  judged(err, status="generation_error"),
                  judged(uns, status="unscored")])
     return qs, answers, js

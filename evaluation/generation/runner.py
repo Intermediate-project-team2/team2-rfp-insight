@@ -121,6 +121,22 @@ def _already_scored(existing: Judgment | None, overrides: dict[str, Verdict], qu
     return _same_inputs(existing, question, answer)
 
 
+def check_overrides(questions: dict[str, Question], overrides: dict[str, Verdict]) -> dict[str, Verdict]:
+    """사람이 고친 값(overrides.jsonl)을 모두 검사하고, 정리한 값을 돌려준다.
+
+    채점 모델을 부르기 전(예상 비용을 보여 주기 전)에 부른다. 채점 도중에 검사하면 앞 문항들을 채점 모델에 보내
+    돈을 쓴 뒤에야 멈추고, summary.json도 갱신되지 않는다. 잘못된 입력은 돈을 쓰기 전에 멈춘다.
+    """
+    checked = {}
+    for qid, verdict in overrides.items():
+        try:
+            checked[qid] = validate_verdict(questions[qid], verdict)
+        except InvalidVerdict as error:
+            # 사람이 고쳐야 하므로 실행을 멈춘다
+            raise EvalInputError(f"overrides.jsonl의 {qid}: {error}") from None
+    return checked
+
+
 def calls_needed(qids: list[str], questions: dict[str, Question], answers: dict[str, Answer],
                  existing: dict[str, Judgment], overrides: dict[str, Verdict]) -> list[str]:
     """실제로 채점 모델을 불러야 하는 문항. 사람이 고친 문항, 생성 실패 문항, 이미 채점한 문항은 뺀다.
@@ -135,18 +151,45 @@ def calls_needed(qids: list[str], questions: dict[str, Question], answers: dict[
     ]
 
 
+def is_current(judgment: Judgment, question: Question, answer: Answer, overrides: dict[str, Verdict]) -> bool:
+    """이 판정이 지금 입력(문항, 답변, overrides.jsonl)과 맞는지. 요약과 "바뀐 문항" 경고가 같은 기준을 쓴다.
+
+    --no-call이나 비용 상한으로 다시 채점하지 못하면 옛 판정이 judgments.jsonl에 남는다.
+    맞지 않는 판정을 요약에 쓰면 오류 없이 틀린 숫자(v1_ready, compare)가 나오므로 빼야 한다.
+    - 문항(채점 기준)이 바뀌었으면 어떤 판정이든 옛 기준의 점수다.
+    - 사람이 고친 판정: overrides.jsonl에 그 줄이 남아 있을 때만 맞다(지웠으면 채점 모델이 다시 채점해야 함).
+    - overrides.jsonl에 줄이 있는데 아직 사람 값이 반영되지 않은 판정은 맞지 않다.
+    - 생성 실패 판정: 지금 답변도 생성 실패일 때만 맞다(답변을 다시 만들었으면 채점해야 함).
+    - 채점 모델의 판정: 그때 채점한 답변과 지금 답변의 지문이 같을 때만 맞다.
+    - 채점 못 함(unscored)은 점수에 쓰지 않으므로 그대로 둔다.
+    """
+    if judgment.question_sha != question_fingerprint(question):
+        return False
+    if judgment.overridden:
+        return judgment.qid in overrides
+    if judgment.qid in overrides:
+        return False
+    if judgment.status == "generation_error":
+        return answer.error is not None
+    if judgment.status == "scored":
+        return answer.error is None and judgment.answer_sha == answer_fingerprint(answer)
+    return True
+
+
 def changed_since_scoring(qids: list[str], questions: dict[str, Question], answers: dict[str, Answer],
                           existing: dict[str, Judgment], overrides: dict[str, Verdict]) -> list[str]:
-    """채점 모델이 채점한 적은 있지만, 그 뒤로 답변이나 문항(채점 기준)이 바뀌어 다시 채점해야 하는 문항.
+    """판정은 있지만 그 뒤로 답변·문항(채점 기준)·overrides.jsonl이 바뀌어 다시 채점해야 하는 문항.
 
-    화면에 "바뀐 문항 N개"라고 알려 주는 데 쓴다(왜 돈이 드는 문항이 늘었는지 알 수 있게).
+    화면에 "바뀐 문항 N개"라고 알려 주는 데 쓴다(왜 돈이 드는 문항이 늘었는지, --no-call이면 왜 요약이 보류되는지).
+    지금 사람 값을 쓰는 문항과 생성 실패 답변은 채점 모델을 부르지 않으므로 넣지 않는다.
+    채점 못 한 문항(unscored)도 "바뀐" 것이 아니라 아직 채점하지 못한 것이므로 넣지 않는다.
     """
     changed = []
     for qid in qids:
         old = existing.get(qid)
         if (qid not in overrides and answers[qid].error is None and old is not None
-                and old.status == "scored" and not old.overridden
-                and not _same_inputs(old, questions[qid], answers[qid])):
+                and old.status != "unscored"
+                and not is_current(old, questions[qid], answers[qid], overrides)):
             changed.append(qid)
     return changed
 
@@ -238,13 +281,11 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
     for qid in qids:
         q, answer, old = questions[qid], answers[qid], existing.get(qid)
 
-        # 1) 사람이 고친 문항: 채점 모델 대신 사람 값을 쓴다
+        # 1) 사람이 고친 문항: 채점 모델 대신 사람 값을 쓴다.
+        #    명령(__main__)은 시작할 때 check_overrides로 이미 검사했다. 여기서 다시 검사하는 것은
+        #    score_run을 바로 부르는 경우(테스트 등)에도 잘못된 값이 저장되지 않게 하려는 것이다
         if qid in overrides:
-            try:
-                verdict = validate_verdict(q, overrides[qid])
-            except InvalidVerdict as error:
-                # 사람이 고쳐야 하므로 실행을 멈춘다
-                raise EvalInputError(f"overrides.jsonl의 {qid}: {error}") from None
+            verdict = check_overrides({qid: q}, {qid: overrides[qid]})[qid]
             report.overridden += 1
             if (old is not None and old.overridden and old.verdict == verdict
                     and old.question_sha == question_fingerprint(q)):

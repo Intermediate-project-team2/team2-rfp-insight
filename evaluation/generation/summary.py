@@ -11,8 +11,8 @@ from pathlib import Path
 
 from .cost import call_cost_usd
 from .prompts import JUDGE_PROMPT_VERSION
-from .runner import question_fingerprint
-from .schema import CATEGORY_ORDER, Answer, Judgment, Question, RunInfo
+from .runner import is_current, question_fingerprint
+from .schema import CATEGORY_ORDER, Answer, Judgment, Question, RunInfo, Verdict
 from .settings import JudgeConfig, Price
 
 # failures.md에 보여 줄 상태 이름
@@ -39,26 +39,31 @@ def _mean(values: list[float]) -> float | None:
     return round(statistics.mean(values), 1) if values else None
 
 
-def current_judgments(questions: dict[str, Question], judgments: dict[str, Judgment]) -> dict[str, Judgment]:
-    """지금 질문셋과 같은 기준(문항 지문)으로 매긴 판정만 남긴다.
+def current_judgments(questions: dict[str, Question], answers: dict[str, Answer], judgments: dict[str, Judgment],
+                      overrides: dict[str, Verdict] | None = None) -> dict[str, Judgment]:
+    """지금 입력(문항, 답변, overrides.jsonl)과 맞는 판정만 남긴다. 기준은 runner.is_current.
 
-    정답셋을 고친 뒤 다시 채점하지 않은 문항(--no-call, 비용 상한 등)의 판정은 옛 기준의 점수이고,
-    matched_key_facts 번호도 새 key_facts의 다른 항목을 가리킬 수 있다. 그래서 summary.json과 failures.md
-    모두 그 문항을 "아직 채점 안 함"으로 다룬다. 지문이 없는 옛 판정(None)도 같은 기준인지 알 수 없어 뺀다.
+    다시 채점하지 않은 문항(--no-call, 비용 상한 등)에는 옛 판정이 남는다. 예: 정답셋을 고친 문항,
+    답변을 다시 만든 문항, overrides.jsonl에서 줄을 지운 문항. 이 판정을 쓰면 오류 없이 틀린 숫자가 나오므로
+    summary.json과 failures.md 모두 그 문항을 "아직 채점 안 함"으로 다루고 V1 판정을 보류한다.
+    overrides: overrides.jsonl의 내용. 주지 않으면 "고친 문항 없음"으로 본다.
     """
+    overrides = overrides or {}
     return {qid: j for qid, j in judgments.items()
-            if qid in questions and j.question_sha == question_fingerprint(questions[qid])}
+            if qid in questions and qid in answers and is_current(j, questions[qid], answers[qid], overrides)}
 
 
 def summarize(run_info: RunInfo, questions: dict[str, Question], answers: dict[str, Answer],
-              judgments: dict[str, Judgment], config: JudgeConfig, judge_cost_usd: float | None = None) -> dict:
+              judgments: dict[str, Judgment], config: JudgeConfig, judge_cost_usd: float | None = None,
+              overrides: dict[str, Verdict] | None = None) -> dict:
     """채점 결과를 숫자로 정리한다(설계 5-6). compare가 읽으므로 키 이름을 바꾸지 않는다.
 
     judge_cost_usd: 이 실행 폴더에서 채점에 쓴 돈 전부(files.spent_judge_cost). 주지 않으면 판정들의 비용만 더한다.
     판정들에는 문항마다 마지막 시도만 남아 있어서, 다시 채점한 비용이 빠질 수 있다.
+    overrides: overrides.jsonl의 내용. 지운 줄의 사람 판정을 쓰지 않으려고 받는다.
     """
-    # 지금 질문셋과 다른 기준(문항)으로 매긴 결과는 쓰지 않는다. 아래에서 "아직 채점 안 함"으로 세어 V1 판정을 보류하게 된다
-    judgments = current_judgments(questions, judgments)
+    # 지금 입력과 맞지 않는 옛 판정은 쓰지 않는다. 아래에서 "아직 채점 안 함"으로 세어 V1 판정을 보류하게 된다
+    judgments = current_judgments(questions, answers, judgments, overrides)
 
     # 판정에 쓰는 문항 = 채점됨(scored) + 생성 실패(generation_error).
     # 채점 못 함(unscored)과 아직 채점 안 한 문항은 분모에서 뺀다.
@@ -172,9 +177,9 @@ def _quote(text: str) -> str:
 
 
 def write_failures(path: Path, questions: dict[str, Question], answers: dict[str, Answer],
-                   judgments: dict[str, Judgment]) -> None:
+                   judgments: dict[str, Judgment], overrides: dict[str, Verdict] | None = None) -> None:
     """성공하지 못한 문항을 질문셋 순서로 적는다. 사람이 실패 원인을 읽는 용도이고, RFP 내용이 들어 있다."""
-    judgments = current_judgments(questions, judgments)  # 옛 기준의 판정은 요약과 똑같이 "아직 채점 안 함"
+    judgments = current_judgments(questions, answers, judgments, overrides)  # 옛 판정은 요약과 똑같이 "아직 채점 안 함"
     lines = [
         "# 실패한 답변 모음",
         "",

@@ -14,6 +14,7 @@ from evaluation.generation.runner import (
     calls_needed,
     changed_since_scoring,
     check_existing,
+    check_overrides,
     estimate_run,
     question_fingerprint,
     score_run,
@@ -176,6 +177,28 @@ def test_calls_needed_and_changed_include_changed_answer(tmp_path):
     assert changed_since_scoring(list(QS), QS, new_answers, existing, {}) == ["T-F-02"]
     # 처음 채점하는 문항은 "바뀐 문항"이 아니다
     assert changed_since_scoring(list(QS), QS, ANSWERS, {}, {}) == []
+
+
+def test_changed_includes_removed_override(tmp_path):
+    # overrides.jsonl에서 줄을 지운 문항: 남아 있는 사람 판정은 더 이상 지금 입력과 맞지 않는다 (PR #17 3차 리뷰 1번)
+    run(tmp_path, judge=FakeJudge([]), overrides={"T-F-01": make_verdict()}, qids=["T-F-01"])
+    assert changed_since_scoring(list(QS), QS, ANSWERS, judgments(tmp_path), {}) == ["T-F-01"]
+
+
+def test_changed_includes_regenerated_answer(tmp_path):
+    # 생성 실패였다가 답변을 다시 만든 문항: 남아 있는 "생성 실패" 판정은 지금 답변과 맞지 않는다 (PR #17 3차 리뷰 1번)
+    failed = {**ANSWERS, "T-F-01": make_answer(answer=None, contexts=(), error="timeout")}
+    run(tmp_path, judge=FakeJudge([]), qids=["T-F-01"], answers=failed)
+    assert changed_since_scoring(list(QS), QS, ANSWERS, judgments(tmp_path), {}) == ["T-F-01"]
+
+
+def test_changed_excludes_current_override_and_unscored(tmp_path):
+    # 사람 값이 그대로 있는 문항과 아직 채점하지 못한 문항은 "바뀐 문항"이 아니다
+    overrides = {"T-F-01": make_verdict()}
+    run(tmp_path, judge=FakeJudge([]), overrides=overrides, qids=["T-F-01"])
+    run(tmp_path, judge=FakeJudge([JudgeCallError("서버 오류"), JudgeCallError("서버 오류")]), qids=["T-F-02"])
+    assert judgments(tmp_path)["T-F-02"].status == "unscored"
+    assert changed_since_scoring(list(QS), QS, ANSWERS, judgments(tmp_path), overrides) == []
 
 
 # --- 정답셋(문항)이 바뀌면 다시 채점 (PR #17 2차 리뷰 2번) ---
@@ -388,6 +411,18 @@ def test_same_override_not_written_twice(tmp_path):
 def test_invalid_override_stops_with_input_error(tmp_path):
     with pytest.raises(EvalInputError, match="overrides.jsonl의 T-F-01"):
         run(tmp_path, judge=FakeJudge([]), overrides={"T-F-01": make_verdict(matched_key_facts=[5])}, qids=["T-F-01"])
+
+
+def test_check_overrides_rejects_bad_value_before_any_call():
+    # 채점을 시작하기 전에 모든 사람 값을 검사한다 (PR #17 3차 리뷰 2번)
+    with pytest.raises(EvalInputError, match="overrides.jsonl의 T-F-02"):
+        check_overrides(QS, {"T-F-01": make_verdict(), "T-F-02": make_verdict(matched_key_facts=[5])})
+
+
+def test_check_overrides_returns_cleaned_values():
+    # 검사를 통과한 값은 validate_verdict가 정리한 값으로 돌려준다(번호 중복 제거 등)
+    checked = check_overrides(QS, {"T-F-01": make_verdict(matched_key_facts=[1, 1])})
+    assert checked["T-F-01"].matched_key_facts == [1]
 
 
 def test_removed_override_is_judged_again(tmp_path):

@@ -42,6 +42,7 @@ from .runner import (
     calls_needed,
     changed_since_scoring,
     check_existing,
+    check_overrides,
     estimate_run,
     score_run,
     select_qids,
@@ -132,7 +133,8 @@ def _load_run(run_id: str) -> LoadedRun:
     run_info = load_run_info(paths.run_info)
     questions = load_questions(question_set_path(data_dir, run_info.question_set))
     answers, answer_warnings = load_answers(paths.answers, questions)
-    overrides = load_overrides(paths.overrides, questions)
+    # 사람이 고친 값은 여기서 모두 검사한다. 예상 비용을 보여 주거나 채점 모델을 부르기 전에 멈추려는 것이다
+    overrides = check_overrides(questions, load_overrides(paths.overrides, questions))
     config = load_judge_config(CONFIG_PATH)
     existing, judgment_warnings = load_judgments(paths.judgments)
     for warning in [*answer_warnings, *judgment_warnings]:
@@ -147,9 +149,10 @@ def _estimate_line(run: LoadedRun, qids: list[str]) -> str:
 
 
 def _changed_line(changed: list[str]) -> str:
-    """답변이나 채점 기준이 바뀌어 다시 채점하는 문항 안내. 예상 비용이 왜 늘었는지 알 수 있게 보여 준다."""
-    return (f"답변이나 채점 기준(질문셋)이 바뀐 문항 {len(changed)}개는 다시 채점합니다"
-            f"(이전 채점 때와 답변·근거·문항이 다르거나, 확인할 수 없는 옛 결과): " + ", ".join(changed))
+    """답변·채점 기준·overrides.jsonl이 바뀌어 다시 채점하는 문항 안내. 예상 비용이 왜 늘었는지 알 수 있게 보여 준다."""
+    return (f"답변·채점 기준(질문셋)·overrides.jsonl이 바뀐 문항 {len(changed)}개는 다시 채점합니다"
+            f"(이전 채점 때와 답변·근거·문항이 다르거나, 사람이 고친 줄을 지웠거나, 확인할 수 없는 옛 결과): "
+            + ", ".join(changed))
 
 
 def _cmd_estimate(args: argparse.Namespace) -> int:
@@ -193,9 +196,9 @@ def _cmd_score(args: argparse.Namespace, judge_factory: JudgeFactory | None,
     changed = changed_since_scoring(qids, run.questions, run.answers, run.existing, run.overrides)
     if changed and args.no_call:
         # --no-call은 채점 모델을 부르지 않으므로 바뀐 문항도 다시 채점하지 않는다. 그 사실을 알린다.
-        # (답변만 바뀐 문항은 이전 점수가 요약에 그대로 들어가고, 채점 기준이 바뀐 문항은 요약에서 "아직 채점 안 함"이 된다)
-        print(f"경고: 답변이나 채점 기준(질문셋)이 바뀐 문항 {len(changed)}개가 있지만 --no-call이라 다시 채점하지 않습니다. "
-              f"답변만 바뀐 문항은 이전 점수를 쓰고, 채점 기준이 바뀐 문항은 '아직 채점 안 함'으로 셉니다. "
+        # 바뀐 문항의 옛 판정은 요약에 쓰지 않고 "아직 채점 안 함"으로 센다(V1 판정 보류)
+        print(f"경고: 답변·채점 기준(질문셋)·overrides.jsonl이 바뀐 문항 {len(changed)}개가 있지만 --no-call이라 "
+              f"다시 채점하지 않습니다. 이 문항들은 요약에서 '아직 채점 안 함'으로 세고 V1 판정은 보류됩니다. "
               f"정확한 요약이 필요하면 --no-call 없이 다시 실행하세요.", file=sys.stderr)
     judge = None
     if needed:
@@ -227,9 +230,9 @@ def _cmd_score(args: argparse.Namespace, judge_factory: JudgeFactory | None,
     judgments, _ = load_judgments(paths.judgments)
     # 채점 비용은 다시 채점한 줄과 백업 파일까지 모두 더한다(실제로 나간 돈)
     summary = summarize(run.run_info, run.questions, run.answers, judgments, config,
-                        judge_cost_usd=spent_judge_cost(paths))
+                        judge_cost_usd=spent_judge_cost(paths), overrides=run.overrides)
     write_summary(paths.summary, summary)
-    write_failures(paths.failures, run.questions, run.answers, judgments)
+    write_failures(paths.failures, run.questions, run.answers, judgments, run.overrides)
 
     # 5. 결과 보여 주기
     print(f"채점 {report.scored} · 건너뜀 {report.skipped} · 채점 못 함 {report.unscored} · "

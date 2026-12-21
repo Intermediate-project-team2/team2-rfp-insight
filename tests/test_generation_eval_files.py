@@ -406,3 +406,60 @@ def test_load_run_info_requires_text_fields(tmp_path, field):
     path.write_text(json.dumps({**RUN_INFO, field: ["V1"]}), encoding="utf-8")
     with pytest.raises(EvalInputError, match=f"{field}는 글자"):
         load_run_info(path)
+
+
+# --- 끊긴 마지막 줄이 한글 중간에서 잘린 경우 (PR #17 3차 리뷰 3번) ---
+# 판정 줄에는 채점 모델의 이유(reason)가 한글로 들어 있다. 쓰다가 멈추면 한글 한 글자(3바이트)의 중간에서 끊길 수 있고,
+# 그러면 그 줄은 UTF-8로 읽히지 않는다. 파일 전체를 한 번에 읽으면 멀쩡한 줄까지 모두 읽지 못한다.
+
+def cut_in_korean(record):
+    """판정 한 줄을 한글 글자의 중간에서 자른 바이트. 줄바꿈 없이 끝난다(쓰다가 멈춘 모양)."""
+    data = json.dumps(record, ensure_ascii=False).encode("utf-8")
+    cut = data.index("금".encode("utf-8")) + 1  # "금" 3바이트 중 1바이트만 남긴다
+    return data[:cut]
+
+
+def test_load_judgments_ignores_last_line_cut_in_korean(tmp_path):
+    path = tmp_path / "judgments.jsonl"
+    good = json.dumps(judgment_dict(), ensure_ascii=False).encode("utf-8") + b"\n"
+    path.write_bytes(good + cut_in_korean(judgment_dict("T-F-02", verdict=make_verdict(reason="금액이 다릅니다.").model_dump())))
+    judgments, warnings = load_judgments(path)
+    assert list(judgments) == ["T-F-01"]
+    assert warnings and "마지막 줄(2번째)" in warnings[0]
+
+
+def test_resume_after_last_line_cut_in_korean(tmp_path):
+    # 이어서 채점하면 끊긴 줄은 지워지고 새 결과가 붙는다
+    path = tmp_path / "judgments.jsonl"
+    good = json.dumps(judgment_dict(), ensure_ascii=False).encode("utf-8") + b"\n"
+    path.write_bytes(good + cut_in_korean(judgment_dict("T-F-02", verdict=make_verdict(reason="금액이 다릅니다.").model_dump())))
+    append_jsonl(path, judgment_dict("T-F-02"))
+    judgments, warnings = load_judgments(path)
+    assert list(judgments) == ["T-F-01", "T-F-02"] and warnings == []
+
+
+def test_load_judgments_non_utf8_middle_line_is_error(tmp_path):
+    # 중간 줄이 UTF-8이 아니면 파일이 망가진 것이므로 멈추고, 몇 번째 줄인지 알려 준다
+    path = tmp_path / "judgments.jsonl"
+    good = json.dumps(judgment_dict(), ensure_ascii=False).encode("utf-8") + b"\n"
+    path.write_bytes(good + cut_in_korean(judgment_dict("T-F-02", verdict=make_verdict(reason="금액").model_dump())) + b"\n" + good)
+    with pytest.raises(EvalInputError, match="2번째 줄"):
+        load_judgments(path)
+
+
+def test_load_judgments_keeps_line_separator_inside_text(tmp_path):
+    # 채점 모델의 이유에 U+2028(유니코드 줄 구분 문자)이 있어도 한 줄로 읽는다.
+    # JSON 저장(ensure_ascii=False)은 이 글자를 그대로 쓰는데, str.splitlines()는 여기서 줄을 나눠 버린다
+    path = write_lines(tmp_path / "judgments.jsonl",
+                       [judgment_dict(verdict=make_verdict(reason="금액이\u2028다릅니다.").model_dump()), judgment_dict("T-F-02")])
+    judgments, warnings = load_judgments(path)
+    assert list(judgments) == ["T-F-01", "T-F-02"] and warnings == []
+    assert judgments["T-F-01"].verdict.reason == "금액이\u2028다릅니다."
+
+
+def test_spent_judge_cost_skips_line_cut_in_korean(tmp_path):
+    paths = run_paths(tmp_path, "exp-001")
+    paths.dir.mkdir(parents=True)
+    good = json.dumps(judgment_dict(judge_cost_usd=0.25), ensure_ascii=False).encode("utf-8") + b"\n"
+    paths.judgments.write_bytes(good + cut_in_korean(judgment_dict("T-F-02", verdict=make_verdict(reason="금액").model_dump())))
+    assert spent_judge_cost(paths) == pytest.approx(0.25)

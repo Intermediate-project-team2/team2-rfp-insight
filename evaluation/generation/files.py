@@ -86,6 +86,34 @@ def not_utf8_message(path: Path) -> str:
     return f"{path.name}이(가) UTF-8이 아닙니다. 편집기에서 UTF-8로 다시 저장해 주세요."
 
 
+def _decoded_lines(path: Path) -> list[tuple[int, str | None]]:
+    """(줄 번호, 내용) 목록을 줄마다 따로 UTF-8로 읽어 만든다. UTF-8로 읽히지 않는 줄은 내용이 None이다.
+
+    judgments.jsonl처럼 프로그램이 덧붙여 쓰는 파일에 쓴다. 쓰다가 멈추면 마지막 줄이 한글 글자(3바이트)의
+    중간에서 끊길 수 있다. 파일 전체를 한 번에 읽으면 그 한 줄 때문에 멀쩡한 줄까지 모두 읽지 못하므로,
+    어느 줄이 깨졌는지는 부르는 쪽이 정하게 줄마다 읽는다.
+    줄은 줄바꿈(\n)으로만 나눈다. str.splitlines()는 U+2028 같은 유니코드 줄 구분 문자에서도 나누는데,
+    JSON 저장(ensure_ascii=False)은 글 안의 그 문자를 그대로 쓰므로 한 줄이 둘로 쪼개진다.
+    빈 줄은 뺀다. 줄 번호는 1부터.
+    """
+    try:
+        data = path.read_bytes()
+    except OSError:
+        raise EvalInputError(f"파일을 읽을 수 없습니다: {path.name}") from None
+    data = data.removeprefix(b"\xef\xbb\xbf")  # 메모장 등이 맨 앞에 붙이는 BOM
+    lines: list[tuple[int, str | None]] = []
+    for n, raw in enumerate(data.split(b"\n"), start=1):
+        raw = raw.removesuffix(b"\r")  # Windows 줄바꿈(\r\n)의 \r
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            lines.append((n, None))
+            continue
+        if text.strip():
+            lines.append((n, text))
+    return lines
+
+
 def _numbered_lines(path: Path) -> list[tuple[int, str]]:
     """(줄 번호, 내용) 목록. 빈 줄은 뺀다. 줄 번호는 1부터."""
     return [(n, line) for n, line in enumerate(_read_text(path).splitlines(), start=1) if line.strip()]
@@ -355,11 +383,13 @@ def load_judgments(path: Path) -> tuple[dict[str, Judgment], list[str]]:
     """
     if not path.exists():
         return {}, []
-    lines = _numbered_lines(path)
+    lines = _decoded_lines(path)  # 줄마다 따로 읽는다(한글 중간에서 끊긴 마지막 줄 때문에 전체가 막히지 않게)
     judgments: dict[str, Judgment] = {}
     warnings: list[str] = []
     for i, (n, line) in enumerate(lines):
         try:
+            if line is None:
+                raise EvalInputError(f"{path.name} {n}번째 줄: UTF-8로 읽을 수 없는 글자가 있습니다")
             record = _parse_line(path, n, line)
         except EvalInputError:
             if i == len(lines) - 1:
@@ -382,14 +412,16 @@ def spent_judge_cost(paths: RunPaths) -> float:
 
     load_judgments는 문항마다 마지막 줄만 쓰지만, 앞에서 실패한 시도와 --rescore 백업 파일의 비용도
     실제로 나간 돈이다. 그래서 여기서는 judgments.jsonl과 백업 파일의 모든 줄을 더한다.
-    끊긴 줄처럼 읽을 수 없는 줄은 건너뛴다.
+    끊긴 줄처럼 읽을 수 없는 줄(한글 중간에서 끊겨 UTF-8로 읽히지 않는 줄 포함)은 건너뛴다.
     """
     files = [paths.judgments, *sorted(paths.dir.glob("judgments.*.bak.jsonl"))]
     total = 0.0
     for path in files:
         if not path.exists():
             continue
-        for line in _read_text(path).splitlines():
+        for _, line in _decoded_lines(path):
+            if line is None:
+                continue
             try:
                 record = json.loads(line)
             except json.JSONDecodeError:
