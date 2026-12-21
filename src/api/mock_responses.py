@@ -6,7 +6,7 @@ endpoint를 실제로 구현하면 해당 값을 지우고, 모두 바꾸면 이
 from pathlib import Path
 
 from src.schemas.chat import ConversationList, ConversationSummary
-from src.schemas.documents import DocumentMetadata, DocumentSummary, SummaryItem
+from src.schemas.documents import DocumentSummary, SummaryItem
 
 CONVERSATIONS = ConversationList(
     conversations=[
@@ -25,16 +25,6 @@ CONVERSATIONS = ConversationList(
 
 # 쪽 번호만 적은 가상 문서. SUMMARY의 page(최대 40)로 이동할 수 있게 40쪽이다.
 PDF_PATH = Path(__file__).with_name("mock.pdf")
-
-METADATA = DocumentMetadata(
-    doc_id="R023",
-    notice_number="20261201234",
-    title="스마트 가로등 통합관제",
-    organization="가온시청",
-    budget=350_000_000,
-    published_at="2026-12-01",
-    deadline_at="2027-01-05T17:00:00+09:00",
-)
 
 SUMMARY = DocumentSummary(
     items=[

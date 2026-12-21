@@ -1,6 +1,6 @@
 # RFP Insight API Contract
 
-Draft v5 · 2026-12-18 · 예시의 공고와 계정은 모두 가상입니다.
+Draft v6 · 2026-12-19 · 예시의 공고와 계정은 모두 가상입니다.
 
 ## 공통 규칙
 
@@ -30,6 +30,7 @@ Draft v5 · 2026-12-18 · 예시의 공고와 계정은 모두 가상입니다.
 | JSON key | snake_case | `message_id` |
 | 시각 | ISO 8601, KST | `2026-12-19T10:00:05+09:00` |
 | 날짜 | 시각을 모르는 값. `YYYY-MM-DD` | `2026-12-01` |
+| 시각만 | 날짜와 따로 주는 값. `HH:MM:SS`, KST | `17:00:00` |
 | 금액 | 원 단위 Integer | `350000000` |
 | SSE | `data`는 한 줄 JSON. `:`로 시작하는 줄은 연결 유지용이므로 무시 | `data: {"step": "search", ...}`, `: ping` |
 
@@ -1445,7 +1446,7 @@ sequenceDiagram
 
 ### Description
 
-공고의 기본 정보를 조회합니다.
+공고의 metadata를 조회합니다. key 이름은 데이터 파트가 정한 이름을 그대로 씁니다.
 
 ### Request Header
 
@@ -1462,56 +1463,99 @@ sequenceDiagram
 | key | 설명 및 제약조건 | value 타입 | Nullable | 예시 |
 | --- | --- | --- | --- | --- |
 | doc_id | 공고 식별자 | String | ❌ | R023 |
-| notice_number | 나라장터 공고번호 | String | ⭕ | 20261201234 |
-| title | 사업명 | String | ❌ | 스마트 가로등 통합관제 |
-| organization | 발주기관 | String | ❌ | 가온시청 |
-| budget | 사업 금액(원). 0, 1 같은 무효값은 null | Integer | ⭕ | 350000000 |
-| published_at | 공고일. 시각 없이 날짜만 | String | ⭕ | 2026-12-01 |
-| deadline_at | 입찰 마감 시각. 원문에 날짜만 있으면 `YYYY-MM-DD` | String | ⭕ | 2027-01-05T17:00:00+09:00 |
+| duplicate_of | 내용이 같은 다른 공고의 `doc_id`. 중복이 아니면 null | String | ⭕ | R006 |
+| file_name | 원본 파일 이름 | String | ❌ | 가온시청_스마트 가로등 통합관제.hwp |
+| agency | 발주기관 | String | ❌ | 가온시청 |
+| project_name | 사업명 | String | ❌ | 스마트 가로등 통합관제 |
+| category | 사업 유형. 값은 하나이며 `컨설팅·PMC`도 한 값 | String | ❌ | 신규구축 |
+| domain | 분야 | Array&lt;String&gt; | ❌ | ["교통", "재난·안전"] |
+| tech_tags | 기술. 없으면 빈 리스트 `[]` | Array&lt;String&gt; | ❌ | ["관제·모니터링", "IoT·센서"] |
+| keywords | 핵심어 | Array&lt;String&gt; | ❌ | ["스마트 가로등", "통합관제"] |
+| budget_krw | 예산(원) | Integer | ⭕ | 350000000 |
+| budget_type | 예산의 종류 | String | ⭕ | 사업예산 |
+| vat_included | `budget_krw`의 부가세 포함 여부 | Boolean | ⭕ | true |
+| budget_page | 예산이 적힌 PDF page 번호. 1부터 시작 | Integer | ⭕ | 12 |
+| budget_quote | 예산의 근거 원문 | String | ⭕ | 사업예산: 350,000,000원 (VAT 포함) |
+| duration_days | 사업기간(일) | Integer | ⭕ | 240 |
+| duration_basis | 사업기간을 세는 기준 | String | ⭕ | 계약일 기준 |
+| duration_text | 사업기간의 원문 표현 | String | ⭕ | 계약일로부터 8개월 |
+| duration_page | 사업기간이 적힌 PDF page 번호 | Integer | ⭕ | 2 |
+| bid_deadline_date | 마감 날짜. KST | String | ⭕ | 2027-01-05 |
+| bid_deadline_time | 마감 시각. KST. 날짜만 아는 마감은 null | String | ⭕ | 17:00:00 |
+| bid_deadline_raw | 데이터 파트가 준 마감 값 그대로 | String | ⭕ | 2027-01-05T17:00 |
+| deadline_page | 마감이 적힌 PDF page 번호 | Integer | ⭕ | 3 |
+| deadline_quote | 마감의 근거 원문 | String | ⭕ | 제출마감: 2027년 1월 5일 17시 |
+| deadline_source | 마감을 가져온 곳. `문서`, `나라장터` | String | ⭕ | 문서 |
+| notice_no | 나라장터 공고번호 | String | ⭕ | 20261201234 |
+| notice_date | 공고일 | String | ⭕ | 2026-12-01 |
 
 **Case 1: 성공 (200 OK)**
 
 ```json
 {
   "doc_id": "R023",
-  "notice_number": "20261201234",
-  "title": "스마트 가로등 통합관제",
-  "organization": "가온시청",
-  "budget": 350000000,
-  "published_at": "2026-12-01",
-  "deadline_at": "2027-01-05T17:00:00+09:00"
+  "duplicate_of": null,
+  "file_name": "가온시청_스마트 가로등 통합관제.hwp",
+  "agency": "가온시청",
+  "project_name": "스마트 가로등 통합관제",
+  "category": "신규구축",
+  "domain": ["교통", "재난·안전"],
+  "tech_tags": ["관제·모니터링", "IoT·센서"],
+  "keywords": ["스마트 가로등", "통합관제", "원격 제어", "IoT", "개인정보 암호화"],
+  "budget_krw": 350000000,
+  "budget_type": "사업예산",
+  "vat_included": true,
+  "budget_page": 12,
+  "budget_quote": "사업예산: 350,000,000원 (VAT 포함)",
+  "duration_days": 240,
+  "duration_basis": "계약일 기준",
+  "duration_text": "계약일로부터 8개월",
+  "duration_page": 2,
+  "bid_deadline_date": "2027-01-05",
+  "bid_deadline_time": "17:00:00",
+  "bid_deadline_raw": "2027-01-05T17:00",
+  "deadline_page": 3,
+  "deadline_quote": "제출마감: 2027년 1월 5일 17시",
+  "deadline_source": "문서",
+  "notice_no": "20261201234",
+  "notice_date": "2026-12-01"
 }
 ```
 
-**Case 2: 마감 시각을 모르는 공고 (200 OK)** 원문에 날짜만 있으면 `deadline_at`도 날짜만 보냅니다.
-
-```json
-{
-  "doc_id": "R031",
-  "notice_number": "20261203456",
-  "title": "스마트 가로등 유지보수",
-  "organization": "가온시청",
-  "budget": 120000000,
-  "published_at": "2026-12-03",
-  "deadline_at": "2027-01-07"
-}
-```
-
-**Case 3: 일부 값이 없는 공고 (200 OK)**
+**Case 2: 일부 값이 없는 공고 (200 OK)** 없는 값은 null, `tech_tags`는 빈 리스트 `[]`입니다.
 
 ```json
 {
   "doc_id": "R047",
-  "notice_number": null,
-  "title": "학사정보시스템 고도화",
-  "organization": "나래대학교",
-  "budget": null,
-  "published_at": null,
-  "deadline_at": null
+  "duplicate_of": null,
+  "file_name": "나래대학교_학사정보시스템 고도화.hwp",
+  "agency": "나래대학교",
+  "project_name": "학사정보시스템 고도화",
+  "category": "고도화",
+  "domain": ["교육"],
+  "tech_tags": [],
+  "keywords": ["학사정보", "수강신청", "성적", "장학", "통합 화면"],
+  "budget_krw": null,
+  "budget_type": null,
+  "vat_included": null,
+  "budget_page": null,
+  "budget_quote": null,
+  "duration_days": null,
+  "duration_basis": null,
+  "duration_text": null,
+  "duration_page": null,
+  "bid_deadline_date": null,
+  "bid_deadline_time": null,
+  "bid_deadline_raw": null,
+  "deadline_page": null,
+  "deadline_quote": null,
+  "deadline_source": null,
+  "notice_no": null,
+  "notice_date": null
 }
 ```
 
-**Case 4: 공고 없음 (404 Not Found)**
+**Case 3: 공고 없음 (404 Not Found)**
 
 ```json
 {
@@ -1549,6 +1593,8 @@ sequenceDiagram
 ### Description
 
 공고의 핵심 항목과 출처 page를 조회합니다.
+
+> 아직 mock입니다. 어떤 `doc_id`를 보내도 Case 1을 반환하고 Case 2, 3은 나오지 않습니다. summary를 만드는 방식은 [BACKLOG.md](BACKLOG.md#11-공고-summary)에서 정합니다.
 
 ### Request Header
 
@@ -1695,5 +1741,6 @@ Frontend에 추가로 필요한 작업입니다.
 ### RAG
 
 - [x] `doc_id` 형식: `R023`. 데이터 파트의 `023`에 적재할 때 한 번만 `R`을 붙임
-- [ ] chunk와 summary의 `page`는 화면에 표시하는 PDF의 page 번호(1부터)로 저장
-- [ ] `budget`의 VAT 포함 기준 확정
+- [x] chunk, metadata(`budget_page` 등), summary의 `page`는 화면에 표시하는 PDF의 page 번호(1부터)로 저장
+- [x] 예산의 VAT 포함 기준: 공고마다 `vat_included`로 제공. 원문에서 알 수 없으면 null
+- [x] metadata의 key 이름: 데이터 파트의 CSV 열 이름 그대로(`project_name`, `agency`, `budget_krw` 등)

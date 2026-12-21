@@ -1,0 +1,4 @@
+doc_id,duplicate_of,file_name,agency,project_name,category,domain,tech_tags,keywords,budget_krw,budget_type,vat_included,budget_page,budget_quote,duration_days,duration_basis,duration_text,duration_page,bid_deadline,deadline_page,deadline_quote,notice_no,notice_date,deadline_source
+R023,,가온시청_스마트 가로등 통합관제.hwp,가온시청,스마트 가로등 통합관제,신규구축,교통;재난·안전,관제·모니터링;IoT·센서,스마트 가로등;통합관제;원격 제어;IoT;개인정보 암호화,350000000,사업예산,true,12,"사업예산: 350,000,000원 (VAT 포함)",240,계약일 기준,계약일로부터 8개월,2,2027-01-05T17:00,3,제출마감: 2027년 1월 5일 17시,20261201234,2026-12-01,문서
+R031,,가온시청_스마트 가로등 유지보수.hwp,가온시청,스마트 가로등 유지보수,유지보수,교통,관제·모니터링,스마트 가로등;유지보수;장애 대응;정기 점검;현장 출동,480000000,사업예산,true,8,"사업예산: 480,000,000원 (VAT 포함)",360,계약일 기준,계약일로부터 12개월,2,2027-01-07T15:00,4,제출마감: 2027년 1월 7일 15시,20261203456,2026-12-03,문서
+R047,,나래대학교_학사정보시스템 고도화.hwp,나래대학교,학사정보시스템 고도화,고도화,교육,,학사정보;수강신청;성적;장학;통합 화면,,,,,,,,,,,,,,,
