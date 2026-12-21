@@ -121,6 +121,7 @@ team2-rfp-insight/
 ├── .python-version           # Python 버전 기준
 ├── .env.example              # 인증정보 없는 설정 예제
 ├── requirements.txt          # 실행 의존성
+├── requirements-data.txt     # 데이터 파트(파싱·청킹·노트북) 의존성. API 이미지에는 넣지 않음
 ├── requirements-dev.txt      # 개발 및 커널 의존성
 ├── pytest.ini                # 테스트 설정
 ├── CONTRIBUTING.md           # 프로젝트 협업 가이드
