@@ -5,6 +5,7 @@
 
 import asyncio
 import logging
+import traceback
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
@@ -148,8 +149,16 @@ class ChatService:
         outcome: RunEvent | None = None
         try:
             outcome = await self._answer(conversation_id, turn, queue)
-        except Exception:
-            logger.exception("답변 생성 실패: conversation_id=%d, message_id=%d", conversation_id, turn.question.id)
+        except Exception as error:
+            # 오류 문구는 남기지 않는다. OpenAI의 오류 문구에는 API key의 일부가 들어 있을 수 있다.
+            # 대신 오류 종류와 실패한 위치(파일, 줄, 함수)를 남긴다.
+            logger.error(
+                "답변 생성 실패: conversation_id=%d, message_id=%d, error=%s\n%s",
+                conversation_id,
+                turn.question.id,
+                type(error).__name__,
+                "".join(traceback.format_tb(error.__traceback__)),
+            )
             outcome = AgentFailed()
         finally:
             # 결과를 받은 쪽이 바로 조회해도 is_answering이 false이도록 먼저 지운다.

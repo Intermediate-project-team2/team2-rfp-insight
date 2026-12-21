@@ -504,7 +504,7 @@ sequenceDiagram
 
 | key | 설명 및 제약조건 | value 타입 | Nullable | 예시 |
 | --- | --- | --- | --- | --- |
-| step | 진행 단계. 아래 7종류 중 하나. | String | ❌ | find |
+| step | 진행 단계. 아래 6종류 중 하나. | String | ❌ | find |
 | message | 화면에 그대로 표시할 문구 | String | ❌ | 공고를 찾는 중입니다 |
 
 **step의 종류**
@@ -512,7 +512,6 @@ sequenceDiagram
 | --- | --- | --- |
 | `analyze` | 질문을 분석하는 중입니다 | agent node |
 | `find` | 공고를 찾는 중입니다 | 공고, metadata 조회 tool |
-| `summary` | 공고 요약을 확인하는 중입니다 | summary 조회 tool |
 | `search` | 공고 본문을 검색하는 중입니다 | 본문 검색 tool, rewrite node |
 | `calculate` | 계산하는 중입니다 | 계산 tool |
 | `answer` | 답변을 작성하는 중입니다 | answer node |
@@ -532,8 +531,8 @@ graph가 반복되므로 순서는 정해져 있지 않고, 같은 `step`이 다
 | citations[].number | `content`의 `[1]`과 대응하는 번호 | Integer | ❌ | 1 |
 | citations[].doc_id | 공고 식별자 | String | ❌ | R023 |
 | citations[].title | 사업명 | String | ❌ | 스마트 가로등 통합관제 |
-| citations[].page | PDF page 번호. 1부터 시작. null이면 첫 page를 표시 | Integer | ⭕ | 12 |
-| citations[].quote | 근거 원문. 500자 이내 | String | ⭕ | 사업예산: 350,000,000원 |
+| citations[].page | PDF page 번호. 1부터 시작. 공고 자체를 가리키는 citation은 null이고 첫 page를 표시 | Integer | ⭕ | 12 |
+| citations[].quote | 근거 원문. 500자 이내. `page`가 null이면 null | String | ⭕ | 사업예산: 350,000,000원 (VAT 포함) |
 | options | clarification의 선택지. 없으면 빈 리스트 `[]` | Array&lt;String&gt; | ❌ | Case 9 참고 |
 | created_at | 생성 시각 | String | ❌ | 2026-12-19T10:00:05+09:00 |
 
@@ -559,9 +558,6 @@ event: status
 data: {"step": "find", "message": "공고를 찾는 중입니다"}
 
 event: status
-data: {"step": "summary", "message": "공고 요약을 확인하는 중입니다"}
-
-event: status
 data: {"step": "search", "message": "공고 본문을 검색하는 중입니다"}
 
 event: status
@@ -574,7 +570,7 @@ event: status
 data: {"step": "verify", "message": "출처를 확인하는 중입니다"}
 
 event: result
-data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": "예산은 3억 5천만 원입니다. [1]", "citations": [{"number": 1, "doc_id": "R023", "title": "스마트 가로등 통합관제", "page": 12, "quote": null}], "options": [], "created_at": "2026-12-19T10:00:05+09:00"}
+data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": "예산은 3억 5천만 원입니다. [1]", "citations": [{"number": 1, "doc_id": "R023", "title": "스마트 가로등 통합관제", "page": 12, "quote": "사업예산: 350,000,000원 (VAT 포함)"}], "options": [], "created_at": "2026-12-19T10:00:05+09:00"}
 
 ```
 
@@ -627,7 +623,7 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
 }
 ```
 
-**Case 3: summary 기반 답변** "스마트 가로등 사업 예산 얼마야?"
+**Case 3: metadata 기반 답변** "스마트 가로등 사업 예산 얼마야?"
 
 ```json
 {
@@ -641,11 +637,27 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
       "doc_id": "R023",
       "title": "스마트 가로등 통합관제",
       "page": 12,
-      "quote": null
+      "quote": "사업예산: 350,000,000원 (VAT 포함)"
     }
   ],
   "options": [],
   "created_at": "2026-12-19T10:00:05+09:00"
+}
+```
+
+**Case 3-1: 공고 문서에 위치가 없는 값** "공공도서관 통합예약시스템 마감 언제야?"
+
+나라장터에서 가져온 마감처럼 공고 문서에서 위치를 찾지 못한 값은 citation 없이 답하고, 어디 기준인지 `content`에 적습니다.
+
+```json
+{
+  "message_id": "m_116",
+  "role": "assistant",
+  "type": "answer",
+  "content": "공공도서관 통합예약시스템 구축의 제출 마감은 2027년 1월 20일 10시입니다. 나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다.",
+  "citations": [],
+  "options": [],
+  "created_at": "2026-12-19T10:09:00+09:00"
 }
 ```
 
@@ -663,14 +675,14 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
       "doc_id": "R023",
       "title": "스마트 가로등 통합관제",
       "page": 12,
-      "quote": null
+      "quote": "사업예산: 350,000,000원 (VAT 포함)"
     },
     {
       "number": 2,
       "doc_id": "R031",
       "title": "스마트 가로등 유지보수",
       "page": 8,
-      "quote": null
+      "quote": "사업예산: 480,000,000원 (VAT 포함)"
     }
   ],
   "options": [],
@@ -691,15 +703,15 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
       "number": 1,
       "doc_id": "R023",
       "title": "스마트 가로등 통합관제",
-      "page": null,
-      "quote": null
+      "page": 3,
+      "quote": "제출마감: 2027년 1월 5일 17시"
     },
     {
       "number": 2,
       "doc_id": "R031",
       "title": "스마트 가로등 유지보수",
-      "page": null,
-      "quote": null
+      "page": 4,
+      "quote": "제출마감: 2027년 1월 7일 15시"
     }
   ],
   "options": [],
@@ -735,7 +747,7 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
       "doc_id": "R023",
       "title": "스마트 가로등 통합관제",
       "page": 3,
-      "quote": null
+      "quote": "제출마감: 2027년 1월 5일 17시"
     }
   ],
   "options": [],
@@ -1265,7 +1277,7 @@ conversation의 message를 최신 page부터 cursor pagination으로 조회합�
           "doc_id": "R023",
           "title": "스마트 가로등 통합관제",
           "page": 12,
-          "quote": null
+          "quote": "사업예산: 350,000,000원 (VAT 포함)"
         }
       ],
       "options": [],

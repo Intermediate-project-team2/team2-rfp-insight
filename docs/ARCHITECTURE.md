@@ -5,6 +5,7 @@
 |2026-12-16 | 최초 생성. FastAPI와 LangGraph를 구현하기 위한 `src/` 구조 추가. API 형식은 [API.md](API.md)를 따릅니다. | 
 |2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
 |2026-12-19 | BACKLOG 4단계 구현. 공고 metadata 적재와 조회. `documents` 컬럼 이름을 데이터 파트의 CSV 열 이름으로 변경, summary endpoint는 mock 유지, 에이전트의 summary 도구는 두지 않음. 3장, 5.1, 6장, 7장, 8장 갱신 |
+|2026-12-20 | BACKLOG 5단계 구현. mock 그래프를 실제 LLM 그래프(`agent`, `tools`, `answer`)로 교체, LLM 연결과 도구 5개 추가, SSE의 `summary` step 삭제. 3장, 4장, 5.1, 7장, 8장 갱신 |
 
 ## 1. 기술 스택
 
@@ -72,8 +73,8 @@ team2-rfp-insight/
 │   ├── db/                   # PostgreSQL
 │   │   ├── database.py       # DB 연결. SQLAlchemy engine과 checkpointer용 psycopg pool
 │   │   ├── models.py         # 테이블 정의
-│   │   ├── crud.py           # 조회와 저장
-│   │   ├── sample_documents.csv # 적재를 확인할 때 쓰는 가상 공고 3건
+│   │   ├── crud.py           # 조회와 저장. 조건으로 공고를 찾는 search_documents
+│   │   ├── sample_documents.csv # 적재를 확인할 때 쓰는 가상 공고 4건
 │   │   ├── migrate.py        # 서버를 켤 때 테이블 구조를 최신 revision으로 맞춤
 │   │   └── migrations/       # Alembic 실행 환경(env.py)과 revision(versions/)
 │   ├── parsers/              # 문서 파싱
@@ -85,16 +86,22 @@ team2-rfp-insight/
 │   │   ├── sample.py         # 실제 검색이 나오기 전에 쓰는 샘플 검색
 │   │   └── sample_chunks.jsonl # 샘플 검색용 가상 공고
 │   ├── llm/                  # LLM 연동 및 응답 생성
+│   │   └── client.py         # 설정에 따라 OpenAI API 또는 로컬 모델에 연결
 │   ├── agents/               # Agent 구현
-│   │   ├── state.py          # 그래프 state, chat_service와 주고받는 형식
-│   │   ├── mock_graph.py     # 고정 응답을 주는 LangGraph. BACKLOG.md 5단계에서 실제 그래프로 바꾸고 삭제
+│   │   ├── state.py          # 그래프 state, 출처(Source), chat_service와 주고받는 형식
+│   │   ├── graph.py          # node 연결과 분기
+│   │   ├── nodes.py          # agent, tools, answer node. citation을 채우는 build_citations
+│   │   ├── prompts.py        # LLM 지시문
 │   │   └── tools/            # Agent 도구
+│   │       ├── notices.py    # select_rfp_with_metadata, select_metadata_with_doc_ids
+│   │       ├── retrieve.py   # retrieve_with_query_and_doc_ids
+│   │       └── calculate.py  # calculate, days_between
 │   ├── pipelines/            # 각 모듈의 기능을 하나의 실행 흐름으로 연결
 │   └── utils/                # 공통 유틸리티
 │       └── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
-│   └── baseline.toml         # 기본 설정 (top_k)
+│   └── baseline.toml         # 기본 설정 (top_k, LLM, 공고 이름의 유사도 기준값)
 │
 ├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
@@ -104,8 +111,12 @@ team2-rfp-insight/
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
+│   ├── fake_llm.py           # 정해진 응답을 내는 가짜 LLM. 테스트는 실제 LLM을 부르지 않음
+│   ├── mock_graph.py         # 고정 응답을 주는 LangGraph. 되묻기와 재개 테스트에 사용
 │   └── postman/              # Postman에 import해 실행 중인 서버를 직접 확인하는 요청 모음
 ├── scripts/                  # 실행 및 자동화 스크립트
+│   ├── measure_name_similarity.py # 실제 공고로 이름 유사도를 재서 기준값을 정함
+│   └── trace_conversation.py # conversation에서 에이전트가 밟은 node, 도구, 걸린 시간을 보여 줌
 ├── docs/                     # 기술 문서 및 개발 가이드
 │   ├── API.md                # API 계약 문서
 │   ├── ARCHITECTURE.md       # 기술 스택, 폴더 구조, 설계 결정
@@ -143,7 +154,7 @@ team2-rfp-insight/
 | --- | ------------------------------------------ | --- |
 | 담는 값 | 실행하는 PC, 서버마다 다른 값과 비밀 값                   | 팀이 함께 정하는 기능, 실험 값 |
 | Git | commit하지 않음. 새 key는 `.env.example`에 예시로 추가 | commit함. 값을 바꾸면 PR로 리뷰 |
-| 값이 없을 때 | 코드의 기본값을 사용. `RFP_DATABASE_URL`, `RFP_SESSION_SECRET`은 서버 시작에 필수 | 서버가 시작하지 않음. 코드에 기본값을 두지 않음 |
+| 값이 없을 때 | 코드의 기본값을 사용. `RFP_DATABASE_URL`, `RFP_SESSION_SECRET`, `[llm]`의 `provider`에 맞는 LLM 연결 값은 서버 시작에 필수 | 서버가 시작하지 않음. 코드에 기본값을 두지 않음 |
 | 우선 순위 | 프로세스 환경변수 → `.env` → 코드의 기본값               | `.env`의 `RFP_CONFIG_FILE`이 가리키는 파일 하나. |
 
 - `RFP_CONFIG_FILE`은 어느 파일을 읽을지만 정합니다.
@@ -179,7 +190,7 @@ sequenceDiagram
   else 정상
     Config-->>Main: Settings 객체
     Main->>Main: app.state.settings에 저장
-    Main->>Tool: 5단계: 그래프를 만들 때 settings.retrieval.top_k 전달
+    Main->>Tool: 그래프를 만들 때 settings.retrieval.top_k 전달
     Tool->>Tool: retriever.retrieve(query, doc_ids, top_k=4)
   end
 ```
@@ -190,6 +201,7 @@ sequenceDiagram
 
 ### 4.3. 주의할 점
 
+- **LLM 연결 값은 `[llm]`의 `provider`에 따라 `.env`에 둡니다.** `openai`면 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_LLM_BASE_URL`이 필요하고, 없으면 서버가 시작하지 않습니다. 모델 이름과 시간 제한은 `[llm]`에서 바꿉니다.
 - **비밀 값은 `configs/`에 넣지 않습니다.** Public Repository라서 commit하면 그대로 공개됩니다. API key, password는 `.env`에 둡니다.
 - **소스코드에서 설정을 직접 읽지 않습니다.** `os.environ`, `.env`, `configs/`의 파일을 열거나 `src.config`에서 값을 import하지 않고, `Settings`의 값을 인자로 받습니다. 그래야 테스트에서 값을 바꾸기 쉽고, 설정을 읽는 곳이 `src/config.py` 하나로 유지됩니다.
 - **`top_k`처럼 검색 방식을 정하는 값은 LLM이 고르는 도구 인자로 열지 않습니다.** 검색 도구의 인자는 `query`, `doc_ids`뿐입니다.
@@ -197,7 +209,7 @@ sequenceDiagram
 - **`src/retrieval/contract.py`의 `top_k=4` 기본값은 함수를 단독으로 부를 때(테스트 등)만 쓰입니다.** 서버에서는 항상 `Settings`의 값을 넘깁니다.
 - **환경변수를 추가하면 `.env.example`과 `compose.yaml`의 `environment`에도 추가합니다.** `compose.yaml`에서 빠지면 Docker에서는 `.env`에 적은 값이 아니라 코드의 기본값이 쓰입니다.
 - **`RFP_CONFIG_FILE`은 저장소 기준 상대경로(`configs/...`)로 씁니다.** image에는 `configs/`만 복사되므로 PC의 절대경로는 컨테이너에서 찾을 수 없습니다.
-- **평가 결과에는 그때 쓴 설정 파일을 함께 남깁니다.** 서버 시작 log에도 `config_file`과 `top_k`가 남습니다.
+- **평가 결과에는 그때 쓴 설정 파일을 함께 남깁니다.** 서버 시작 log에도 `config_file`, `top_k`, LLM(`provider`, `model`, 시간 제한), `min_name_similarity`가 남습니다.
 
 ## 5. 의존 방향
 
@@ -246,10 +258,10 @@ flowchart TB
   end
 
   subgraph AG["agents/ · LangGraph"]
-    G["<b>graph.py</b><br/>node를 연결하고<br/>다음 node를 결정"]:::new
-    N["<b>nodes.py</b><br/>단계별 작업을 실행<br/><b>prompts.py</b><br/>LLM 지시문을 보관"]:::new
-    ST["<b>state.py</b><br/>그래프 상태와<br/>chat_service와<br/>주고받는 형식을 정의<br/><b>mock_graph.py</b><br/>5단계 전까지<br/>고정 응답을 줌"]:::old
-    T["<b>tools/</b><br/>공고를 조회·검색하고<br/>계산하거나 되물음<br/>(도구 5개)"]:::new
+    G["<b>graph.py</b><br/>node를 연결하고<br/>다음 node를 결정"]:::old
+    N["<b>nodes.py</b><br/>단계별 작업을 실행<br/><b>prompts.py</b><br/>LLM 지시문을 보관"]:::old
+    ST["<b>state.py</b><br/>그래프 상태, 출처와<br/>chat_service와<br/>주고받는 형식을 정의"]:::old
+    T["<b>tools/</b><br/>공고를 조회·검색하고<br/>계산<br/>(도구 5개, 되묻기는 7단계)"]:::old
   end
 
   subgraph DB["db/ · PostgreSQL"]
@@ -258,7 +270,7 @@ flowchart TB
   end
 
   subgraph LLM["llm/"]
-    L1["<b>client.py</b><br/>설정에 따라<br/>OpenAI API 또는<br/>로컬 모델에 연결"]:::new
+    L1["<b>client.py</b><br/>설정에 따라<br/>OpenAI API 또는<br/>로컬 모델에 연결"]:::old
   end
 
   subgraph RAG["검색"]
@@ -271,6 +283,7 @@ flowchart TB
   MAIN -.-> CS
   MAIN -.-> AG
   MAIN -.-> DB
+  MAIN -.-> LLM
   EP --> DEPS
   EP --> SCH
   EP --> SVC
@@ -280,8 +293,7 @@ flowchart TB
   SVC --> DB
   G --> N
   N --> ST
-  N --> T
-  N --> LLM
+  T --> ST
   T --> DB
   T --> RAG
   D1 --> D2
@@ -298,6 +310,7 @@ flowchart TB
     - endpoint와 service 파일은 1:1로 대응합니다. (`auth`, `chat`, `documents`)
     - `api/`에서는 `deps.py`만 DB 세션을 열기 위해 `db/database.py`를 import합니다.
     - `agents/`는 FastAPI를 모르므로 평가 시 스크립트로 바로 실행할 수 있어 테스트에 용이합니다. 
+    - `nodes.py`는 `llm/`과 `tools/`를 import하지 않습니다. `main.py`가 LLM과 도구를 만들어 `build_graph`에 넘기므로, 테스트에서는 가짜 LLM을 넘깁니다.
 2. PostgreSQL 조회와 저장은 `db/crud.py`에만 둡니다. 
     - service와 도구가 같은 함수를 씁니다. 
     - 체크포인트 테이블만 `AsyncPostgresSaver`가 직접 관리합니다.
@@ -364,6 +377,10 @@ flowchart LR
 
 동그라미는 `nodes.py`의 node 함수, 마름모는 `graph.py`의 분기 함수입니다.
 
+### 7.1. 지금 (BACKLOG 5단계)
+
+`agent`가 도구를 고르고, 더 부를 도구가 없으면 `answer`가 답변을 씁니다.
+
 ```mermaid
 ---
 config:
@@ -371,22 +388,65 @@ config:
   look: classic
 ---
 flowchart TD
-  subgraph GRAPH["graph.py · build_graph(checkpointer)"]
+  subgraph GRAPH["graph.py · build_graph(checkpointer, llm, tools)"]
     S([START]) --> A((agent))
     A --> RA{route_after_agent}
-    RA -- "ask_user 호출" --> ASK((ask_user))
+    RA -- "도구 호출 있음" --> TN((tools))
+    TN -- "도구 결과, 출처" --> A
+    RA -- "도구 호출 없음" --> ANS((answer))
+    ANS --> E([END])
+  end
+
+  subgraph TOOLS["tools/"]
+    T1["<b>notices.py</b><br/>select_rfp_with_metadata<br/>select_metadata_with_doc_ids"]:::old
+    T2["<b>retrieve.py</b><br/>retrieve_with_query_and_doc_ids"]:::old
+    T3["<b>calculate.py</b><br/>calculate<br/>days_between"]:::old
+  end
+
+  TN -.-> T1 & T2 & T3
+
+  classDef old fill:#F3F4F6,stroke:#9CA3AF,color:#374151
+```
+
+- **`agent`**: 대화 기록과 도구 목록을 LLM에 보내 다음에 부를 도구를 받습니다.
+- **`tools`**: 도구를 실행합니다. 도구는 LLM이 읽을 결과와 출처 목록을 함께 돌려주고, 출처는 state의 `sources`에 `source_id`별로 쌓입니다. 인자가 틀리면 오류를 LLM에 알려 다시 고르게 합니다.
+- **`answer`**: LLM이 답변 본문과, 근거 번호 `[n]`마다 `source_id`와 인용할 문장을 냅니다. 번호와 출처가 맞지 않으면 답변을 저장하지 않고 실패(`AGENT_FAILED`)로 끝냅니다.
+
+출처의 `source_id`는 세 종류입니다.
+
+| `source_id` | 가리키는 곳 | citation의 `page`, `quote` |
+| --- | --- | --- |
+| `R023:budget`, `R023:duration`, `R023:deadline` | metadata 값의 근거 위치 | `documents`의 page와 원문(`budget_quote` 등) |
+| `R023#0006` | 검색한 chunk | chunk의 시작 page, LLM이 고른 문장(chunk에 있을 때만) |
+| `R023` | 공고 자체 | 둘 다 `null` |
+
+### 7.2. 계획 (6, 7단계까지)
+
+6단계에서 `grade`, `rewrite`, `verify`, `abstain`을, 7단계에서 `ask_user`를 추가합니다.
+
+```mermaid
+---
+config:
+  theme: redux-color
+  look: classic
+---
+flowchart TD
+  subgraph GRAPH["graph.py · build_graph(checkpointer, llm, tools)"]
+    S([START]) --> A((agent))
+    A --> RA{route_after_agent}
+    RA -- "ask_user 호출" --> ASK((ask_user)):::new
     ASK -- "사용자 답" --> A
     RA -- "도구 호출 없음" --> ANS((answer))
     RA -- "6회 미만" --> TN((tools))
-    RA -- "6회 도달" --> X((abstain))
-    TN --> GR((grade))
-    GR --> RG{route_after_grade}
+    RA -- "6회 도달" --> X((abstain)):::new
+    TN --> GR((grade)):::new
+    GR --> RG{route_after_grade}:::new
     RG -- "관련 있음" --> A
-    RG -- "관련 없음,<br/>재작성 2회 미만" --> RW((rewrite))
+    RG -- "관련 없음,<br/>재작성 2회 미만" --> RW((rewrite)):::new
     RG -- "재작성 2회 도달" --> X
     RW -- "새 질의" --> TN
-    ANS --> V((verify))
-    V --> RV{route_after_verify}
+    ANS --> V((verify)):::new
+    V --> RV{route_after_verify}:::new
     RV -- "통과" --> E([END])
     RV -- "첫 실패" --> ANS
     RV -- "두 번째 실패" --> X
@@ -394,9 +454,9 @@ flowchart TD
   end
 
   subgraph TOOLS["tools/"]
-    T1["<b>notices.py</b><br/>select_rfp_with_metadata<br/>select_metadata_with_doc_ids"]:::new
-    T2["<b>retrieve.py</b><br/>retrieve_with_query_and_doc_ids"]:::new
-    T3["<b>calculate.py</b><br/>calculate"]:::new
+    T1["<b>notices.py</b><br/>select_rfp_with_metadata<br/>select_metadata_with_doc_ids"]:::old
+    T2["<b>retrieve.py</b><br/>retrieve_with_query_and_doc_ids"]:::old
+    T3["<b>calculate.py</b><br/>calculate<br/>days_between"]:::old
     T4["<b>ask_user.py</b><br/>ask_user"]:::new
   end
 
@@ -404,7 +464,10 @@ flowchart TD
   ASK -.-> T4
 
   classDef new fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
+  classDef old fill:#F3F4F6,stroke:#9CA3AF,color:#374151
 ```
+
+파란색은 아직 만들지 않은 것입니다.
 
 ## 8. 결정
 
@@ -433,6 +496,16 @@ flowchart TD
 | 공고 적재 | `python -m src load-documents --file <CSV>`. 같은 `doc_id`는 값을 바꾸고(upsert), 틀린 값이 하나라도 있으면 아무것도 저장하지 않음. 한 문장으로 실행해 `duplicate_of`가 같은 파일의 다른 공고를 가리킬 수 있음 |
 | 중복 공고 | 내용이 같은 공고(`R075` = `R006` 등)도 모두 저장하고 `duplicate_of`에 원래 공고를 적음. `doc_id`로 조회하면 자기 값을 반환 |
 | summary | 테이블을 두지 않음. `GET /documents/{doc_id}/summary`는 mock이고 만드는 방식은 BACKLOG 11단계에서 정함. 에이전트의 summary 도구는 만들지 않고 mock도 두지 않음. metadata에 없는 정보는 모두 `retrieve_with_query_and_doc_ids`로 찾음. 필요해지기 전에 만들지 않고(YAGNI) 그래프 로직을 단순하게 두기 위함이며, 일정이 남으면 11단계에서 추가 |
-| 미정 | 임베딩 모델, 로컬 LLM과 서빙 도구 |
+| LLM 연결 | `langchain-openai`의 `ChatOpenAI` 하나로 OpenAI API와 로컬 모델(OpenAI 호환 서버)에 연결. `[llm]`의 `provider`가 `openai`면 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_LLM_BASE_URL`을 씀. 로컬 모델 서버는 아직 없고, 주소를 넣으면 연결됨 |
+| LLM 시간 제한 | 요청 한 번에 `timeout_seconds`(120초), 실패하면 `max_retries`(2번)까지 다시 시도. 그래프 전체의 시간 제한은 두지 않음. 도구 호출 횟수 한도는 6단계에서 추가하고, 그 전에는 LangGraph의 기본 반복 한도(25)에서 실패로 끝남 |
+| citation | 도구가 값마다 출처(`doc_id`, 사업명, page, 원문)를 붙이고 LLM은 `source_id`만 고름. `doc_id`, `title`, `page`는 코드가 채워 LLM이 지어낼 수 없게 함. metadata 값의 `quote`는 `documents`의 원문을 그대로 쓰고, chunk의 `quote`는 chunk에 있는 문장만 내보냄 |
+| 문서에 위치가 없는 값 | 나라장터에서 가져온 마감처럼 공고 문서에 위치가 없는 값은 본문을 검색해 근거를 찾고, 없으면 citation 없이 "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다"라고 답함. 사실에는 사용자가 문서에서 바로 확인할 수 있는 근거를 붙이는 것이 원칙이므로, 근거가 없다는 것도 숨기지 않음 |
+| 공고 찾기 | `crud.search_documents`. 기관명과 사업명은 PostgreSQL `pg_trgm`으로 비슷한 이름을 찾아 점수순으로 정렬하고, 예산, 사업기간, 마감은 범위로 거름. 범위 조건에 쓴 값이 비어 있는 공고는 빼고 그 건수를 알려 줌. 기준값 `min_name_similarity`(0.6)의 근거는 [development.md](development.md#비슷한-이름-찾기) |
+| 검색 결과 | 검색 도구는 점수가 낮아도 `top_k`개를 그대로 돌려줌. 관련 없는 결과는 6단계의 `grade`가 거름 |
+| 계산 | LLM이 계산하지 않고 `calculate`(사칙연산만 받는 `ast` 계산기)와 `days_between`(날짜 차이)을 부름. `eval`은 쓰지 않음 |
+| 테스트의 LLM | 자동 테스트는 정해진 응답을 내는 가짜 LLM(`tests/fake_llm.py`)을 `build_graph`에 넘김. `tests/conftest.py`가 `OPENAI_API_KEY`를 가짜 값으로 고정하므로 `.env`에 실제 key가 있어도 쓰이지 않음. 실제 LLM은 Postman E2E에서만 부름 |
+| SSE의 `summary` step | 삭제. 보낼 도구가 없음. `status`의 step은 6종류 |
+| 실패 log | 그래프가 실패하면 오류 종류와 실패한 위치만 남기고 오류 문구는 남기지 않음. LLM 제공자의 오류 문구에 API key 일부가 들어 있을 수 있음 |
+| 미정 | 임베딩 모델, 로컬 LLM의 서빙 도구와 주소 |
 
 ## 9. 논의 필요 사항
