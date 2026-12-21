@@ -6,7 +6,7 @@
 |2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
 |2026-12-19 | BACKLOG 4단계 구현. 공고 metadata 적재와 조회. `documents` 컬럼 이름을 데이터 파트의 CSV 열 이름으로 변경, summary endpoint는 mock 유지, 에이전트의 summary 도구는 두지 않음. 3장, 5.1, 6장, 7장, 8장 갱신 |
 |2026-12-20 | BACKLOG 5단계 구현. mock 그래프를 실제 LLM 그래프(`agent`, `tools`, `answer`)로 교체, LLM 연결과 도구 5개 추가, SSE의 `summary` step 삭제. 3장, 4장, 5.1, 7장, 8장 갱신 |
-|2026-12-21 | 로컬 LLM 서버(vLLM) 실행 스크립트(`scripts/local_models/`)와 사용법(`docs/local-models.md`) 추가. 1장 LLM, 로컬 서빙 프레임워크, 임베딩 모델을 팀 노션의 기술 스택에 맞춤. 8장 LLM 연결 갱신, 미정 항목을 모델 비교 방식 결정으로 바꿈 |
+|2026-12-21 | 로컬 LLM 서버(vLLM) 실행 스크립트(`scripts/local_models/`)와 사용법(`docs/local-models.md`) 추가. 1장 LLM, 로컬 서빙 프레임워크, 임베딩 모델을 팀 노션의 기술 스택에 맞춤. 8장 LLM 연결 갱신(tool calling, Docker Compose에서 쓰는 주소), 미정 항목을 모델 비교 방식 결정으로 바꿈. `compose.yaml`에 `host.docker.internal` 추가 |
 
 ## 1. 기술 스택
 
@@ -499,7 +499,7 @@ flowchart TD
 | 공고 적재 | `python -m src load-documents --file <CSV>`. 같은 `doc_id`는 값을 바꾸고(upsert), 틀린 값이 하나라도 있으면 아무것도 저장하지 않음. 한 문장으로 실행해 `duplicate_of`가 같은 파일의 다른 공고를 가리킬 수 있음 |
 | 중복 공고 | 내용이 같은 공고(`R075` = `R006` 등)도 모두 저장하고 `duplicate_of`에 원래 공고를 적음. `doc_id`로 조회하면 자기 값을 반환 |
 | summary | 테이블을 두지 않음. `GET /documents/{doc_id}/summary`는 mock이고 만드는 방식은 BACKLOG 11단계에서 정함. 에이전트의 summary 도구는 만들지 않고 mock도 두지 않음. metadata에 없는 정보는 모두 `retrieve_with_query_and_doc_ids`로 찾음. 필요해지기 전에 만들지 않고(YAGNI) 그래프 로직을 단순하게 두기 위함이며, 일정이 남으면 11단계에서 추가 |
-| LLM 연결 | `langchain-openai`의 `ChatOpenAI` 하나로 OpenAI API와 로컬 모델(OpenAI 호환 서버)에 연결. `[llm]`의 `provider`가 `openai`면 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_LLM_BASE_URL`을 씀. 로컬 LLM 서버는 팀 VM의 vLLM(`http://127.0.0.1:8010/v1`, 모델 이름 `qwen3.5-9b`). 켜고 끄는 법은 [local-models.md](local-models.md) |
+| LLM 연결 | `langchain-openai`의 `ChatOpenAI` 하나로 OpenAI API와 로컬 모델(OpenAI 호환 서버)에 연결. `[llm]`의 `provider`가 `openai`면 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_LLM_BASE_URL`을 씀. 로컬 LLM 서버는 팀 VM의 vLLM(모델 이름 `qwen3.5-9b`, tool calling 켬). 주소는 VM에서 Docker 없이 실행하면 `http://127.0.0.1:8010/v1`, Docker Compose로 실행하면 `http://host.docker.internal:8010/v1`(vLLM을 `LLM_HOST=172.17.0.1`로 켬). 켜고 끄는 법은 [local-models.md](local-models.md) |
 | LLM 시간 제한 | 요청 한 번에 `timeout_seconds`(120초), 실패하면 `max_retries`(2번)까지 다시 시도. 그래프 전체의 시간 제한은 두지 않음. 도구 호출 횟수 한도는 6단계에서 추가하고, 그 전에는 LangGraph의 기본 반복 한도(25)에서 실패로 끝남 |
 | citation | 도구가 값마다 출처(`doc_id`, 사업명, page, 원문)를 붙이고 LLM은 `source_id`만 고름. `doc_id`, `title`, `page`는 코드가 채워 LLM이 지어낼 수 없게 함. metadata 값의 `quote`는 `documents`의 원문을 그대로 쓰고, chunk의 `quote`는 chunk에 있는 문장만 내보냄 |
 | 문서에 위치가 없는 값 | 나라장터에서 가져온 마감처럼 공고 문서에 위치가 없는 값은 본문을 검색해 근거를 찾고, 없으면 citation 없이 "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다"라고 답함. 사실에는 사용자가 문서에서 바로 확인할 수 있는 근거를 붙이는 것이 원칙이므로, 근거가 없다는 것도 숨기지 않음 |

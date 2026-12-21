@@ -11,6 +11,7 @@ Hugging Face의 공개 모델을 팀 GCP VM의 GPU에 올려 두고, 팀 코드�
 **2026-12-21 팀 VM에서 확인한 것**: 설치(약 15분)와 모델 다운로드(약 5분) 후 서버를 켜는 데 약 2분.
 GPU 메모리 17.5GB 사용(모델 12.7GB + 대화 기록용 KV 캐시 5.5GB). 32,768 토큰짜리 요청을 동시에 4개까지 담을 수 있고,
 지어낸 짧은 질문 하나에 0.7초 만에 답했습니다. `check_llm.py`와 OpenAI Python 클라이언트(ChatOpenAI가 안에서 쓰는 것) 모두 통과했습니다.
+tool calling 옵션을 켠 뒤에는 도구를 붙인 요청(모델이 도구를 부름)과 도구 결과를 돌려준 다음 요청(모델이 결과로 답함)도 HTTP 200으로 통과했습니다. 팀 에이전트 전체(`create_llm` → 그래프)를 로컬 서버로 돌려 보지는 않았고, Docker 컨테이너에서 닿는지도 확인하지 못했습니다(이 계정에 Docker 권한 없음).
 RFP 문서로 답변 품질을 재 보지는 않았습니다(12/30 비교 실험에서 합니다).
 
 ## 1. 구성
@@ -24,7 +25,7 @@ vLLM 서버 (127.0.0.1:8010, 모델 이름 qwen3.5-9b)   ← 팀 VM의 GPU(L4 24
 
 | 항목 | 값 | 이유 |
 |---|---|---|
-| 주소 | `http://127.0.0.1:8010/v1` | 127.0.0.1에만 열어서 VM 안의 프로그램만 부를 수 있습니다. JupyterHub(8000)는 인터넷에 열려 있으므로 같은 방식으로 열지 않습니다 |
+| 주소 | `http://127.0.0.1:8010/v1` | 127.0.0.1에만 열어서 VM 안의 프로그램만 부를 수 있습니다. JupyterHub(8000)는 인터넷에 열려 있으므로 같은 방식으로 열지 않습니다. Docker 컨테이너에서 부를 때는 5장 |
 | 포트 | 8010 | 8000은 JupyterHub, 8001은 JupyterHub 내부(proxy API)가 이미 씁니다 |
 | 모델 이름 | `qwen3.5-9b` | 요청과 팀 설정의 `[llm] model`에 쓰는 이름(`--served-model-name`) |
 | GPU 메모리 | 전체의 80% | 나머지는 임베딩 서버와 다른 작업 몫으로 남깁니다 |
@@ -32,6 +33,7 @@ vLLM 서버 (127.0.0.1:8010, 모델 이름 qwen3.5-9b)   ← 팀 VM의 GPU(L4 24
 | 동시 요청 수 | 16 | 기본값 256이면 L4에서 시작에 실패합니다(7장) |
 | 이미지·영상 입력 | 끔 | Qwen3.5는 이미지도 받는 모델이지만 우리는 글만 씁니다. 끄면 KV 캐시가 2.8GB → 5.5GB로 늘어납니다 |
 | 생각 모드 | 기본으로 끔 | Qwen3.5는 답하기 전에 "생각" 글을 길게 쓰는 것이 기본입니다. 속도와 비교 공정성을 위해 끕니다 |
+| 도구 호출(tool calling) | 켬 (`--enable-auto-tool-choice --tool-call-parser qwen3_coder`) | 팀 에이전트는 모든 요청에 도구 목록을 붙입니다(`src/agents/nodes.py`의 `bind_tools`). 이 옵션이 없으면 vLLM이 그 요청을 HTTP 400으로 거부합니다. 파서 `qwen3_coder`는 Qwen3.5 모델 카드의 vLLM 예시를 따랐습니다 |
 
 ## 2. 처음 한 번: 설치 (`scripts/local_models/setup_vllm.sh`)
 
@@ -75,6 +77,15 @@ tmux 안에서 켰으므로 터미널이나 브라우저를 닫아도 서버는 
 | 기록 보기 | `tail -n 50 ~/llm-serving/llm.log` |
 | 끄기 | `tmux kill-session -t llm` (GPU 메모리가 비워집니다) |
 
+팀 서버를 **Docker Compose로 띄워 컨테이너에서 부를 때**는 주소를 Docker 다리(`172.17.0.1`)로 바꿔 켭니다(5장).
+
+```bash
+tmux new -d -s llm 'LLM_HOST=172.17.0.1 bash scripts/local_models/serve_llm.sh > ~/llm-serving/llm.log 2>&1'
+```
+
+`LLM_HOST`에는 `127.0.0.1`이나 `172.17.0.1`을 씁니다. `0.0.0.0`처럼 모든 주소로 여는 값은 스크립트가 막습니다
+(VM 방화벽 설정에 따라 인터넷에서 닿을 수 있고, key 없이 쓰는 서버이기 때문입니다).
+
 **GPU는 팀이 같이 씁니다.** 서버가 켜져 있는 동안 GPU 메모리를 약 18GB 차지합니다.
 노트북에서 GPU를 쓰는 작업과 부딪힐 수 있으니, 켜고 끌 때 팀 채팅에 알리고 다 쓰면 끄세요.
 
@@ -83,16 +94,19 @@ tmux 안에서 켰으므로 터미널이나 브라우저를 닫아도 서버는 
 
 ## 4. 점검 (`scripts/local_models/check_llm.py`)
 
-VM 터미널에서 실행합니다. 지어낸 질문 하나를 보내 답이 오는지 확인합니다(RFP 원문을 보내지 않음).
+VM 터미널에서 실행합니다. 지어낸 질문 하나를 보내 답이 오는지 확인하고, 지어낸 도구 하나를 붙여 보내
+모델이 도구를 부르는지도 확인합니다(팀 에이전트가 보내는 요청 모양). RFP 원문은 보내지 않습니다.
 표준 라이브러리만 써서 가상환경 없이 실행됩니다.
 
 ```bash
 python3 -I scripts/local_models/check_llm.py
 # OK: qwen3.5-9b 응답 0.7초, 입력 토큰 43, 출력 토큰 15
 # 답변: 사업 기간은 계약일이 시작점인 8 개월입니다.
+# 도구 호출 OK: 모델이 find_project_period 도구를 불렀습니다(팀 에이전트가 쓰는 요청 형식)
 ```
 
 주소나 이름을 바꿨으면 `--base-url`, `--model`로 넘깁니다.
+`LLM_HOST=172.17.0.1`로 켰으면 `--base-url http://172.17.0.1:8010/v1`로 점검합니다.
 
 ## 5. 팀 코드에서 부르기
 
@@ -100,11 +114,18 @@ vLLM은 OpenAI와 같은 요청 형식(OpenAI 호환 API)으로 답하므로, `C
 `src/llm/client.py`의 `create_llm`(`[llm] provider = "local"`)이 이 방식이고, 서버(`src/main.py`)도 이 함수로 LLM을 만듭니다.
 따라서 아래 두 설정만 바꾸면 에이전트가 OpenAI API 대신 로컬 LLM을 부릅니다.
 
-`.env` (VM 안에서 실행할 때)
+`.env`의 주소는 팀 코드를 **어디서 실행하느냐**에 따라 다릅니다.
 
-```bash
-RFP_LOCAL_LLM_BASE_URL=http://127.0.0.1:8010/v1
-```
+| 팀 코드를 실행하는 곳 | 서버 켜기 | `RFP_LOCAL_LLM_BASE_URL` |
+|---|---|---|
+| VM에서 Docker 없이 직접(`python -m src ...`, 노트북) | 기본(`127.0.0.1`) | `http://127.0.0.1:8010/v1` |
+| VM에서 Docker Compose(`docker compose up`) | `LLM_HOST=172.17.0.1` | `http://host.docker.internal:8010/v1` |
+
+**왜 Docker에서는 주소가 다른가.** Compose의 `api`는 컨테이너(VM 안의 작은 독립 공간) 안에서 돕니다.
+컨테이너 안에서 `127.0.0.1`은 VM이 아니라 컨테이너 자신이라, VM의 vLLM에 닿지 않습니다(connection refused).
+그래서 vLLM을 Docker 다리 주소 `172.17.0.1`(VM이 컨테이너들과 이어지는 주소, 인터넷에서는 닿지 않음)에 열고,
+`compose.yaml`의 `extra_hosts`가 컨테이너 안의 이름 `host.docker.internal`을 이 주소로 이어 줍니다.
+Docker 방식은 Docker 권한이 있는 계정에서만 확인할 수 있어, 이 문서를 쓴 계정(Docker 권한 없음)으로는 실제 연결을 확인하지 못했습니다.
 
 설정 파일: `configs/baseline.toml`은 팀이 같이 쓰는 파일이라 직접 바꾸지 않습니다.
 복사본(예: `configs/local.toml`)을 만들어 `[llm]`만 바꾸고, `.env`의 `RFP_CONFIG_FILE`이 그 파일을 가리키게 합니다.
@@ -142,7 +163,7 @@ ssh -N -L 8010:127.0.0.1:8010 <VM 사용자>@<VM 외부 IP>
 
 - OpenAI API를 쓰지 않으므로 팀 한도($20)는 줄지 않습니다.
 - VM은 프로젝트 동안 24시간 켜 두는 조건이라 서버를 켜도 GCP 비용이 따로 늘지 않습니다. 모델과 패키지를 내려받을 때 네트워크 사용량이 생깁니다(약 20GB, 한 번).
-- RFP 원문은 VM 안에서만 다룹니다. 서버가 127.0.0.1에만 열려 있어 외부로 나가지 않습니다.
+- RFP 원문은 VM 안에서만 다룹니다. 서버가 127.0.0.1(Docker용으로 켜면 172.17.0.1)에만 열려 있어 외부로 나가지 않습니다.
 - Hugging Face 토큰은 필요 없습니다. 필요해지면 본인이 VM에서 직접 입력하고, 코드·문서·커밋에 넣지 않습니다.
 
 ## 7. 문제 해결
@@ -157,3 +178,6 @@ ssh -N -L 8010:127.0.0.1:8010 <VM 사용자>@<VM 외부 IP>
 | `FlashInfer kernels are disabled` 경고 | 무시해도 됩니다. 대신 Triton/FlashAttention 커널을 씁니다 |
 | 점검에서 "서버에 연결할 수 없습니다" | 서버가 아직 켜지는 중이거나 꺼짐. `tmux ls`, `tail ~/llm-serving/llm.log` 확인 |
 | 점검에서 "모델이 없습니다" | `--model`(또는 `[llm] model`)과 `--served-model-name`이 다름 |
+| 점검이나 에이전트에서 HTTP 400 `"auto" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set` | tool calling 옵션 없이 켠 서버(예전 `serve_llm.sh`). 서버를 끄고 최신 `serve_llm.sh`로 다시 켬 |
+| 점검에서 "모델이 도구를 부르지 않았습니다" | `--tool-call-parser`가 모델의 도구 호출 형식과 다름. 모델을 바꿨으면 그 모델 카드의 vLLM 예시에 맞춤 |
+| Docker Compose로 띄운 서버에서 모든 채팅이 connection refused로 실패 | `RFP_LOCAL_LLM_BASE_URL`이 `127.0.0.1`임. 5장 표대로 `LLM_HOST=172.17.0.1`로 켜고 `http://host.docker.internal:8010/v1`을 씀 |

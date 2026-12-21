@@ -8,7 +8,7 @@ import io
 import json
 from pathlib import Path
 import sys
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 import pytest
 
@@ -30,16 +30,34 @@ class FakeResponse(io.BytesIO):
         self.close()
 
 
-def fake_server(models=("qwen3.5-9b",), content="계약일로부터 8개월입니다.", fail=None):
-    """주소별로 정해 둔 답을 돌려주는 가짜 urlopen. 받은 요청은 requests에 모아 둔다."""
+TOOL_CALL = {"id": "call-1", "type": "function",
+             "function": {"name": "find_project_period", "arguments": '{"notice": "가상 공고 A"}'}}
+# vLLM을 tool calling 옵션 없이 켰을 때 도구가 든 요청에 돌려주는 실제 오류(동욱 님 리뷰, VM에서 재현)
+TOOLS_OFF = '{"error": {"message": "\\"auto\\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set", "code": 400}}'
+
+
+def fake_server(models=("qwen3.5-9b",), content="계약일로부터 8개월입니다.", fail=None,
+                tool_calls=(TOOL_CALL,), tool_content=None, tool_error=None):
+    """주소별로 정해 둔 답을 돌려주는 가짜 urlopen. 받은 요청은 requests에 모아 둔다.
+
+    도구(tools)가 든 요청에는 tool_calls로 답한다. tool_error를 주면 그 글로 HTTP 400을 낸다.
+    """
     requests = []
 
     def urlopen(request, timeout=None):
         requests.append(request)
         if fail is not None:
             raise fail
+        payload = json.loads(request.data.decode("utf-8")) if request.data else {}
         if request.full_url.endswith("/models"):
             body = {"data": [{"id": name} for name in models]}
+        elif "tools" in payload:
+            if tool_error is not None:
+                raise HTTPError(request.full_url, 400, "Bad Request", {}, io.BytesIO(tool_error.encode("utf-8")))
+            message = {"role": "assistant", "content": tool_content}
+            if tool_calls:
+                message["tool_calls"] = list(tool_calls)
+            body = {"choices": [{"message": message}], "usage": {"prompt_tokens": 90, "completion_tokens": 20}}
         else:
             body = {"choices": [{"message": {"role": "assistant", "content": content}}],
                     "usage": {"prompt_tokens": 30, "completion_tokens": 8}}
@@ -63,9 +81,46 @@ def test_check_success_calls_models_then_chat():
     assert result.answer == "계약일로부터 8개월입니다."
     assert result.prompt_tokens == 30 and result.completion_tokens == 8
     urls = [r.full_url for r in urlopen.requests]
-    assert urls == ["http://127.0.0.1:8010/v1/models", "http://127.0.0.1:8010/v1/chat/completions"]
+    # 모델 이름 → 질문 → 도구를 붙인 질문 순서
+    assert urls == ["http://127.0.0.1:8010/v1/models", "http://127.0.0.1:8010/v1/chat/completions",
+                    "http://127.0.0.1:8010/v1/chat/completions"]
+    assert result.tool_name == "find_project_period"
     sent = json.loads(urlopen.requests[1].data.decode("utf-8"))
     assert sent["model"] == "qwen3.5-9b"
+
+
+# --- 도구 호출(tool calling) 점검 (PR #25 동욱 님 리뷰) ---
+# 팀 에이전트(src/agents/nodes.py)는 llm.bind_tools(tools)로 모든 요청에 도구 목록을 붙인다.
+# 서버를 tool calling 옵션 없이 켜면 이 요청만 HTTP 400으로 거부되므로, 점검에서도 같은 요청을 보내 본다.
+
+def test_tool_request_looks_like_the_agents_request():
+    payload = check_llm.build_tool_request("qwen3.5-9b")
+    assert payload["model"] == "qwen3.5-9b"
+    assert [tool["function"]["name"] for tool in payload["tools"]] == ["find_project_period"]
+    # LangChain bind_tools처럼 tool_choice를 적지 않는다(서버 기본값 auto). "required"로 보내면
+    # 서버가 tool calling 옵션 없이도 받아 줄 수 있어서 같은 문제를 잡지 못한다
+    assert "tool_choice" not in payload
+    assert payload["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_server_without_tool_options_gives_flag_hint():
+    urlopen = fake_server(tool_error=TOOLS_OFF)
+    with pytest.raises(check_llm.CheckError, match="--enable-auto-tool-choice") as error:
+        check_llm.check("http://127.0.0.1:8010/v1", "qwen3.5-9b", "질문", urlopen=urlopen)
+    assert "serve_llm.sh" in str(error.value)
+
+
+def test_tool_call_left_in_text_is_an_error():
+    # --tool-call-parser가 모델 형식과 다르면 서버가 도구 호출을 읽지 못하고 글(content)에 그대로 남긴다
+    urlopen = fake_server(tool_calls=(), tool_content="<tool_call><function=find_project_period>...")
+    with pytest.raises(check_llm.CheckError, match="--tool-call-parser"):
+        check_llm.check("http://127.0.0.1:8010/v1", "qwen3.5-9b", "질문", urlopen=urlopen)
+
+
+def test_tool_call_with_broken_arguments_is_an_error():
+    broken = {**TOOL_CALL, "function": {"name": "find_project_period", "arguments": "{notice:"}}
+    with pytest.raises(check_llm.CheckError, match="JSON"):
+        check_llm.check("http://127.0.0.1:8010/v1", "qwen3.5-9b", "질문", urlopen=fake_server(tool_calls=(broken,)))
 
 
 def test_base_url_with_trailing_slash():
@@ -92,6 +147,7 @@ def test_main_prints_answer(capsys):
     out = capsys.readouterr().out
     assert code == 0
     assert "계약일로부터 8개월입니다." in out and "qwen3.5-9b" in out
+    assert "도구 호출 OK" in out and "find_project_period" in out
 
 
 def test_main_default_question_is_made_up_and_url_is_local():
@@ -117,3 +173,13 @@ def test_main_options_change_url_and_model():
                            "--question", "지어낸 질문"], urlopen=urlopen)
     assert code == 0
     assert urlopen.requests[0].full_url == "http://127.0.0.1:9000/v1/models"
+
+
+def test_compose_can_reach_the_vm_server_by_the_documented_name():
+    # Docker Compose의 api 컨테이너에서는 127.0.0.1이 컨테이너 자신이라 VM의 vLLM에 닿지 않는다(PR #25 리뷰).
+    # 문서가 알려 주는 주소(host.docker.internal)를 compose.yaml이 Docker 다리 주소로 이어 주는지 확인한다
+    root = SCRIPT.parents[2]
+    compose = (root / "compose.yaml").read_text(encoding="utf-8")
+    guide = (root / "docs" / "local-models.md").read_text(encoding="utf-8")
+    assert '"host.docker.internal:host-gateway"' in compose
+    assert "http://host.docker.internal:8010/v1" in guide and "LLM_HOST=172.17.0.1" in guide

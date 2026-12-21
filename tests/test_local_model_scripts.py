@@ -123,3 +123,53 @@ def test_setup_on_a_laptop_stops_before_making_folders(tmp_path):
     assert result.returncode == 1
     assert "팀 GCP VM" in result.stderr
     assert not serving_dir.exists()
+
+
+# --- serve_llm.sh가 vllm에 넘기는 옵션 (PR #25 동욱 님 리뷰) ---
+
+def run_serve(tmp_path, **env_vars):
+    """가짜 팀 VM에서 serve_llm.sh를 실행한다. vllm 자리에는 받은 옵션을 한 줄씩 찍는 가짜를 둔다."""
+    serving_dir = tmp_path / "llm-serving"
+    fake_vllm = serving_dir / ".venv" / "bin" / "vllm"
+    fake_vllm.parent.mkdir(parents=True)
+    fake_vllm.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n', encoding="utf-8", newline="\n")
+    fake_vllm.chmod(0o755)
+    env = dict(os.environ, PATH=NO_COMMANDS, HOME=str(tmp_path), SERVING_DIR=serving_dir.as_posix(), **env_vars)
+    code = (
+        fake_computer("Linux", has_gpu=True)
+        + "export -f uname nvidia-smi\n"
+        + f'"{Path(BASH).as_posix()}" "{(SCRIPTS / "serve_llm.sh").as_posix()}"\n'
+    )
+    return run_bash(code, env=env)
+
+
+def option_value(args, name):
+    return args[args.index(name) + 1]
+
+
+def test_serve_turns_on_tool_calling(tmp_path):
+    # 팀 에이전트는 모든 요청에 도구 목록을 붙인다. 이 두 옵션이 없으면 vLLM이 요청을 400으로 거부한다
+    result = run_serve(tmp_path)
+    assert result.returncode == 0, result.stderr
+    args = result.stdout.splitlines()
+    assert "--enable-auto-tool-choice" in args
+    assert option_value(args, "--tool-call-parser") == "qwen3_coder"  # Qwen3.5 모델 카드의 vLLM 예시
+
+
+def test_serve_listens_only_inside_the_vm_by_default(tmp_path):
+    args = run_serve(tmp_path).stdout.splitlines()
+    assert option_value(args, "--host") == "127.0.0.1"
+
+
+def test_serve_host_can_be_docker_bridge(tmp_path):
+    # Docker Compose의 api 컨테이너가 부를 때는 Docker 다리 주소로 연다(docs/local-models.md)
+    args = run_serve(tmp_path, LLM_HOST="172.17.0.1").stdout.splitlines()
+    assert option_value(args, "--host") == "172.17.0.1"
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "::", ""])
+def test_serve_refuses_to_open_on_every_address(tmp_path, host):
+    # 모든 주소로 열면 VM 방화벽 설정에 따라 인터넷에서 닿을 수 있다. key 없이 쓰는 서버이므로 막는다
+    result = run_serve(tmp_path, LLM_HOST=host)
+    assert result.returncode == 1
+    assert "LLM_HOST" in result.stderr and "--host" not in result.stdout
