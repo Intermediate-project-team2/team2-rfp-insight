@@ -4,6 +4,7 @@
 | -- | -- |
 |2026-12-16 | 최초 생성. FastAPI와 LangGraph를 구현하기 위한 `src/` 구조 추가. API 형식은 [API.md](API.md)를 따릅니다. | 
 |2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
+|2026-12-18 | 생성 평가 코드(`evaluation/generation/`)와 채점 모델 설정(`configs/generation_judge.json`) 추가 |
 |2026-12-19 | BACKLOG 4단계 구현. 공고 metadata 적재와 조회. `documents` 컬럼 이름을 데이터 파트의 CSV 열 이름으로 변경, summary endpoint는 mock 유지, 에이전트의 summary 도구는 두지 않음. 3장, 5.1, 6장, 7장, 8장 갱신 |
 |2026-12-20 | BACKLOG 5단계 구현. mock 그래프를 실제 LLM 그래프(`agent`, `tools`, `answer`)로 교체, LLM 연결과 도구 5개 추가, SSE의 `summary` step 삭제. 3장, 4장, 5.1, 7장, 8장 갱신 |
 
@@ -101,7 +102,8 @@ team2-rfp-insight/
 │       └── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
-│   └── baseline.toml         # 기본 설정 (top_k, LLM, 공고 이름의 유사도 기준값)
+│   ├── baseline.toml         # 기본 설정 (top_k, LLM, 공고 이름의 유사도 기준값)
+│   └── generation_judge.json # 생성 평가 채점 모델 설정과 단가
 │
 ├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
@@ -110,6 +112,9 @@ team2-rfp-insight/
 |   └── evaluation/           # 평가용 데이터 세트
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
+├── evaluation/               # 평가 코드 (평가 데이터는 data/evaluation/)
+│   └── generation/           # 생성 평가: 채점 모델로 채점, 요약, 실행 비교
+│
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
 │   ├── fake_llm.py           # 정해진 응답을 내는 가짜 LLM. 테스트는 실제 LLM을 부르지 않음
 │   ├── mock_graph.py         # 고정 응답을 주는 LangGraph. 되묻기와 재개 테스트에 사용
@@ -144,6 +149,7 @@ team2-rfp-insight/
     - 문서 파싱 → 청킹 → 임베딩 → 적재 → 검색 → (평가) → 생성 → (평가) 시퀀스를  적절히 조립한 코드가 위치한다. 
 - 기능 코드:
   - `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/`에서 호출 가능한 모듈 형식으로 개발한다.
+- `evaluation/`: 평가 코드는 `src/`를 가져다 쓸 수 있지만, `src/`는 `evaluation/`을 가져다 쓰지 않는다. 사용법은 [evaluation/generation/README.md](../evaluation/generation/README.md)
 
 ## 4. 서버 및 모델/RAG 설정 적용
 
