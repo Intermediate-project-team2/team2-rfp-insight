@@ -23,12 +23,23 @@ AMT = (rf"(?:(?:{NUM}\s*(?:억|천\s*만|백\s*만|만|천)\s*){{1,3}}(?:{NUM}\s
 MONEY = re.compile(B_LABEL + r"([^\n]{0,45}?)(" + AMT + ")")
 # 같은 줄에 ", H/W 000백만원"처럼 항목이 이어지면 합산 대상
 MORE = re.compile(r"\s*[,+]\s*([A-Za-z가-힣/ ]{1,12}?)\s*(" + AMT + ")")
-UNIT = {"": 1, "억": 10**8, "천만": 10**7, "백만": 10**6, "만": 10**4, "천": 1000}
 
 
 def to_won(text):
-    return int(round(sum(float(n.replace(",", "")) * UNIT[re.sub(r"\s", "", u)]
-                         for n, u in re.findall(rf"({NUM})\s*(억|천\s*만|백\s*만|만|천)?", text))))
+    """"1억 2천500만원"처럼 섞인 금액: 천·백 자리를 합친 뒤 억·만을 곱한다."""
+    total = part = 0.0
+    num = None
+    for t in re.findall(rf"{NUM}|[억만천백]", text):
+        if t in ("천", "백"):
+            part += (1 if num is None else num) * {"천": 1000, "백": 100}[t]
+            num = None
+        elif t in ("억", "만"):
+            total += ((part + (num or 0)) or 1) * {"억": 10**8, "만": 10**4}[t]
+            part, num = 0.0, None
+        else:
+            part += num or 0
+            num = float(t.replace(",", ""))
+    return int(round(total + part + (num or 0)))
 
 
 BTYPE = [("추정가격", "추정가격"), ("배정예산", "배정예산"), ("기초금액", "기초금액")]
