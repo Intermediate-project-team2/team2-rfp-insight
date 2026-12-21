@@ -215,6 +215,8 @@ def evaluate_question(
         answer = None
         error = type(exc).__name__
 
+    latency_sec = perf_counter() - start
+
     return {
         "qid": item["qid"],
         "answer": answer,
