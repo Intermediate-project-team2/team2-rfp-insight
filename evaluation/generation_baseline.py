@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 from shutil import copyfile
@@ -172,6 +173,20 @@ def evaluate_question(
     }
 
 
+def create_run_dir(data_dir: Path, run_id: str) -> Path:
+    """실험 이름을 검증하고 결과 저장 폴더를 생성한다."""
+
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", run_id):
+        raise ValueError(
+            "실험 이름은 영문, 숫자, 하이픈, 밑줄만 사용할 수 있습니다."
+        )
+
+    run_dir = data_dir / "evaluation" / "runs" / run_id
+    run_dir.mkdir(parents=True, exist_ok=False)
+
+    return run_dir
+
+
 def save_run_info(
     run_dir: Path,
     settings,
@@ -200,13 +215,10 @@ def run_evaluation(
     retriever,
     questions: list[dict],
     settings,
-    run_id: str,
+    run_dir: Path,
     changed: str,
 ):
     """평가 질문별 답변을 생성하고 결과를 JSONL에 저장한다."""
-
-    run_dir = settings.data_dir / "evaluation" / "runs" / run_id
-    run_dir.mkdir(parents=True, exist_ok=False)
 
     save_run_info(run_dir, settings, changed)
 
@@ -266,6 +278,14 @@ if __name__ == "__main__":
     else:
         questions = questions[:args.limit]
 
+    run_dir = create_run_dir(settings.data_dir, args.run)
+
+    llm = create_llm(
+        settings.llm,
+        openai_api_key=settings.openai_api_key,
+        local_base_url=settings.local_llm_base_url,
+    )
+
     llm = create_llm(
         settings.llm,
         openai_api_key=settings.openai_api_key,
@@ -283,6 +303,6 @@ if __name__ == "__main__":
         retriever=retriever,
         questions=questions,
         settings=settings,
-        run_id=args.run,
+        run_dir=run_dir,
         changed=args.changed,
     )
