@@ -9,6 +9,12 @@
 # 127.0.0.1에만 열어서 VM 안의 프로그램만 부를 수 있다(인터넷에서는 닿지 않는다).
 set -euo pipefail
 
+# 팀 VM이 아니면(내 PC의 Windows·Mac 등) 안내만 하고 멈춘다(setup_vllm.sh와 같음)
+SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
+[ "$SCRIPT_DIR" = "${BASH_SOURCE[0]}" ] && SCRIPT_DIR="."
+source "$SCRIPT_DIR/require_vm.sh"
+require_team_vm
+
 # JupyterHub 터미널이 넣어 둔 공용 환경 경로를 지운다(setup_vllm.sh와 같은 이유)
 unset PYTHONPATH
 export HF_HUB_DISABLE_TELEMETRY=1

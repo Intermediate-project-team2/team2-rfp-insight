@@ -6,7 +6,7 @@ Hugging Face의 공개 모델을 팀 GCP VM의 GPU에 올려 두고, 팀 코드�
 
 - 서빙 프로그램: [vLLM](https://docs.vllm.ai) 0.35.0. 모델을 GPU에 올려 두고 요청이 오면 답을 돌려주는 서버입니다.
 - 모델: [`RedHatAI/Qwen3.5-9B-FP8-dynamic`](https://huggingface.co/RedHatAI/Qwen3.5-9B-FP8-dynamic). `docs/ARCHITECTURE.md`의 Qwen3.5-9B를 FP8(숫자를 8비트로 줄인 형식)로 저장한 공개 모델입니다. 원본(19.3GB)보다 작고, L4 GPU가 FP8을 바로 계산할 수 있습니다. Apache-2.0 라이선스이고 Hugging Face 토큰 없이 받을 수 있습니다.
-- 임베딩 모델 서버는 아직 띄우지 않았습니다(같은 방법으로 추가할 예정).
+- 임베딩 모델 서버는 아직 띄우지 않았습니다. 팀이 정한 로컬 임베딩 모델은 [`telepix/PIXIE-Rune-v1.5`](https://huggingface.co/telepix/PIXIE-Rune-v1.5)이고, 같은 방법으로 추가할 예정입니다.
 
 **2026-12-21 팀 VM에서 확인한 것**: 설치(약 15분)와 모델 다운로드(약 5분) 후 서버를 켜는 데 약 2분.
 GPU 메모리 17.5GB 사용(모델 12.7GB + 대화 기록용 KV 캐시 5.5GB). 32,768 토큰짜리 요청을 동시에 4개까지 담을 수 있고,
@@ -35,10 +35,13 @@ vLLM 서버 (127.0.0.1:8010, 모델 이름 qwen3.5-9b)   ← 팀 VM의 GPU(L4 24
 
 ## 2. 처음 한 번: 설치 (`scripts/local_models/setup_vllm.sh`)
 
-팀 VM은 sudo와 Docker가 없으므로 본인 홈 폴더의 가상환경에 설치합니다.
+JupyterHub 사용자 계정에는 sudo와 Docker 권한이 없으므로 본인 홈 폴더의 가상환경에 설치합니다.
 팀이 같이 쓰는 `/opt/jhub-venv`에는 아무것도 설치하지 않습니다.
 
 1. 브라우저에서 팀 JupyterHub(`http://<VM 외부 IP>:8000`)에 로그인하고 **File → New → Terminal**을 엽니다.
+   이후 명령은 모두 이 **VM 터미널**에서 실행합니다(프롬프트가 `사용자@VM이름:~$` 모양).
+   내 PC의 PowerShell이나 Mac 터미널이 아닙니다. 두 스크립트는 리눅스이고 `nvidia-smi`(GPU 명령)가 있는지 먼저 확인하고,
+   아니면 아무것도 만들지 않고 안내만 출력한 뒤 멈춥니다(`scripts/local_models/require_vm.sh`).
 2. 저장소를 받고(처음 한 번) 설치 스크립트를 실행합니다. 20~30분쯤 걸리므로 tmux 안에서 실행합니다.
 
    ```bash
@@ -94,7 +97,8 @@ python3 -I scripts/local_models/check_llm.py
 ## 5. 팀 코드에서 부르기
 
 vLLM은 OpenAI와 같은 요청 형식(OpenAI 호환 API)으로 답하므로, `ChatOpenAI`에 주소만 바꿔 주면 됩니다.
-PR #19·#23의 `create_llm`(`[llm] provider = "local"`)이 이 방식입니다.
+`src/llm/client.py`의 `create_llm`(`[llm] provider = "local"`)이 이 방식이고, 서버(`src/main.py`)도 이 함수로 LLM을 만듭니다.
+따라서 아래 두 설정만 바꾸면 에이전트가 OpenAI API 대신 로컬 LLM을 부릅니다.
 
 `.env` (VM 안에서 실행할 때)
 
@@ -102,12 +106,17 @@ PR #19·#23의 `create_llm`(`[llm] provider = "local"`)이 이 방식입니다.
 RFP_LOCAL_LLM_BASE_URL=http://127.0.0.1:8010/v1
 ```
 
-`configs/baseline.toml`
+설정 파일: `configs/baseline.toml`은 팀이 같이 쓰는 파일이라 직접 바꾸지 않습니다.
+복사본(예: `configs/local.toml`)을 만들어 `[llm]`만 바꾸고, `.env`의 `RFP_CONFIG_FILE`이 그 파일을 가리키게 합니다.
 
 ```toml
 [llm]
 provider = "local"
 model = "qwen3.5-9b"   # serve_llm.sh의 --served-model-name과 같아야 함
+```
+
+```bash
+RFP_CONFIG_FILE=configs/local.toml
 ```
 
 직접 만들 때는 아래와 같습니다. 로컬 서버는 key를 검사하지 않으므로 진짜 OpenAI key를 넣지 않습니다.
@@ -140,6 +149,8 @@ ssh -N -L 8010:127.0.0.1:8010 <VM 사용자>@<VM 외부 IP>
 
 | 증상 | 원인과 해결 |
 |---|---|
+| "오류: 이 스크립트는 팀 GCP VM의 JupyterHub 터미널에서 실행해야 합니다" | 내 PC(Windows Git Bash, Mac)나 GPU가 없는 리눅스에서 실행함. JupyterHub의 **File → New → Terminal**에서 다시 실행 |
+| Windows PowerShell에서 "Linux용 Windows 하위 시스템 설치된 배포가 없습니다" | 내 PC의 PowerShell에서 `bash`를 실행함(스크립트는 시작도 안 됨). WSL을 설치하지 말고 VM 터미널에서 실행 |
 | `ImportError: cannot import name 'cli' from 'pip._internal...'` | `PYTHONPATH`가 공용 환경을 가리킴. `unset PYTHONPATH` 후 다시 실행 |
 | `max_num_seqs (256) exceeds available Mamba cache blocks` | 동시 요청 수가 너무 큼. `serve_llm.sh`는 `--max-num-seqs 16`을 씁니다 |
 | `CUDA out of memory` / 시작 실패 | 다른 프로그램이 GPU를 쓰는 중. `nvidia-smi`로 확인하고 팀과 시간을 맞추거나 `LLM_GPU_MEMORY`를 낮춤 |

@@ -11,6 +11,12 @@
 # 내려받는 양(2026-12-21 확인): vLLM과 PyTorch·CUDA 라이브러리 수 GB, 모델 약 14GB.
 set -euo pipefail
 
+# 팀 VM이 아니면(내 PC의 Windows·Mac 등) 아무것도 만들지 않고 안내만 하고 멈춘다
+SCRIPT_DIR="${BASH_SOURCE[0]%/*}"                          # 이 파일이 있는 폴더
+[ "$SCRIPT_DIR" = "${BASH_SOURCE[0]}" ] && SCRIPT_DIR="."   # 폴더 없이 파일 이름만으로 실행한 경우
+source "$SCRIPT_DIR/require_vm.sh"
+require_team_vm
+
 # JupyterHub 터미널은 PYTHONPATH에 공용 환경(/opt/jhub-venv)의 패키지 경로를 넣어 둔다.
 # 그대로 두면 개인 가상환경의 pip가 공용 패키지를 먼저 읽어서 설치가 깨지므로 지운다.
 unset PYTHONPATH
