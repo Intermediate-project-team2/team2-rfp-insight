@@ -21,22 +21,27 @@ root = Path(argv[0]).resolve() if argv else Path.cwd()
 repo = Path(__file__).resolve().parents[2]
 log = repo / "docs" / "pipeline" / "improvement_log.csv"
 rev_path = repo / "src" / "pipelines" / "baseline_revisions.csv"
+sys.path[:0] = [str(repo), str(repo / "src" / "chunking")]
+from chunk_structure import find_override_file  # noqa: E402
+from src.config import load_override_file  # noqa: E402
 
 
 def unmeasurable(key: str) -> bool:
     """잴 때 필요한 파일이 이 데이터 폴더에 없는 값. 비교 기준(improvement/before/)이나 표 경계 읽기 결과가 있는 곳에서만 잰다."""
     if key == "chunk_files_identical_to_before":
         return not (root / "improvement" / "before" / "manifest_before.json").exists()
+    if key.startswith("notice_") or key.endswith("_hwp_only"):      # HWP 원본과 견주는 값(HWP 참조 파일은 Windows 에서만 생긴다)
+        return not (root / "parsed" / "hwp_reference.jsonl").exists()
     return key.startswith("boundary_") and not (root / "data" / "processed" / "chunk_boundary_reading_input.json").exists()
 
 measures = json.loads((root / "improvement" / "anomaly_measures.json").read_text(encoding="utf-8"))
 rows = list(csv.DictReader(open(log, encoding="utf-8-sig", newline="")))
 revs = list(csv.DictReader(open(rev_path, encoding="utf-8-sig", newline=""))) if rev_path.exists() else []
 def h16(p):
-    return hashlib.sha256(p.read_bytes()).hexdigest()[:16] if p.exists() else None
+    return hashlib.sha256(p.read_bytes()).hexdigest()[:16] if p and p.exists() else None
 
 
-now = {"chunk_sha256": h16(root / "data" / "processed" / "structure_chunks.jsonl"), "override_sha256": h16(root / "data" / "processed" / "boundary_overrides.csv"),
+now = {"chunk_sha256": h16(root / "data" / "processed" / "structure_chunks.jsonl"), "override_sha256": h16(find_override_file(load_override_file())),   # 청커가 실제로 읽는 판정 파일
        "source_sha256": h16(root / "파싱_최종본" / "rfp_parsed_final.jsonl")}
 
 bad, explained, pending, unmeasured, checked = [], [], [], [], 0

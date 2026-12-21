@@ -86,7 +86,8 @@ def new_table_reason(pages: dict, tbl: dict, first: str, seen_first: set) -> str
     ② 첫 칸이 앞 표 첫 행의 첫 칸과 같거나 이 표의 앞선 행의 첫 칸으로 이미 나옴(새 기록), 또는 둘 다 요구사항 번호 모양
     ③ 첫 행의 어느 칸이 로마 숫자 제목 모양(앞 쪽 마지막 행에 로마 숫자 칸이 없을 때만)
     ④ 요구사항 번호 모양 칸이 같은 행에 되풀이됨, 첫 칸이 '요구사항…'으로 시작함, '[표 안의 표]' 자리표시."""
-    p, s, e, _ = tbl["rows"][0]
+    rows = tbl["rows"][1:] if tbl.get("lead") else tbl["rows"]   # 표 위 안내 줄(단위·부가세)은 머리 행이 아니다
+    p, s, e, _ = rows[0]
     row0 = pages[p]["text"][s:e]
     lp, ls, le, _ = tbl["rows"][-1]
     last = pages[lp]["text"][ls:le]
@@ -103,9 +104,9 @@ def new_table_reason(pages: dict, tbl: dict, first: str, seen_first: set) -> str
         return "머리 행 되풀이"
     if len(squeeze(cell)) >= 2 and squeeze(cell) == squeeze(first_cell(last)):
         # 한 행짜리 표(이름 칸+내용 칸)가 쪽마다 같은 이름 칸으로 시작하면 이어진 행이 아니라 새 표
-        return "한 행 표의 같은 이름 칸" if len(tbl["rows"]) == 1 and squeeze(cell) == squeeze(cell0) else ""
+        return "한 행 표의 같은 이름 칸" if len(rows) == 1 and squeeze(cell) == squeeze(cell0) else ""
     heads = {c for f in seen_first for c in f.split("|") if c}
-    earlier = {squeeze(first_cell(pages[q]["text"][a:b])) for q, a, b, _ in tbl["rows"][1:]}
+    earlier = {squeeze(first_cell(pages[q]["text"][a:b])) for q, a, b, _ in rows[1:]}
     key = squeeze(cell)
     last_roman = any(ROMAN.match(c.strip()) or LATIN.match(c.strip()) or ROMAN_ONLY.match(c.strip())
                      for c in last.strip().strip("|").split("|") if c.strip())

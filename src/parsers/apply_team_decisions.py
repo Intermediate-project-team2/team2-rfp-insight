@@ -55,6 +55,7 @@ for r in src:
     rows.append(out)
 
 dest = root / "공유자료/최종"
+dest.mkdir(parents=True, exist_ok=True)
 
 
 def save(name, header, data):

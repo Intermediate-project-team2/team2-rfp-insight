@@ -202,8 +202,11 @@ def flow() -> bool:
     if not ok:
         return False
     # 2. 파싱 검증(필수)
+    parsed = [ROOT / "parsed" / n for n in ("pages.jsonl", "pages_clean.jsonl", "tables.jsonl")]
+    if not execute(Stage("2 파싱 검증 입력 확인(parsed/ 와 최종본 대조)", "파싱", parsed + [ROOT / "PDF", FINAL], []), check_parsed):
+        return False
     for name, cause_out in (("validate_schema.py", "parsed/스키마검증.md"), ("validate_tables.py", "parsed/표검증.md"), ("verify_all.py", "parsed/검증보고서.md")):
-        if not script_stage(f"2 파싱 검증 {name}", "파싱", P / name, [FINAL], [ROOT / cause_out], name[:-3], ROOT):
+        if not script_stage(f"2 파싱 검증 {name}", "파싱", P / name, parsed, [ROOT / cause_out], name[:-3], ROOT):
             return False
     if not script_stage("2 파싱 회귀 시험 test_parsed.py", "파싱", P / "test_parsed.py", [FINAL], [], "test_parsed", ROOT, optional=True):
         return False
@@ -240,6 +243,38 @@ def flow() -> bool:
     return script_stage("6 개선 이력 점검 check_history.py", "개선 이력", CODE / "pipelines" / "check_history.py", [CODE.parent / "docs" / "pipeline" / "improvement_log.csv"], [], "check_history", ROOT)
 
 
+def override_sha():
+    sys.path[:0] = [str(CODE.parent), str(CODE / "chunking")]
+    from chunk_structure import find_override_file
+    from src.config import load_override_file
+    path = find_override_file(load_override_file())
+    return sha(path) if path else None
+
+
+def check_parsed(rec):
+    """2단계 검증은 parsed/ 의 중간 파일과 PDF 를 읽는다. 없으면 알려 주고, 청커가 쓰는 최종본과 내용이 다르면 실패한다."""
+    final_dir = ROOT / "파싱_최종본"
+    missing = [n for n in ("parsed/pages.jsonl", "parsed/pages_clean.jsonl", "parsed/tables.jsonl", "PDF") if not (ROOT / n).exists()]
+
+    def each(path):
+        with open(path, encoding="utf-8") as f:
+            yield from map(json.loads, f)
+
+    problems = [f"입력 없음: {', '.join(missing)}"] if missing else []
+    if not missing:
+        pages, tables = {}, {}
+        for r in each(final_dir / "rfp_parsed_final.jsonl"):
+            pages[r["doc"], r["page"]] = hash(r["text"])
+            tables.update({t["table_id"]: hash(t["html"]) for t in r["tables"]})
+        if pages != {(r["doc"], r["page"]): hash(r["text"]) for r in each(ROOT / "parsed" / "pages_clean.jsonl")}:
+            problems.append("parsed/pages_clean.jsonl 의 쪽·본문이 파싱 최종본과 다름")
+        if tables != {"R" + t["table_id"]: hash(t["html"]) for t in each(ROOT / "parsed" / "tables.jsonl")}:
+            problems.append("parsed/tables.jsonl 의 표가 파싱 최종본과 다름")
+    rec["errors"], rec["status"] = (len(problems), "FAIL") if problems else (0, "PASS")
+    rec["result"] = ("실패: " + "; ".join(problems)) if problems else "parsed/ 가 파싱 최종본과 같음"
+    return not problems
+
+
 def write_records(started, ended, ok, integrity):
     total_err = sum(r.get("errors", 0) for r in records)
     summary = {"started": started, "ended": ended, "root": "<data root>",
@@ -247,7 +282,8 @@ def write_records(started, ended, ok, integrity):
                            "mode": args.mode, "ocr_lib_given": bool(args.ocr_lib or args.reparse)},
                "mode": args.mode, "code_sha256_16": tree_sha([CODE], {".py"}), "raw_integrity": integrity,
                "output_sha256_16": {n: sha(ROOT / n) for n in ("파싱_최종본/rfp_parsed_final.jsonl", "파싱_최종본/tables.jsonl", "data/processed/baseline_1000_200.jsonl",
-                                                              "data/processed/structure_chunks.jsonl", "data/processed/boundary_overrides.csv")},
+                                                              "data/processed/structure_chunks.jsonl")}
+                                | {"data/processed/boundary_overrides.csv": override_sha()},   # 청커가 실제로 읽는 판정 파일
                "metadata_sha256_16": {n: sha(ROOT / n) for n in ("공유자료/최종/메타데이터_98건.csv",)},
                "success": ok, "failed_stage": failed.name if failed else None, "failed_cause_stage": failed.cause if failed else None,
                "total_errors": total_err, "stages": records}

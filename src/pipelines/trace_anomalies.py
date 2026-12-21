@@ -59,7 +59,8 @@ def main() -> dict:
         tb[d["table_id"]] = d
     doc_of = {t["table_id"][:4]: t["doc"] for t in tb.values()}
     nfc = lambda s: unicodedata.normalize("NFC", s).strip()
-    pdfs = {nfc(os.path.splitext(f)[0]): f for f in os.listdir(root / "PDF") if f.lower().endswith(".pdf")}
+    has_pdf = (root / "PDF").is_dir()
+    pdfs = {nfc(os.path.splitext(f)[0]): f for f in os.listdir(root / "PDF") if f.lower().endswith(".pdf")} if has_pdf else {}
     import pymupdf
     opened = {}
 
@@ -96,6 +97,10 @@ def main() -> dict:
     m["boundary_confirmed_join_not_joined_no_header"] = sum(
         r["근거 종합"] == "이어짐" and r["머리 행 반복"] == "아니오" and r["자동 판정"] == "아니었음" for r in rows)
 
+    if not has_pdf:       # 쪽 높이를 못 재면 좌표로 낸 값은 0 이 아니라 측정 불가
+        for k in ("boundary_undecided_coord_join", "boundary_undecided_coord_not", "boundary_coord_precision_on_labeled", "boundary_coord_recall_on_labeled"):
+            m[k] = None
+
     # 3. 금액
     amt, vat = ev["사업예산 금액"], ev["부가세 표기"]
     m["amount_targets"] = amt["대상"]
@@ -127,19 +132,23 @@ def main() -> dict:
     m["notice_hwp_only"] = sum(v for k, v in nt.items() if "HWP 원본에만 있음" in k)
 
     # 원본 HWP 없이 PDF만 있는 문서: 공고번호·나라장터 값이 PDF 원본 글자 층에 있는지 직접 본다
-    hwp_docs = {nfc(json.loads(x)["doc"]) for x in (root / "parsed" / "hwp_reference.jsonl").read_text(encoding="utf-8").splitlines()}
-    meta = list(csv.DictReader(open(root / "공유자료" / "최종" / "메타데이터_98건.csv", encoding="utf-8-sig", newline="")))
-    names = {r["doc_id"]: nfc(r["file_name"]).rsplit(".", 1)[0] for r in meta}
-    only_pdf = [r for r in meta if names[r["doc_id"]] not in hwp_docs and names[r["doc_id"]] in pdfs]
-    found = 0
-    for r in only_pdf:
-        doc = pymupdf.open(root / "PDF" / pdfs[names[r["doc_id"]]])
-        txt = "".join(x for pg in doc for x in pg.get_text()).replace("-", "")
-        txt = "".join(txt.split())
-        no = "".join(r["notice_no"].replace("-", "").split())
-        found += bool(no) and no in txt
-    m["pdf_only_docs"] = [r["doc_id"] for r in only_pdf]
-    m["pdf_only_notice_found_in_pdf_text"] = found
+    hwp_ref = root / "parsed" / "hwp_reference.jsonl"      # HWP 원본이 있는 Windows 에서만 생기는 선택 파일
+    if not (hwp_ref.exists() and has_pdf):
+        m["pdf_only_docs"] = m["pdf_only_notice_found_in_pdf_text"] = None
+    else:
+        hwp_docs = {nfc(json.loads(x)["doc"]) for x in hwp_ref.read_text(encoding="utf-8").splitlines()}
+        meta = list(csv.DictReader(open(root / "공유자료" / "최종" / "메타데이터_98건.csv", encoding="utf-8-sig", newline="")))
+        names = {r["doc_id"]: nfc(r["file_name"]).rsplit(".", 1)[0] for r in meta}
+        only_pdf = [r for r in meta if names[r["doc_id"]] not in hwp_docs and names[r["doc_id"]] in pdfs]
+        found = 0
+        for r in only_pdf:
+            doc = pymupdf.open(root / "PDF" / pdfs[names[r["doc_id"]]])
+            txt = "".join(x for pg in doc for x in pg.get_text()).replace("-", "")
+            txt = "".join(txt.split())
+            no = "".join(r["notice_no"].replace("-", "").split())
+            found += bool(no) and no in txt
+        m["pdf_only_docs"] = [r["doc_id"] for r in only_pdf]
+        m["pdf_only_notice_found_in_pdf_text"] = found
 
     # 5. 제목 경로가 없는 청크
     chunks = [json.loads(x) for x in (CH / "structure_chunks.jsonl").read_text(encoding="utf-8").splitlines()]
@@ -173,7 +182,7 @@ def main() -> dict:
           f"| 금액 곁 부가세 표기 없음 | {m['vat_not_near_amount']}건 | 원문 표기 위치(판단 불가 일부) | 금액과 부가세 문구가 다른 줄·다른 쪽에 있음 |",
           f"| 예산 인용문 원문 미발견 | HWP에만 있음 {m['budget_quote_hwp_only']}, 원본 없음 {m['budget_quote_no_hwp']}, 어디에도 없음 {m['budget_quote_neither']}, 나라장터 표기 제외 {m['budget_quote_external_mark']} | 검증 코드(표 칸 구분 기호 미처리), 메타데이터(인용문 범위) | 수정 뒤 한 청크 안에 있음 {m['budget_quote_in_one_chunk']}/{m['budget_quote_targets']} |",
           f"| 입찰 마감 인용문 미발견 | HWP에만 있음 {m['deadline_quote_hwp_only']}, 원본 없음 {m['deadline_quote_no_hwp']}, 나라장터 표기 제외 {m['deadline_quote_external_mark']} | 외부 공고 정보 | 인용문 자체가 '나라장터 …' 출처 표기 |",
-          f"| 공고번호 미발견 | {m['notice_not_in_doc'] + m['notice_no_hwp']}건 | 외부 공고 정보 | HWP 원본에도 없음 {m['notice_not_in_doc']}건, 원본 HWP 없는 PDF 문서 {m['notice_no_hwp']}건(그중 PDF 글자 층에서 찾은 것 {m['pdf_only_notice_found_in_pdf_text']}건) |",
+          f"| 공고번호 미발견 | {m['notice_not_in_doc'] + m['notice_no_hwp']}건 | 외부 공고 정보 | HWP 원본에도 없음 {m['notice_not_in_doc']}건, 원본 HWP 없는 PDF 문서 {m['notice_no_hwp']}건(그중 PDF 글자 층에서 찾은 것 {'측정 불가' if m['pdf_only_docs'] is None else str(m['pdf_only_notice_found_in_pdf_text']) + '건'}) |",
           f"| 제목 경로 없음 | {m['heading_empty']}개 | 정상(표지·목차) | 1~3쪽에 있는 것 {m['heading_empty_page_le3']}개, {m['heading_empty_docs']}개 문서 |",
           f"| 머리 행 없는 표 조각 | {m['table_piece_no_header']}개 | 청킹 설계(머리 행 250자 상한) + 파싱이 머리 행을 표시하지 않음 | 250자 이하인데 없는 조각 {m['table_piece_no_header_le250']}개. 파싱 HTML에 `<th>` {m['table_header_th_tags']}개 |"]
     (OUT / "anomaly_trace.md").write_text("\n".join(md) + "\n", encoding="utf-8")

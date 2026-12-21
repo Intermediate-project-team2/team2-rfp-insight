@@ -63,6 +63,16 @@ def test_row_continuation_without_header_repeat_joins():
     assert CS.BOUNDARY_LOG[0]["decision"] == "join"
 
 
+@pytest.mark.parametrize("label", ["사업개요", "SFR-001"])
+def test_unit_note_line_is_not_taken_as_header_row(label):
+    """표 위 안내 줄(단위·부가세)이 있어도 다음 쪽의 다른 표를 붙이지 않는다."""
+    second = "SFR-005" if label == "SFR-001" else label
+    body = (f"| {label} | 내용 가 |", f"| {second} | 내용 나 |")
+    for note in ("", "(단위: 원)\n"):
+        CS.BOUNDARY_LOG.clear()
+        assert len(table_units(pages_of(note + body[0], body[1]))) == 2
+
+
 def test_column_count_change_splits():
     pages = pages_of(HEAD + "\n| 가1 | 나1 | 다1 |", "| 가2 | 나2 |")
     assert len(table_units(pages)) == 2 and CS.BOUNDARY_LOG[0]["reason"] == "칸 수 다름"
@@ -312,11 +322,33 @@ def test_run_pipeline_skip_chunking_also_skips_dependent_stages(tmp_path, monkey
     final.mkdir()
     (final / "rfp_parsed_final.jsonl").write_text('{"doc_id": "R001", "page": 1}\n', encoding="utf-8")
     monkeypatch.setattr(RP, "script_stage", lambda *a, **k: True)       # 하위 검증 스크립트는 이 시험의 대상이 아니다
+    monkeypatch.setattr(RP, "check_parsed", lambda rec: rec.update(errors=0, status="PASS", result="통과") or True)
     assert RP.main(["--root", str(tmp_path), "--mode", "reproduce", "--skip-chunking"]) == 0
     rec = json.loads(_run_records(tmp_path)[0][0].read_text(encoding="utf-8"))
     skipped = {s["stage"][:2]: s["status"] for s in rec["stages"] if s["status"] == "SKIPPED"}
     assert set(skipped) == {"4 ", "5 ", "6 "}               # 청킹·이상 추적·개선 이력이 모두 건너뜀으로 남는다
     assert rec["options"]["skip_chunking"] is True
+
+
+def test_parsed_check_reports_missing_and_stale_intermediate_files(tmp_path, monkeypatch):
+    RP = _load_run_pipeline()
+    monkeypatch.setattr(RP, "ROOT", tmp_path)
+
+    def put(name, *recs):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
+
+    page = {"doc": "t.pdf", "page": 1, "text": "본문"}
+    put("파싱_최종본/rfp_parsed_final.jsonl", page | {"tables": [{"table_id": "R001_p001_t01", "html": "<table></table>"}]})
+    rec = {}
+    assert not RP.check_parsed(rec) and "입력 없음" in rec["result"]
+    put("parsed/pages.jsonl", page)
+    put("parsed/pages_clean.jsonl", page)
+    put("parsed/tables.jsonl", {"table_id": "001_p001_t01", "html": "<table></table>"})
+    (tmp_path / "PDF").mkdir()
+    assert RP.check_parsed(rec), rec
+    put("parsed/pages_clean.jsonl", page | {"text": "옛 본문"})
+    assert not RP.check_parsed(rec) and "다름" in rec["result"]
 
 
 def test_run_pipeline_stage_fails_when_exit_code_is_zero_but_output_is_missing_or_stale(tmp_path, monkeypatch):

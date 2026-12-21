@@ -124,7 +124,7 @@ def check(docs, chunks, limit):
             if not together:
                 r["표 단위 중 여러 청크로 나뉜 것"] += 1
                 r["그중 800자 이하"] += length <= 800
-                p0, a0, b0, _ = rows[0]
+                p0, a0, b0, _ = rows[1 if u.get("lead") else 0]        # 안내 줄은 머리 행이 아니다
                 for n in pieces:
                     r["나뉜 표 단위의 조각"] += 1
                     has = any(a <= a0 and b0 <= b for m, a, b in where[p0] if m == n) or any(

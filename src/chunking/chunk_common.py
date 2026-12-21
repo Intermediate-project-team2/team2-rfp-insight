@@ -174,7 +174,7 @@ def read_jsonl(path: Path) -> list:
 
 
 def write(path: Path, chunks: list) -> str:
-    path.parent.mkdir(exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         for c in chunks:
             f.write(json.dumps(c, ensure_ascii=False) + "\n")

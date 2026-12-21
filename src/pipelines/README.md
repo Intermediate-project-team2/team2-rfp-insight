@@ -22,7 +22,9 @@ python -I -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더>     # 
 원문이 든 입력·결과 폴더는 저장소에 올리지 않습니다. 실행 기록에는 상대 경로·건수·오류 수만 있습니다.
 
 종료 코드와 기록 규칙
-- 개선 이력 점검(6단계)은 저장소의 `docs/pipeline/improvement_log.csv`와 `src/pipelines/baseline_revisions.csv`를 읽습니다. 설명 없는 어긋남이 있을 때만 실패입니다. 팀 확인 전 변경 기록은 경고로 알리고 통과합니다(`check_history.py --strict`는 종료 코드 3). 비교 기준(`improvement/before/`)이나 표 경계 읽기 결과(`data/processed/chunk_boundary_reading_input.json`)가 없는 곳에서는 그 값을 '측정 못 함'으로 표시합니다.
+- 토큰 수 점검은 처음 실행할 때 `tiktoken`이 인코딩 파일을 내려받으므로 인터넷이 필요합니다. 오프라인이면 미리 받아 둔 캐시 폴더를 환경변수 `TIKTOKEN_CACHE_DIR`로 지정합니다.
+- 파싱 검증(2단계)은 `parsed/`의 중간 파일과 `PDF/`를 읽습니다. 없거나 내용이 `파싱_최종본/`과 다르면 실패합니다.
+- 개선 이력 점검(6단계)은 저장소의 `docs/pipeline/improvement_log.csv`와 `src/pipelines/baseline_revisions.csv`를 읽습니다. 설명 없는 어긋남이 있을 때만 실패입니다. 팀 확인 전 변경 기록은 경고로 알리고 통과합니다(`check_history.py --strict`는 종료 코드 3). 비교 기준(`improvement/before/`)이나 표 경계 읽기 결과(`data/processed/chunk_boundary_reading_input.json`)가 없는 곳에서는 그 값을 '측정 못 함'으로 표시합니다. HWP 참조 파일(`parsed/hwp_reference.jsonl`, Windows 에서 HWP 원본이 있을 때 생성)이 없으면 HWP와 견주는 값도 같은 방식으로 표시합니다.
 - 청크와 청킹 검증 결과는 `<데이터 폴더>/data/processed/`에 만듭니다. 표 경계 판정은 저장소의 `docs/chunking/boundary_overrides.csv`를 쓰며, 다른 파일은 `RFP_OVERRIDE_FILE`로 지정합니다.
 - 파싱·노트북 의존성은 `requirements-data.txt`에 있고 `requirements-dev.txt`가 함께 설치합니다.
 - 필수 단계가 실패하면 종료 코드 1이고, 실패해도 `improvement/runs/pipeline_run_<시각>_<모드>.json·.md`가 남습니다(같은 초에 두 번 돌려도 덮어쓰지 않음). 하위 프로그램의 전체 출력은 `logs/pipeline_<시각>_<모드>_<이름>.log`, 기록에는 마지막 3줄(줄당 100자, 경로 가림)만 실립니다.
