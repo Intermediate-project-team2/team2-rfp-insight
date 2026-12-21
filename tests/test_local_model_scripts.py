@@ -127,7 +127,16 @@ def test_setup_on_a_laptop_stops_before_making_folders(tmp_path):
 
 # --- serve_llm.sh가 vllm에 넘기는 옵션 (PR #25 동욱 님 리뷰) ---
 
-def run_serve(tmp_path, **env_vars):
+def fake_addresses(has_docker):
+    """VM에 있는 주소를 보여 주는 가짜 ip 명령. has_docker이면 Docker 다리(docker0, 172.17.0.1)가 있다."""
+    lines = ["1: lo    inet 127.0.0.1/8 scope host lo", "2: ens4    inet 10.128.0.37/32 scope global ens4"]
+    if has_docker:
+        lines.append("3: docker0    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0")
+    body = "".join(f"echo '{line}'; " for line in lines)
+    return f"ip() {{ {body}}}\n"
+
+
+def run_serve(tmp_path, has_docker=True, **env_vars):
     """가짜 팀 VM에서 serve_llm.sh를 실행한다. vllm 자리에는 받은 옵션을 한 줄씩 찍는 가짜를 둔다."""
     serving_dir = tmp_path / "llm-serving"
     fake_vllm = serving_dir / ".venv" / "bin" / "vllm"
@@ -137,7 +146,8 @@ def run_serve(tmp_path, **env_vars):
     env = dict(os.environ, PATH=NO_COMMANDS, HOME=str(tmp_path), SERVING_DIR=serving_dir.as_posix(), **env_vars)
     code = (
         fake_computer("Linux", has_gpu=True)
-        + "export -f uname nvidia-smi\n"
+        + fake_addresses(has_docker)
+        + "export -f uname nvidia-smi ip\n"
         + f'"{Path(BASH).as_posix()}" "{(SCRIPTS / "serve_llm.sh").as_posix()}"\n'
     )
     return run_bash(code, env=env)
@@ -156,15 +166,28 @@ def test_serve_turns_on_tool_calling(tmp_path):
     assert option_value(args, "--tool-call-parser") == "qwen3_coder"  # Qwen3.5 모델 카드의 vLLM 예시
 
 
-def test_serve_listens_only_inside_the_vm_by_default(tmp_path):
-    args = run_serve(tmp_path).stdout.splitlines()
+def test_serve_listens_on_docker_bridge_by_default(tmp_path):
+    # 기본은 Docker 다리 주소(PR #25 raewoo0908 님 리뷰). Docker Compose의 컨테이너와
+    # VM에서 직접 실행하는 코드·노트북이 모두 닿으므로, 용도에 따라 주소를 바꿔 다시 켤 필요가 없다
+    result = run_serve(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert option_value(result.stdout.splitlines(), "--host") == "172.17.0.1"
+
+
+def test_serve_host_can_still_be_chosen(tmp_path):
+    # LLM_HOST로 다른 주소를 고를 수 있다. 127.0.0.1은 Docker가 없어도 늘 있다
+    args = run_serve(tmp_path, has_docker=False, LLM_HOST="127.0.0.1").stdout.splitlines()
     assert option_value(args, "--host") == "127.0.0.1"
 
 
-def test_serve_host_can_be_docker_bridge(tmp_path):
-    # Docker Compose의 api 컨테이너가 부를 때는 Docker 다리 주소로 연다(docs/local-models.md)
-    args = run_serve(tmp_path, LLM_HOST="172.17.0.1").stdout.splitlines()
-    assert option_value(args, "--host") == "172.17.0.1"
+def test_serve_stops_when_docker_is_disconnected(tmp_path):
+    # 172.17.0.1은 Docker가 만드는 주소다. Docker가 꺼져 있으면 이 주소가 없어 vLLM이 알아보기 어려운 오류로 멈추므로,
+    # 켜기 전에 확인해서 "Docker 연결이 끊겨 있다"고만 알린다(다른 주소로 켜라고 안내하지 않는다)
+    result = run_serve(tmp_path, has_docker=False)
+    assert result.returncode == 1
+    assert "Docker" in result.stderr and "172.17.0.1" in result.stderr
+    assert "127.0.0.1" not in result.stderr
+    assert "--host" not in result.stdout  # vllm을 실행하지 않았다
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "::", ""])

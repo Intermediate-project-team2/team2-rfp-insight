@@ -1,6 +1,6 @@
 """로컬 LLM 서버(vLLM)가 켜져 있고 답을 하는지 점검한다. Python 3.8+ 표준 라이브러리만 쓴다.
 
-VM 안에서 실행한다(서버가 127.0.0.1에만 열려 있으므로 VM 밖에서는 닿지 않는다).
+VM 안에서 실행한다(서버가 Docker 다리 주소 172.17.0.1에만 열려 있으므로 VM 밖에서는 닿지 않는다).
 
     python3 -I scripts/local_models/check_llm.py
 
@@ -14,7 +14,7 @@ VM 안에서 실행한다(서버가 127.0.0.1에만 열려 있으므로 VM 밖�
 기본 질문과 도구는 지어낸 것이다. RFP 원문을 넣지 않는다.
 팀 코드(ChatOpenAI)도 같은 주소와 같은 요청 형식(OpenAI 호환 API)을 쓰므로,
 이 점검이 통과하면 RFP_LOCAL_LLM_BASE_URL과 [llm] model만 맞추면 팀 코드에서도 부를 수 있다.
-Docker 컨테이너에서 부를 때의 주소는 docs/local-models.md를 본다.
+Docker 컨테이너 안에서 실행할 때는 --base-url http://host.docker.internal:8010/v1 을 준다(docs/local-models.md).
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen as default_urlopen
 
-DEFAULT_BASE_URL = "http://127.0.0.1:8010/v1"   # serve_llm.sh의 기본 주소
+DEFAULT_BASE_URL = "http://172.17.0.1:8010/v1"  # serve_llm.sh의 기본 주소(Docker 다리)
 DEFAULT_MODEL = "qwen3.5-9b"                    # serve_llm.sh의 --served-model-name 기본값
 # 지어낸 질문. 실제 RFP 내용이 아니다
 DEFAULT_QUESTION = "가상의 공고에서 사업 기간이 '계약일로부터 8개월'이라면, 사업 기간은 몇 개월인가요? 한 문장으로 답하세요."

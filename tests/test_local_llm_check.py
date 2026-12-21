@@ -151,10 +151,11 @@ def test_main_prints_answer(capsys):
 
 
 def test_main_default_question_is_made_up_and_url_is_local():
-    # 기본 질문은 지어낸 문장이고(RFP 원문이 아님), 기본 주소는 VM 안에서만 열리는 127.0.0.1:8010
+    # 기본 질문은 지어낸 문장이고(RFP 원문이 아님), 기본 주소는 serve_llm.sh의 기본값인 Docker 다리 주소
+    # (VM 안과 VM의 컨테이너에서만 닿고 인터넷에서는 닿지 않는다)
     urlopen = fake_server()
     check_llm.main([], urlopen=urlopen)
-    assert urlopen.requests[0].full_url.startswith("http://127.0.0.1:8010/v1")
+    assert urlopen.requests[0].full_url.startswith("http://172.17.0.1:8010/v1")
     sent = json.loads(urlopen.requests[1].data.decode("utf-8"))
     assert sent["messages"][-1]["content"] == check_llm.DEFAULT_QUESTION
 
@@ -182,4 +183,4 @@ def test_compose_can_reach_the_vm_server_by_the_documented_name():
     compose = (root / "compose.yaml").read_text(encoding="utf-8")
     guide = (root / "docs" / "local-models.md").read_text(encoding="utf-8")
     assert '"host.docker.internal:host-gateway"' in compose
-    assert "http://host.docker.internal:8010/v1" in guide and "LLM_HOST=172.17.0.1" in guide
+    assert "http://host.docker.internal:8010/v1" in guide and "http://172.17.0.1:8010/v1" in guide
