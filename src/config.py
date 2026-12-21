@@ -27,6 +27,15 @@ class _FileSection(BaseModel):
 class RetrievalConfig(_FileSection):
     # strict: "4", 4.0, true를 정수로 바꾸지 않는다.
     top_k: int = Field(ge=1, le=20, strict=True)
+    metadata_similarity_threshold: float = Field(ge=0, le=1, strict=True)
+
+
+class EmbeddingConfig(_FileSection):
+    model: str = Field(pattern=r"\S")
+
+
+class VectorStoreConfig(_FileSection):
+    collection_name: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$")
 
 
 class LLMConfig(_FileSection):
@@ -45,6 +54,8 @@ class FileConfig(_FileSection):
     """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 모든 key가 필수다."""
 
     retrieval: RetrievalConfig
+    embedding: EmbeddingConfig
+    vectorstore: VectorStoreConfig
     llm: LLMConfig
     document_search: DocumentSearchConfig
 
@@ -55,6 +66,10 @@ class Settings:
     log_level: str
     config_file: Path
     retrieval: RetrievalConfig
+    embedding: EmbeddingConfig
+    vectorstore: VectorStoreConfig
+    chroma_host: str | None
+    chroma_port: int
     llm: LLMConfig
     document_search: DocumentSearchConfig
     # 질문 한 건의 최대 글자 수. 모델의 입력 한도에 맞춰 조절한다(docs/API.md 6번).
@@ -144,6 +159,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
     def read_optional(name: str) -> str | None:
         return read(name, "") if name in os.environ or name in values else None
 
+    port = read("RFP_CHROMA_PORT", "8000")
+    if not port.isascii() or not port.isdigit() or len(port) > 5 or not 1 <= int(port) <= 65535:
+        raise ConfigurationError("RFP_CHROMA_PORT는 1~65535 사이의 정수여야 합니다.")
     database_url = read_optional("RFP_DATABASE_URL")
     session_secret = read_optional("RFP_SESSION_SECRET")
     return Settings(
@@ -151,6 +169,10 @@ def load_settings(env_file: Path | None = None) -> Settings:
         log_level=level,
         config_file=config_file,
         retrieval=file_config.retrieval,
+        embedding=file_config.embedding,
+        vectorstore=file_config.vectorstore,
+        chroma_host=read_optional("RFP_CHROMA_HOST"),
+        chroma_port=int(port),
         llm=file_config.llm,
         document_search=file_config.document_search,
         openai_api_key=read_or_none("OPENAI_API_KEY"),

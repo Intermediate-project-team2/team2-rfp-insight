@@ -8,6 +8,8 @@ services:
     # 컨테이너끼리는 db:5432로 연결하므로 .env의 RFP_DATABASE_URL(localhost)은 쓰지 않는다.
     environment:
       RFP_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-rfp}:${POSTGRES_PASSWORD:-rfp}@db:5432/${POSTGRES_DB:-rfp_insight}
+      RFP_CHROMA_HOST: chroma
+      RFP_CHROMA_PORT: "8000"
       RFP_LOG_LEVEL: ${RFP_LOG_LEVEL:-INFO}
       # 컨테이너에는 configs/만 복사되므로 저장소 기준 상대경로(configs/...)만 쓴다.
       RFP_CONFIG_FILE: ${RFP_CONFIG_FILE:-configs/baseline.toml}
@@ -26,6 +28,8 @@ services:
         bind:
           create_host_path: false
     depends_on:
+      chroma:
+        condition: service_healthy
       db:
         condition: service_healthy
     healthcheck:
@@ -44,6 +48,26 @@ services:
           target: /app/configs
         - action: rebuild
           path: requirements.txt
+
+  chroma:
+    image: ghcr.io/chroma-core/chroma:1.5.9
+    ports:
+      - "127.0.0.1:${RFP_CHROMA_PORT:-8000}:8000"
+    volumes:
+      - chroma-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8000
+          printf 'GET /api/v2/heartbeat HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          read -r status <&3
+          [[ "$$status" == HTTP/*" 200 "* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
   db:
     image: pgvector/pgvector:0.8.7-pg17
@@ -65,3 +89,4 @@ services:
 
 volumes:
   db-data:
+  chroma-data:

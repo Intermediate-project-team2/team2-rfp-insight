@@ -271,6 +271,8 @@ pytorch_model*.bin
 /chroma_db/
 /qdrant_storage/
 
+# Local retrieval evaluation runs
+/evaluation/results/
 # 데이터 파트: 원본 문서와 추출 결과
 *.hwp
 *.hwpx

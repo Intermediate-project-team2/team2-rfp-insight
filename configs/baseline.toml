@@ -5,6 +5,15 @@
 [retrieval]
 # 검색 한 번에 가져올 chunk 수. 1~20
 top_k = 4
+# 기관명·사업명 문자열 유사도 하한 (0~1)
+metadata_similarity_threshold = 1.0
+
+[embedding]
+model = "text-embedding-3-small"
+
+[vectorstore]
+# 모델과 청크 파일에 따라 고유한 접미사가 붙는다.
+collection_name = "rfp-structure-v2"
 
 [llm]
 # "openai"(OpenAI API) 또는 "local"(로컬 모델). 추후 로컬 LLM 호출 실험 시 "local"로 바꾸면 됨.
