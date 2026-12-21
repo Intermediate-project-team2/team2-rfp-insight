@@ -33,17 +33,30 @@
 ## 2. 개념적 시스템 구성
 
 ```mermaid
-flowchart TD
-    A[RFP Document] --> B[Document Parsing]
-    B --> C[Text Chunking]
-    C --> D[Embedding]
-    D --> E[(Vector Store)]
-    F[User Query] --> G[Retrieval]
-    E --> G
-    G --> H[LLM / Agent]
-    H --> I[Response]
-``` 
-- TODO: 가로 레이아웃으로 정리하기.
+---
+config:
+  theme: redux-color
+  look: classic
+---
+flowchart LR
+  subgraph PREP["미리 준비 · 공고가 바뀔 때만"]
+    direction LR
+    A["RFP 문서<br/>HWP · PDF"] --> B["문서 파싱"] --> C["청킹"] --> D["임베딩"] --> E[("벡터 DB<br/>Chroma")]
+    B --> M[("공고 metadata<br/>PostgreSQL")]
+  end
+  subgraph ASK["질문할 때마다"]
+    direction LR
+    Q["사용자 질문"] --> AG["에이전트<br/>LLM"]
+    AG <--> T1["공고 찾기<br/>metadata 조회"]
+    AG <--> T2["본문 검색<br/>벡터 검색"]
+    AG --> R["답변 + 출처"]
+  end
+  M -.-> T1
+  E -.-> T2
+```
+
+- 왼쪽은 공고가 바뀔 때만 실행하고, 오른쪽은 질문마다 실행합니다. 점선은 오른쪽이 왼쪽에서 만든 저장소를 읽는다는 뜻입니다.
+- 에이전트는 필요한 만큼 도구를 부른 뒤 답변을 씁니다. 파일 단위 흐름은 [5.2. RAG pipeline](#52-rag-pipeline)에 있습니다.
 
 ## 3. 폴더 구조
 
@@ -370,10 +383,72 @@ flowchart TB
 
 ### 5.2. RAG pipeline
 
-> TODO: 파싱 -> 청킹 -> 임베딩 -> 적재 -> 검색 -> [평가] -> 생성 -> [평가] 
-파이프라인이 완성되면 여기에 mermaid Flowchart & Subgraph로 표현합니다. 
-> 
-> TODO: `pipelines/`는 `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/` 등 개별 기능을 가져와 사용하되, 개별 기능에서는 `pipelines/`를 역으로 import하지 않는 구조를 사용한다. 
+파싱 → 청킹 → 임베딩 → 적재 → 검색 → [평가] → 생성 → [평가] 순서입니다.
+
+- 실선 화살표: 데이터가 흐르는 방향. 점선 화살표: `main.py`가 서버를 켤 때 검색기를 넣어 주는 관계.
+- 회색은 구현된 것, 파란색은 아직 만들지 않은 것입니다. 구현되면 회색으로 바꿉니다.
+- subgraph 제목의 `pipelines/...` 파일은 그 단계를 한 번에 실행하는 명령입니다.
+
+```mermaid
+---
+config:
+  theme: redux-color
+  look: classic
+---
+flowchart TB
+  RAW[("원본 RFP<br/>HWP · PDF")]
+  CH[("structure_chunks.jsonl<br/>구조 기반 청크")]
+  VS[("Chroma<br/>컬렉션")]
+
+  subgraph PREP["① 파싱 · 청킹<br/>pipelines/run_pipeline.py"]
+    P1["<b>parsers/</b><br/>텍스트와 표를<br/>추출하고<br/>metadata를 만듦"]:::old
+    C1["<b>chunking/</b><br/>문서 구조를 따라<br/>청크를 나눔"]:::old
+  end
+
+  subgraph IDX["② 임베딩 · 적재<br/>pipelines/rag/build_index.py"]
+    I1["<b>vectorstore/index.py</b><br/>청크 파일과 해시를 읽고<br/>임베딩과<br/>Chroma 연결을 준비"]:::old
+    I2["<b>vectorstore/documents.py</b><br/>청크를 검증해<br/>Document로 변환"]:::old
+    I3["<b>embeddings/</b><br/>demo 또는<br/>OpenAI 임베딩"]:::old
+    I4["<b>vectorstore/chroma.py</b><br/>색인을 만들고<br/>다시 쓸 때 검증"]:::old
+  end
+
+  subgraph RET["③ 검색 · retrieval/<br/>CLI: pipelines/rag/search.py"]
+    R1["<b>filters.py</b><br/>기관명·사업명으로<br/>공고 범위를 정함"]:::old
+    R2["<b>chroma_retriever.py</b><br/>질문과 가까운<br/>청크 top_k개를 찾음"]:::old
+    R3["<b>context.py</b><br/>검색 결과에<br/>출처를 붙임"]:::old
+  end
+
+  subgraph GEN["④ 생성 · agents/ · llm/"]
+    G1["<b>main.py</b><br/>SampleRetriever →<br/>ChromaRetriever<br/>(BACKLOG 9단계)"]:::new
+    G2["<b>tools/retrieve.py</b><br/>Retriever 계약으로<br/>본문을 검색"]:::old
+    G3["<b>graph.py · nodes.py</b><br/>답변을 쓰고<br/>출처를 붙임"]:::old
+  end
+
+  subgraph EV["[평가] · evaluation/"]
+    E1["<b>experiment.py</b><br/>검색 평가<br/>V1 50문항"]:::old
+    E2["<b>answers.jsonl</b><br/>50문항을 그래프로<br/>실행해 답변 기록<br/>(예정)"]:::new
+    E3["<b>generation/</b><br/>채점 모델로<br/>답변을 채점"]:::old
+  end
+
+  RAW --> P1 --> C1 --> CH --> I1 --> I2 --> I4
+  I3 --> I4 --> VS
+  VS --> R2
+  R1 --> R2 --> R3
+  R2 --> G2 --> G3
+  G1 -.-> G2
+  R2 --> E1
+  G3 --> E2 --> E3
+
+  classDef new fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
+  classDef old fill:#F3F4F6,stroke:#9CA3AF,color:#374151
+```
+
+**의존 규칙**
+
+1. `pipelines/`는 `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/` 같은 기능 폴더를 가져다 쓰고, 기능 폴더는 `pipelines/`를 import하지 않습니다.
+    - 서버(`main.py`)와 평가(`evaluation/`)도 같은 기능 함수를 씁니다. 예를 들어 색인을 준비하는 `prepare_index()`는 CLI가 아니라 `vectorstore/index.py`에 둡니다.
+2. 검색 구현은 `retrieval/contract.py`의 `Retriever` 계약만 지키면 바꿀 수 있습니다. 에이전트 도구는 계약만 알고, 어떤 검색기를 쓸지는 `main.py`가 정합니다.
+3. `parsers/`와 `chunking/`의 스크립트는 `python -I src/...`처럼 파일 경로로 실행하므로, 옮길 때는 데이터 담당과 먼저 정합니다.
 
 
 ## 6. 사용자 질문 하나가 처리되는 흐름
