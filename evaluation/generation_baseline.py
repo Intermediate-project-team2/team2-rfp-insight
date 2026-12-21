@@ -1,6 +1,8 @@
 import argparse
+import hashlib
 import json
 import re
+import subprocess
 from datetime import datetime
 from pathlib import Path
 from shutil import copyfile
@@ -15,6 +17,8 @@ from src.utils.rfp_documents import read_data
 from src.vectorstore.memory import build_store
 from src.retrieval.rfp_search import get_retriever
 
+
+PROMPT_VERSION = "baseline-v1"
 
 SYSTEM_PROMPT = """당신은 제안요청서(RFP) 분석 전문가입니다.
 다음 원칙에 따라 사용자의 질문에 답변하세요.
@@ -36,6 +40,17 @@ def load_questions(path: Path) -> list[dict]:
         questions = json.load(file)
 
     return questions
+
+
+def get_question_set_version(questions: list[dict]) -> str:
+    """질문셋의 버전 정보를 확인한다."""
+
+    versions = {item.get("version") for item in questions}
+
+    if len(versions) != 1 or not all(versions):
+        raise ValueError("질문셋 버전이 누락되었거나 일치하지 않습니다.")
+
+    return versions.pop()
 
 
 def select_questions(
@@ -218,27 +233,83 @@ def create_run_dir(data_dir: Path, run_id: str) -> Path:
     return run_dir
 
 
+def get_file_sha256(path: Path) -> str:
+    """파일 내용의 SHA-256 해시를 반환한다."""
+
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def get_code_version() -> dict:
+    """현재 Git 커밋과 미커밋 변경 여부를 확인한다."""
+
+    commit_sha = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"],
+        text=True,
+    ).strip()
+
+    status = subprocess.check_output(
+        ["git", "status", "--porcelain"],
+        text=True,
+    ).strip()
+
+    return {
+        "commit_sha": commit_sha,
+        "dirty": bool(status),
+    }
+
+
 def save_run_info(
     run_dir: Path,
     settings,
     changed: str,
+    question_set: str,
+    question_set_path: Path,
+    chunk_data_path: Path,
+    questions: list[dict],
+    limit: int | None,
+    chunk_limit: int | None,
 ):
-    """실험 설정을 저장한다."""
+    """실험 설정 및 재현에 필요한 정보를 저장한다."""
 
     run_info = {
         "run_id": run_dir.name,
         "created_at": datetime.now().isoformat(timespec="seconds"),
-        "question_set": "V1",
+        "question_set": question_set,
         "context_mode": "retrieved",
         "changed": changed,
         "generation": settings.llm.model_dump(),
         "retrieval": settings.retrieval.model_dump(),
+        "question_data": {
+            "file": question_set_path.name,
+            "sha256": get_file_sha256(question_set_path),
+            "limit": limit,
+            "count": len(questions),
+            "qids": [item["qid"] for item in questions],
+        },
+        "chunk_data": {
+            "file": chunk_data_path.name,
+            "sha256": get_file_sha256(chunk_data_path),
+            "limit": chunk_limit,
+        },
+        "prompt": {
+            "version": PROMPT_VERSION,
+            "sha256": hashlib.sha256(
+                SYSTEM_PROMPT.encode("utf-8")
+            ).hexdigest(),
+        },
+        "code": get_code_version(),
     }
 
     with (run_dir / "run_info.json").open("w", encoding="utf-8") as file:
         json.dump(run_info, file, ensure_ascii=False, indent=2)
 
     copyfile(settings.config_file, run_dir / "experiment.toml")
+
+    (run_dir / "prompt.txt").write_text(
+        SYSTEM_PROMPT,
+        encoding="utf-8",
+    )
 
 
 def run_evaluation(
@@ -247,7 +318,6 @@ def run_evaluation(
     questions: list[dict],
     settings,
     run_dir: Path,
-    changed: str,
 ):
     """평가 질문별 답변을 생성하고 결과를 JSONL에 저장한다."""
 
@@ -300,9 +370,22 @@ if __name__ == "__main__":
     )
 
     questions = load_questions(question_set_path)
+    question_set = get_question_set_version(questions)
     questions = select_questions(questions, args.limit)
 
     run_dir = create_run_dir(settings.data_dir, args.run)
+
+    save_run_info(
+        run_dir=run_dir,
+        settings=settings,
+        changed=args.changed,
+        question_set=question_set,
+        question_set_path=question_set_path,
+        chunk_data_path=chunk_data_path,
+        questions=questions,
+        limit=args.limit,
+        chunk_limit=args.chunk_limit,
+    )
 
     llm = create_llm(
         settings.llm,
