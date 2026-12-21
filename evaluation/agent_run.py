@@ -1,0 +1,467 @@
+"""V1 질문셋을 서버와 같은 에이전트 그래프로 풀고, 생성 평가(evaluation.generation)가 채점할 파일을 만든다.
+
+실제 LLM과 실제 임베딩을 부르므로 비용이 든다. 저장소 루트에서 실행한다.
+
+    python -m evaluation.agent_run --run exp-001 --changed "5단계 그래프 베이스라인" --limit 5
+    python -m evaluation.generation score --run exp-001
+
+서버 API를 거치지 않고 그래프를 직접 부르는 이유는 API로는 알 수 없는 값을 남기기 위해서다.
+- answer node의 LLM 호출 토큰(answer node는 응답을 message로 남기지 않는다)
+- 모델에게 준 자료 전부(contexts). API는 출처만 돌려준다
+- 맥락 유지 문항의 이전 assistant 답. API로는 질문만 넣을 수 있다
+- 반복 한도. 서버에는 한도가 없다(langgraph 기본값 10007)
+그래프와 도구는 src/main.py의 build_agent_graph를 그대로 쓰고, 에이전트 코드는 고치지 않는다.
+
+실험 폴더({RFP_DATA_DIR}/runs/{실험 이름}/generation/)에 쓰는 파일
+- answers.jsonl, run_info.json: evaluation/generation/README.md의 형식. 채점기가 읽는다
+- agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), 출처. RFP 내용이 있으므로 공유하지 않는다
+- agent_summary.json: 숫자만 든 요약(evaluation/agent_metrics.py). 공유할 수 있다
+"""
+
+import argparse
+import asyncio
+import json
+import os
+import subprocess
+import sys
+import uuid
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from time import perf_counter
+from typing import Any
+
+from dotenv import dotenv_values
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.errors import GraphRecursionError
+from langgraph.graph.state import CompiledStateGraph
+
+from src.agents.nodes import AnswerFormatError
+from src.config import PROJECT_ROOT, ConfigurationError, Settings, load_settings
+from src.retrieval.contract import Retriever, RetrievedChunk
+from src.vectorstore.chroma import IndexUnavailable
+
+from .agent_metrics import RECORDS_FILE, format_summary, write_summary
+from .generation.files import RunPaths, load_questions, question_set_path, run_paths
+from .generation.judge import TRACING_VARIABLES, TRUE_WORDS
+from .generation.runner import select_qids
+from .generation.schema import EvalInputError, Question
+
+# 그래프 step 수. agent와 tools를 한 번 오가면 2 step이므로 도구 호출로는 약 12번이다.
+DEFAULT_RECURSION_LIMIT = 25
+RETRIEVE_TOOL = "retrieve_with_query_and_doc_ids"
+METADATA_TOOLS = ("select_rfp_with_metadata", "select_metadata_with_doc_ids")
+# 계산 도구 결과는 문서가 아니지만 모델이 본 자료이므로 contexts에 이 이름으로 넣는다.
+CALCULATION_DOC_ID = "계산"
+
+
+class RunStopped(RuntimeError):
+    """다음 문항도 같은 이유로 실패할 오류(인증 실패, 사용 한도 초과). 실행 전체를 멈추고, 그 문항은 기록하지 않는다."""
+
+
+class RecordingRetriever:
+    """검색기를 감싸 호출마다 질의, 범위, 결과(점수와 순위 포함)를 남긴다.
+
+    LLM에게 가는 도구 결과에는 점수가 없으므로, 점수를 보려면 검색기 단계에서 기록해야 한다.
+    """
+
+    def __init__(self, inner: Retriever):
+        self._inner = inner
+        self._calls: list[dict] = []
+
+    async def retrieve(self, query: str, doc_ids: list[str] | None = None, top_k: int = 4) -> list[RetrievedChunk]:
+        started = perf_counter()
+        hits = await self._inner.retrieve(query, doc_ids, top_k)
+        self._calls.append({
+            "query": query,
+            "doc_ids": doc_ids,
+            "top_k": top_k,
+            "latency_sec": round(perf_counter() - started, 3),
+            "hits": [hit.model_dump(exclude={"text"}) for hit in hits],
+        })
+        return hits
+
+    def take(self) -> list[dict]:
+        """지금까지의 기록을 돌려주고 비운다. 문항마다 한 번 부른다."""
+        calls, self._calls = self._calls, []
+        return calls
+
+
+class UsageRecorder(BaseCallbackHandler):
+    """LLM 호출마다 어느 node에서 불렀는지와 토큰 수를 남긴다. 제공자가 토큰 수를 주지 않으면 None이다."""
+
+    # 이벤트 루프 안에서 차례로 부르게 한다. 다른 thread에서 부르면 시작과 끝의 순서가 섞일 수 있다.
+    run_inline = True
+
+    def __init__(self):
+        self._nodes: dict[Any, str | None] = {}
+        self.calls: list[dict] = []
+
+    def on_chat_model_start(self, serialized, messages, *, run_id, metadata=None, **kwargs) -> None:
+        self._nodes[run_id] = (metadata or {}).get("langgraph_node")
+
+    def on_llm_end(self, response, *, run_id, **kwargs) -> None:
+        usage = None
+        try:
+            message = response.generations[0][0].message
+            usage = message.usage_metadata
+        except (AttributeError, IndexError):
+            pass
+        usage = usage or {}
+        self.calls.append({
+            "node": self._nodes.pop(run_id, None),
+            "input_tokens": usage.get("input_tokens"),
+            "output_tokens": usage.get("output_tokens"),
+            "cached_input_tokens": (usage.get("input_token_details") or {}).get("cache_read"),
+            "reasoning_tokens": (usage.get("output_token_details") or {}).get("reasoning"),
+        })
+
+    def on_llm_error(self, error, *, run_id, **kwargs) -> None:
+        self.calls.append({"node": self._nodes.pop(run_id, None), "input_tokens": None, "output_tokens": None,
+                           "cached_input_tokens": None, "reasoning_tokens": None, "failed": True})
+
+
+def to_messages(question: Question) -> list[AnyMessage]:
+    """앞 대화(history)를 먼저 넣고 질문을 넣는다. 서버의 같은 conversation에서 이어 묻는 것과 같은 입력이다."""
+    messages: list[AnyMessage] = []
+    for turn in question.history:
+        if turn["role"] == "user":
+            messages.append(HumanMessage(turn["content"]))
+        elif turn["role"] == "assistant":
+            messages.append(AIMessage(turn["content"]))
+        else:
+            raise EvalInputError(f"질문셋의 {question.qid}: history의 role은 user 또는 assistant여야 합니다")
+    messages.append(HumanMessage(question.question))
+    return messages
+
+
+def _sum(values: list[int | None]) -> int | None:
+    known = [value for value in values if value is not None]
+    return sum(known) if known else None
+
+
+def collect_tool_results(messages: list[AnyMessage]) -> tuple[list[dict], list[dict]]:
+    """이번 실행의 도구 호출 목록과, 모델에게 준 자료(contexts)를 만든다.
+
+    contexts의 형식은 evaluation/generation/README.md를 따른다. 검색 결과는 chunk마다, metadata 결과는 공고마다 하나다.
+    같은 자료를 여러 번 받았으면 한 번만 넣는다.
+    """
+    calls_by_id: dict[str, dict] = {}
+    tool_calls: list[dict] = []
+    for message in messages:
+        if isinstance(message, AIMessage):
+            for call in message.tool_calls:
+                record = {"name": call["name"], "args": call["args"], "status": None}
+                calls_by_id[call["id"]] = record
+                tool_calls.append(record)
+
+    contexts: list[dict] = []
+    seen: set[tuple] = set()
+
+    def add(chunk_id: str | None, doc_id: str, text: str) -> None:
+        key = (chunk_id, doc_id, text)
+        if key not in seen:
+            seen.add(key)
+            contexts.append({"chunk_id": chunk_id, "doc_id": doc_id, "text": text})
+
+    for message in messages:
+        if not isinstance(message, ToolMessage):
+            continue
+        call = calls_by_id.get(message.tool_call_id)
+        failed = message.status == "error"
+        if call is not None:
+            call["status"] = "error" if failed else "ok"
+        if failed:
+            continue
+        if message.name == RETRIEVE_TOOL:
+            for chunk in json.loads(message.content)["chunks"]:
+                add(chunk["source_id"], chunk["doc_id"], chunk["text"])
+        elif message.name in METADATA_TOOLS:
+            for document in json.loads(message.content)["documents"]:
+                add(None, document["doc_id"], json.dumps(document, ensure_ascii=False))
+        else:
+            args = json.dumps(call["args"], ensure_ascii=False) if call else ""
+            add(None, CALCULATION_DOC_ID, f"{message.name}({args}) = {message.content}")
+    return tool_calls, contexts
+
+
+def _is_fatal(error: BaseException) -> bool:
+    """인증 실패, 권한 없음, 사용 한도 초과는 다음 문항도 실패하므로 실행을 멈춘다."""
+    import openai
+
+    if isinstance(error, (openai.AuthenticationError, openai.PermissionDeniedError)):
+        return True
+    return isinstance(error, openai.RateLimitError) and getattr(error, "code", None) == "insufficient_quota"
+
+
+def describe_error(error: BaseException, recursion_limit: int) -> tuple[str, str]:
+    """(종류, 기록할 문구). OpenAI 오류 문구에는 key 일부가 들어 있을 수 있으므로 문구 대신 오류 종류만 남긴다."""
+    if isinstance(error, GraphRecursionError):
+        return "recursion_limit", f"반복 한도({recursion_limit} step)를 넘었습니다."
+    if isinstance(error, AnswerFormatError):
+        # 이 오류의 문구는 코드가 정한 한국어 문장이다.
+        return "answer_format", f"AnswerFormatError: {error}"
+    return "other", type(error).__name__
+
+
+async def answer_question(
+    graph: CompiledStateGraph,
+    retriever: RecordingRetriever,
+    question: Question,
+    *,
+    model: str,
+    recursion_limit: int,
+) -> tuple[dict, dict]:
+    """문항 하나를 새 thread에서 풀고 (answers.jsonl의 한 줄, agent_records.jsonl의 한 줄)을 돌려준다."""
+    usage = UsageRecorder()
+    config = {
+        "configurable": {"thread_id": f"eval-{question.qid}-{uuid.uuid4().hex}"},
+        "recursion_limit": recursion_limit,
+        "callbacks": [usage],
+    }
+    retriever.take()
+    error_kind = error_text = None
+    started = perf_counter()
+    try:
+        await graph.ainvoke({"messages": to_messages(question), "result": None}, config)
+    except Exception as error:  # noqa: BLE001 - 문항 하나의 실패는 기록하고 다음 문항으로 간다
+        if _is_fatal(error):
+            raise RunStopped(f"{type(error).__name__}: 인증이나 사용 한도 문제로 실행을 멈춥니다.") from None
+        error_kind, error_text = describe_error(error, recursion_limit)
+    latency = round(perf_counter() - started, 3)
+
+    # 실패해도 그때까지의 message(도구 결과)는 checkpoint에 남아 있다.
+    state = await graph.aget_state(config)
+    messages = state.values.get("messages", [])[len(question.history):]
+    result = state.values.get("result") if error_kind is None else None
+    tool_calls, contexts = collect_tool_results(messages)
+    llm_calls = usage.calls
+    answer_row = {
+        "qid": question.qid,
+        "answer": result["content"] if result else None,
+        "contexts": contexts,
+        "model": model,
+        "latency_sec": latency,
+        "input_tokens": _sum([call["input_tokens"] for call in llm_calls]),
+        "output_tokens": _sum([call["output_tokens"] for call in llm_calls]),
+        "error": error_text,
+    }
+    record = {
+        "qid": question.qid,
+        "category": question.category,
+        "expected_behavior": question.expected_behavior,
+        "result_type": result["type"] if result else None,
+        "error_kind": error_kind,
+        "error": error_text,
+        "latency_sec": latency,
+        "llm_calls": llm_calls,
+        "tool_calls": tool_calls,
+        "searches": retriever.take(),
+        "citations": result["citations"] if result else [],
+    }
+    return answer_row, record
+
+
+def _append(path: Path, row: dict) -> None:
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def answered_qids(records_path: Path) -> set[str]:
+    """이어서 실행할 때 이미 끝낸 문항. 기록 파일과 답변 파일은 문항마다 함께 쓴다."""
+    if not records_path.is_file():
+        return set()
+    return {json.loads(line)["qid"] for line in records_path.read_text(encoding="utf-8").splitlines() if line.strip()}
+
+
+async def run_questions(
+    graph: CompiledStateGraph,
+    retriever: RecordingRetriever,
+    questions: list[Question],
+    paths: RunPaths,
+    *,
+    model: str,
+    recursion_limit: int,
+    progress: Callable[[str], None] = print,
+) -> int:
+    """문항을 하나씩 풀고 끝날 때마다 바로 저장한다. 중간에 멈춰도 끝낸 문항은 남는다. 저장한 문항 수를 돌려준다."""
+    records_path = paths.dir / RECORDS_FILE
+    for number, question in enumerate(questions, start=1):
+        answer_row, record = await answer_question(
+            graph, retriever, question, model=model, recursion_limit=recursion_limit
+        )
+        _append(paths.answers, answer_row)
+        _append(records_path, record)
+        status = record["error_kind"] or "ok"
+        progress(f"[{number}/{len(questions)}] {question.qid} {status} 도구 {len(record['tool_calls'])}회 "
+                 f"LLM {len(record['llm_calls'])}회 {record['latency_sec']:.1f}초")
+    return len(questions)
+
+
+def check_tracing_off(environ, env_file_values) -> None:
+    """LangSmith 기록이 켜져 있으면 질문과 RFP 원문이 외부로 나가므로 실행하지 않는다(채점기와 같은 규칙)."""
+    for name in TRACING_VARIABLES:
+        value = environ[name] if name in environ else env_file_values.get(name)
+        if value is not None and value.strip().lower() in TRUE_WORDS:
+            raise ConfigurationError(f"{name}이(가) 켜져 있습니다. RFP 내용이 외부로 기록되지 않도록 끄고 다시 실행하세요.")
+
+
+def git_commit() -> str | None:
+    result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, capture_output=True, text=True, check=False)
+    return result.stdout.strip() or None
+
+
+def build_run_info(run_id: str, changed: str, settings: Settings, *, index: dict | None, recursion_limit: int) -> dict:
+    """run_info.json. 이름이 정해진 5개 필드 말고는 채점기가 summary.json에 그대로 옮긴다. RFP 내용은 넣지 않는다."""
+    return {
+        "run_id": run_id,
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+        "question_set": "V1",
+        "context_mode": "retrieved",
+        "changed": changed,
+        "runner": "evaluation.agent_run",
+        "git_commit": git_commit(),
+        "config_file": settings.config_file.name,
+        "generation": {
+            "provider": settings.llm.provider,
+            "model": settings.llm.model,
+            "timeout_seconds": settings.llm.timeout_seconds,
+            "max_retries": settings.llm.max_retries,
+        },
+        "retrieval": {
+            "top_k": settings.retrieval.top_k,
+            "embedding_provider": settings.embedding.provider,
+            "embedding_model": settings.embedding.model,
+            **(index or {}),
+        },
+        "agent": {"graph": "agent ⇄ tools → answer (BACKLOG 5단계)", "recursion_limit": recursion_limit},
+    }
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m evaluation.agent_run", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--run", required=True, help="실험 이름(영어 소문자, 숫자, 하이픈). {RFP_DATA_DIR}/runs/ 아래 폴더 이름이 된다")
+    parser.add_argument("--changed", default="5단계 그래프 베이스라인", help="이 실험에서 바꾼 것 한 줄(compare 표에 나옴)")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--limit", type=int, help="N문항만. 유형(F, S, M, N, C)을 돌아가며 고른다")
+    selection.add_argument("--qid", action="append", help="이 문항만(반복 가능). 예: --qid V1-F-01")
+    parser.add_argument("--recursion-limit", type=int, default=DEFAULT_RECURSION_LIMIT,
+                        help=f"그래프 step 한도(기본 {DEFAULT_RECURSION_LIMIT})")
+    parser.add_argument("--resume", action="store_true", help="이미 있는 실험 폴더에서 끝내지 않은 문항만 이어서 실행")
+    parser.add_argument("--yes", action="store_true", help="비용 확인을 묻지 않고 진행")
+    parser.add_argument("--summarize", action="store_true",
+                        help="LLM을 부르지 않고 agent_records.jsonl로 agent_summary.json만 다시 만든다")
+    return parser
+
+
+def _choose(questions: dict[str, Question], args) -> list[Question]:
+    if args.qid:
+        unknown = [qid for qid in args.qid if qid not in questions]
+        if unknown:
+            raise EvalInputError(f"질문셋에 없는 qid입니다: {', '.join(unknown)}")
+        return [questions[qid] for qid in dict.fromkeys(args.qid)]
+    if args.limit is not None and args.limit < 1:
+        raise EvalInputError("--limit은 1 이상이어야 합니다")
+    return [questions[qid] for qid in select_qids(questions, args.limit)]
+
+
+async def _check_documents(session_factory, questions: list[Question]) -> None:
+    """정답 근거의 공고가 documents 테이블에 없으면 metadata 도구가 찾지 못하므로 시작하지 않는다."""
+    from src.db import crud
+
+    needed = sorted({evidence["doc_id"] for q in questions for evidence in q.evidence})
+    async with session_factory() as session:
+        found = {document.doc_id for document in await crud.get_documents(session, needed)}
+    missing = [doc_id for doc_id in needed if doc_id not in found]
+    if missing:
+        raise ConfigurationError(
+            f"정답 근거의 공고 {len(missing)}건이 documents 테이블에 없습니다: {', '.join(missing[:10])}. "
+            "python -m src load-documents로 metadata CSV를 적재하세요."
+        )
+
+
+async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatModel | None = None,
+              retriever: Retriever | None = None) -> int:
+    """llm, retriever는 테스트에서 가짜를 넣을 때만 준다. 없으면 설정 파일대로 실제 LLM과 Chroma 색인을 쓴다."""
+    from src.db.database import check_connection, create_engine, create_session_factory
+    from src.main import build_agent_graph
+
+    settings = load_settings()
+    try:
+        paths = run_paths(settings.data_dir, args.run)
+    except ValueError as error:
+        raise EvalInputError(str(error)) from None
+    if args.summarize:
+        if not (paths.dir / RECORDS_FILE).is_file():
+            raise EvalInputError(f"기록 파일이 없습니다: {paths.dir / RECORDS_FILE}")
+        print(format_summary(write_summary(paths.dir, settings)))
+        return 0
+    if settings.database_url is None:
+        raise ConfigurationError("RFP_DATABASE_URL이 없습니다. Docker의 db에 연결하는 주소를 .env에 넣으세요.")
+    if args.recursion_limit < 2:
+        raise EvalInputError("--recursion-limit은 2 이상이어야 합니다")
+    check_tracing_off(os.environ, dotenv_values(PROJECT_ROOT / ".env"))
+
+    questions = load_questions(question_set_path(settings.data_dir, "V1"))
+    chosen = _choose(questions, args)
+    if paths.dir.exists() and any(paths.dir.iterdir()):
+        if not args.resume:
+            raise EvalInputError(f"실험 폴더가 이미 있습니다: {paths.dir}. 이어서 하려면 --resume, 아니면 다른 --run을 쓰세요.")
+        done = answered_qids(paths.dir / RECORDS_FILE)
+        chosen = [q for q in chosen if q.qid not in done]
+    if not chosen:
+        print("실행할 문항이 없습니다.")
+        return 0
+
+    engine = create_engine(settings.database_url)
+    client = None
+    try:
+        await check_connection(engine)
+        session_factory = create_session_factory(engine)
+        await _check_documents(session_factory, chosen)
+        index = None
+        if retriever is None:
+            from src.retrieval.factory import open_index
+            from src.vectorstore.chroma import create_client
+
+            client = create_client(settings.chroma_host or "localhost", settings.chroma_port)
+            retriever, spec = open_index(settings, client)
+            index = {"collection": spec.name, "structure_sha256": spec.source_sha256, "chunk_count": spec.chunk_count}
+        recorder = RecordingRetriever(retriever)
+        graph = build_agent_graph(InMemorySaver(), session_factory, settings, recorder, llm=llm)
+
+        print(f"문항 {len(chosen)}개를 {settings.llm.provider}/{settings.llm.model}로 실행합니다. "
+              f"실제 LLM과 임베딩을 부르므로 비용이 듭니다(반복 한도 {args.recursion_limit} step).")
+        if not args.yes and input_fn("진행할까요? (y/N) ").strip().lower() != "y":
+            print("취소했습니다.")
+            return 0
+        paths.dir.mkdir(parents=True, exist_ok=True)
+        if not paths.run_info.is_file():
+            info = build_run_info(args.run, args.changed, settings, index=index, recursion_limit=args.recursion_limit)
+            paths.run_info.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
+        await run_questions(graph, recorder, chosen, paths, model=settings.llm.model,
+                            recursion_limit=args.recursion_limit)
+    finally:
+        if client is not None:
+            client.close()
+        await engine.dispose()
+    summary = write_summary(paths.dir, settings)
+    print(format_summary(summary))
+    print(f"{paths.dir} · {summary['overall']['questions']}문항 기록. 채점: python -m evaluation.generation score --run {args.run}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+    try:
+        return asyncio.run(run(args))
+    except (ConfigurationError, EvalInputError, IndexUnavailable, RunStopped) as error:
+        print(f"오류: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,124 @@
+"""평가 실행 기록(agent_records.jsonl)의 요약. 임시 구조 청크와 V1 라벨(conftest.py)로 외부 API 없이 검증한다.
+
+conftest.py의 라벨에서 V1-F-01의 정답 근거는 A#0000, V1-F-02의 정답 근거는 B#0000이다.
+"""
+
+import json
+
+from evaluation.agent_metrics import format_summary, summarize, write_summary
+from evaluation.retrieval.chunk_lookup import ChunkLookup
+from evaluation.retrieval.dataset import load_v1
+from evaluation.generation.files import load_questions
+from src.chunking.embedding_input import read_chunks
+from src.config import load_settings
+
+
+def hit(chunk_id: str, score: float = 0.5) -> dict:
+    return {"chunk_id": chunk_id, "doc_id": chunk_id.split("#")[0], "page_start": 1, "page_end": 1, "score": score}
+
+
+def record(qid: str, category: str, *, searches=(), citations=(), tools=(), llm_calls=None, error_kind=None,
+           expected_behavior="answer") -> dict:
+    return {
+        "qid": qid, "category": category, "expected_behavior": expected_behavior,
+        "result_type": None if error_kind else "answer", "error_kind": error_kind, "error": None,
+        "latency_sec": 2.0,
+        "llm_calls": llm_calls if llm_calls is not None else [
+            {"node": "agent", "input_tokens": 100, "output_tokens": 10},
+            {"node": "answer", "input_tokens": 300, "output_tokens": 40},
+        ],
+        "tool_calls": [{"name": name, "args": {}, "status": "ok"} for name in tools],
+        "searches": [{"query": "q", "doc_ids": None, "top_k": 4, "latency_sec": 0.1, "hits": list(hits)}
+                     for hits in searches],
+        "citations": list(citations),
+    }
+
+
+def citation(doc_id: str, page: int | None, quote: str | None = "인용") -> dict:
+    return {"number": 1, "doc_id": doc_id, "title": "사업", "page": page, "quote": quote}
+
+
+RECORDS = [
+    # 정답 근거 A#0000을 두 번째 검색에서 찾고, 맞는 문서와 쪽을 인용했다.
+    record("V1-F-01", "simple_fact", tools=["select_rfp_with_metadata", "retrieve_with_query_and_doc_ids",
+                                             "retrieve_with_query_and_doc_ids"],
+           searches=[[hit("B#0000")], [hit("A#0000"), hit("B#0000")]], citations=[citation("A", 1)]),
+    # 정답 근거 B#0000을 찾지 못했고, 다른 문서를 quote 없이 인용했다.
+    record("V1-F-02", "simple_fact", tools=["retrieve_with_query_and_doc_ids"], searches=[[hit("A#0000")]],
+           citations=[citation("A", 1, None)]),
+    # 반복 한도에 걸려 답하지 못했다.
+    record("V1-S-01", "single_document", tools=["retrieve_with_query_and_doc_ids"] * 12,
+           searches=[[hit("A#0000")]] * 12, error_kind="recursion_limit"),
+    # 문서에 없는 질문에 출처를 붙여 답했다.
+    record("V1-N-01", "not_in_document", expected_behavior="no_answer", citations=[citation("A", 1)],
+           llm_calls=[{"node": "agent", "input_tokens": None, "output_tokens": None}]),
+]
+
+
+def test_summary_counts_efficiency_citations_and_retrieval(structure_path):
+    v1_dir = structure_path.parents[3] / "evaluation/v1"
+    questions = load_questions(v1_dir / "v1_questions_50.json")
+    lookup = ChunkLookup(read_chunks(structure_path))
+    judgments = {"V1-F-01": {"success": False}, "V1-F-02": {"success": False}, "V1-N-01": {"success": True}}
+
+    summary = summarize(RECORDS, questions, aliases=lookup.aliases, dataset=load_v1(v1_dir), lookup=lookup,
+                        judgments=judgments)
+
+    overall = summary["overall"]
+    assert overall["questions"] == 4
+    assert overall["answered"] == 3
+    assert overall["errors"] == {"recursion_limit": 1}
+    assert overall["tool_calls"] == {"count": 4, "mean": 4.0, "median": 2.0, "max": 12, "total": 16}
+    assert overall["tool_calls_by_name"]["retrieve_with_query_and_doc_ids"] == 15
+    assert overall["llm_calls_by_node"]["answer"] == {"calls": 3, "input_tokens": 900, "output_tokens": 120}
+    # 토큰 수를 모르는 문항은 분포에서 뺀다.
+    assert overall["input_tokens"]["count"] == 3
+
+    citations = summary["by_category"]["simple_fact"]["citations"]
+    assert citations["answers_with_citation"] == {"rate": 1.0, "count": 2, "of": 2}
+    assert citations["citations_with_quote"]["rate"] == 0.5
+    assert citations["citation_doc_in_evidence"] == {"rate": 0.5, "count": 1, "of": 2}
+    assert citations["citation_page_in_evidence"]["rate"] == 0.5
+    assert summary["by_category"]["not_in_document"]["citations"]["no_answer_citations"]["mean"] == 1
+
+    retrieval = summary["by_category"]["simple_fact"]["retrieval"]
+    assert retrieval["scored"] == 2
+    assert retrieval["evidence_recall"] == {"mean": 0.5, "count": 2}
+    assert retrieval["searched_chunks"]["max"] == 2
+    # 실패한 두 문항 중 F-01은 근거를 찾고도 실패(생성 쪽), F-02는 근거를 못 찾고 실패(검색 쪽)했다.
+    assert summary["by_category"]["simple_fact"]["failure_causes"] == {
+        "failed": 2, "failed_with_evidence": 1, "failed_without_evidence": 1}
+
+
+def test_summary_without_labels_leaves_retrieval_empty(structure_path):
+    questions = load_questions(structure_path.parents[3] / "evaluation/v1/v1_questions_50.json")
+
+    summary = summarize(RECORDS, questions)
+
+    assert summary["overall"]["retrieval"] is None
+    assert summary["overall"]["failure_causes"] is None
+
+
+def test_write_summary_keeps_only_numbers(structure_path, tmp_path):
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    (run_dir / "agent_records.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in RECORDS),
+                                                 encoding="utf-8")
+
+    written = write_summary(run_dir, load_settings())
+
+    text = (run_dir / "agent_summary.json").read_text(encoding="utf-8")
+    assert json.loads(text) == written
+    assert written["overall"]["retrieval"]["scored"] == 2
+    # 질문, 인용문, 검색어는 요약에 없다.
+    for content in ("인용", "사업 예산", '"q"'):
+        assert content not in text
+
+
+def test_format_summary_shows_one_line_per_category(structure_path):
+    questions = load_questions(structure_path.parents[3] / "evaluation/v1/v1_questions_50.json")
+
+    lines = format_summary(summarize(RECORDS, questions)).splitlines()
+
+    assert [line.split(" | ")[0] for line in lines[1:]] == ["단순 사실", "문서 1개", "문서에 없음", "전체"]
+    assert lines[-1].split(" | ")[1:3] == ["4", "1"]

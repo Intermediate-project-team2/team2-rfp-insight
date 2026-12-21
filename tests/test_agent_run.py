@@ -1,0 +1,203 @@
+"""평가 실행기(evaluation/agent_run.py). RFP_DATABASE_URL이 있을 때만 실행한다.
+
+LLM만 가짜(tests/fake_llm.py)이고 그래프, 도구, DB는 서버와 같다. 검색은 가상 공고(SampleRetriever)를 쓴다.
+"""
+
+import argparse
+import asyncio
+import json
+
+import httpx
+import openai
+import pytest
+from fake_llm import ScriptedChatModel, answer, call, ready
+from langchain_core.messages import AIMessage
+
+from evaluation.agent_run import RunStopped, _build_parser, run
+from evaluation.generation.files import load_answers, load_questions, load_run_info, run_paths
+from evaluation.generation.schema import EvalInputError
+from src.config import ConfigurationError
+from src.retrieval.sample_retriever import SampleRetriever
+
+FACT = {
+    "qid": "V1-F-01", "category": "simple_fact", "history": [], "question": "스마트 가로등 통합관제 보안 요구사항은?",
+    "answerable": "yes", "expected_behavior": "answer", "reference_answer": "개인정보를 암호화해 저장한다.",
+    "key_facts": ["개인정보 암호화"], "must_not": [], "min_key_facts": None, "required_key_facts": [],
+    "scoring_note": "", "review_note": "",
+    "evidence": [{"doc_id": "R923", "file_name": "x.hwp", "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
+                  "page": 31, "section": None}],
+    "absence_check": None,
+}
+ABSENT = {
+    **FACT, "qid": "V1-N-01", "category": "not_in_document", "question": "우주 발사체 공고 있어?", "answerable": "no",
+    "expected_behavior": "no_answer", "reference_answer": "없습니다.", "key_facts": [], "evidence": [],
+    "absence_check": {"scope": "all", "doc_ids": [], "search_terms": ["우주"], "near_miss": "", "near_miss_evidence": []},
+}
+FOLLOW_UP = {
+    **FACT, "qid": "V1-C-01", "category": "follow_up", "question": "그 사업 관리자 인증은?",
+    "history": [{"role": "user", "content": "스마트 가로등 통합관제 예산은?"},
+                {"role": "assistant", "content": "3억 5천만 원입니다."}],
+    "key_facts": ["2단계 인증"], "reference_answer": "2단계 인증을 적용한다.",
+    "evidence": [{"doc_id": "R923", "file_name": "x.hwp", "quote": "관리자 계정은 2단계 인증을 적용하여야 한다.",
+                  "page": 32, "section": None}],
+}
+
+
+def used(message: AIMessage, input_tokens: int, output_tokens: int) -> AIMessage:
+    """토큰 수를 붙인 가짜 응답. 실제 ChatOpenAI는 응답마다 usage_metadata를 준다."""
+    message.usage_metadata = {"input_tokens": input_tokens, "output_tokens": output_tokens,
+                              "total_tokens": input_tokens + output_tokens}
+    return message
+
+
+@pytest.fixture
+def data_dir(tmp_path, monkeypatch, sample_documents):
+    """가상 공고 4건을 적재한 테스트 DB와, 문항 3개짜리 질문셋을 둔 데이터 폴더."""
+    directory = tmp_path / "data"
+    questions = directory / "evaluation/v1/v1_questions_50.json"
+    questions.parent.mkdir(parents=True)
+    questions.write_text(json.dumps([FACT, ABSENT, FOLLOW_UP], ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setenv("RFP_DATA_DIR", str(directory))
+    for name in ("LANGSMITH_TRACING", "LANGSMITH_TRACING_V2", "LANGCHAIN_TRACING", "LANGCHAIN_TRACING_V2"):
+        monkeypatch.setenv(name, "false")
+    return directory
+
+
+def execute(responses: list, *options: str) -> tuple[int, ScriptedChatModel]:
+    llm = ScriptedChatModel(responses=responses)
+    args = _build_parser().parse_args(["--run", "exp-test", "--yes", *options])
+    code = asyncio.run(run(args, llm=llm, retriever=SampleRetriever()))
+    return code, llm
+
+
+def read_jsonl(path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_writes_files_the_judge_reads(data_dir):
+    code, llm = execute([
+        used(call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]), 100, 10),
+        used(ready(), 200, 2),
+        used(answer("개인정보는 암호화해 저장해야 합니다. [1]",
+                    ("R923#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.")), 300, 30),
+        call("select_rfp_with_metadata", keywords=["우주"]),
+        ready(),
+        answer("조건에 맞는 공고를 찾지 못했습니다."),
+        ready(),
+        answer("관리자 계정에는 2단계 인증을 적용합니다."),
+    ])
+
+    assert code == 0
+    paths = run_paths(data_dir, "exp-test")
+    questions = load_questions(data_dir / "evaluation/v1/v1_questions_50.json")
+    answers, warnings = load_answers(paths.answers, questions)
+    assert warnings == []
+    info = load_run_info(paths.run_info)
+    assert (info.context_mode, info.question_set, info.raw["agent"]["recursion_limit"]) == ("retrieved", "V1", 25)
+
+    fact = answers["V1-F-01"]
+    assert fact.answer == "개인정보는 암호화해 저장해야 합니다. [1]"
+    assert fact.error is None
+    # 검색 도구가 준 chunk는 chunk_id와 함께 contexts에 들어간다.
+    assert [(c.chunk_id, c.doc_id) for c in fact.contexts][:1] == [("R923#0006", "R923")]
+    # answer node의 호출까지 모든 LLM 호출의 토큰을 더한다.
+    assert (fact.input_tokens, fact.output_tokens) == (600, 42)
+
+    records = {row["qid"]: row for row in read_jsonl(paths.dir / "agent_records.jsonl")}
+    assert [call["node"] for call in records["V1-F-01"]["llm_calls"]] == ["agent", "agent", "answer"]
+    assert records["V1-F-01"]["citations"][0]["page"] == 31
+    # 검색기 단계에서 점수와 순위를 남긴다. LLM에게 가는 도구 결과에는 점수가 없다.
+    search = records["V1-F-01"]["searches"][0]
+    assert (search["query"], search["doc_ids"], search["top_k"]) == ("보안 요구사항", ["R923"], 4)
+    assert all("score" in hit for hit in search["hits"])
+
+    # 문서에 없는 질문: metadata 도구가 아무것도 찾지 못하면 contexts도 비어 있다.
+    assert answers["V1-N-01"].contexts == ()
+    assert records["V1-N-01"]["tool_calls"] == [
+        {"name": "select_rfp_with_metadata", "args": {"keywords": ["우주"]}, "status": "ok"}]
+
+    summary = json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))
+    assert summary["overall"]["questions"] == 3
+    assert summary["overall"]["tool_calls"]["total"] == 2
+    assert summary["by_category"]["simple_fact"]["citations"]["citation_page_in_evidence"]["rate"] == 1.0
+
+
+def test_history_is_given_before_the_question(data_dir):
+    _, llm = execute([ready(), answer("관리자 계정에는 2단계 인증을 적용합니다.")], "--qid", "V1-C-01")
+
+    contents = [message.content for message in llm.calls[0]]
+    assert contents[1:] == ["스마트 가로등 통합관제 예산은?", "3억 5천만 원입니다.", "그 사업 관리자 인증은?"]
+
+
+def test_recursion_limit_ends_the_question_and_keeps_what_was_found(data_dir):
+    looping = [call("retrieve_with_query_and_doc_ids", query=f"보안 {n}", doc_ids=["R923"]) for n in range(5)]
+
+    code, _ = execute(looping, "--qid", "V1-F-01", "--recursion-limit", "4")
+
+    assert code == 0
+    paths = run_paths(data_dir, "exp-test")
+    [row] = read_jsonl(paths.answers)
+    assert row["answer"] is None
+    assert row["error"] == "반복 한도(4 step)를 넘었습니다."
+    assert {context["doc_id"] for context in row["contexts"]} == {"R923"}
+    [record] = read_jsonl(paths.dir / "agent_records.jsonl")
+    assert record["error_kind"] == "recursion_limit"
+    assert len(record["tool_calls"]) == 2
+
+
+def test_wrong_citation_numbers_are_recorded_as_answer_format_error(data_dir):
+    execute([ready(), answer("근거 번호가 없는 답변 [2]", ("R923#0006", None))], "--qid", "V1-F-01")
+
+    [record] = read_jsonl(run_paths(data_dir, "exp-test").dir / "agent_records.jsonl")
+    assert record["error_kind"] == "answer_format"
+    assert record["error"].startswith("AnswerFormatError: ")
+
+
+def test_resume_runs_only_the_remaining_questions(data_dir):
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    paths = run_paths(data_dir, "exp-test")
+
+    with pytest.raises(Exception, match="이미 있습니다"):
+        execute([], "--qid", "V1-F-01", "--qid", "V1-N-01")
+    _, llm = execute([ready(), answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
+
+    assert [row["qid"] for row in read_jsonl(paths.answers)] == ["V1-F-01", "V1-N-01"]
+    assert len(llm.calls) == 2
+
+
+def test_authentication_failure_stops_the_run_without_recording(data_dir):
+    response = httpx.Response(401, request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
+    error = openai.AuthenticationError("Incorrect API key provided: sk-proj-secret", response=response, body=None)
+
+    with pytest.raises(RunStopped) as stopped:
+        execute([error], "--qid", "V1-F-01")
+
+    assert "sk-proj-secret" not in str(stopped.value)
+    assert not run_paths(data_dir, "exp-test").answers.exists()
+
+
+def test_tracing_must_be_off(data_dir, monkeypatch):
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+
+    with pytest.raises(ConfigurationError, match="LANGSMITH_TRACING"):
+        execute([], "--qid", "V1-F-01")
+
+
+def test_run_name_must_follow_the_naming_rule(data_dir):
+    with pytest.raises(EvalInputError, match="실험 이름"):
+        execute([], "--run", "../Other")
+
+
+def test_cancel_writes_nothing(data_dir):
+    llm = ScriptedChatModel(responses=[])
+    args = _build_parser().parse_args(["--run", "exp-test", "--qid", "V1-F-01"])
+
+    assert asyncio.run(run(args, input_fn=lambda _: "n", llm=llm, retriever=SampleRetriever())) == 0
+    assert not run_paths(data_dir, "exp-test").dir.exists()
+    assert llm.calls == []
+
+
+def test_parser_rejects_limit_with_qid():
+    with pytest.raises(SystemExit):
+        _build_parser().parse_args(["--run", "x", "--limit", "5", "--qid", "V1-F-01"])
+    assert isinstance(_build_parser().parse_args(["--run", "x"]), argparse.Namespace)

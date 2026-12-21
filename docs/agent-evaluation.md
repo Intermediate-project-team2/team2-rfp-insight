@@ -1,0 +1,98 @@
+# 에이전트 베이스라인 평가 (`evaluation/agent_run.py`)
+
+서버와 같은 에이전트 그래프(BACKLOG 5단계, `agent ⇄ tools → answer`)로 V1 50문항을 풀고, 생성 평가가 채점할 파일과 비용·도구 호출·검색·출처 기록을 남깁니다. 6단계(grade, rewrite, verify, abstain)를 만들기 전에 무엇이 필요한지 측정하려는 것입니다.
+
+## 1. 한눈에 보기
+
+```text
+python -m evaluation.agent_run --run exp-001        LLM과 임베딩을 부름 (유료)
+python -m evaluation.generation score --run exp-001 채점 모델을 부름 (유료)
+python -m evaluation.agent_run --run exp-001 --summarize   채점 결과로 실패 원인 다시 계산 (무료)
+
+data/runs/exp-001/generation/
+├── answers.jsonl        답변과 모델에게 준 자료(contexts). 채점기가 읽음
+├── run_info.json        실험 설정(모델, top_k, 색인 이름, commit, 반복 한도)
+├── agent_records.jsonl  문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), 출처
+├── agent_summary.json   숫자만 든 요약
+└── judgments.jsonl 등   score가 만듦 (evaluation/generation/README.md)
+```
+
+| 파일 | 공유 |
+|---|---|
+| `answers.jsonl`, `agent_records.jsonl` | **안 함.** RFP 내용과 검색어가 들어 있습니다. `data/`는 Git에서 제외되어 있습니다 |
+| `run_info.json`, `agent_summary.json` | 가능. 숫자와 설정만 들어 있습니다 |
+
+서버 API 대신 그래프를 직접 부르는 이유는 API로는 아래 값을 알 수 없기 때문입니다. 그래프와 도구는 `src/main.py`의 `build_agent_graph`를 그대로 쓰고, 에이전트 코드는 고치지 않습니다.
+
+- answer node의 LLM 호출 토큰. answer node는 응답을 message로 남기지 않습니다
+- 모델에게 준 자료 전부(`contexts`). API는 출처만 돌려줍니다
+- 맥락 유지 문항의 이전 assistant 답. API로는 질문만 넣을 수 있습니다
+- 반복 한도. 서버에는 한도가 없습니다(`langgraph` 1.3.4의 기본값 10007)
+
+## 2. 준비
+
+1. [Chroma 서버와 색인](development.md#chroma-서버와-색인)의 순서로 색인을 만듭니다. 실행기는 서버와 같은 설정 파일(`RFP_CONFIG_FILE`)로 같은 색인을 엽니다.
+2. 실제 metadata CSV를 `documents` 테이블에 적재합니다([공고 메타데이터 적재](development.md#공고-메타데이터-적재)). 질문셋 근거의 공고가 테이블에 없으면 시작하지 않습니다.
+3. `.env`에 `RFP_DATABASE_URL`(Compose의 db, 예: `localhost:5432`)과 `OPENAI_API_KEY`를 둡니다. Chroma는 `RFP_CHROMA_HOST`가 없으면 `localhost`로 연결합니다.
+4. 검색 지표까지 보려면 `v1_retrieval_labels.json`과 `v1_questions_50.sha256`을 `data/evaluation/v1/`에 둡니다([검색 평가](retrieval/retrieval-evaluation.md)). 없으면 검색 지표만 비워 두고 나머지는 계산합니다.
+
+실행기는 컨테이너가 아니라 저장소 루트에서 호스트의 Python으로 실행합니다. 이미지에는 `evaluation/`이 들어 있지 않습니다.
+
+## 3. 명령
+
+```bash
+# 유형마다 1문항씩 5문항만 먼저 실행해 비용과 동작을 확인
+python -m evaluation.agent_run --run exp-001-try --limit 5
+# 50문항 전체
+python -m evaluation.agent_run --run exp-001 --changed "5단계 그래프 베이스라인"
+# 채점(유료). 사용법은 evaluation/generation/README.md
+python -m evaluation.generation score --run exp-001
+# 채점 결과를 넣어 요약을 다시 만듦(무료)
+python -m evaluation.agent_run --run exp-001 --summarize
+```
+
+| 옵션 | 뜻 |
+|---|---|
+| `--run ID` | 실험 이름. `{RFP_DATA_DIR}/runs/` 아래 폴더 이름(영어 소문자, 숫자, 하이픈). 필수 |
+| `--changed 글` | 이 실험에서 바꾼 것 한 줄. `compare` 표에 나옵니다. 기본값은 "5단계 그래프 베이스라인" |
+| `--limit N` | N문항만. 유형(F, S, M, N, C)을 돌아가며 고릅니다 |
+| `--qid ID` | 이 문항만. 여러 번 쓸 수 있습니다. `--limit`과 같이 쓸 수 없습니다 |
+| `--recursion-limit N` | 그래프 step 한도. 기본값 25. agent와 tools를 한 번 오가면 2 step이므로 도구 호출로는 약 12번입니다 |
+| `--resume` | 이미 있는 실험 폴더에서 끝내지 않은 문항만 이어서 실행 |
+| `--yes` | 비용 확인을 묻지 않고 진행 |
+| `--summarize` | LLM을 부르지 않고 `agent_records.jsonl`로 `agent_summary.json`만 다시 만듦 |
+
+- 문항마다 새 thread에서 실행합니다. 맥락 유지 문항은 `history`를 user, assistant message로 먼저 넣고 질문합니다.
+- 문항 하나가 끝날 때마다 바로 저장합니다. 중간에 멈추면 `--resume`으로 이어서 실행합니다.
+- 반복 한도를 넘거나(`recursion_limit`) 답변의 번호와 출처가 맞지 않으면(`answer_format`) 그 문항은 생성 실패로 기록하고 다음 문항으로 갑니다. 그때까지 받은 도구 결과는 `contexts`에 남습니다.
+- 인증 실패, 권한 없음, 사용 한도 초과는 다음 문항도 실패하므로 실행 전체를 멈춥니다. 그 문항은 기록하지 않으므로 `--resume`으로 다시 실행할 수 있습니다.
+- 오류는 종류만 기록합니다. OpenAI의 오류 문구에는 API key 일부가 들어 있을 수 있습니다.
+- LangSmith 기록(`LANGSMITH_TRACING` 등)이 켜져 있으면 시작하지 않습니다. 채점기와 같은 규칙입니다.
+
+## 4. 요약 지표 (`agent_summary.json`)
+
+전체(`overall`)와 유형별(`by_category`)로 같은 항목을 계산합니다. 실행이 끝나면 유형마다 한 줄씩 터미널에도 보여 줍니다.
+
+| 항목 | 뜻 | 6단계에서 근거가 되는 장치 |
+|---|---|---|
+| `errors` | 오류 종류별 문항 수(`recursion_limit`, `answer_format`, `other`) | 도구 호출 한도(Case 12), verify(Case 13) |
+| `tool_calls`, `tool_calls_by_name`, `searches` | 문항마다 도구 호출 수와 검색 수의 평균, 중앙값, 최대 | 도구 호출 한도(Case 12)의 값 |
+| `llm_calls`, `llm_calls_by_node`, `input_tokens`, `output_tokens` | LLM 호출 수와 토큰. node별(`agent`, `answer`)로도 셉니다 | grade를 넣으면 늘어날 비용의 기준 |
+| `latency_sec` | 질문부터 답변까지 걸린 시간(초) | |
+| `citations.answers_with_citation` | 답해야 하는 문항 중 출처가 하나 이상 있는 답변 비율 | |
+| `citations.citations_with_quote` | quote가 있는 출처 비율 | |
+| `citations.citation_doc_in_evidence` | 출처의 공고가 정답 근거의 공고인 비율 | verify(Case 13) |
+| `citations.citation_page_in_evidence` | 출처 chunk의 쪽 범위 안에 정답 근거의 쪽이 있는 비율 | verify(Case 13) |
+| `citations.no_answer_citations` | 문서에 없는 질문의 답변에 붙은 출처 수 | grade, abstain(Case 11) |
+| `retrieval.evidence_recall` | 에이전트가 검색한 chunk 전체에 필수 근거가 들어 있는 비율. 검색 라벨이 있을 때만 | grade, rewrite(Case 11) |
+| `retrieval.document_hit_rate` | 검색한 chunk에 정답 공고가 있는 비율 | |
+| `failure_causes` | 채점에서 실패한 문항을 "필수 근거를 모두 검색했는데 실패"(`failed_with_evidence`, 생성 쪽)와 "근거를 못 찾음"(`failed_without_evidence`, 검색이나 도구 선택 쪽)으로 나눔. 채점 뒤 `--summarize`로 계산 | 어디를 고칠지 |
+
+- 검색 지표는 검색 평가(`evaluation.retrieval.experiment`)와 다릅니다. 검색 평가는 질문으로 한 번만 검색하고, 여기서는 에이전트가 고른 질의와 `doc_ids`로 부른 검색을 모두 합칩니다. K는 그 문항에서 검색한 chunk 수입니다.
+- 정답·실패 판정과 `refused`, `faithful`은 채점기의 `summary.json`에 있습니다. 문서에 없는 질문에 지어낸 답을 했는지는 그쪽의 `must_not_hit`, `faithful`로 봅니다.
+
+## 5. 비용과 반복
+
+- 팀 전체 OpenAI 한도는 $20입니다. 생성과 채점 모두 `--limit 5`로 먼저 비용을 잽니다.
+- 생성 비용은 `configs/generation_judge.json`의 `prices_per_1m_tokens`에 있는 생성 모델(`gpt-6-luna`)의 단가로 채점기 요약에 계산됩니다. 캐시 할인은 반영하지 않습니다.
+- 유형별 10문항이라 1문항이 10%p입니다. 같은 조건으로 2~3번 실행해(`exp-001a`, `exp-001b`) 흔들림을 먼저 보고, 개선 전후는 같은 조건으로 비교합니다. `run_info.json`에 commit, 설정 파일, 색인 이름, 반복 한도가 남습니다.

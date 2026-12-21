@@ -15,6 +15,7 @@
 |2026-12-22 | 기준 실험(`01-baseline`)을 단순 RAG와 V0 질문셋으로 정함. 검색 평가에 `--question-set`(기본 V0)을 추가하고 생성 답변 채점도 V0를 받음. 실험마다 복사해 쓰는 노트북 템플릿 `notebooks/experiment_template.ipynb` 추가. 3장, 5.2 그림 갱신 |
 |2026-12-22 | V0 평가는 전체 문서의 색인에서 V0 문서 10건만 골라 검색함(`evaluation/corpus.py`). V1과 서버는 전체 문서를 검색. 실험 노트북은 팀 공유 Chroma의 색인을 읽기만 함. 3장 갱신 |
 |2026-12-22 | 로컬 임베딩 서버(vLLM, `telepix/PIXIE-Rune-v1.5`) 실행·점검 스크립트와 사용법 추가. 1장 임베딩 모델, 8장 모델 비교 방식 갱신 |
+|2026-12-22 | BACKLOG 9단계 뒤 절반 준비. 서버와 같은 에이전트 그래프로 V1 50문항을 풀어 생성 평가 파일과 도구 호출·토큰·검색·출처 기록을 남기는 실행기(`evaluation/agent_run.py`, `evaluation/agent_metrics.py`) 추가. 사용법은 [agent-evaluation.md](agent-evaluation.md). 3장 갱신 |
 |2026-12-23 | BACKLOG 10단계 구현. `GET /conversations`의 mock을 실제 조회로 교체. `title`과 `updated_at`은 `conversations`테이블에 별도 컬럼으로 저장하지 않고 `messages`에서 계산. 3장 갱신 |
 |2026-12-24 | BACKLOG 12단계 구현. 청크 파일을 설정 `[chunking] path`로 고름. 서버, 색인, 검색 확인, 검색 평가, 생성 평가가 같은 값을 읽고, CLI의 `--structure` 옵션은 삭제. 청크 파일 위치를 `processed/chunks/{청크 버전}/`으로 옮김. 3장, 4.1, 5.2 그림, 8장 갱신 |
 
@@ -118,7 +119,7 @@ team2-rfp-insight/
 │   ├── retrieval/            # 관련 문서 검색
 │   │   ├── contract.py       # 검색 함수의 입출력 형식
 │   │   ├── chroma_retriever.py # Retriever 계약에 맞춘 비동기 Chroma 검색 및 결과 변환
-│   │   ├── factory.py        # 서버와 평가가 쓰는 Chroma 검색기를 만듦. 이미 만든 색인만 엶
+│   │   ├── factory.py        # 서버와 평가가 쓰는 Chroma 검색기를 만듦. 이미 만든 색인만 엶. 평가는 색인 이름도 받음(open_index)
 │   │   ├── sample_retriever.py # 가상 공고를 사용하는 키워드 검색
 │   │   ├── sample_chunks.jsonl # 샘플 검색용 가상 공고
 │   │   ├── filters.py        # 기관명·사업명으로 검색할 공고 범위 정하기
@@ -158,6 +159,8 @@ team2-rfp-insight/
 │   ├── README.md             # 폴더별 역할, 실행 명령, 결과 위치
 │   ├── corpus.py             # 질문셋별 검색 범위: V0는 문서 10건, V1은 전체
 │   ├── runs.py               # 실험 결과 폴더 위치({RFP_DATA_DIR}/runs/{실험 이름}/)와 실험 이름 검사
+│   ├── agent_run.py          # 에이전트 그래프로 V1 문항을 풀어 생성 평가 파일과 도구 호출·토큰 기록을 남김
+│   ├── agent_metrics.py      # 위 기록으로 도구 호출 수, 토큰, 출처 정확도, 에이전트 검색의 근거 재현율 요약
 │   ├── retrieval/            # 검색 평가: V0(기본)·V1 문항으로 근거 Recall, MRR, 문서 Hit, 지연 시간 측정
 │   │   ├── experiment.py     # 평가 CLI, 색인 검증 및 실험 설정 기록
 │   │   ├── dataset.py        # V0·V1 질문 파일 검증 및 검색 라벨 연결
@@ -179,7 +182,8 @@ team2-rfp-insight/
 │   └── {실험 이름}.ipynb     # 템플릿을 복사한 실험별 노트북 (예: 01-baseline.ipynb)
 │
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
-│   ├── evaluation/           # 평가 데이터 로딩, 근거 매칭, 지표 및 실험 실행 테스트
+│   ├── evaluation/           # 평가 데이터 로딩, 근거 매칭, 지표, 실험 실행 및 에이전트 평가 요약 테스트
+│   ├── test_agent_run.py     # 가짜 LLM으로 에이전트 평가 실행기의 출력 파일, 오류 기록, 이어서 실행 테스트
 │   ├── test_chroma_index.py # 디스크 색인 재사용 및 오류 처리
 │   ├── test_chroma_docker.py # 선택 실행하는 컨테이너 재생성 테스트
 │   ├── test_chroma_store.py  # Chroma 컬렉션 격리, 검색 및 필터 테스트
@@ -197,6 +201,7 @@ team2-rfp-insight/
 │   ├── development.md        # 개발환경 및 개인 커널 안내
 │   ├── experiment-naming.md  # 실험설정·청크 버전·색인·질문셋 이름 규칙
 │   ├── generation-baseline.md # 생성 베이스라인 실행 및 결과 안내
+│   ├── agent-evaluation.md   # 에이전트 베이스라인 평가 실행 및 요약 지표
 │   ├── retrieval/            # 검색 베이스라인 가이드
 │   │   ├── embedding-indexing.md # 청크 임베딩 및 Chroma 색인
 │   │   ├── retrieval.md      # 검색 CLI 사용법 및 결과 형식
@@ -223,7 +228,7 @@ team2-rfp-insight/
     - 문서 파싱 → 청킹 → 임베딩 → 적재 → 검색 → (평가) → 생성 → (평가) 시퀀스를  적절히 조립한 코드가 위치한다. 
 - 기능 코드:
   - `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/`에서 호출 가능한 모듈 형식으로 개발한다.
-- `evaluation/`: 평가 코드는 `src/`를 가져다 쓸 수 있지만, `src/`는 `evaluation/`을 가져다 쓰지 않는다. 폴더별 역할과 실행 명령은 [evaluation/README.md](../evaluation/README.md)
+- `evaluation/`: 평가 코드는 `src/`를 가져다 쓸 수 있지만, `src/`는 `evaluation/`을 가져다 쓰지 않는다. 폴더별 역할과 실행 명령은 [evaluation/README.md](../evaluation/README.md), 에이전트로 답을 만드는 실행기는 [agent-evaluation.md](agent-evaluation.md)
 
 ## 4. 서버 및 모델/RAG 설정 적용
 

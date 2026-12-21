@@ -1,0 +1,285 @@
+"""agent_records.jsonl로 숫자만 든 요약(agent_summary.json)을 만든다. LLM을 부르지 않으므로 비용이 없다.
+
+- 효율: 문항마다 도구 호출 수, 검색 수, LLM 호출 수, 토큰, 시간
+- 실패: 오류 종류(반복 한도, 답변 형식 오류 등)별 문항 수
+- 출처: 출처가 있는 답변 비율, quote가 있는 출처 비율, 정답 근거와 문서·쪽이 맞는 출처 비율
+- 검색: 에이전트가 실제로 검색한 chunk에 정답 근거가 있었는지. V1 검색 라벨과 청크 파일이 있을 때만 계산한다
+- 실패 원인: 채점 결과(judgments.jsonl)가 있으면 실패한 문항을 "근거를 찾았는데 실패"와 "근거를 못 찾음"으로 나눈다
+
+요약에는 숫자와 설정만 넣는다. 질문, 답변, 검색어, 원문은 넣지 않는다.
+"""
+
+import json
+from collections import Counter
+from pathlib import Path
+from statistics import fmean, median
+
+from src.config import Settings
+from src.retrieval.contract import RetrievedChunk
+
+from .generation.files import load_questions, question_set_path
+from .generation.schema import CATEGORY_ORDER, Question
+
+RECORDS_FILE = "agent_records.jsonl"
+SUMMARY_FILE = "agent_summary.json"
+
+
+def load_records(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def _distribution(values: list[float | int | None]) -> dict:
+    known = [value for value in values if value is not None]
+    if not known:
+        return {"count": 0, "mean": None, "median": None, "max": None, "total": None}
+    return {
+        "count": len(known),
+        "mean": round(fmean(known), 2),
+        "median": median(known),
+        "max": max(known),
+        "total": round(sum(known), 3),
+    }
+
+
+def _ratio(numerator: int, denominator: int) -> dict:
+    return {"rate": round(numerator / denominator, 3) if denominator else None, "count": numerator, "of": denominator}
+
+
+def _tokens(record: dict, kind: str) -> int | None:
+    values = [call[kind] for call in record["llm_calls"] if call.get(kind) is not None]
+    return sum(values) if values else None
+
+
+def efficiency(records: list[dict]) -> dict:
+    """문항마다 몇 번 부르고 얼마나 썼는지. 도구 호출 한도(6단계 Case 12)를 정할 때의 근거다."""
+    by_tool = Counter(call["name"] for record in records for call in record["tool_calls"])
+    by_node: dict[str, dict] = {}
+    for record in records:
+        for call in record["llm_calls"]:
+            node = by_node.setdefault(call.get("node") or "unknown", {"calls": 0, "input_tokens": 0, "output_tokens": 0})
+            node["calls"] += 1
+            node["input_tokens"] += call.get("input_tokens") or 0
+            node["output_tokens"] += call.get("output_tokens") or 0
+    return {
+        "questions": len(records),
+        "answered": sum(record["result_type"] == "answer" for record in records),
+        "errors": dict(Counter(record["error_kind"] for record in records if record["error_kind"])),
+        "tool_calls": _distribution([len(record["tool_calls"]) for record in records]),
+        "tool_calls_by_name": dict(by_tool),
+        "searches": _distribution([len(record["searches"]) for record in records]),
+        "llm_calls": _distribution([len(record["llm_calls"]) for record in records]),
+        "llm_calls_by_node": by_node,
+        "input_tokens": _distribution([_tokens(record, "input_tokens") for record in records]),
+        "output_tokens": _distribution([_tokens(record, "output_tokens") for record in records]),
+        "latency_sec": _distribution([record["latency_sec"] for record in records]),
+    }
+
+
+def _cited_range(record: dict, doc_id: str, page: int, canonical) -> tuple[int, int]:
+    """출처가 가리키는 chunk의 쪽 범위. 검색 결과에서 같은 문서, 같은 시작 쪽의 chunk를 찾는다. 없으면 그 쪽 하나."""
+    ends = [hit["page_end"] for search in record["searches"] for hit in search["hits"]
+            if canonical(hit["doc_id"]) == doc_id and hit["page_start"] == page]
+    return page, max(ends, default=page)
+
+
+def citation_quality(records: list[dict], questions: dict[str, Question], aliases: dict[str, str]) -> dict:
+    """출처가 근거 인용의 핵심이므로 코드로 센다. 쪽은 출처 chunk의 쪽 범위 안에 정답 근거의 쪽이 있으면 맞은 것으로 본다."""
+
+    def canonical(doc_id: str) -> str:
+        return aliases.get(doc_id, doc_id)
+
+    answered = cited_answers = citations = with_quote = 0
+    doc_checked = doc_matched = page_checked = page_matched = 0
+    no_answer_citations: list[int] = []
+    for record in records:
+        if record["result_type"] != "answer":
+            continue
+        question = questions[record["qid"]]
+        cited = record["citations"]
+        if question.expected_behavior == "no_answer":
+            no_answer_citations.append(len(cited))
+            continue
+        answered += 1
+        cited_answers += bool(cited)
+        citations += len(cited)
+        with_quote += sum(citation["quote"] is not None for citation in cited)
+        evidence = [(canonical(e["doc_id"]), e.get("page")) for e in question.evidence]
+        if not evidence:
+            continue
+        evidence_docs = {doc for doc, _ in evidence}
+        for citation in cited:
+            doc = canonical(citation["doc_id"])
+            doc_checked += 1
+            doc_matched += doc in evidence_docs
+            if citation["page"] is None:
+                continue
+            page_checked += 1
+            start, end = _cited_range(record, doc, citation["page"], canonical)
+            page_matched += any(d == doc and p is not None and start <= p <= end for d, p in evidence)
+    return {
+        "answers_with_citation": _ratio(cited_answers, answered),
+        "citations_with_quote": _ratio(with_quote, citations),
+        "citation_doc_in_evidence": _ratio(doc_matched, doc_checked),
+        "citation_page_in_evidence": _ratio(page_matched, page_checked),
+        "no_answer_citations": _distribution(no_answer_citations),
+    }
+
+
+def searched_chunks(record: dict) -> list[dict]:
+    """에이전트가 이 문항에서 검색한 chunk를 처음 받은 순서대로, 겹치지 않게."""
+    seen: dict[str, dict] = {}
+    for search in record["searches"]:
+        for hit in search["hits"]:
+            seen.setdefault(hit["chunk_id"], hit)
+    return list(seen.values())
+
+
+def match_searches(records: list[dict], dataset, lookup) -> dict:
+    """qid → 에이전트가 검색한 chunk 전체를 정답 근거와 대조한 점수(evaluation/retrieval/scoring.py의 QuestionScore).
+
+    K는 그 문항에서 검색한 chunk 수다. 라벨상 검색으로 채점하지 않는 문항(문서에 없음 등)은 넣지 않는다.
+    검색 평가(evaluation.retrieval.experiment)는 질문으로 한 번만 검색하지만, 여기서는 에이전트가 고른 질의와 범위로 부른 검색을 모두 합친다.
+    """
+    from .retrieval.matching import match_results
+    from .retrieval.scoring import score_question
+
+    cases = {case.qid: case for case in dataset.cases}
+    scores = {}
+    for record in records:
+        case = cases.get(record["qid"])
+        if case is None or case.exclusion:
+            continue
+        # 대조는 원본 청크(lookup)의 본문으로 하므로 text는 비워 둔다.
+        hits = [
+            RetrievedChunk(chunk_id=h["chunk_id"], doc_id=h["doc_id"], text="",
+                           page_start=h["page_start"], page_end=h["page_end"], score=h["score"])
+            for h in searched_chunks(record)
+        ]
+        k = max(1, len(hits))
+        scores[record["qid"]] = score_question(record["qid"], match_results(case, hits, lookup, document_candidates=k), k)
+    return scores
+
+
+def retrieval_quality(records: list[dict], scores: dict) -> dict:
+    """문항마다 같은 가중치. 점수가 없는 문항(인용 위치 검토 필요 등)은 그 지표의 분모에서만 뺀다."""
+    group = [scores[record["qid"]] for record in records if record["qid"] in scores]
+
+    def average(values) -> dict:
+        known = [value for value in values if value is not None]
+        return {"mean": round(fmean(known), 3) if known else None, "count": len(known)}
+
+    return {
+        "scored": len(group),
+        "evidence_recall": average(score.evidence_recall for score in group),
+        "evidence_all_found": average(None if score.evidence_recall is None else float(score.evidence_recall == 1)
+                                      for score in group),
+        "document_hit_rate": average(score.document_hit for score in group),
+        "searched_chunks": _distribution([len(searched_chunks(record)) for record in records if record["qid"] in scores]),
+    }
+
+
+def failure_causes(records: list[dict], judgments: dict[str, dict], scores: dict) -> dict:
+    """채점에서 실패한 문항을 나눈다. 필수 근거를 모두 검색했는데 실패했으면 생성 쪽, 못 찾았으면 검색(또는 도구 선택) 쪽이다."""
+    counts = Counter()
+    for record in records:
+        judgment = judgments.get(record["qid"])
+        if judgment is None or judgment.get("success") is not False:
+            continue
+        counts["failed"] += 1
+        score = scores.get(record["qid"])
+        if score is None or score.evidence_recall is None:
+            counts["failed_unlabeled"] += 1
+        elif score.evidence_recall == 1:
+            counts["failed_with_evidence"] += 1
+        else:
+            counts["failed_without_evidence"] += 1
+    return dict(counts)
+
+
+def summarize(records: list[dict], questions: dict[str, Question], *, aliases: dict[str, str] | None = None,
+              dataset=None, lookup=None, judgments: dict[str, dict] | None = None) -> dict:
+    """전체와 유형별 요약. dataset, lookup이 없으면 검색 지표는 null, judgments가 없으면 실패 원인은 null."""
+    aliases = aliases or {}
+    scores = match_searches(records, dataset, lookup) if dataset is not None and lookup is not None else None
+
+    def section(group: list[dict]) -> dict:
+        return {
+            **efficiency(group),
+            "citations": citation_quality(group, questions, aliases),
+            "retrieval": retrieval_quality(group, scores) if scores is not None else None,
+            "failure_causes": failure_causes(group, judgments, scores or {}) if judgments else None,
+        }
+
+    by_category = {}
+    for category in CATEGORY_ORDER:
+        group = [record for record in records if record["category"] == category]
+        if group:
+            by_category[category] = section(group)
+    return {"overall": section(records), "by_category": by_category}
+
+
+def _load_retrieval_inputs(settings: Settings):
+    """V1 검색 라벨과 청크 파일이 모두 있을 때만 (dataset, lookup, aliases). 없으면 (None, None, aliases 또는 {})."""
+    from .retrieval.chunk_lookup import ChunkLookup
+    from .retrieval.dataset import load_v1
+
+    structure = settings.chunk_file
+    v1_dir = settings.data_dir / "evaluation/v1"
+    if not structure.is_file():
+        return None, None, {}
+    from src.chunking.embedding_input import read_chunks
+
+    lookup = ChunkLookup(read_chunks(structure))
+    if not (v1_dir / "v1_retrieval_labels.json").is_file() or not (v1_dir / "v1_questions_50.sha256").is_file():
+        return None, None, lookup.aliases
+    return load_v1(v1_dir), lookup, lookup.aliases
+
+
+def _load_judgments(path: Path) -> dict[str, dict]:
+    if not path.is_file():
+        return {}
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return {row["qid"]: row for row in rows}
+
+
+def write_summary(run_dir: Path, settings: Settings) -> dict:
+    """실험 폴더의 agent_records.jsonl을 읽어 agent_summary.json을 쓰고 그 내용을 돌려준다."""
+    records = load_records(run_dir / RECORDS_FILE)
+    questions = load_questions(question_set_path(settings.data_dir, "V1"))
+    dataset, lookup, aliases = _load_retrieval_inputs(settings)
+    summary = summarize(records, questions, aliases=aliases, dataset=dataset, lookup=lookup,
+                        judgments=_load_judgments(run_dir / "judgments.jsonl"))
+    summary["notes"] = {
+        "retrieval": None if dataset is not None else "V1 검색 라벨(v1_retrieval_labels.json, v1_questions_50.sha256)이나 청크 파일이 없어 계산하지 않음",
+        "failure_causes": None if summary["overall"]["failure_causes"] is not None else "judgments.jsonl이 없어 계산하지 않음. score 뒤에 --summarize로 다시 만든다",
+    }
+    (run_dir / SUMMARY_FILE).write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    return summary
+
+
+def format_summary(summary: dict) -> str:
+    """터미널에 보여 줄 유형별 한 줄 요약. 자세한 값은 agent_summary.json에 있다."""
+    names = {"simple_fact": "단순 사실", "single_document": "문서 1개", "multi_document": "여러 문서",
+             "not_in_document": "문서에 없음", "follow_up": "맥락 유지"}
+
+    def value(section: dict, *keys, scale: float = 1, digits: int = 1) -> str:
+        current = section
+        for key in keys:
+            if current is None:
+                return "-"
+            current = current.get(key)
+        return "-" if current is None else f"{current * scale:.{digits}f}"
+
+    lines = ["유형 | 문항 | 오류 | 도구 평균/최대 | LLM 평균 | 입력/출력 토큰 평균 | 시간 평균(초) | 출처 쪽 일치 | 근거 검색"]
+    for key, section in [*summary["by_category"].items(), ("overall", summary["overall"])]:
+        errors = sum(section["errors"].values())
+        lines.append(" | ".join([
+            names.get(key, "전체"), str(section["questions"]), str(errors),
+            f"{value(section, 'tool_calls', 'mean')}/{value(section, 'tool_calls', 'max', digits=0)}",
+            value(section, "llm_calls", "mean"),
+            f"{value(section, 'input_tokens', 'mean', digits=0)}/{value(section, 'output_tokens', 'mean', digits=0)}",
+            value(section, "latency_sec", "mean"),
+            value(section, "citations", "citation_page_in_evidence", "rate", scale=100, digits=0) + "%",
+            value(section, "retrieval", "evidence_recall", "mean", scale=100, digits=0) + "%",
+        ]))
+    return "\n".join(lines)
