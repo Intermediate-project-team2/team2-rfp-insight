@@ -416,3 +416,27 @@ def test_make_boundary_overrides_blocked_when_inputs_missing_and_duplicate_keys_
     (tmp_path / "data" / "processed" / "chunk_table_boundary_log.csv").write_text(head_l + "R1,2,split,x,h\nR1,2,split,x,h\n", encoding="utf-8-sig")
     with pytest.raises(ValueError, match="중복"):
         MB.main(tmp_path)
+
+
+# ---------- 쪽을 넘는 요구사항 표 ----------
+
+def requirement_units(pages):
+    return [u for u in CS.collect(pages, "T001") if u["type"] == "requirement"]
+
+
+def pages_in(unit):
+    return [row[0] for row in unit["rows"]]
+
+
+def test_rows_before_next_requirement_stay_with_previous_one():
+    pages = pages_of("| 요구사항 고유번호 | SFR-001 |\n| 정의 | 가 |",
+                     "| 세부내용 | 나 |\n| 요구사항 고유번호 | SFR-002 |\n| 정의 | 다 |")
+    first, second = requirement_units(pages)
+    assert first["codes"] == ["SFR-001"] and pages_in(first) == [1, 1, 2]
+    assert second["codes"] == ["SFR-002"] and pages_in(second) == [2, 2]
+
+
+def test_merged_cells_do_not_break_requirement_continuation():
+    pages = pages_of("| 요구사항 고유번호 | SFR-001 |\n| 정의 | 가 |", "| | | 나 |")
+    (only,) = requirement_units(pages)
+    assert pages_in(only) == [1, 1, 2]

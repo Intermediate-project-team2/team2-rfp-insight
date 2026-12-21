@@ -42,8 +42,9 @@ def segs_of(rows: list, sep: str) -> list:
     return [(sep, p, s, e) for p, s, e, _ in rows]
 
 
-def split_requirements(pages: dict, rows: list) -> list[tuple[list, list]]:
-    """요구사항 표의 행을 번호마다 나눈다. 번호 행 바로 앞의 '분류' 행은 뒤 요구사항에 붙인다."""
+def split_requirements(pages: dict, rows: list, continued: bool = False) -> tuple[list, list[tuple[list, list]]]:
+    """요구사항 표의 행을 번호마다 나눈다. 번호 행 바로 앞의 '분류' 행은 뒤 요구사항에 붙인다.
+    continued 이면 첫 번호 앞의 행은 앞 쪽 요구사항의 나머지이므로 따로 돌려준다."""
     texts = [pages[p]["text"][s:e] for p, s, e, _ in rows]
     starts, codes, seen = [], [], None
     for i, line in enumerate(texts):
@@ -53,8 +54,10 @@ def split_requirements(pages: dict, rows: list) -> list[tuple[list, list]]:
             starts.append(i - 1 if before else i)
             codes.append(found)
             seen = found[0]
-    starts[0] = 0
-    return [(rows[a:b], c) for a, b, c in zip(starts, starts[1:] + [len(rows)], codes)]
+    head = rows[:starts[0]] if continued else []
+    if not continued:
+        starts[0] = 0
+    return head, [(rows[a:b], c) for a, b, c in zip(starts, starts[1:] + [len(rows)], codes)]
 
 
 def first_cell(line: str) -> str:
@@ -208,13 +211,18 @@ def collect(pages: dict, doc_id: str = "") -> list[dict]:
                 rows = [(p, s, e, ids.get(i, [])) for s, e in lines]
                 first = text[lines[0][0]:lines[0][1]]
                 lead, note = note, None
+                # 앞 쪽 끝까지 이어진 요구사항 표의 나머지인가. 병합 칸 때문에 쪽마다 칸 수가 달라서 칸 수는 보지 않는다
+                continued = req is not None and i == 0 and open_page == p - 1 and "요구사항 분류" not in first
                 if any(codes_in(text[s:e]) for s, e in lines):
                     flush()
-                    for part, codes in split_requirements(pages, rows):
+                    head, parts = split_requirements(pages, rows, continued)
+                    if head:
+                        req["rows"] += head
+                    for part, codes in parts:
                         req = unit("requirement", part, path, codes)
                         units.append(req)
                     tbl = None
-                elif req is not None and i == 0 and open_page == p - 1 and "요구사항 분류" not in first:
+                elif continued:
                     req["rows"] += rows                     # 쪽을 넘어간 요구사항 표의 나머지
                 elif (tbl is not None and i == 0 and tbl_page == p - 1
                       and decide_table_boundary(pages, tbl, first, seen_first, p, doc_id) == "join"):
