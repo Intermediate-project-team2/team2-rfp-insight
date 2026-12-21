@@ -202,10 +202,18 @@ def evaluate_question(
         input_tokens = usage.get("input_tokens")
         output_tokens = usage.get("output_tokens")
 
-    except openai.APIError as exc:
-        error = type(exc).__name__
+    except (
+        openai.AuthenticationError,
+        openai.PermissionDeniedError,
+        openai.RateLimitError,
+    ) as exc:
+        raise RuntimeError(
+            f"평가 실행 중단: {type(exc).__name__}"
+        ) from None
 
-    latency_sec = perf_counter() - start
+    except Exception as exc:
+        answer = None
+        error = type(exc).__name__
 
     return {
         "qid": item["qid"],
