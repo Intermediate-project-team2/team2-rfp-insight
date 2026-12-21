@@ -8,9 +8,9 @@ import asyncio
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
+from mock_graph import build_mock_graph
 from langgraph.graph import END, START, StateGraph
 
-from src.agents.mock_graph import build_mock_graph
 from src.agents.state import AgentState, send_status
 from src.db import crud
 from src.db.database import create_engine, create_session_factory
@@ -19,14 +19,14 @@ from src.services.chat_service import AgentFailed, ChatService, ConversationBusy
 ANSWER = {"type": "answer", "content": "답변", "citations": []}
 
 
-def build_failing_graph(checkpointer, failures: list[bool]):
+def build_failing_graph(checkpointer, failures: list[bool], error_message: str = "LLM 호출 실패"):
     """failures에 값이 남아 있는 동안 respond가 exception을 낸다."""
 
     async def respond(state: AgentState) -> AgentState:
         send_status("analyze")
         if failures:
             failures.pop()
-            raise RuntimeError("LLM 호출 실패")
+            raise RuntimeError(error_message)
         return {"result": ANSWER}
 
     graph = StateGraph(AgentState)
@@ -80,6 +80,24 @@ def test_failed_run_sends_agent_failed_and_saves_no_answer(run_with_service):
     # 마지막이 질문이고 답변 중이 아니면 Frontend가 재시도 button을 표시한다.
     assert messages == [("user", "평가 배점표 보여줘")]
     assert is_answering is False
+
+
+def test_failure_log_names_the_error_but_not_its_message(run_with_service, caplog):
+    # OpenAI의 오류 문구에는 API key의 일부가 들어 있을 수 있다.
+    async def work(make_service, consultant_id, conversation_id):
+        graph = build_failing_graph(InMemorySaver(), [True], "Incorrect API key provided: sk-proj-secret")
+        run = await make_service(graph).send_message(consultant_id, conversation_id, "안녕")
+        return await collect(run)
+
+    with caplog.at_level("ERROR", logger="src.services.chat_service"):
+        events = run_with_service(work)
+
+    assert events[-1] == AgentFailed()
+    assert "RuntimeError" in caplog.text
+    # 어디서 실패했는지는 남긴다.
+    assert "respond" in caplog.text
+    assert "sk-proj-secret" not in caplog.text
+    assert "Incorrect API key" not in caplog.text
 
 
 def test_same_question_after_a_failure_reuses_the_message(run_with_service):
