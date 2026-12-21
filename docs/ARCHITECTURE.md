@@ -4,9 +4,7 @@
 | -- | -- |
 |2026-12-16 | 최초 생성. FastAPI와 LangGraph를 구현하기 위한 `src/` 구조 추가. API 형식은 [API.md](API.md)를 따릅니다. | 
 |2026-12-18 | BACKLOG 2단계 구현. login과 conversation 생성, Alembic으로 테이블 구조 버전 관리. 3장 폴더 구조, 5.1 의존 방향, 8장 결정 갱신 |
-|2026-12-21 | 3장 폴더 구조에 임베딩·검색·평가 베이스라인과 관련 테스트 및 문서 추가 |
-|2026-12-21 | 검색 메타데이터 유사도 기준과 임베딩 모델명을 TOML 설정으로 이동 |
-|2026-12-21 | 3장에 검색 CLI와 평가에서 공유하는 비동기 Chroma 검색 구현 추가 |
+|2026-12-21 | 임베딩·검색·평가 베이스라인 구현 및 Chroma 영구 저장 구성. 3장 폴더 구조, 4장 설정, 8장 결정 갱신 |
 
 ## 1. 기술 스택
 
@@ -83,7 +81,8 @@ team2-rfp-insight/
 │   │   ├── rfp_demo.py      # 로컬 테스트용 문자 기반 임베딩
 │   │   └── rfp_openai.py    # OpenAI 임베딩 모델 생성
 │   ├── vectorstore/          # 벡터 데이터 저장 및 관리
-│   │   └── memory.py        # 실행별 메모리 Chroma 컬렉션 생성 및 배치 색인
+│   │   ├── chroma.py        # HTTP 연결, 색인 생성 및 재사용 검증
+│   │   └── memory.py        # 테스트 전용 메모리 Chroma
 │   ├── retrieval/            # 관련 문서 검색
 │   │   ├── contract.py       # 검색 함수의 입출력 형식
 │   │   ├── chroma.py        # Retriever 계약에 맞춘 비동기 Chroma 검색 및 결과 변환
@@ -96,13 +95,14 @@ team2-rfp-insight/
 │   │   ├── mock_graph.py     # 고정 응답을 주는 LangGraph. BACKLOG.md 5단계에서 실제 그래프로 바꾸고 삭제
 │   │   └── tools/            # Agent 도구
 │   ├── pipelines/            # 각 모듈의 기능을 하나의 실행 흐름으로 연결
-│   │   └── rfp_baseline.py  # 구조 청크 미리보기, 색인 및 검색 CLI
+│   │   ├── rfp_index.py     # 최초 색인 CLI와 공통 연결 설정
+│   │   └── rfp_baseline.py  # 청크 미리보기 및 기존 색인 검색 CLI
 │   └── utils/                # 공통 유틸리티
 │       ├── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
 │       └── rfp_documents.py # 구조 청크 검증 및 LangChain Document 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
-│   └── baseline.toml         # 검색 개수, 메타데이터 유사도 기준, 임베딩 모델명
+│   └── baseline.toml         # 검색, 임베딩 및 컬렉션 설정
 │
 ├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
@@ -124,6 +124,8 @@ team2-rfp-insight/
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
 │   ├── evaluation/           # 평가 데이터 로딩, 근거 매칭, 지표 및 실험 실행 테스트
+│   ├── test_chroma_index.py # 디스크 색인 재사용 및 오류 처리
+│   ├── test_chroma_docker.py # 선택 실행하는 컨테이너 재생성 테스트
 │   ├── test_chroma_store.py  # Chroma 컬렉션 격리, 검색 및 필터 테스트
 │   └── postman/              # Postman에 import해 실행 중인 서버를 직접 확인하는 요청 모음
 ├── scripts/                  # 실행 및 자동화 스크립트
@@ -141,7 +143,7 @@ team2-rfp-insight/
 ├── alembic.ini               # alembic 명령 설정. DB 주소는 src/config.py에서 읽음
 ├── Dockerfile                # api 이미지
 ├── .dockerignore             # 이미지에 넣을 파일 제한
-├── compose.yaml              # api, db 컨테이너 실행
+├── compose.yaml              # api, db, chroma 컨테이너 실행
 ├── .gitignore                # Git 추적 제외 규칙
 ├── .python-version           # Python 버전 기준
 ├── .env.example              # 인증정보 없는 설정 예제
@@ -177,6 +179,8 @@ team2-rfp-insight/
 검색 및 평가 CLI는 `retrieval.top_k`, `retrieval.metadata_similarity_threshold`(0~1), `embedding.model`을 모두 검증합니다. CLI가 임베딩 객체를 생성해 벡터 저장소에 넘기고, 기관명·사업명 비교에 사용할 유사도 기준을 검색 모듈에 전달합니다.
 
 검색·평가 CLI는 `--openai`를 사용할 때만 `OPENAI_API_KEY`가 필요합니다. Compose는 이 값을 `api` 컨테이너에 전달합니다. `load_settings()`가 읽은 `Settings.openai_api_key`를 CLI가 임베딩 생성 함수에 전달하며, 임베딩 모듈은 프로세스 환경변수를 변경하지 않습니다.
+
+`vectorstore.collection_name`은 컬렉션 이름의 접두사다. 임베딩 제공자, 모델명과 원본 청크 파일에 따라 색인을 분리한다. `RFP_CHROMA_HOST`와 `RFP_CHROMA_PORT`는 [개발환경 가이드](development.md)에서 관리한다.
 
 ### 4.2. 소스코드에 반영되는 흐름
 > 이 흐름은 이해를 돕기 위해 `top_k`를 예시로 한 흐름입니다. 
@@ -439,10 +443,10 @@ flowchart TD
 
 | 항목 | 결정 |
 | --- | --- |
-| 배포 | Docker Compose로 `api`와 `db` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, 데이터 폴더(`RFP_DATA_DIR`, 기본값 `data/`)는 `api`의 `/app/data`에 읽기 전용으로 연결 |
+| 배포 | Docker Compose로 `api`, `db`, `chroma` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, 데이터 폴더(`RFP_DATA_DIR`, 기본값 `data/`)는 `api`의 `/app/data`에 읽기 전용으로 연결 |
 | DB | SQLAlchemy `AsyncSession` |
 | DB 드라이버 | psycopg 3 하나로 통일. `AsyncPostgresSaver`에 필요하고 SQLAlchemy도 지원 |
-| 벡터 DB | Chroma. `compose.yaml`에 컨테이너를 추가하고 `api`가 HTTP로 연결(9단계). 검색 범위는 PostgreSQL에서 고른 `doc_ids`로 지정 |
+| 벡터 DB | `api`는 시작 시 Chroma HTTP 연결만 확인한다. `rfp_index`가 별도로 색인하고 `chroma-data` 볼륨에 저장한다. 9단계 Agent 통합 시 PostgreSQL에서 고른 `doc_ids`로 검색 범위를 지정 |
 | 체크포인터 | `AsyncPostgresSaver`. 앱 테이블과 같은 데이터베이스에 저장하고, 서버를 켤 때 `setup()`으로 테이블을 준비. SQLAlchemy를 쓰지 않으므로 psycopg 연결 pool을 따로 둠 |
 | 테이블 구조 버전 | Alembic. 서버를 켤 때 `upgrade head`를 자동으로 실행. 앱 테이블만 관리하고 checkpoint 테이블은 `setup()`에 맡김. 규칙은 [development.md](development.md#db-구조-버전) |
 | ID | DB는 `BIGINT` identity, API는 `c_7`처럼 앞에 글자를 붙인 문자열. conversation은 LangGraph `thread_id`도 `c_7` |
