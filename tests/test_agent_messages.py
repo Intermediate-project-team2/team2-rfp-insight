@@ -7,7 +7,6 @@ import dataclasses
 import re
 
 import pytest
-from conftest import FAKE_OPENAI_API_KEY, LOGIN
 from fake_llm import ScriptedChatModel, answer, call, ready
 from fastapi.testclient import TestClient
 from langchain_openai import ChatOpenAI
@@ -26,7 +25,7 @@ BUDGET_ANSWER = [
 
 
 @pytest.fixture
-def start(database_url, sample_documents, register):
+def start(database_url, sample_documents, register, login_credentials):
     """가짜 LLM의 응답 목록을 받아, 그 LLM으로 답하는 서버에 login한 client와 LLM을 돌려주는 함수."""
     clients = []
 
@@ -40,8 +39,8 @@ def start(database_url, sample_documents, register):
         client.__enter__()
         clients.append(client)
         if len(clients) == 1:
-            register(LOGIN["email"], "김입찰", LOGIN["password"])
-        assert client.post("/api/auth/login", json=LOGIN).status_code == 200
+            register(login_credentials["email"], "김입찰", login_credentials["password"])
+        assert client.post("/api/auth/login", json=login_credentials).status_code == 200
         return client, llm
 
     yield start
@@ -55,8 +54,8 @@ def history(client: TestClient, conversation_id: str) -> dict:
     return response.json()
 
 
-def test_tests_never_use_a_real_openai_key():
-    assert load_settings().openai_api_key == FAKE_OPENAI_API_KEY
+def test_tests_never_use_a_real_openai_key(fake_openai_api_key):
+    assert load_settings().openai_api_key == fake_openai_api_key
 
 
 def test_metadata_question_is_answered_with_the_page_and_quote_of_the_document(start, new_conversation, ask):

@@ -38,12 +38,18 @@ def session_secret(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def fake_openai_api_key(monkeypatch):
+def fake_openai_api_key(monkeypatch) -> str:
     """개발자의 .env에 실제 key가 있어도 테스트는 쓰지 않는다. 환경변수가 .env보다 우선한다.
 
     실수로 OpenAI를 호출해도 인증 실패로 끝나 비용이 청구되지 않는다.
     """
     monkeypatch.setenv("OPENAI_API_KEY", FAKE_OPENAI_API_KEY)
+    return FAKE_OPENAI_API_KEY
+
+
+@pytest.fixture
+def login_credentials() -> dict[str, str]:
+    return LOGIN.copy()
 
 
 @pytest.fixture(autouse=True)
@@ -91,15 +97,19 @@ def database_url(test_database_url, monkeypatch) -> Iterator[str]:
         engine.dispose()
 
 
-def create_mock_app() -> FastAPI:
+@pytest.fixture
+def mock_app_factory() -> Callable[[], FastAPI]:
     """LLM 없이 고정 응답을 주는 그래프(tests/mock_graph.py)로 만든 앱."""
-    return create_app(graph_builder=lambda checkpointer, session_factory, settings: build_mock_graph(checkpointer))
+    def create_mock_app() -> FastAPI:
+        return create_app(graph_builder=lambda checkpointer, session_factory, settings: build_mock_graph(checkpointer))
+
+    return create_mock_app
 
 
 @pytest.fixture
-def app_client(database_url) -> Iterator[TestClient]:
+def app_client(database_url, mock_app_factory) -> Iterator[TestClient]:
     """테스트 DB에 연결해 시작한 서버. 질문에는 mock 그래프가 답한다."""
-    with TestClient(create_mock_app()) as client:
+    with TestClient(mock_app_factory()) as client:
         yield client
 
 
