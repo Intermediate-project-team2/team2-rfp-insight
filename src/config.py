@@ -110,6 +110,17 @@ def load_config_file(path: Path) -> FileConfig:
         raise ConfigurationError(f"설정 파일({path.name})을 확인하세요: {details}") from None
 
 
+def load_override_file(env_file: Path | None = None) -> Path | None:
+    """청킹의 표 경계 판정 파일 지정(RFP_OVERRIDE_FILE). 서버 설정과 무관하게 이 값만 읽는다. 상대경로는 저장소 루트 기준."""
+    path = env_file if env_file is not None else PROJECT_ROOT / ".env"
+    try:
+        values = dotenv_values(path, interpolate=False) if path.is_file() else {}
+    except (OSError, UnicodeError):
+        raise ConfigurationError("환경변수 파일을 읽을 수 없습니다.") from None
+    value = (os.environ.get("RFP_OVERRIDE_FILE", values.get("RFP_OVERRIDE_FILE")) or "").strip()
+    return PROJECT_ROOT / value if value else None
+
+
 def load_settings(env_file: Path | None = None) -> Settings:
     """Read .env without changing os.environ; environment variables take priority."""
     path = env_file if env_file is not None else PROJECT_ROOT / ".env"
