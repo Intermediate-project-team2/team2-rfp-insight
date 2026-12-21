@@ -271,6 +271,22 @@ pytorch_model*.bin
 /chroma_db/
 /qdrant_storage/
 
+# 데이터 파트: 원본 문서와 추출 결과
+*.hwp
+*.hwpx
+PDF/
+원본/
+parsed/
+파싱_최종본/
+chunks/
+logs/
+메타데이터*.csv
+메타데이터*.xlsx
+
+# 제출 패키지(원문 포함 가능): scripts/build_submission.py 가 만든다
+dist/
+submission_local_only/
+
 # Postman
 postman/
 .postman

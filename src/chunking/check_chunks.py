@@ -1,0 +1,169 @@
+"""청크 검사: 길이 상한, 누락, 원문에 없는 글, 중복, 쪽 번호, 문서 번호, 표·요구사항 잘림.
+
+원문(파싱 최종본)을 다시 읽어, 청크에 적힌 위치(spans)와 대조한다. 검색 성능은 재지 않는다.
+사용: python -I -X utf8 src/chunking/check_chunks.py <프로젝트 루트>
+출력: data/processed/chunk_check.json (원문 인용 없음)
+"""
+import json
+import statistics
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chunk_common as C  # noqa: E402
+from chunk_structure import codes_in  # noqa: E402
+import chunk_structure as CS  # noqa: E402
+
+METHODS = {"기준(1000/200)": ("baseline_1000_200.jsonl", lambda c: 1000),
+           "구조 기반": ("structure_chunks.jsonl", lambda c: 1800 if c["chunk_type"] == "requirement" else 1000)}
+squeeze = lambda s: "".join(s.split())
+
+
+def tail_table(text: str) -> tuple:
+    """쪽의 마지막 덩어리가 표면 그 (시작, 끝), 아니면 (0, 0)."""
+    blocks = C.blocks_of(text)
+    return (blocks[-1][1][0][0], blocks[-1][1][-1][1]) if blocks and blocks[-1][0] == "table" else (0, 0)
+
+
+def check(docs, chunks, limit):
+    by_doc = defaultdict(list)
+    for c in chunks:
+        by_doc[c["doc_id"]].append(c)
+    r = Counter()
+    expected = {info["doc_id"]: info for info, _ in docs}
+    r["빠진 문서"] = len(expected.keys() - by_doc.keys())
+    r["넣으면 안 되는 문서"] = len(by_doc.keys() - expected.keys())
+    r["청크 번호 중복"] = len(chunks) - len({c["chunk_id"] for c in chunks})
+    for info, pages in docs:
+        mine = by_doc[info["doc_id"]]
+        covered = {p: bytearray(len(page["text"])) for p, page in pages.items()}
+        where = defaultdict(list)                     # 쪽 -> [(청크 번호, 시작, 끝)]
+        texts = Counter()
+        prev = None
+        for n, c in enumerate(mine):
+            head, body = c["text"].split("\n", 1) if c["method"].startswith("structure") else ("", c["text"])
+            r["길이 상한 초과"] += len(c["text"]) > limit(c)
+            r["번호·파일명 불일치"] += any(c[k] != v for k, v in info.items())
+            r["원문과 다른 청크"] += squeeze(body) != squeeze("".join(pages[p]["text"][s:e] for _, p, s, e in c["spans"]))
+            used = sorted({p for _, p, _, _ in c["spans"]})
+            r["쪽 번호가 틀린 청크"] += c["pages"] != used or (c["page_start"], c["page_end"]) != (used[0], used[-1])
+            texts[squeeze(c["text"])] += 1                # 구조 기반은 머리(제목 경로·번호)까지 같아야 같은 청크
+            pos = [(p, s) for _, p, s, _ in c["spans"]]
+            r["청크 안 원문 위치가 거꾸로인 청크"] += any(a >= b for a, b in zip(pos, pos[1:]))
+            r["앞 청크보다 시작 위치가 앞서는 청크"] += prev is not None and pos[0] < prev
+            prev = pos[0]
+            for _, p, s, e in c["spans"] + c.get("also_spans", []):
+                covered[p][s:e] = b"\1" * (e - s)
+                where[p].append((n, s, e))
+            r["청크 본문 글자"] += len(squeeze(body))
+        r["문서 안 똑같은 청크"] += sum(v - 1 for v in texts.values())
+        table_seen = {t for c in mine for t in c["table_ids"]}
+
+        for p, page in pages.items():
+            text = page["text"]
+            r["원문 글자"] += len(squeeze(text))
+            r["누락 글자"] += sum(not ch.isspace() and not covered[p][i] for i, ch in enumerate(text))
+            r["표 ID"] += len(page["tables"])
+            r["청크에 없는 표 ID"] += sum(t["table_id"] not in table_seen for t in page["tables"])
+            for kind, lines in C.blocks_of(text):
+                if kind != "table":
+                    continue
+                s, e = lines[0][0], lines[-1][1]
+                length = e - s
+                near = defaultdict(list)
+                for n, a, b in where[p]:
+                    if a < e and s < b:
+                        near[n].append((max(a, s), min(b, e)))
+                whole = any(sum(len(squeeze(text[a:b])) for a, b in v) >= len(squeeze(text[s:e]))
+                            and min(a for a, _ in v) == s and max(b for _, b in v) == e for v in near.values())
+                r["표"] += 1
+                r["한 청크에 든 표"] += whole
+                short = length <= 800
+                r["800자 이하 표"] += short
+                by_code = not whole and len({code for a, b in lines for code in codes_in(text[a:b])}) > 1
+                r["한 표에 요구사항이 여럿이라 번호별로 나눈 표"] += by_code and short
+                r["800자 이하인데 잘린 표(번호별 분리 제외)"] += short and not whole and not by_code
+                for a, b in lines:
+                    row_whole = any(x <= a and b <= y for _, x, y in where[p])
+                    r["표 행"] += 1
+                    r["중간에서 잘린 표 행"] += not row_whole
+                    r["700자 이하인데 잘린 표 행"] += not row_whole and b - a <= 700
+                if not whole:
+                    first = lines[0]
+                    r["잘린 표 조각"] += len(near)
+                    for n, v in near.items():
+                        if any(a <= first[0] and first[1] <= b for a, b in v) or any(
+                                codes_in(pages[q]["text"][a:b].split("\n")[0]) for _, q, a, b in mine[n]["spans"]):
+                            continue
+                        # 앞 쪽에서 이어진 표: 같은 청크에 앞 쪽 표의 첫 행(머리 행)이 들어 있으면 머리 행이 있는 것으로 센다
+                        if mine[n]["method"].startswith("structure") and p - 1 in pages and lines[0] == C.blocks_of(text)[0][1][0] and any(
+                                q == p - 1 and a < tail_end and tail_start < b for _, q, a, b in mine[n]["spans"]
+                                for tail_start, tail_end in [tail_table(pages[p - 1]["text"])]):
+                            continue
+                        r["머리 행·번호 행 없는 표 조각"] += 1
+                        r["그중 첫 행이 250자 이하"] += first[1] - first[0] <= 250
+                for a, b in lines:
+                    for code in codes_in(text[a:b]):
+                        r["요구사항 번호 행"] += 1
+                        r["청크에 없는 요구사항 번호"] += not any(code in "".join(mine[n]["text"].split()) for n in near)
+
+        # 표 단위(쪽을 이어 붙인 표 전체, 요구사항 표는 번호마다)로 본 잘림: 쪽마다 따로 세는 위 지표와 달리 이어 붙인 표를 한 덩어리로 본다.
+        # 두 방식 모두 같은 단위(구조 기반 규칙이 정한 표 덩어리)로 센다.
+        for u in CS.collect(pages, info["doc_id"]):
+            if u["type"] not in ("table", "requirement"):
+                continue
+            rows = u["rows"]
+            touch = lambda p, s0, e0: {n for n, a, b in where[p] if a < e0 and s0 < b}
+            whole_in = lambda p, s0, e0: {n for n, a, b in where[p] if a <= s0 and e0 <= b}
+            pieces = set().union(*(touch(p, s0, e0) for p, s0, e0, _ in rows))
+            together = set.intersection(*(whole_in(p, s0, e0) for p, s0, e0, _ in rows))
+            r["표 단위(이은 표 전체)"] += 1
+            r["표 단위 중 한 청크에 든 것"] += bool(together)
+            length = sum(e0 - s0 for _, s0, e0, _ in rows)
+            if not together:
+                r["표 단위 중 여러 청크로 나뉜 것"] += 1
+                r["그중 800자 이하"] += length <= 800
+                p0, a0, b0, _ = rows[1 if u.get("lead") else 0]        # 안내 줄은 머리 행이 아니다
+                for n in pieces:
+                    r["나뉜 표 단위의 조각"] += 1
+                    has = any(a <= a0 and b0 <= b for m, a, b in where[p0] if m == n) or any(
+                        codes_in(pages[q]["text"][a:b].split("\n")[0]) for _, q, a, b in mine[n]["spans"])
+                    r["그중 표 머리 행·번호 행이 없는 조각"] += not has
+                    r["그중 머리 행이 250자 이하인데 없는 조각"] += not has and b0 - a0 <= 250
+
+        # 요구사항 조각마다 번호가 있는가
+        for c in mine:
+            if c.get("chunk_type") == "requirement" and c["n_parts"]:
+                r["나뉜 요구사항 조각"] += 1
+                r["번호 없는 요구사항 조각"] += not any(code in squeeze(c["text"]) for code in c["req_codes"])
+
+    size = sorted(c["n_chars"] for c in chunks)
+    q = lambda f: size[int((len(size) - 1) * f)]
+    bodies = [len(c["text"].split("\n", 1)[1]) if c["method"].startswith("structure") else c["n_chars"] for c in chunks]
+    out = {"청크": len(chunks), "문서": len(by_doc),
+           "길이 평균": round(statistics.mean(size)), "길이 중앙값": q(.5), "길이 10%": q(.1), "길이 90%": q(.9),
+           "길이 최소": size[0], "길이 최대": size[-1], "본문 50자 미만 청크": sum(n < 50 for n in bodies),
+           "본문 200자 미만 청크": sum(n < 200 for n in bodies),
+           **r}
+    out["겹침·반복 비율(%)"] = round((r["청크 본문 글자"] / r["원문 글자"] - 1) * 100, 1)
+    return out
+
+
+def main(root: Path) -> dict:
+    docs = C.load(root)
+    result = {}
+    for name, (file, limit) in METHODS.items():
+        with open(root / "data" / "processed" / file, encoding="utf-8") as f:
+            chunks = [json.loads(line) for line in f]
+            result[name] = check(docs, chunks, limit)
+    (root / "data" / "processed" / "chunk_check.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    keys = list(dict.fromkeys(k for v in result.values() for k in v))
+    print("항목 |", " | ".join(result))
+    for k in keys:
+        print(k, *(f"{v.get(k, 0):,}" for v in result.values()), sep=" | ")
+    return result
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))
