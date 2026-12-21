@@ -38,6 +38,37 @@ def load_questions(path: Path) -> list[dict]:
     return questions
 
 
+def select_questions(
+    questions: list[dict],
+    limit: int | None = None,
+) -> list[dict]:
+    """평가 문항을 유형별로 순환 선택한다."""
+
+    if limit is None:
+        return questions
+
+    if limit < 1:
+        raise ValueError("문항 수는 1 이상이어야 합니다.")
+
+    groups = {}
+
+    for item in questions:
+        category = item["category"]
+        groups.setdefault(category, []).append(item)
+
+    selected = []
+
+    while len(selected) < min(limit, len(questions)):
+        for group in groups.values():
+            if group:
+                selected.append(group.pop(0))
+
+            if len(selected) == limit:
+                break
+
+    return selected
+
+
 def load_chunks(path: Path) -> list[Document]:
     """청킹 완료 데이터를 LangChain Document 객체로 변환한다."""
 
@@ -253,17 +284,15 @@ if __name__ == "__main__":
     )
     parser.add_argument("--run", required=True)
     parser.add_argument("--changed", required=True)
-    parser.add_argument("--limit", type=int, choices=[1, 5, 50], default=50)
+    parser.add_argument("--questions", type=Path, required=True)
+    parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--chunk-limit", type=int, default=None)
 
     args = parser.parse_args()
 
     settings = load_settings()
 
-    question_set_path = (
-        settings.data_dir / "evaluation" / "v1"
-        / "v1_questions_50.json"
-    )
+    question_set_path = args.questions
 
     chunk_data_path = (
         settings.data_dir / "processed"
@@ -271,12 +300,7 @@ if __name__ == "__main__":
     )
 
     questions = load_questions(question_set_path)
-
-    # 5문항 평가 시 유형별 1문항 선택
-    if args.limit == 5:
-        questions = questions[::10][:5]
-    else:
-        questions = questions[:args.limit]
+    questions = select_questions(questions, args.limit)
 
     run_dir = create_run_dir(settings.data_dir, args.run)
 
