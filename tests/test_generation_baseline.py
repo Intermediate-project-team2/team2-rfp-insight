@@ -1,5 +1,6 @@
 import hashlib
 import json
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -7,6 +8,7 @@ import httpx
 import openai
 import pytest
 
+from evaluation import generation_baseline as baseline
 from evaluation.generation_baseline import (
     create_run_dir,
     select_questions,
@@ -243,3 +245,168 @@ def test_save_run_info(tmp_path, monkeypatch):
 
     assert (run_dir / "experiment.toml").is_file()
     assert (run_dir / "prompt.txt").is_file()
+
+# 5. 전체 실행 흐름 검증
+
+def test_main_end_to_end(tmp_path, monkeypatch):
+    questions = [
+        {
+            "qid": f"TEST-{i:02d}",
+            "version": "V0",
+            "category": "F",
+            "question": f"테스트 질문 {i}",
+        }
+        for i in range(1, 6)
+    ]
+
+    question_path = tmp_path / "questions.json"
+    question_path.write_text(
+        json.dumps(questions, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    processed_dir = tmp_path / "processed"
+    processed_dir.mkdir()
+
+    chunk_path = processed_dir / "structure_chunks.jsonl"
+
+    row = {
+        "chunk_id": "CHUNK-01",
+        "doc_id": "R001",
+        "method": "structure_v2",
+        "org": "테스트 기관",
+        "biz": "테스트 사업",
+        "page_start": 1,
+        "page_end": 1,
+        "text": "[테스트 기관 | 테스트 사업]\n테스트 근거 문서",
+    }
+
+    chunk_path.write_text(
+        json.dumps(row, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+    config_path = tmp_path / "baseline.toml"
+    config_path.write_text(
+        '[llm]\nmodel = "test-model"\n',
+        encoding="utf-8",
+    )
+
+    settings = SimpleNamespace(
+        data_dir=tmp_path,
+        config_file=config_path,
+        openai_api_key="test-key",
+        local_llm_base_url=None,
+        llm=LLMConfig(
+            provider="openai",
+            model="test-model",
+            timeout_seconds=120,
+            max_retries=2,
+        ),
+        retrieval=RetrievalConfig(
+            top_k=4,
+            metadata_similarity_threshold=1.0,
+        ),
+    )
+
+    spec = IndexSpec(
+        prefix="rfp-test",
+        model="test-embedding",
+        source_sha256=hashlib.sha256(
+            chunk_path.read_bytes()
+        ).hexdigest(),
+        chunk_count=1,
+        provider="openai",
+    )
+
+    retriever = Mock()
+    retriever.retrieve = AsyncMock(
+        return_value=[
+            RetrievedChunk(
+                chunk_id="CHUNK-01",
+                doc_id="R001",
+                text="테스트 근거 문서",
+                page_start=1,
+                page_end=1,
+                score=0.9,
+            )
+        ]
+    )
+
+    llm = Mock()
+    llm.invoke.return_value.text = "테스트 답변"
+    llm.invoke.return_value.usage_metadata = {
+        "input_tokens": 100,
+        "output_tokens": 20,
+    }
+
+    create_llm_mock = Mock(return_value=llm)
+
+    monkeypatch.setattr(
+        baseline, "load_settings", lambda: settings
+    )
+    monkeypatch.setattr(
+        baseline, "create_llm", create_llm_mock
+    )
+    monkeypatch.setattr(
+        baseline,
+        "prepare_index",
+        lambda *args, **kwargs: nullcontext(
+            (Mock(), spec, Mock())
+        ),
+    )
+    monkeypatch.setattr(
+        baseline.chroma, "open_store", Mock()
+    )
+    monkeypatch.setattr(
+        baseline, "ChromaRetriever", Mock(return_value=retriever)
+    )
+    monkeypatch.setattr(
+        baseline,
+        "get_code_version",
+        lambda: {
+            "commit_sha": "test-commit",
+            "dirty": False,
+        },
+    )
+
+    baseline.main([
+        "--run", "test-e2e",
+        "--changed", "전체 실행 흐름 검증",
+        "--questions", str(question_path),
+        "--limit", "5",
+    ])
+
+    run_dir = tmp_path / "evaluation" / "runs" / "test-e2e"
+
+    answers = [
+        json.loads(line)
+        for line in (run_dir / "answers.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+
+    info = json.loads(
+        (run_dir / "run_info.json").read_text(encoding="utf-8")
+    )
+
+    assert len(answers) == 5
+    assert [answer["qid"] for answer in answers] == [
+        question["qid"] for question in questions
+    ]
+    assert all(answer["error"] is None for answer in answers)
+    assert all(
+        answer["answer"] == "테스트 답변"
+        for answer in answers
+    )
+
+    assert info["question_set"] == "V0"
+    assert info["question_data"]["count"] == 5
+    assert info["vectorstore"]["collection_name"] == spec.name
+
+    assert (run_dir / "experiment.toml").is_file()
+    assert (run_dir / "prompt.txt").is_file()
+
+    create_llm_mock.assert_called_once()
+    assert retriever.retrieve.await_count == 5
+    assert llm.invoke.call_count == 5
