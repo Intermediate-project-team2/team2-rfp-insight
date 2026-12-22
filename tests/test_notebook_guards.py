@@ -18,7 +18,7 @@ CELLS = {cell["id"]: "".join(cell["source"])
          for cell in json.loads((ROOT / TEMPLATE).read_text(encoding="utf-8"))["cells"]}
 # 모델을 부르는 셀. 켜는 스위치는 3.1만 REAL이고 나머지는 RUN이다
 MODEL_CELLS = {
-    "exp-07": "REAL", "exp-13": "RUN", "exp-17": "RUN", "exp-19": "RUN",
+    "exp-07": "REAL", "exp-13": "RUN", "exp-19": "RUN",
     "exp-22": "RUN", "exp-23": "RUN", "exp-29": "RUN", "exp-37": "RUN",
 }
 LOADED = ("configs/09-x.toml", "바꾼 점", "V0")
@@ -45,7 +45,7 @@ def space(tmp_path, monkeypatch):
         CONFIG=LOADED[0], CHANGED=LOADED[1], QUESTION_SET=LOADED[2], LOADED=LOADED, smoke_ok=LOADED,
         ALLOW_MODEL_CALLS=True, NAME="09-x", EXP=tmp_path / "runs/09-x", STRUCTURE=structure, QUESTIONS=questions,
         chroma_collections=dict, index_ready=lambda collections: True, latest_demo=lambda file, smoke=True: None,
-        SYSTEM_PROMPT="프롬프트", cli=lambda *args: calls.append(args), calls=calls,
+        SYSTEM_PROMPT="프롬프트", CHROMA_HELP="공유 Chroma에 연결한다", cli=lambda *args: calls.append(args), calls=calls,
     )
     exec(CELLS["exp-35"], space)
     return space
@@ -98,7 +98,7 @@ def test_locked_cell_stops_before_any_command(space, cell_id):
     assert space["calls"] == []
 
 
-@pytest.mark.parametrize("cell_id", ["exp-17", "exp-19", "exp-22", "exp-23", "exp-29", "exp-37"])
+@pytest.mark.parametrize("cell_id", ["exp-19", "exp-22", "exp-23", "exp-29", "exp-37"])
 @pytest.mark.parametrize(("name", "value", "message"), [
     ("smoke_ok", None, "스모크"),
     ("LOADED", None, "다시 실행"),
@@ -118,7 +118,7 @@ def test_missing_key_and_index_stop(space):
         run_on(space, "exp-19")
     space["settings"].openai_api_key = None
     with pytest.raises(AssertionError, match="OPENAI_API_KEY"):
-        run_on(space, "exp-17")
+        run_on(space, "exp-19")
     assert space["calls"] == []
 
 
@@ -132,14 +132,14 @@ def test_only_api_smoke_runs_without_config(space):
     space["check_model_call"]("API 스모크", "embedding", "llm", "judge", index=False, named=False)
 
 
-def test_paid_index_uses_the_question_set_documents(space):
-    """유료 색인은 질문셋 범위(V0면 문서 10건)의 청크 파일만 임베딩한다. 전체 문서를 임베딩하면 비용이 약 9배다."""
-    run_on(space, "exp-17")
-    assert space["calls"] == [
-        ("src.pipelines.rag.build_index", "--configs-provider", "--structure", space["STRUCTURE"])]
-    assert "STRUCTURE = chunk_file(settings.data_dir, QUESTION_SET)" in CELLS["exp-05"]
-    for code in CELLS.values():
-        assert code.count('cli("src.pipelines.rag.build_index"') == code.count('"--structure", STRUCTURE)')
+def test_notebook_never_builds_a_paid_index_or_writes_to_the_shared_chroma():
+    """색인 명령은 무료 스모크의 demo 색인만 만들고, 스모크 명령은 모두 이 PC의 Chroma를 쓴다."""
+    builds = [line.strip() for code in CELLS.values() for line in code.splitlines() if "rag.build_index" in line]
+    assert len(builds) == 2
+    assert all(line.startswith('cli("src.pipelines.rag.build_index", env=smoke_env())') for line in builds)
+    smoke = [line for line in CELLS["exp-15"].splitlines() if line.startswith("cli(")]
+    assert len(smoke) == 3 and all(line.endswith("env=smoke_env())") for line in smoke)
+    assert not any("index_documents" in code for code in CELLS.values())
 
 
 def test_full_generation_needs_a_trial(space):

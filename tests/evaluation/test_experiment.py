@@ -106,12 +106,8 @@ def test_index_count_mismatch_stops_before_evaluation(tmp_path, monkeypatch, ind
 
 def test_v0_is_the_default_question_set(tmp_path, monkeypatch, indexed):
     """질문셋을 고르지 않으면 V0로, V0 문서만 검색해 평가한다. 어떤 질문셋이었는지 config.json에 남긴다."""
-    from src.pipelines.rag import build_index
-
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(corpus, "V0_DOC_IDS", {"A"})
-    monkeypatch.setattr(sys, "argv", ["build_index", "--structure", str(corpus.chunk_file(tmp_path / "inputs", "V0"))])
-    build_index.main()
+    monkeypatch.setattr(corpus, "V0_DOC_IDS", ("A",))
     questions = [
         dict(qid=f"V0-{key}-{i:02}", category=category, question="사업 예산",
              expected_behavior="no_answer" if key == "N" else "answer",
@@ -127,8 +123,10 @@ def test_v0_is_the_default_question_set(tmp_path, monkeypatch, indexed):
     main()
     config = json.loads((output / "config.json").read_text())
     assert config["question_set"] == "V0" and config["questions"] == 30
-    assert set(config["inputs_sha256"]) == {"structure_chunks_v0.jsonl", "v0_questions_50.json"}
-    assert config["documents"] == config["indexed_chunks"] == 1
+    assert set(config["inputs_sha256"]) == {"structure_chunks.jsonl", "v0_questions_50.json"}
+    assert config["documents"] == 1 and config["search_doc_ids"] == ["A"] and config["indexed_chunks"] == 2
+    records = [json.loads(line) for line in (output / "records.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert {doc_id for r in records for doc_id in r["service_doc_ids"]} == {"A"}
 
 
 @pytest.mark.parametrize("invalid", ["0", "21"])

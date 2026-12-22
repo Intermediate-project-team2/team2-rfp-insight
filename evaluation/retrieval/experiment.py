@@ -23,7 +23,7 @@ from src.vectorstore.documents import structure_body, structure_documents
 from src.vectorstore.index import add_embedding_options, prepare_index, uses_configured_embeddings
 
 from evaluation import runs
-from evaluation.corpus import chunk_file
+from evaluation.corpus import ScopedRetriever, search_doc_ids
 
 from .analysis import DOCUMENT_K, analyze
 from .baseline import search_chroma
@@ -82,7 +82,7 @@ def main():
 
 async def _run():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--structure", type=Path, help="구조 기반 청크 JSONL. 생략하면 질문셋의 문서 범위(evaluation/corpus.py)")
+    parser.add_argument("--structure", type=Path, help="구조 기반 청크 JSONL")
     add_embedding_options(parser)
     parser.add_argument("--question-set", choices=QUESTION_SETS, default="V0",
                         help="평가 질문셋 (기본 V0)")
@@ -98,7 +98,7 @@ async def _run():
         use_configured = uses_configured_embeddings(args, settings)
     except ConfigurationError as exc:
         parser.error(str(exc))
-    structure_path = args.structure or chunk_file(settings.data_dir, args.question_set)
+    structure_path = args.structure or settings.data_dir / "processed/structure_chunks.jsonl"
     folder, files, load_cases = QUESTION_SETS[args.question_set]
     questions_dir = settings.data_dir / folder
     service_k = settings.retrieval.top_k
@@ -132,6 +132,7 @@ async def _run():
     missing = {lookup.canonical(d) for c in cases for d in c.label.relevant_doc_ids} - docs.keys()
     if missing:
         parser.error(f"색인에 정답 문서 누락 {sorted(missing)}")
+    scope = search_doc_ids(args.question_set)
     encoder = None
     if args.tokens:
         import tiktoken
@@ -143,7 +144,7 @@ async def _run():
             store = chroma.open_store(client, spec, embeddings)
             indexed_chunks = spec.chunk_count
             search = partial(
-                search_chroma, ChromaRetriever(store, lookup.aliases), documents=docs,
+                search_chroma, ScopedRetriever(ChromaRetriever(store, lookup.aliases), args.question_set), documents=docs,
                 threshold=settings.retrieval.metadata_similarity_threshold,
             )
             output.mkdir(parents=True)
@@ -163,7 +164,9 @@ async def _run():
                 command=shlex.join(["python", "-m", "evaluation.retrieval.experiment", *sys.argv[1:]]),
                 python=platform.python_version(), platform=platform.platform(),
                 packages={p: version(p) for p in ("chromadb", "langchain-chroma", "numpy")},
-                inputs_sha256=hashes, question_set=args.question_set, questions=len(cases), documents=len(docs), chunks=len(chunks),
+                inputs_sha256=hashes, question_set=args.question_set, questions=len(cases),
+                # 검색한 문서 수와 범위. 색인에는 전체 문서가 들어 있고, search_doc_ids가 None이면 전체에서 찾는다
+                documents=len(docs) if scope is None else len(scope), search_doc_ids=scope, chunks=len(chunks),
                 indexed_chunks=indexed_chunks,
                 collection=spec.name, distance="cosine", matching="body_text",
                 metadata_similarity_threshold=settings.retrieval.metadata_similarity_threshold,

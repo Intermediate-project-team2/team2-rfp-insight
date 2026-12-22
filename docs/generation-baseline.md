@@ -11,12 +11,11 @@ Naive RAG 기반으로 검색된 청크를 LLM에 전달하여 답변을 생성�
 - LangSmith 및 LangChain 외부 추적 기능 비활성화
 - `RFP_CHROMA_HOST`, `RFP_CHROMA_PORT` 설정
 - `data/processed/structure_chunks.jsonl` 준비
-- V0 질문셋은 문서 10건만 검색하므로 `python -m evaluation.corpus`로 `structure_chunks_v0.jsonl`을 만들고, 색인할 때 `--structure data/processed/structure_chunks_v0.jsonl`을 붙임
 - 동일한 청크 파일과 임베딩 모델로 구축된 Chroma 색인 준비
 
 색인 구축 및 관리 방법은 [청크 임베딩과 Chroma 저장](retrieval/embedding-indexing.md)을 참고한다.
 
-생성 베이스라인은 기존 색인만 사용하며, 새로운 문서 임베딩을 생성하지 않는다. 단, 질문 임베딩 및 OpenAI 답변 생성 비용은 발생한다.
+V0 질문셋은 전체 문서의 색인에서 문서 10건만 골라 검색한다(`evaluation/corpus.py`). 생성 베이스라인은 기존 색인만 사용하며, 새로운 문서 임베딩을 생성하지 않는다. 단, 질문 임베딩 및 OpenAI 답변 생성 비용은 발생한다.
 
 ## 3. 실행 방법
 
@@ -28,7 +27,7 @@ RFP_CONFIG_FILE=configs/01-baseline.toml python -m evaluation.generation.baselin
   --questions data/evaluation/v0/v0_questions_50.json
 ```
 
-demo 색인으로 검색하고 정해진 답변을 쓴다. 비용이 없고 답변에는 의미가 없다. demo 색인이 없으면 `python -m evaluation.corpus`와 `python -m src.pipelines.rag.build_index --structure data/processed/structure_chunks_v0.jsonl`을 먼저 실행한다.
+demo 색인으로 검색하고 정해진 답변을 쓴다. 비용이 없고 답변에는 의미가 없다. demo 색인이 없으면 `python -m src.pipelines.rag.build_index`를 먼저 실행한다.
 
 ### 소규모 검증 (5문항)
 
