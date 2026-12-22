@@ -59,6 +59,7 @@ def structure_path(tmp_path, monkeypatch, v1_dir):
     config_path.write_text(
         '[retrieval]\ntop_k = 9\nmetadata_similarity_threshold = 0.8\n'
         '[embedding]\nmodel = "test-model"\n'
+        '[chunking]\nmethod = "structure_v2"\n'
         '[vectorstore]\ncollection_name = "rfp-test"\n'
         '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds = 1\nmax_retries = 0\n'
         '[document_search]\nmin_name_similarity = 0.6\n'

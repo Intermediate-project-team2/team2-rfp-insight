@@ -21,7 +21,6 @@ class SourceChunk(BaseModel):
 
     chunk_id: str = Field(pattern=r"\S")
     doc_id: str = Field(pattern=r"\S")
-    method: str
     text: str = Field(pattern=r"\S")
     pages: list[PositiveInt] = Field(min_length=1)
     spans: list[Span] = Field(min_length=1)
@@ -31,9 +30,8 @@ class SourceChunk(BaseModel):
 
     @property
     def body(self) -> str:
-        if self.method == "structure_v2":
-            return structure_body(self.text)
-        return self.text
+        # 청크 방법은 색인 전에 structure_documents()가 설정값과 대조한다.
+        return structure_body(self.text)
 
 
 class ChunkLookup:

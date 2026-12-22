@@ -19,7 +19,7 @@ from src.retrieval.contract import RetrievedChunk
 @pytest.fixture
 def sample(structure_path):
     cases = load_v1(structure_path.parents[1] / "evaluation/v1").baseline
-    chunks, lookup = load_structure(structure_path, digest(structure_path))
+    chunks, lookup = load_structure(structure_path, digest(structure_path), "structure_v2")
     return cases, chunks, lookup
 
 

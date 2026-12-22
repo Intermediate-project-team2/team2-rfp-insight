@@ -16,7 +16,7 @@ def test_structure_input(tmp_path):
                  method="structure_v2", pages=[1, 2], page_start=1, page_end=2,
                  text="[사업]\n예산", org="기관", biz="사업", spans=[["", 1, 0, 1], ["", 2, 0, 1]])
     path.write_text(json.dumps(chunk))
-    chunks, lookup = load_structure(path, digest(path))
+    chunks, lookup = load_structure(path, digest(path), "structure_v2")
     assert lookup.canonical("R075") == "R006"
     assert chunks[0].page_content == chunk["text"]
     assert chunks[0].id == chunk["chunk_id"]
@@ -25,7 +25,10 @@ def test_structure_input(tmp_path):
         "agency": "기관", "title": "사업",
     }
     with pytest.raises(ValueError, match="SHA-256"):
-        load_structure(path, "unknown")
+        load_structure(path, "unknown", "structure_v2")
+    # 설정의 chunking.method와 다른 청크 파일은 색인·평가 전에 멈춘다
+    with pytest.raises(ValueError, match="chunking.method"):
+        load_structure(path, digest(path), "structure_v3")
 
 
 def test_failure_review():
@@ -124,6 +127,7 @@ def test_search_config_and_override(indexed, monkeypatch, capsys, options, expec
     config_path.write_text(
         '[retrieval]\ntop_k = 1\nmetadata_similarity_threshold = 0.8\n'
         '[embedding]\nmodel = "test-model"\n'
+        '[chunking]\nmethod = "structure_v2"\n'
         '[vectorstore]\ncollection_name = "rfp-test"\n'
         '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds = 1\nmax_retries = 0\n'
         '[document_search]\nmin_name_similarity = 0.6\n'

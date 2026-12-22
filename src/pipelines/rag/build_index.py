@@ -18,7 +18,7 @@ def main():
         settings = load_settings()
         path = args.structure or settings.data_dir / "processed/structure_chunks.jsonl"
         rows, digest = read_structure(path)
-        chunks = structure_documents(rows)
+        chunks = structure_documents(rows, settings.chunking.method)
         document_aliases((r["doc_id"], r.get("duplicate_doc_ids", [])) for r in rows)
         with prepare_index(settings, args.openai, digest, len(chunks)) as (client, spec, embeddings):
             created = chroma.index_documents(client, spec, chunks, embeddings)

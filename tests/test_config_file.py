@@ -22,6 +22,7 @@ def valid_config(*, top_k=4, threshold="0.8", embedding='model = "test-model"',
     return (
         f"[retrieval]\ntop_k = {top_k}\nmetadata_similarity_threshold = {threshold}\n"
         f"[embedding]\n{embedding}\n"
+        '[chunking]\nmethod = "structure_v2"\n'
         '[vectorstore]\ncollection_name = "rfp-test"\n'
         + llm + search
     )

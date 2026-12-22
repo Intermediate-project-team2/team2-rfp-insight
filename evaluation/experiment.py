@@ -35,12 +35,12 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def load_structure(path, expected_hash):
+def load_structure(path, expected_hash, method):
     """원본 ID와 머리말을 유지한다. 인덱스에는 검색과 출처에 필요한 메타데이터만 넣는다."""
     rows, source_hash = read_structure(path)
     if source_hash != expected_hash:
         raise ValueError("청크 파일과 컬렉션의 SHA-256 불일치")
-    return structure_documents(rows), ChunkLookup(rows)
+    return structure_documents(rows, method), ChunkLookup(rows)
 
 
 def git_version():
@@ -55,7 +55,7 @@ def main():
 
 async def _run():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--structure", type=Path, help="structure_v2 JSONL")
+    parser.add_argument("--structure", type=Path, help="구조 기반 청크 JSONL")
     parser.add_argument("--openai", action="store_true", help="실제 유료 임베딩 사용")
     parser.add_argument("--tokens", action="store_true", help="cl100k_base로 전달 컨텍스트 측정")
     parser.add_argument("--comparable-qid", action="append", default=[],
@@ -88,7 +88,7 @@ async def _run():
         parser.error("평가 가능한 V1 문항이 없습니다.")
     if set(args.comparable_qid) - {c.qid for c in cases if c.search.filters}:
         parser.error("직접 비교 문항은 허용 필터가 있는 평가 문항이어야 합니다.")
-    chunks, lookup = load_structure(structure_path, hashes[structure_path.name])
+    chunks, lookup = load_structure(structure_path, hashes[structure_path.name], settings.chunking.method)
     by_id = {c.metadata["chunk_id"]: c for c in chunks}
     docs = {c.metadata["doc_id"]: c.metadata for c in chunks}
     missing = {lookup.canonical(d) for c in cases for d in c.label.relevant_doc_ids} - docs.keys()
@@ -128,7 +128,7 @@ async def _run():
                 metadata_similarity_threshold=settings.retrieval.metadata_similarity_threshold,
                 model=spec.model, semantic=args.openai,
                 dimensions=len(store.get(limit=1, include=["embeddings"])["embeddings"][0]),
-                input_policy="structure_v2_with_header",
+                input_policy=f"{settings.chunking.method}_with_header",
                 service_k=service_k, evaluation_ks=evaluation_ks,
                 document_k=DOCUMENT_K, document_candidates=DOCUMENT_CANDIDATES,
                 concurrency=1, repeats=1, warmup=0, cache="persistent Chroma HTTP collection",

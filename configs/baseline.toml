@@ -11,6 +11,11 @@ metadata_similarity_threshold = 1.0
 [embedding]
 model = "text-embedding-3-small"
 
+[chunking]
+# 청크 파일의 각 행에 적힌 method 값. 다른 값의 청크가 섞여 있으면 색인과 평가를 멈춘다.
+# 지금 코드는 첫 줄이 머리말인 구조 기반 청크 형식만 처리한다.
+method = "structure_v2"
+
 [vectorstore]
 # 모델과 청크 파일에 따라 고유한 접미사가 붙는다.
 collection_name = "rfp-structure-v2"

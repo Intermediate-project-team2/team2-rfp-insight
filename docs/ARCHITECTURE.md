@@ -220,6 +220,8 @@ team2-rfp-insight/
 
 검색·평가 CLI는 `--openai`를 사용할 때만 `OPENAI_API_KEY`가 필요합니다. Compose는 이 값을 `api` 컨테이너에 전달합니다. `load_settings()`가 읽은 `Settings.openai_api_key`를 CLI가 임베딩 생성 함수에 전달하며, 임베딩 모듈은 프로세스 환경변수를 변경하지 않습니다.
 
+`chunking.method`는 색인할 청크 파일의 `method` 값이다. 색인 생성, 검색, 평가가 청크 파일을 읽을 때 모든 행이 이 값인지 확인하고, Chroma 컬렉션 메타데이터의 `chunk_method`와도 대조한다. 다른 청크 방법을 쓰려면 이 값만 바꾸는 것으로는 부족하고, 머리말·본문을 나누는 코드(`vectorstore/documents.py`)도 그 형식을 지원해야 한다.
+
 `vectorstore.collection_name`은 컬렉션 이름의 접두사다. 임베딩 제공자, 모델명과 원본 청크 파일에 따라 색인을 분리한다. `RFP_CHROMA_HOST`와 `RFP_CHROMA_PORT`는 [개발환경 가이드](development.md)에서 관리한다.
 
 ### 4.2. 소스코드에 반영되는 흐름

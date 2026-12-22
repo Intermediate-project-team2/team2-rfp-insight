@@ -35,7 +35,7 @@ async def _run():
     if not structure_path.is_file():
         parser.error(f"구조 청크 파일이 없습니다: {structure_path}")
     rows, source_hash = read_structure(structure_path)
-    chunks = structure_documents(rows)
+    chunks = structure_documents(rows, settings.chunking.method)
     if args.preview:
         for chunk in chunks[:3]:
             print(chunk.metadata, chunk.page_content)

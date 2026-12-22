@@ -28,6 +28,7 @@ class IndexSpec:
     source_sha256: str
     chunk_count: int
     provider: str
+    chunk_method: str
 
     @property
     def name(self) -> str:
@@ -38,7 +39,7 @@ class IndexSpec:
     def metadata(self) -> dict:
         return dict(embedding_model=self.model, provider=self.provider,
                     source_sha256=self.source_sha256, chunk_count=self.chunk_count,
-                    chunk_method="structure_v2", distance="cosine")
+                    chunk_method=self.chunk_method, distance="cosine")
 
 
 def _store(client, spec, embeddings):

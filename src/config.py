@@ -34,6 +34,11 @@ class EmbeddingConfig(_FileSection):
     model: str = Field(pattern=r"\S")
 
 
+class ChunkingConfig(_FileSection):
+    # 청크 파일의 각 행 method 값. 색인과 평가는 이 값의 청크만 받는다.
+    method: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$")
+
+
 class VectorStoreConfig(_FileSection):
     collection_name: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$")
 
@@ -55,6 +60,7 @@ class FileConfig(_FileSection):
 
     retrieval: RetrievalConfig
     embedding: EmbeddingConfig
+    chunking: ChunkingConfig
     vectorstore: VectorStoreConfig
     llm: LLMConfig
     document_search: DocumentSearchConfig
@@ -67,6 +73,7 @@ class Settings:
     config_file: Path
     retrieval: RetrievalConfig
     embedding: EmbeddingConfig
+    chunking: ChunkingConfig
     vectorstore: VectorStoreConfig
     chroma_host: str | None
     chroma_port: int
@@ -170,6 +177,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         config_file=config_file,
         retrieval=file_config.retrieval,
         embedding=file_config.embedding,
+        chunking=file_config.chunking,
         vectorstore=file_config.vectorstore,
         chroma_host=read_optional("RFP_CHROMA_HOST"),
         chroma_port=int(port),

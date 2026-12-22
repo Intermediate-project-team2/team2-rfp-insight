@@ -12,7 +12,7 @@ from src.vectorstore import chroma
 def prepare_index(settings, use_openai, source_hash, count):
     model = settings.embedding.model if use_openai else "DemoEmbeddings"
     spec = chroma.IndexSpec(settings.vectorstore.collection_name, model, source_hash, count,
-                            "openai" if use_openai else "demo")
+                            "openai" if use_openai else "demo", settings.chunking.method)
     if use_openai:
         from src.embeddings.openai_embeddings import create_embeddings
         embeddings = create_embeddings(settings.embedding, settings.openai_api_key)
