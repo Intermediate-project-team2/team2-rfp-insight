@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
 import re
 import subprocess
 from datetime import datetime
@@ -10,8 +11,10 @@ from shutil import copyfile
 from time import perf_counter
 
 import openai
+from dotenv import dotenv_values
 
-from src.config import load_settings
+from evaluation.generation.judge import check_tracing_off
+from src.config import PROJECT_ROOT, load_settings
 from src.llm.client import create_llm
 from src.pipelines.rfp_index import prepare_index, read_structure
 from src.retrieval.chroma import ChromaRetriever
@@ -336,6 +339,14 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--limit", type=int, default=None)
 
     args = parser.parse_args(argv)
+
+    check_tracing_off(
+        os.environ,
+        dotenv_values(
+            PROJECT_ROOT / ".env",
+            interpolate=False,
+        ),
+    )
 
     settings = load_settings()
 
