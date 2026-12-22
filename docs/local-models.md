@@ -128,7 +128,7 @@ vLLM은 OpenAI와 같은 요청 형식(OpenAI 호환 API)으로 답하므로, `C
 그래서 vLLM을 Docker 다리 주소 `172.17.0.1`(VM이 컨테이너들과 이어지는 주소, 인터넷에서는 닿지 않음)에 열고,
 `compose.yaml`의 `extra_hosts`가 컨테이너 안의 이름 `host.docker.internal`을 이 주소로 이어 줍니다.
 
-설정 파일: `configs/baseline.toml`은 팀이 같이 쓰는 파일이라 직접 바꾸지 않습니다.
+설정 파일: `configs/01-baseline.toml`은 팀이 같이 쓰는 파일이라 직접 바꾸지 않습니다.
 복사본(예: `configs/local.toml`)을 만들어 `[llm]`만 바꾸고, `.env`의 `RFP_CONFIG_FILE`이 그 파일을 가리키게 합니다.
 
 ```toml
@@ -207,7 +207,9 @@ LLM 서버와 함께 켜면 23GB 중 약 19.5GB를 씁니다. 두 서버에 동�
 지어낸 글 64개를 한 번에 보냈을 때 글 하나가 약 560토큰이면 0.7초, 약 4,200토큰이면 8.6초 걸렸습니다.
 Docker Compose의 컨테이너 안에서 부르는 것은 아직 확인하지 않았습니다.
 
-팀의 검색 코드(`src/embeddings/`)도 아직 이 서버에 연결하지 않았습니다. 지금 검색은 OpenAI 임베딩을 씁니다.
+팀의 검색 코드(`src/embeddings/openai_embeddings.py`)는 설정 파일의 `[embedding]`을 `provider = "local"`, `model = "pixie-rune-v1.5"`로 바꾸고
+`.env`의 `RFP_LOCAL_EMBEDDING_BASE_URL`에 주소를 넣으면 이 서버를 부릅니다. 기본 설정(`configs/01-baseline.toml`)은 OpenAI 임베딩을 씁니다.
+다만 이 코드에는 아래 "부르는 쪽이 지킬 것"의 2번(질문 앞의 `query: `)이 아직 없습니다. PIXIE로 검색 성능을 비교하기 전에 추가해야 합니다.
 
 ### 켜기와 끄기 (`scripts/local_models/serve_embedding.sh`)
 

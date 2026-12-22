@@ -8,6 +8,7 @@ from src.config import PROJECT_ROOT, ConfigurationError, load_settings
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch):
     names = ("RFP_DATA_DIR", "RFP_LOG_LEVEL", "RFP_CONFIG_FILE", "RFP_DATABASE_URL", "OPENAI_API_KEY", "RFP_LOCAL_LLM_BASE_URL",
+             "RFP_LOCAL_EMBEDDING_BASE_URL",
              "RFP_CHROMA_HOST", "RFP_CHROMA_PORT", "RFP_MAX_QUESTION_LENGTH")
     for name in names:
         monkeypatch.delenv(name, raising=False)
@@ -17,11 +18,12 @@ LLM_SECTION = '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds
 SEARCH_SECTION = "[document_search]\nmin_name_similarity = 0.5\n"
 
 
-def valid_config(*, top_k=4, threshold="0.8", embedding='model = "test-model"',
+def valid_config(*, top_k=4, threshold="0.8", embedding='provider = "openai"\nmodel = "test-model"',
                  llm=LLM_SECTION, search=SEARCH_SECTION):
     return (
         f"[retrieval]\ntop_k = {top_k}\nmetadata_similarity_threshold = {threshold}\n"
         f"[embedding]\n{embedding}\n"
+        '[chunking]\nmethod = "structure_v2"\n'
         '[vectorstore]\ncollection_name = "rfp-test"\n'
         + llm + search
     )
@@ -41,7 +43,7 @@ def config_file_with(tmp_path, contents: str):
 
 def test_baseline_is_read_when_no_file_is_selected(tmp_path):
     settings = load_settings(env_file_with(tmp_path))
-    assert settings.config_file == PROJECT_ROOT / "configs" / "baseline.toml"
+    assert settings.config_file == PROJECT_ROOT / "configs" / "01-baseline.toml"
     assert settings.retrieval.top_k == 4
 
 
@@ -57,7 +59,7 @@ def test_env_file_selects_config_file(tmp_path):
 def test_environment_variable_overrides_env_file_selection(tmp_path, monkeypatch):
     selected = config_file_with(tmp_path, valid_config(top_k=2))
     monkeypatch.setenv("RFP_CONFIG_FILE", str(selected))
-    settings = load_settings(env_file_with(tmp_path, "RFP_CONFIG_FILE=configs/baseline.toml\n"))
+    settings = load_settings(env_file_with(tmp_path, "RFP_CONFIG_FILE=configs/01-baseline.toml\n"))
     assert settings.retrieval.top_k == 2
 
 
@@ -101,9 +103,26 @@ def test_invalid_metadata_threshold(tmp_path, threshold):
 
 @pytest.mark.parametrize("model", ["", 'model = "   "'])
 def test_embedding_model_required(tmp_path, model):
-    path = config_file_with(tmp_path, valid_config(embedding=model))
+    path = config_file_with(tmp_path, valid_config(embedding=f'provider = "openai"\n{model}'))
     with pytest.raises(ConfigurationError, match="embedding.model"):
         load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={path}\n"))
+
+
+@pytest.mark.parametrize("provider", ["", 'provider = "demo"', 'provider = "OpenAI"'])
+def test_embedding_provider_is_openai_or_local(tmp_path, provider):
+    path = config_file_with(tmp_path, valid_config(embedding=f'{provider}\nmodel = "test-model"'))
+    with pytest.raises(ConfigurationError, match="embedding.provider"):
+        load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={path}\n"))
+
+
+def test_embedding_section_is_read(tmp_path):
+    path = config_file_with(tmp_path, valid_config(embedding='provider = "local"\nmodel = "test-local-model"'))
+    settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={path}\n"))
+    assert (settings.embedding.provider, settings.embedding.model) == ("local", "test-local-model")
+
+
+def test_baseline_embeds_with_openai(tmp_path):
+    assert load_settings(env_file_with(tmp_path)).embedding.provider == "openai"
 
 
 def test_chroma_settings(tmp_path, monkeypatch):
@@ -133,6 +152,7 @@ def test_llm_section_is_read(tmp_path):
     [
         ('provider = "anthropic"', "llm.provider"),
         ('model = ""', "llm.model"),
+        ('model = "   "', "llm.model"),
         ("timeout_seconds = 0", "llm.timeout_seconds"),
         ("max_retries = -1", "llm.max_retries"),
         ("temprature = 0", "llm.temprature"),
@@ -147,10 +167,15 @@ def test_wrong_llm_value_is_rejected(tmp_path, line, location):
 
 
 def test_llm_credentials_are_read_from_env_file_and_hidden(tmp_path):
-    env_file = env_file_with(tmp_path, "OPENAI_API_KEY=example-key\nRFP_LOCAL_LLM_BASE_URL=http://localhost:8000/v1\n")
+    env_file = env_file_with(
+        tmp_path,
+        "OPENAI_API_KEY=example-key\nRFP_LOCAL_LLM_BASE_URL=http://localhost:8000/v1\n"
+        "RFP_LOCAL_EMBEDDING_BASE_URL=http://localhost:8001/v1\n",
+    )
     settings = load_settings(env_file)
     assert settings.openai_api_key == "example-key"
     assert settings.local_llm_base_url == "http://localhost:8000/v1"
+    assert settings.local_embedding_base_url == "http://localhost:8001/v1"
     assert "example-key" not in repr(settings)
 
 
@@ -161,9 +186,10 @@ def test_environment_variable_overrides_api_key_in_env_file(tmp_path, monkeypatc
 
 
 def test_empty_llm_credentials_are_none(tmp_path):
-    settings = load_settings(env_file_with(tmp_path, "OPENAI_API_KEY=\n"))
+    settings = load_settings(env_file_with(tmp_path, "OPENAI_API_KEY=\nRFP_LOCAL_EMBEDDING_BASE_URL=\n"))
     assert settings.openai_api_key is None
     assert settings.local_llm_base_url is None
+    assert settings.local_embedding_base_url is None
 
 
 def test_document_search_section_is_read(tmp_path):
@@ -178,3 +204,21 @@ def test_wrong_name_similarity_is_rejected(tmp_path, value):
     config_file = config_file_with(tmp_path, valid_config(search=section))
     with pytest.raises(ConfigurationError, match="document_search.min_name_similarity"):
         load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
+
+
+def test_llm_model_whitespace_is_stripped(tmp_path):
+    llm_section = LLM_SECTION.replace(
+        'model = "test-model"',
+        'model = " test-model "',
+    )
+
+    config_file = config_file_with(
+        tmp_path,
+        valid_config(llm=llm_section),
+    )
+
+    settings = load_settings(
+        env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n")
+    )
+
+    assert settings.llm.model == "test-model"

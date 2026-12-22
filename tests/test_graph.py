@@ -190,22 +190,86 @@ def test_long_quote_is_cut_to_500_characters():
     assert state.values["result"]["citations"][0]["quote"] == "가" * 500
 
 
-@pytest.mark.parametrize(
-    "draft",
-    [
-        # 도구 결과에 없는 출처
-        answer("예산은 3억 5천만 원입니다. [1]", ("R999:budget", None)),
-        # 본문의 번호에 대응하는 출처가 없음
-        answer("예산은 3억 5천만 원입니다. [1] 기간은 8개월입니다. [2]", ("R023:budget", None)),
-        # 본문에서 쓰지 않은 출처
-        answer("예산은 3억 5천만 원입니다.", ("R023:budget", None)),
-    ],
-)
-def test_answer_with_wrong_citations_fails_and_is_not_saved_as_the_result(draft):
-    graph, _ = build([call("select_metadata_with_doc_ids", doc_ids=["R023"]), ready(), draft])
+WRONG_DRAFTS = [
+    # 도구 결과에 없는 출처
+    (answer("예산은 3억 5천만 원입니다. [1]", ("R999:budget", None)), "R999:budget"),
+    # 본문의 번호에 대응하는 출처가 없음
+    (answer("예산은 3억 5천만 원입니다. [1] 기간은 8개월입니다. [2]", ("R023:budget", None)), "본문의 번호 [1, 2], 출처 1개"),
+    # 본문에서 쓰지 않은 출처
+    (answer("예산은 3억 5천만 원입니다.", ("R023:budget", None)), "본문의 번호 [], 출처 1개"),
+]
 
-    with pytest.raises(AnswerFormatError):
+
+@pytest.mark.parametrize(("draft", "reason"), WRONG_DRAFTS)
+def test_answer_with_wrong_citations_is_written_again_once(draft, reason, caplog):
+    graph, llm = build(
+        [
+            call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+            ready(),
+            draft,
+            answer("예산은 3억 5천만 원입니다. [1]", ("R023:budget", None)),
+        ]
+    )
+
+    with caplog.at_level("WARNING"):
+        steps, state = run(graph, question("스마트 가로등 통합관제 예산 얼마야?", "m_1"))
+
+    assert steps == ["analyze", "find", "analyze", "answer"]
+    assert [citation["page"] for citation in state.values["result"]["citations"]] == [12]
+    # 다시 쓸 때는 앞의 답변과 틀린 이유를 함께 받는다.
+    *first_messages, rejected, feedback = llm.calls[-1]
+    assert first_messages == llm.calls[-2]
+    assert draft.tool_calls[0]["args"]["content"] in rejected.content
+    assert reason in feedback.content
+    # 틀린 이유를 log와 checkpoint에 남긴다. 답변 본문은 log에 남기지 않는다.
+    assert "conversation_id=c_1" in caplog.text and reason in caplog.text
+    assert "3억 5천만 원" not in caplog.text
+    [saved] = state.values["rejected_drafts"]
+    assert reason in saved["reason"]
+    assert saved["content"] == draft.tool_calls[0]["args"]["content"]
+    # 버린 답변과 틀린 이유는 대화에 남지 않는다.
+    assert [message.content for message in state.values["messages"] if message.type != "tool"] == [
+        "스마트 가로등 통합관제 예산 얼마야?",
+        "",
+        "예산은 3억 5천만 원입니다. [1]",
+    ]
+
+
+@pytest.mark.parametrize(("draft", "reason"), WRONG_DRAFTS)
+def test_answer_with_wrong_citations_twice_fails_and_is_not_saved_as_the_result(draft, reason):
+    checkpointer = InMemorySaver()
+    graph, llm = build(
+        [call("select_metadata_with_doc_ids", doc_ids=["R023"]), ready(), draft, draft], checkpointer=checkpointer
+    )
+
+    with pytest.raises(AnswerFormatError) as raised:
         run(graph, question("스마트 가로등 통합관제 예산 얼마야?", "m_1"))
+
+    # 오류 문구는 checkpoint에 남으므로 틀린 이유와 버린 답변을 담는다.
+    assert reason in str(raised.value)
+    assert draft.tool_calls[0]["args"]["content"] in str(raised.value)
+    assert llm.responses == []
+    state = asyncio.run(graph.aget_state({"configurable": {"thread_id": "c_1"}}))
+    assert state.values["result"] is None
+    assert state.next == ("answer",)
+
+
+def test_rejected_drafts_do_not_carry_over_to_the_next_question():
+    graph, _ = build(
+        [
+            ready(),
+            answer("해당 공고가 없습니다. [1]", ("R999", None)),
+            answer("해당 공고가 없습니다."),
+            ready(),
+            answer("안녕하세요."),
+        ]
+    )
+
+    _, first = run(graph, question("없는 공고 찾아줘", "m_1"))
+    _, second = run(graph, question("안녕", "m_2"))
+
+    assert len(first.values["rejected_drafts"]) == 1
+    assert second.values["rejected_drafts"] == []
 
 
 def test_calculation_sends_the_calculate_step():

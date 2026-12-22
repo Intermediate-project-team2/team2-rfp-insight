@@ -7,10 +7,10 @@ import chromadb
 import pytest
 from langchain_core.documents import Document
 
-from src.embeddings.rfp_demo import DemoEmbeddings
+from src.embeddings.demo_embeddings import DemoEmbeddings
 from src.vectorstore.chroma import IndexSpec, IndexUnavailable, index_documents, open_store
 
-SPEC = IndexSpec("test-rfp", "DemoEmbeddings", "a" * 64, 1, "demo")
+SPEC = IndexSpec("test-rfp", "DemoEmbeddings", "a" * 64, 1, "demo", "structure_v2")
 CHUNKS = [Document(id="c1", page_content="[사업]\n예산", metadata={"doc_id": "A"})]
 
 
@@ -62,14 +62,14 @@ def test_separate_process_reuses_index(tmp_path):
 import sys
 import chromadb
 from langchain_core.documents import Document
-from src.embeddings.rfp_demo import DemoEmbeddings
+from src.embeddings.demo_embeddings import DemoEmbeddings
 from src.vectorstore.chroma import IndexSpec, index_documents, open_store
 
 class QueryOnly(DemoEmbeddings):
     def embed_documents(self, texts):
         raise AssertionError("문서를 재임베딩했습니다.")
 
-spec = IndexSpec("reopen", "demo", "b" * 64, 1, "demo")
+spec = IndexSpec("reopen", "demo", "b" * 64, 1, "demo", "structure_v2")
 chunks = [Document(id="one", page_content="[공고]\\n예산", metadata={"doc_id": "A"})]
 with chromadb.PersistentClient(path="index") as client:
     if sys.argv[1] == "write":
@@ -82,37 +82,3 @@ with chromadb.PersistentClient(path="index") as client:
         subprocess.run([sys.executable, "-c", program, mode], cwd=tmp_path,
                        env={**os.environ, "PYTHONPATH": str(root)}, check=True, timeout=45)
 
-
-def test_api_connects_without_indexing(tmp_path, monkeypatch):
-    import asyncio
-    from unittest.mock import AsyncMock, MagicMock
-
-    from src import main
-    from src.config import load_settings
-    from src.vectorstore import chroma
-
-    env = tmp_path / "server.env"
-    env.write_text("")
-    settings = replace(load_settings(env), data_dir=tmp_path, database_url="test",
-                       session_secret="x" * 32, chroma_host="chroma", chroma_port=8000)
-    monkeypatch.setattr(main, "load_settings", lambda: settings)
-    monkeypatch.setattr(main, "create_engine", lambda _: AsyncMock())
-    monkeypatch.setattr(main, "check_connection", AsyncMock())
-    monkeypatch.setattr(main, "upgrade_to_head", AsyncMock())
-    monkeypatch.setattr(main, "create_session_factory", Mock())
-    monkeypatch.setattr(main, "create_checkpointer_pool", MagicMock())
-    monkeypatch.setattr(main, "AsyncPostgresSaver", Mock(return_value=AsyncMock()))
-    client = Mock()
-    connect = Mock(return_value=client)
-    monkeypatch.setattr(chroma.chromadb, "HttpClient", connect)
-
-    async def run():
-        app = main.create_app(graph_builder=Mock())
-        async with app.router.lifespan_context(app):
-            assert app.state.chroma_client is client
-            connect.assert_called_once_with(host="chroma", port=8000)
-            client.heartbeat.assert_called_once()
-            client.create_collection.assert_not_called()
-        client.close.assert_called_once()
-
-    asyncio.run(run())

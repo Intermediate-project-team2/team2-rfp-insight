@@ -271,7 +271,7 @@ pytorch_model*.bin
 /chroma_db/
 /qdrant_storage/
 
-# Local retrieval evaluation runs
+# 2026-12-22 이전 검색 평가 결과 위치. 지금은 {RFP_DATA_DIR}/runs/에 쓴다(/data/**로 제외)
 /evaluation/results/
 # 데이터 파트: 원본 문서와 추출 결과
 *.hwp

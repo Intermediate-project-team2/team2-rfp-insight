@@ -14,6 +14,8 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from src.config import ConfigurationError, load_settings
 from src.main import build_agent_graph, create_app
+from src.retrieval.contract import Retriever
+from src.retrieval.sample_retriever import SampleRetriever
 
 BUDGET_QUESTION = "스마트 가로등 통합관제 예산 얼마야?"
 BUDGET_ANSWER = [
@@ -29,11 +31,12 @@ def start(database_url, sample_documents, register, login_credentials):
     """가짜 LLM의 응답 목록을 받아, 그 LLM으로 답하는 서버에 login한 client와 LLM을 돌려주는 함수."""
     clients = []
 
-    def start(responses: list) -> tuple[TestClient, ScriptedChatModel]:
+    def start(responses: list, retriever: Retriever | None = None) -> tuple[TestClient, ScriptedChatModel]:
+        """retriever를 주면 서버가 고른 검색기(가상 공고) 대신 그 검색기로 답한다."""
         llm = ScriptedChatModel(responses=responses)
 
-        def graph_builder(checkpointer, session_factory, settings):
-            return build_agent_graph(checkpointer, session_factory, settings, llm=llm)
+        def graph_builder(checkpointer, session_factory, settings, server_retriever):
+            return build_agent_graph(checkpointer, session_factory, settings, retriever or server_retriever, llm=llm)
 
         client = TestClient(create_app(graph_builder=graph_builder))
         client.__enter__()
@@ -111,6 +114,40 @@ def test_body_question_is_answered_with_a_quote_from_the_chunk(start, new_conver
     ]
 
 
+def test_answer_cites_the_page_of_the_chunk_found_in_chroma(start, new_conversation, ask):
+    # BACKLOG 9단계. 가상 공고 대신 Chroma 검색기를 넣어도 도구와 그래프를 고치지 않고 같은 출처가 나온다.
+    from src.embeddings.demo_embeddings import DemoEmbeddings
+    from src.retrieval.chroma_retriever import ChromaRetriever
+    from src.vectorstore.documents import structure_documents
+    from src.vectorstore.memory import build_store
+
+    rows = [
+        dict(chunk_id="R023#0040", doc_id="R023", org="가온시청", biz="스마트 가로등 통합관제", method="structure_v2",
+             text="[가온시청 | 스마트 가로등 통합관제]\n제안서 평가는 기술 80점, 가격 20점으로 한다.",
+             pages=[44, 45], page_start=44, page_end=45),
+    ]
+    retriever = ChromaRetriever(build_store(structure_documents(rows, "structure_v2"), DemoEmbeddings()))
+    client, llm = start(
+        [
+            call("retrieve_with_query_and_doc_ids", query="평가 배점", doc_ids=["R023"]),
+            ready(),
+            answer("기술 80점, 가격 20점으로 평가합니다. [1]", ("R023#0040", "제안서 평가는 기술 80점, 가격 20점으로 한다.")),
+        ],
+        retriever=retriever,
+    )
+
+    events = ask(client, new_conversation(client), "스마트 가로등 통합관제 평가 배점은?")
+
+    assert events[-1][1]["citations"] == [
+        {"number": 1, "doc_id": "R023", "title": "스마트 가로등 통합관제", "page": 44,
+         "quote": "제안서 평가는 기술 80점, 가격 20점으로 한다."},
+    ]
+    # LLM이 받은 검색 결과에는 색인용 머리말 없이 본문과 쪽 범위가 있다.
+    found = llm.calls[1][-1].content
+    assert '"page_start": 44' in found and '"page_end": 45' in found
+    assert "[가온시청 | 스마트 가로등 통합관제]" not in found
+
+
 def test_value_from_the_procurement_site_is_answered_without_a_citation(start, new_conversation, ask):
     # TC-AGT-11. 가짜 LLM이므로 문구를 쓰는지는 확인할 수 없고, 도구가 문구를 주는 것과 출처 없는 답변이 저장되는 것을 본다.
     client, llm = start(
@@ -186,7 +223,7 @@ def test_answer_survives_a_server_restart_and_the_next_question_continues(start,
 
 def test_real_model_is_built_from_settings_when_none_is_given(with_sessions):
     async def work(session_factory):
-        graph = build_agent_graph(InMemorySaver(), session_factory, load_settings())
+        graph = build_agent_graph(InMemorySaver(), session_factory, load_settings(), SampleRetriever())
         return graph.get_graph().nodes.keys()
 
     assert {"agent", "tools", "answer"} <= set(with_sessions(work))
@@ -196,7 +233,7 @@ def test_graph_is_not_built_without_the_key_of_the_configured_provider(with_sess
     settings = dataclasses.replace(load_settings(), openai_api_key=None)
 
     async def work(session_factory):
-        return build_agent_graph(InMemorySaver(), session_factory, settings)
+        return build_agent_graph(InMemorySaver(), session_factory, settings, SampleRetriever())
 
     with pytest.raises(ConfigurationError, match="OPENAI_API_KEY"):
         with_sessions(work)

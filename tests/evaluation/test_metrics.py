@@ -2,8 +2,8 @@
 
 import pytest
 
-from evaluation.matching import MatchResult
-from evaluation.metrics import (
+from evaluation.retrieval.matching import MatchResult
+from evaluation.retrieval.metrics import (
     document_hit_at_k,
     evidence_hit_at_k,
     evidence_recall_at_k,
@@ -12,7 +12,7 @@ from evaluation.metrics import (
     summarize_latency,
     summarize_timings,
 )
-from evaluation.scoring import score_question, summarize_scores
+from evaluation.retrieval.scoring import score_question, summarize_scores
 
 
 def match(*ranks):
@@ -86,7 +86,7 @@ def test_latency_statistics():
 
 def test_request_boundaries_and_errors(monkeypatch):
     clock = iter([0, .001, .003, .005, 1, 2, 3, 4, 5, 6])
-    monkeypatch.setattr("evaluation.metrics.latency.perf_counter", lambda: next(clock))
+    monkeypatch.setattr("evaluation.retrieval.metrics.latency.perf_counter", lambda: next(clock))
     with measure_retrieval("service", 5) as ok:
         with ok.stage("search"):
             pass

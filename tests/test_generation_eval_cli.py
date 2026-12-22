@@ -67,7 +67,7 @@ def run_dir(tmp_path):
     qs_dir = tmp_path / "evaluation" / "v1"
     qs_dir.mkdir(parents=True)
     (qs_dir / "v1_questions_50.json").write_text(json.dumps(QUESTIONS, ensure_ascii=False), encoding="utf-8")
-    folder = tmp_path / "evaluation" / "runs" / "exp-001"
+    folder = tmp_path / "runs" / "exp-001" / "generation"
     folder.mkdir(parents=True)
     answers = [{"qid": q["qid"], "answer": "지어낸 답변입니다.", "error": None, "model": "gpt-6-luna",
                 "contexts": [{"chunk_id": "D#1", "doc_id": "D", "text": "지어낸 근거"}],
@@ -103,6 +103,14 @@ def test_cli_missing_run_folder(run_dir, capsys):
 def test_cli_estimate_missing_run_folder(run_dir, capsys):
     assert main(["estimate", "--run", "exp-999"]) == 1
     assert "실행 폴더가 없습니다" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["../exp-001", "Exp-001", "exp_001", ""])
+def test_cli_rejects_run_name_outside_rule(run_dir, capsys, name):
+    # 실험 이름 규칙(영어 소문자, 숫자, 하이픈)에 맞지 않으면 runs/ 밖을 가리키기 전에 멈춘다
+    assert main(["estimate", "--run", name]) == 1
+    err = capsys.readouterr().err
+    assert "실험 이름" in err and "Traceback" not in err
 
 
 # --- estimate ---
@@ -270,7 +278,7 @@ def test_cli_score_rescores_changed_answers_and_says_so(run_dir, capsys):
 def test_cli_score_rescores_after_question_set_changes(run_dir, capsys):
     # 동욱 님 재현: key_facts 1개로 채점 → 질문셋에서 3개로 바꾸고 다시 score → 전에는 "채점 0 · 건너뜀 1", 정확성 100%
     main(["score", "--run", "exp-001", "--yes"], judge_factory=fake_factory([ok_result()] * 2))
-    qs_path = run_dir.parent.parent / "v1" / "v1_questions_50.json"
+    qs_path = run_dir.parents[2] / "evaluation" / "v1" / "v1_questions_50.json"
     questions = json.loads(qs_path.read_text(encoding="utf-8"))
     questions[0]["key_facts"] = ["사업 기간 8개월", "착수일", "종료일"]
     qs_path.write_text(json.dumps(questions, ensure_ascii=False), encoding="utf-8")

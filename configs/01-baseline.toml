@@ -1,15 +1,27 @@
+# 실험: 01-baseline
+# 기준: 없음
+# 바꾼 점: 없음. 팀 기준 설정(2026-12-22). RFP_CONFIG_FILE이 없으면 서버가 이 파일을 읽는다
+
 # 팀이 함께 정하는 설정값. 서버를 켤 때 src/config.py가 한 번 읽는다.
 # API key, password 같은 비밀 값은 넣지 않는다(.env에 둔다).
 # 모든 key는 필수다. 새 key를 추가하면 src/config.py의 model에도 추가한다.
 
 [retrieval]
 # 검색 한 번에 가져올 chunk 수. 1~20
-top_k = 9
+top_k = 4
 # 기관명·사업명 문자열 유사도 하한 (0~1)
 metadata_similarity_threshold = 1.0
 
 [embedding]
+# "openai"(OpenAI API) 또는 "local"(로컬 임베딩 서버). "local"이면 .env에 RFP_LOCAL_EMBEDDING_BASE_URL이 필요하다.
+# provider나 model을 바꾸면 색인 이름도 바뀌므로, 같은 설정으로 색인 CLI를 먼저 실행해야 서버가 시작한다.
+provider = "openai"
 model = "text-embedding-3-small"
+
+[chunking]
+# 청크 파일의 각 행에 적힌 method 값. 다른 값의 청크가 섞여 있으면 색인과 평가를 멈춘다.
+# 지금 코드는 첫 줄이 머리말인 구조 기반 청크 형식만 처리한다.
+method = "structure_v2"
 
 [vectorstore]
 # 모델과 청크 파일에 따라 고유한 접미사가 붙는다.

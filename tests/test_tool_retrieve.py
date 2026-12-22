@@ -6,7 +6,7 @@ import pytest
 
 from src.agents.tools.retrieve import build_retrieve_tool
 from src.retrieval.contract import RetrievedChunk
-from src.retrieval.sample import SampleRetriever
+from src.retrieval.sample_retriever import SampleRetriever
 
 
 @pytest.fixture

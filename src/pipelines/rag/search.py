@@ -5,11 +5,13 @@ import asyncio
 from pathlib import Path
 
 from src.config import ConfigurationError, load_settings
-from src.pipelines.rfp_index import prepare_index, read_structure
+from src.chunking.embedding_input import read_structure
+from src.retrieval.chroma_retriever import ChromaRetriever
+from src.retrieval.context import format_context
+from src.retrieval.filters import filter_doc_ids
 from src.vectorstore import chroma
-from src.retrieval.chroma import ChromaRetriever
-from src.retrieval.rfp_search import filter_doc_ids, format_context
-from src.utils.rfp_documents import document_aliases, structure_documents
+from src.vectorstore.documents import document_aliases, structure_documents
+from src.vectorstore.index import add_embedding_options, prepare_index, uses_configured_embeddings
 
 
 def main():
@@ -20,7 +22,7 @@ async def _run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("question", nargs="?")
     parser.add_argument("--structure", type=Path)
-    parser.add_argument("--openai", action="store_true", help="실제 유료 임베딩 사용")
+    add_embedding_options(parser)
     parser.add_argument("--agency")
     parser.add_argument("--title")
     parser.add_argument("-k", "--k", type=int, choices=range(1, 21))
@@ -34,7 +36,7 @@ async def _run():
     if not structure_path.is_file():
         parser.error(f"구조 청크 파일이 없습니다: {structure_path}")
     rows, source_hash = read_structure(structure_path)
-    chunks = structure_documents(rows)
+    chunks = structure_documents(rows, settings.chunking.method)
     if args.preview:
         for chunk in chunks[:3]:
             print(chunk.metadata, chunk.page_content)
@@ -42,7 +44,8 @@ async def _run():
 
     aliases = document_aliases((r["doc_id"], r.get("duplicate_doc_ids", [])) for r in rows)
     try:
-        with prepare_index(settings, args.openai, source_hash, len(chunks)) as (client, spec, embeddings):
+        use_configured = uses_configured_embeddings(args, settings)
+        with prepare_index(settings, use_configured, source_hash, len(chunks)) as (client, spec, embeddings):
             store = chroma.open_store(client, spec, embeddings)
             await _search(store, settings, args, chunks, aliases)
     except (ConfigurationError, chroma.IndexUnavailable) as exc:

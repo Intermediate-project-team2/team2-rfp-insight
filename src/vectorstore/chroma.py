@@ -1,4 +1,4 @@
-"""Chroma 서버 연결과 구조 청크 색인의 생성·검증. 조회 경로에서는 쓰지 않는다."""
+"""Chroma 서버 연결과 구조 청크 색인의 생성·검증. 서버는 open_store로 이미 만든 색인만 열고, 색인은 CLI(index_documents)가 만든다."""
 
 import hashlib
 from dataclasses import dataclass
@@ -28,6 +28,7 @@ class IndexSpec:
     source_sha256: str
     chunk_count: int
     provider: str
+    chunk_method: str
 
     @property
     def name(self) -> str:
@@ -38,7 +39,7 @@ class IndexSpec:
     def metadata(self) -> dict:
         return dict(embedding_model=self.model, provider=self.provider,
                     source_sha256=self.source_sha256, chunk_count=self.chunk_count,
-                    chunk_method="structure_v2", distance="cosine")
+                    chunk_method=self.chunk_method, distance="cosine")
 
 
 def _store(client, spec, embeddings):
@@ -71,7 +72,7 @@ def open_store(client, spec: IndexSpec, embeddings) -> Chroma:
         collection = client.get_collection(spec.name)
     except NotFoundError:
         raise IndexUnavailable(
-            f"색인 없음: {spec.name}. 같은 옵션으로 python -m src.pipelines.rfp_index 를 실행하세요."
+            f"색인 없음: {spec.name}. 같은 옵션으로 python -m src.pipelines.rag.build_index 를 실행하세요."
         ) from None
     _verify_ready(collection, spec)
     return _store(client, spec, embeddings)

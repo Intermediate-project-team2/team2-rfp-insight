@@ -24,14 +24,14 @@ def document_aliases(documents: Iterable[tuple[str, list[str]]]) -> dict[str, st
     return aliases
 
 
-def structure_documents(rows: list[dict]) -> list[Document]:
-    """이미 청킹된 본문과 머리말, 원본 ID, 출처를 유지한다."""
+def structure_documents(rows: list[dict], method: str) -> list[Document]:
+    """이미 청킹된 본문과 머리말, 원본 ID, 출처를 유지한다. method는 설정의 chunking.method."""
     if not rows:
         raise ValueError("색인할 청크가 없습니다.")
     documents = []
     for row in rows:
-        if row.get("method") != "structure_v2":
-            raise ValueError("structure_v2 청크가 필요합니다.")
+        if row.get("method") != method:
+            raise ValueError(f"설정의 chunking.method({method})와 다른 청크가 있습니다: {row.get('method')}")
         for field in ("doc_id", "org", "biz", "page_start", "page_end"):
             if row.get(field) is None:
                 raise ValueError(f"검색 메타데이터 누락: {field}")

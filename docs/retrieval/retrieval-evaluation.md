@@ -14,12 +14,17 @@ V1 50문항 중 단순 사실(F), 단일 문서(S), 복수 문서(M) 각 10문�
 프로젝트 루트에서 아래 명령 중 하나를 실행한다. 먼저 [색인 CLI](embedding-indexing.md)로 같은 모델과 구조 청크를 색인한다. 평가 실행기는 기존 색인을 HTTP로 열며 새로 만들지 않는다.
 
 ```bash
-# 로컬 임베딩으로 실행 흐름 확인
-python -m evaluation.experiment
+# 로컬 임베딩으로 실행 흐름 확인 → {RFP_DATA_DIR}/runs/_demo/
+python -m evaluation.retrieval.experiment
 
-# 실제 성능 측정 · OPENAI_API_KEY 필요, 유료
-python -m evaluation.experiment --openai
+# 실제 성능 측정 · OPENAI_API_KEY 필요, 유료 → {RFP_DATA_DIR}/runs/02-top-k-9/retrieval/
+RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
+
+# 설정 파일의 [embedding] provider(openai 또는 local)로 측정
+RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --configs-provider
 ```
+
+실험 이름은 `RFP_CONFIG_FILE`이 가리키는 실험설정 파일 이름이다. 같은 실험의 결과가 이미 있거나, 실험설정 파일이 처음 실행 때 복사해 둔 `setting.toml`과 다르면 시작하지 않는다. 결과 폴더 규칙은 [evaluation/README.md](../../evaluation/README.md), 이름 규칙은 [experiment-naming.md](../experiment-naming.md)를 따른다.
 
 서비스 K는 `RFP_CONFIG_FILE`로 선택한 TOML의 `retrieval.top_k`다. 기본 설정은 4다. 평가 K는 서비스 K를 따르며, `--k 4 5`를 추가하면 서비스 K 기록은 유지하고 같은 색인에서 4와 5를 비교한다.
 
@@ -27,7 +32,7 @@ python -m evaluation.experiment --openai
 
 ## 메타데이터 필터 평가 기준
 
-[베이스라인](../../configs/baseline.toml)은 `retrieval.metadata_similarity_threshold = 1.0`을 사용한다. 기관명·사업명을 정규화한 뒤 필터 문자열이 해당 필드에 포함되면 일치로 판정한다. 예를 들어 `서울`은 `서울시청`과 일치하지만 `서울시장`은 `서울시청`과 일치하지 않는다. 이 기준은 전체 검색이나 벡터 유사도 점수에 영향을 주지 않는다.
+[베이스라인](../../configs/01-baseline.toml)은 `retrieval.metadata_similarity_threshold = 1.0`을 사용한다. 기관명·사업명을 정규화한 뒤 필터 문자열이 해당 필드에 포함되면 일치로 판정한다. 예를 들어 `서울`은 `서울시청`과 일치하지만 `서울시장`은 `서울시청`과 일치하지 않는다. 이 기준은 전체 검색이나 벡터 유사도 점수에 영향을 주지 않는다.
 
 Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.75 등으로 낮춰 유사한 표기까지 허용했을 때 필터 검색의 근거 Recall과 오탐 사례가 어떻게 달라지는지 비교한다. 실행별 적용값은 `config.json`의 `metadata_similarity_threshold`에서 확인한다.
 
@@ -58,18 +63,18 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
                                              지표 집계 → 결과 저장 및 실패 분석
 ```
 
-1. [dataset.py](../../evaluation/dataset.py)가 질문 해시와 라벨을 검사한다. [experiment.py](../../evaluation/experiment.py)가 기존 색인의 원본 해시, 모델과 저장 건수를 검증한다.
-2. [evaluate.py](../../evaluation/evaluate.py)와 [baseline.py](../../evaluation/baseline.py)가 전체 검색과 필터 검색을 구분한다. 근거 평가용 상위 4개와 문서 순위용 후보 50개를 별도로 검색한다.
-3. [chunk_lookup.py](../../evaluation/chunk_lookup.py)가 원본 청크를 찾고 [matching.py](../../evaluation/matching.py)가 문서·페이지·본문을 인용과 대조한다.
-4. [scoring.py](../../evaluation/scoring.py)가 문항별 점수를 계산하고 [analysis.py](../../evaluation/analysis.py)가 비교표와 실패 목록을 만든다.
+1. [dataset.py](../../evaluation/retrieval/dataset.py)가 질문 해시와 라벨을 검사한다. [experiment.py](../../evaluation/retrieval/experiment.py)가 기존 색인의 원본 해시, 모델과 저장 건수를 검증한다.
+2. [evaluate.py](../../evaluation/retrieval/evaluate.py)와 [baseline.py](../../evaluation/retrieval/baseline.py)가 전체 검색과 필터 검색을 구분한다. 근거 평가용 상위 4개와 문서 순위용 후보 50개를 별도로 검색한다.
+3. [chunk_lookup.py](../../evaluation/retrieval/chunk_lookup.py)가 원본 청크를 찾고 [matching.py](../../evaluation/retrieval/matching.py)가 문서·페이지·본문을 인용과 대조한다.
+4. [scoring.py](../../evaluation/retrieval/scoring.py)가 문항별 점수를 계산하고 [analysis.py](../../evaluation/retrieval/analysis.py)가 비교표와 실패 목록을 만든다.
 
 | 지표 모듈 | 담당 기능 |
 |---|---|
-| [metrics/evidence.py](../../evaluation/metrics/evidence.py) | 근거 Recall, Hit, 첫 근거 순위의 역수(RR)를 계산한다. 문항별 RR의 평균이 MRR이다. |
-| [metrics/document.py](../../evaluation/metrics/document.py) | 고유 문서 상위 K개에 정답 문서가 있는지 판정한다. |
-| [metrics/latency.py](../../evaluation/metrics/latency.py) | 검색 시간을 측정하고 평균, P50, P95를 집계한다. |
+| [metrics/evidence.py](../../evaluation/retrieval/metrics/evidence.py) | 근거 Recall, Hit, 첫 근거 순위의 역수(RR)를 계산한다. 문항별 RR의 평균이 MRR이다. |
+| [metrics/document.py](../../evaluation/retrieval/metrics/document.py) | 고유 문서 상위 K개에 정답 문서가 있는지 판정한다. |
+| [metrics/latency.py](../../evaluation/retrieval/metrics/latency.py) | 검색 시간을 측정하고 평균, P50, P95를 집계한다. |
 
-서비스 검색과 문서 후보 검색을 순차적으로 실행하며, 각 검색에서 [ChromaRetriever.retrieve()](../../src/retrieval/chroma.py)를 호출한다. 검색 소요 시간은 세 단계로 나누어 측정한다.
+서비스 검색과 문서 후보 검색을 순차적으로 실행하며, 각 검색에서 [ChromaRetriever.retrieve()](../../src/retrieval/chroma_retriever.py)를 호출한다. 검색 소요 시간은 세 단계로 나누어 측정한다.
 
 - `filter` — 검색 조건에 따라 대상 문서 ID 목록을 결정한다.
 - `embedding_and_search` — 질문을 임베딩하고 벡터 검색을 수행한 뒤 결과를 `RetrievedChunk`로 변환한다.
@@ -79,7 +84,7 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
 
 ## 결과 읽기
 
-`evaluation/results/<실행 ID>/`에서 **`comparison.csv`** 를 먼저 확인한다. 아래는 2026-12-20 전체 검색 30문항의 기존 측정값이다.
+`{RFP_DATA_DIR}/runs/{실험 이름}/retrieval/`에서 **`comparison.csv`** 를 먼저 확인한다. 아래는 2026-12-20 전체 검색 30문항의 기존 측정값이다.
 
 | 지표 | 의미 | 결과 |
 |---|---|---:|
@@ -89,7 +94,7 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
 | Document Hit Rate@1 / @5 | 고유 문서 상위 1개 / 5개에 정답 문서가 포함된 비율 | 96.67% / 100% |
 | 검색 지연 시간 | 평균 / P50 / P95 (ms) | 322.61 / 301.83 / 447.26 |
 
-실패 사례는 `failures.csv`, 문항별 검색 기록은 `records.jsonl`, 실제 사용한 모델명·메타데이터 유사도 기준·입력 해시·색인 건수는 `config.json`에서 확인한다.
+실패 사례는 `failures.csv`, 문항별 검색 기록은 `records.jsonl`, 실제 사용한 모델명·메타데이터 유사도 기준·입력 해시·색인 건수·실험설정 파일 지문(`setting_sha256`)은 `config.json`에서 확인한다. 2026-12-22 이전 결과는 저장소 안 `evaluation/results/`에 있다.
 
 ## 평가 테스트
 

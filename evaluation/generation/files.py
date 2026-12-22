@@ -12,6 +12,8 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from evaluation import runs
+
 from .schema import Answer, Context, EvalInputError, Judgment, Question, RunInfo, Verdict
 
 # 질문셋 버전 → data 폴더 안의 위치. V2를 만들면 여기에 한 줄 추가한다.
@@ -35,7 +37,7 @@ OVERRIDE_REQUIRED = ("qid", "refused", "must_not_hit", "matched_key_facts", "fai
 
 @dataclass(frozen=True)
 class RunPaths:
-    """실험 하나(data/evaluation/runs/{run_id}/)의 파일 위치."""
+    """실험 하나의 생성 결과({RFP_DATA_DIR}/runs/{실험 이름}/generation/) 파일 위치."""
 
     dir: Path
     answers: Path       # 답변 (홍식 님)
@@ -47,14 +49,14 @@ class RunPaths:
 
 
 def runs_dir(data_dir: Path) -> Path:
-    """모든 실험 폴더가 들어 있는 곳(data/evaluation/runs/)."""
-    # Path의 / 는 폴더 경로를 이어 붙인다
-    return data_dir / "evaluation" / "runs"
+    """모든 실험 폴더가 들어 있는 곳({RFP_DATA_DIR}/runs/)."""
+    return runs.runs_root(data_dir)
 
 
 def run_paths(data_dir: Path, run_id: str) -> RunPaths:
-    """실험 이름으로 파일 위치를 정한다. 경로는 여기서만 만든다."""
-    folder = runs_dir(data_dir) / run_id
+    """실험 이름으로 파일 위치를 정한다. 이름이 규칙에 맞지 않으면 ValueError."""
+    # Path의 / 는 폴더 경로를 이어 붙인다
+    folder = runs.experiment_dir(data_dir, run_id) / "generation"
     return RunPaths(
         dir=folder,
         answers=folder / "answers.jsonl",

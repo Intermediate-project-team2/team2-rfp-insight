@@ -30,18 +30,22 @@ Scenario A의 GPU·CUDA·모델 의존성은 별도 관리합니다.
 
 FastAPI(`api`), PostgreSQL 17(`db`), Chroma(`chroma`)를 함께 실행합니다. 저장소 루트에서 실행합니다.
 
+`api`는 시작할 때 Chroma 색인을 열어 검색에 씁니다. 처음 실행하기 전에 [Chroma 서버와 색인](#chroma-서버와-색인)의 순서로 색인을 만드세요. 색인이 없으면 `api`가 시작하지 않습니다.
+
 ```bash
 docker compose up --build -d --wait
 curl http://localhost:8080/api/health    # {"status":"ok"}
 ```
 
-| 명령 | 용도 |
-| --- | --- |
-| `docker compose watch` | `src/`를 고치면 서버를 자동으로 다시 시작 |
-| `docker compose logs -f api` | 서버 log 확인 |
-| `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` | DB 접속 |
-| `docker compose down` | 종료. PostgreSQL과 Chroma 데이터는 volume에 남음 |
-| `docker compose down -v` | 종료하고 **PostgreSQL과 Chroma 색인 볼륨 모두 삭제** |
+
+| 명령                                                                          | 용도                                      |
+| --------------------------------------------------------------------------- | --------------------------------------- |
+| `docker compose watch`                                                      | `src/`를 고치면 서버를 자동으로 다시 시작              |
+| `docker compose logs -f api`                                                | 서버 log 확인                               |
+| `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` | DB 접속                                   |
+| `docker compose down`                                                       | 종료. PostgreSQL과 Chroma 데이터는 volume에 남음  |
+| `docker compose down -v`                                                    | 종료하고 **PostgreSQL과 Chroma 색인 볼륨 모두 삭제** |
+
 
 8080이나 5432를 이미 쓰고 있으면 `.env`의 `RFP_API_PORT`, `RFP_DB_PORT`를 바꿉니다.
 `RFP_DB_PORT`를 바꾸면 `RFP_DATABASE_URL`의 port도 같은 값으로 바꿉니다.
@@ -49,22 +53,23 @@ curl http://localhost:8080/api/health    # {"status":"ok"}
 Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않으면 기본값을 씁니다.
 
 
-| 설정                        | 기본값                     | 용도                                                    |
-| ------------------------- | ----------------------- | ----------------------------------------------------- |
-| `RFP_API_PORT`            | 8080                    | 이 PC에서 API에 접속할 port                                  |
-| `RFP_DB_PORT`             | 5432                    | 이 PC에서 DB에 접속할 port                                   |
-| `POSTGRES_USER`           | `rfp`                   | DB user                                               |
-| `POSTGRES_PASSWORD`       | `rfp`                   | DB password. 배포할 때는 반드시 변경                            |
-| `POSTGRES_DB`             | `rfp_insight`           | DB 이름                                                 |
-| `RFP_LOG_LEVEL`           | `INFO`                  | 서버 log 수준. uvicorn의 접속 log에는 적용되지 않음                  |
-| `RFP_DATA_DIR`            | `data`                  | 이 PC의 데이터 폴더. 컨테이너의 `/app/data`에 읽기 전용으로 연결           |
-| `RFP_CONFIG_FILE`         | `configs/baseline.toml` | 읽을 설정 파일(`top_k`, LLM 등). 저장소 기준 상대경로만 사용             |
-| `OPENAI_API_KEY`          | 없음                      | OpenAI LLM 또는 OpenAI 임베딩 사용 시 필수 |
-| `RFP_CHROMA_HOST` | CLI는 localhost | Compose 내부 API는 chroma 사용 |
-| `RFP_CHROMA_PORT` | 8000 | 호스트에서 접속할 Chroma 포트 |
-| `RFP_LOCAL_LLM_BASE_URL`  | 없음                      | 로컬 모델 서버의 주소. `provider`가 `local`이면 필수                |
-| `RFP_MAX_QUESTION_LENGTH` | 4000                    | 질문 한 건의 최대 글자 수. 1 이상의 정수. 모델의 입력 한도에 맞춰 조절           |
-| `RFP_SESSION_SECRET`      | 없음 (필수)                 | login cookie의 서명 key. 32자 이상. PC와 서버마다 따로 만듦          |
+| 설정                             | 기본값                     | 용도                                                                   |
+| ------------------------------ | ----------------------- | -------------------------------------------------------------------- |
+| `RFP_API_PORT`                 | 8080                    | 이 PC에서 API에 접속할 port                                                 |
+| `RFP_DB_PORT`                  | 5432                    | 이 PC에서 DB에 접속할 port                                                  |
+| `POSTGRES_USER`                | `rfp`                   | DB user                                                              |
+| `POSTGRES_PASSWORD`            | `rfp`                   | DB password. 배포할 때는 반드시 변경                                           |
+| `POSTGRES_DB`                  | `rfp_insight`           | DB 이름                                                                |
+| `RFP_LOG_LEVEL`                | `INFO`                  | 서버 log 수준. uvicorn의 접속 log에는 적용되지 않음                                 |
+| `RFP_DATA_DIR`                 | `data`                  | 이 PC의 데이터 폴더. 컨테이너의 `/app/data`에 읽기 전용으로 연결                          |
+| `RFP_CONFIG_FILE`              | `configs/01-baseline.toml` | 읽을 설정 파일(`top_k`, LLM 등). 저장소 기준 상대경로만 사용                         |
+| `OPENAI_API_KEY`               | 없음                      | OpenAI LLM 또는 OpenAI 임베딩 사용 시 필수                                     |
+| `RFP_CHROMA_HOST`              | CLI는 localhost          | Compose 내부 API는 chroma 사용. Docker 없이 API를 실행할 때 값이 없으면 가상 공고 4건으로 검색 |
+| `RFP_CHROMA_PORT`              | 8000                    | 호스트에서 접속할 Chroma 포트                                                  |
+| `RFP_LOCAL_LLM_BASE_URL`       | 없음                      | 로컬 모델 서버의 주소. `provider`가 `local`이면 필수                               |
+| `RFP_LOCAL_EMBEDDING_BASE_URL` | 없음                      | 로컬 임베딩 서버(OpenAI 호환)의 주소. `[embedding]`의 `provider`가 `local`이면 필수    |
+| `RFP_MAX_QUESTION_LENGTH`      | 4000                    | 질문 한 건의 최대 글자 수. 1 이상의 정수. 모델의 입력 한도에 맞춰 조절                          |
+| `RFP_SESSION_SECRET`           | 없음 (필수)                 | login cookie의 서명 key. 32자 이상. PC와 서버마다 따로 만듦                         |
 
 
 값을 바꾼 뒤에는 `docker compose up -d --wait`를 다시 실행해야 적용됩니다.
@@ -73,6 +78,7 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 - `POSTGRES_*`는 DB volume을 처음 만들 때만 적용됩니다. 기존 DB 설정 변경 전에는 데이터를 백업하세요. `down -v`는 Chroma 색인까지 삭제합니다.
 - `.env`의 `RFP_DATABASE_URL`은 Docker 없이 서버를 실행할 때만 쓰입니다. Docker의 `api`는 위 값으로 만든 주소를 씁니다.
 - `RFP_DATA_DIR`의 폴더가 없으면 `api`가 시작하지 않습니다.
+- `api`는 시작할 때 `RFP_DATA_DIR`의 `processed/structure_chunks.jsonl`을 읽어 색인 이름을 정합니다. 파일이 없으면 log에 `구조 청크 파일이 없습니다`, 그 파일과 설정으로 만든 색인이 없으면 `색인 없음: ...`을 남기고 시작하지 않습니다.
 - OpenAI LLM을 사용할 때 `OPENAI_API_KEY`가 없으면 `api`가 시작하지 않고 log에 `OPENAI_API_KEY가 없습니다. .env에 넣으세요.`를 표시합니다. key는 `.env`에만 두고 commit하지 않습니다.
 - `RFP_SESSION_SECRET`은 기본값이 없습니다. `.env`에 없으면 `docker compose down`, `logs`를 포함한 모든 `docker compose` 명령이 설정 안내를 표시하고 실행되지 않습니다. 아래 명령으로 만든 값을 `.env`에 넣습니다.
   ```bash
@@ -91,45 +97,85 @@ RFP_DATABASE_URL=postgresql+psycopg://rfp:rfp@localhost:5432/rfp_insight python 
 
 ## Chroma 서버와 색인
 
-저장소 루트에서 `docker compose up -d --wait chroma`로 Chroma만 실행할 수 있습니다. Compose가 전체 설정을 읽으므로 `RFP_SESSION_SECRET`도 준비하세요. 접속 기본값은 아래와 같습니다.
+1. `data/processed/structure_chunks.jsonl`이 없으면 색인을 만들 수 없습니다. 이 위치에 파일을 위치시키세요. 
+2. 색인 만들기
+  ```bash
+  docker compose up -d --wait chroma
+  ```
+  - 방법 A: 호스트에서 바로 실행 (requirements.txt의 의존성이 설치된 가상환경 필요)
+    - [색인 CLI](retrieval/embedding-indexing.md) 참고. 
+  - 방법 B: api 이미지 안에서 실행 (의존성 따로 설치할 필요 없음)
+    
+    ```bash
+    docker compose build api
+    docker compose run --rm api python -m src.pipelines.rag.build_index --openai
+    ```
+3. 색인 확인
+  ```bash
+  docker compose up --build -d --wait
+  docker compose logs api | grep "검색 색인" # 검색 색인: rfp-structure-v2-openai-... (chunk N개)
+  # 직접 확인하는 방법
+  docker compose exec chroma ls -la /data
+  # 컬렉션 이름, 개수, 메타데이터, 청크 2개 미리 보기
+  docker compose run --rm -T --no-deps api python - <<'EOF'
+  import chromadb
+  client = chromadb.HttpClient(host="chroma", port=8000)
+  for col in client.list_collections():
+      print(col.name, "개수:", col.count())
+      print(col.metadata)
+      got = col.get(limit=2, include=["documents", "metadatas", "embeddings"])
+      for cid, meta, text, vec in zip(got["ids"], got["metadatas"], got["documents"], got["embeddings"]):
+          print("-", cid, meta, "벡터 차원:", len(vec))
+          print("  ", text[:150].replace("\n", " "))
+  EOF
+  ```
+  정상이라면:
+    - index_status가 ready입니다.
+    - 개수와 chunk_count가 청크 파일의 줄 수와 같습니다.
+    - embedding_dimension이 1536입니다(text-embedding-3-small의 기본 차원).
 
-```dotenv
-RFP_CHROMA_HOST=localhost
-RFP_CHROMA_PORT=8000
-```
-
-로컬 검색·평가 CLI는 설정을 생략해도 이 주소를 사용합니다. 호스트 포트만 바꾸려면 `RFP_CHROMA_PORT`를 변경하세요. Compose 내부의 API는 항상 `chroma:8000`을 사용합니다. Docker 없이 FastAPI를 실행하면 `RFP_CHROMA_HOST`를 명시한 경우에만 서버 시작 시 연결합니다.
-
-최초 한 번 [색인 CLI](retrieval/embedding-indexing.md)를 실행하세요. API가 시작할 때는 문서를 임베딩하지 않습니다. `docker compose down` 후에도 `chroma-data` 볼륨이 유지됩니다. 색인에는 원문과 메타데이터도 포함되므로 공유하거나 커밋하지 마세요.
-
-Docker 환경에서는 `RFP_TEST_CHROMA_DOCKER=1 python -m pytest -q --noconftest tests/test_chroma_docker.py`로 컨테이너 재생성 후 재사용을 검사합니다. 별도 프로젝트 이름과 임시 포트를 사용하며 테스트 종료 시 그 프로젝트의 볼륨만 삭제합니다.
+**주의사항**
+- 색인 이름에는 `[embedding]`의 `provider`, `model`과 청크 파일의 해시가 들어갑니다. 
+- 셋 중 하나를 바꾸면 3번부터 다시 실행해야 합니다. 
+- `docker compose down` 후에도 `chroma-data` 볼륨이 유지됩니다. 
+- 색인에는 원문과 메타데이터도 포함되므로 공유하거나 커밋하면 안됩니다.
 
 ## 계정 등록
 
-회원가입 API는 없습니다. 실행 중인 `api` 컨테이너에서 계정을 등록합니다. 비밀번호는 화면에 표시되지 않게 두 번 입력받고, 8자 이상이어야 합니다.
+회원가입 API는 없습니다. 따라서 실행 중인 `api` 컨테이너에서 직접 계정을 등록해야합니다. 
 
 ```bash
+# 계정 등록 명령어
 docker compose exec api python -m src add-consultant --email consultant1@example.com --name 김입찰
+# 비밀번호를 입력하라는 창이 나옵니다. 8자리 이상 비밀번호를 입력해주세요. 
 ```
 
 - email은 앞뒤 공백을 지우고 소문자로 저장합니다. 대소문자만 다른 email은 이미 등록된 것으로 봅니다.
-- script에서 실행할 때는 비밀번호를 표준 입력 한 줄로 넘깁니다: `echo "$PASSWORD" | docker compose exec -T api python -m src add-consultant ...`
-- Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`에 등록합니다.
+- script에서 실행할 때는 비밀번호를 표준 입력 한 줄로 넘기세요: 
+  ```bash
+  echo "$PASSWORD" | docker compose exec -T api python -m src add-consultant ...
+  ```
+- Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`이 가리키는 DB에 등록됩니다. 
 
-## 공고 적재
+## 공고 메타데이터 적재
 
-데이터 파트가 만든 metadata CSV를 `documents` 테이블에 넣습니다. 실제 CSV는 commit하지 않고 `RFP_DATA_DIR`(기본값 `data/`)의 `processed/`에 둡니다. 컨테이너에서는 이 폴더가 `/app/data`입니다.
+데이터 파트가 만든 metadata CSV를 DB의 `documents` 테이블에 넣는 작업입니다. 
 
-```bash
-docker compose exec api python -m src load-documents --file /app/data/processed/metadata_100.csv
-```
+실제 CSV는 commit하지 않고 `RFP_DATA_DIR`(기본값 `data/`)의 `processed/`에 둡니다. 컨테이너에서는 이 폴더가 `/app/data`입니다.
 
-- upsert 방식으로 동작합니다. 즉, 같은 데이터로 다시 실행하면 변하는 건 없습니다. 만약 특정 doc_id의 메타데이터 값이 달라졌다면, 그 doc_id의 메타데이터 값만 수정됩니다. CSV에서 빠진 공고는 지우지 않습니다.
-- 규격에 맞지 않는 값이 하나라도 있으면 `doc_id: 열 이름, 이유`를 모두 출력하고 아무것도 저장하지 않습니다. 만일의 불상사를 대비하기 위해서입니다. CSV를 고친 뒤 다시 실행합니다.
-- csv의 열 이름이 곧 db 컬럼 이름입니다. 저장하는 열은 `src/services/document_service.py`의 `CSV_COLUMNS`이고, 그 밖의 열(`verified`, `budget_check`, `g2b_budget_krw`, `other_notices`)은 읽지 않습니다.
-- 실제 데이터 없이 확인할 때는 가상 공고 4건을 넣습니다: 
-  - `docker compose exec api python -m src load-documents --file src/db/sample_documents.csv`
-- Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`에 적재합니다.
+1. `data/processed/metadata_100.csv` 위치시키기
+2. 적재 명령어 실행
+  ```bash
+  docker compose exec api python -m src load-documents --file /app/data/processed/metadata_100.csv
+  ```
+
+**주의사항**
+- upsert 방식으로 동작합니다. 즉, 같은 데이터로 다시 실행하면 아무런 영향이 없습니다. 
+- 만약 특정 doc_id의 메타데이터 값이 달라졌다면, 그 doc_id의 메타데이터 값만 수정됩니다. 
+- CSV에서 특정 doc_id 행을 지우고 적재를 다시 해도, 그 지워진 공고는 여전히 `documents` 테이블에 남아있습니다. 
+- 규격에 맞지 않는 값이 하나라도 있으면 `doc_id: 열 이름, 이유`를 모두 출력하고 아무것도 저장하지 않습니다. 만일의 불상사를 대비하기 위해서입니다. 이 오류가 떴다면 CSV를 고친 뒤 다시 실행하세요. 
+- csv의 열 이름이 곧 `documents`의 컬럼 이름입니다. 저장하는 열은 `src/services/document_service.py`의 `CSV_COLUMNS`이고, 그 밖의 열(`verified`, `budget_check`, `g2b_budget_krw`, `other_notices`)은 읽거나 저장하지 않습니다.
+- Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`이 가리키는 DB에 적재합니다.
 
 ## 비슷한 이름 찾기
 
@@ -145,7 +191,7 @@ docker compose exec api python -m src load-documents --file /app/data/processed/
 - **낱말별 점수**: 찾는 이름의 낱말마다 공고의 이름에 들어 있으면 1.0, 아니면 `word_similarity`. 낱말이 조금씩 다른 이름을 찾습니다.
 - **이름 전체의 점수**: 이름 전체의 `word_similarity`. "구축", "시스템"처럼 흔한 낱말만 같은 공고의 점수를 낮춥니다.
 - 기관명은 사업명에서도 찾습니다. 발주 기관이 아니라 사업명에만 나오는 기관이 있습니다(`R045`의 강릉어선안전조업국).
-- 기관명과 사업명 중 하나라도 `configs/baseline.toml`의 `min_name_similarity` 이상이면 후보가 되고, 점수가 높은 순으로 정렬합니다.
+- 기관명과 사업명 중 하나라도 `configs/01-baseline.toml`의 `min_name_similarity` 이상이면 후보가 되고, 점수가 높은 순으로 정렬합니다.
 
 **기준값 0.6을 정한 근거**
 
@@ -169,26 +215,28 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
 
 ## 실제 LLM으로 확인
 
-자동 테스트는 고정된 응답을 주는 가짜 LLM을 쓰므로, 실제 LLM의 답변은 Postman으로 직접 확인합니다. 질문마다 OpenAI API 비용이 듭니다.
+자동 테스트는 고정된 응답을 주는 가짜 LLM을 쓰므로, 실제 LLM의 답변은 Postman으로 직접 확인해야 합니다. 
 
-1. `.env`의 `OPENAI_API_KEY`에 key를 넣습니다. 모델은 `configs/baseline.toml`의 `[llm] model`입니다.
+**주의: **질문마다 OpenAI API 비용이 듭니다.**
+
+1. `.env`의 `OPENAI_API_KEY`에 key를 넣습니다. 모델은 `configs/01-baseline.toml`의 `[llm] model`입니다.
 2. 서버를 실행하고 계정과 샘플 공고를 넣습니다.
    ```bash
-    docker compose up --build -d --wait
-    docker compose exec api python -m src add-consultant --email consultant1@example.com --name 김입찰
-    docker compose exec api python -m src load-documents --file src/db/sample_documents.csv
+     docker compose up --build -d --wait
+     docker compose exec api python -m src add-consultant --email consultant1@example.com --name 김입찰
+     # 가짜 데이터로 가볍게 테스트하고싶으면
+     docker compose exec api python -m src load-documents --file src/db/sample_documents.csv
    ```
-3. Postman collection의 `5. 에이전트 기본 답변` 폴더를 위에서부터 보냅니다. 기대 결과는 [BACKLOG.md 5단계](BACKLOG.md#5-에이전트-기본-답변)의 테스트케이스 표에 있습니다.
+3. Postman collection의 `5. 에이전트 기본 답변` 폴더를 위에서부터 요청을 보냅니다. 기대 결과는 [BACKLOG.md 5단계](BACKLOG.md#5-에이전트-기본-답변)의 테스트케이스 표에 있습니다.
 
-- 본문 검색은 아직 `src/retrieval/sample_chunks.jsonl`의 가짜로 만든 가상 공고만 찾습니다. 실제 100건을 적재하더라도 `src/retrieval/sample.py`의 `SampleRetriever`를 쓰는 한, 본문 검색은 가짜 `sample_chunks.jsonl`에서만 찾습니다.
-- 답변이 실패하면 `docker compose logs api`에 오류 종류와 실패한 위치가 남습니다. 오류 문구는 남기지 않습니다.
-- 에이전트가 어떤 도구를 어떤 순서로 불렀는지는 [에이전트 흐름 추적](#에이전트-흐름-추적)으로 봅니다.
+- 답변이 실패하면 `docker compose logs api`에 오류 종류와 실패한 위치가 남습니다.
+- 에이전트가 어떤 도구를 어떤 순서로 불렀는지는 [에이전트 흐름 추적](#에이전트-흐름-추적)으로 확인할 수 있습니다.
 
 ## Postman으로 확인
 
 `tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message 조회, 공고 metadata 조회, 에이전트 답변까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
 
-- message를 보내는 요청은 실제 LLM을 부릅니다. [실제 LLM으로 확인](#실제-llm으로-확인)의 준비가 필요합니다.
+- message를 보내는 요청은 실제 LLM을 호출합니다. [실제 LLM으로 확인](#실제-llm으로-확인)의 준비가 필요합니다.
 - `6. 답변 실패와 재시도` 폴더는 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다. Collection Runner에서는 뺍니다.
 - collection 변수 `email`, `password`에는 [계정 등록](#계정-등록)으로 만든 값을 넣습니다. 값을 넣은 채로 export해 commit하지 않습니다.
 - API를 바꾸면 이 파일도 같은 PR에서 고칩니다.
@@ -199,9 +247,9 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
 
 서버를 Docker로 실행하고 질문을 보낸 뒤, 저장소 폴더에서 실행합니다.
 
-1. conversation ID를 찾습니다. 최근 20개가 나옵니다. 
+1. conversation ID를 찾습니다. 최근 20개가 나옵니다.
    ```bash
-    docker compose exec -T api python - < scripts/trace_conversation.py
+     docker compose exec -T api python - < scripts/trace_conversation.py
    ```
    ```text
    최근 conversation (conversation ID, 만든 시각, 질문 수, 첫 질문)
@@ -210,7 +258,7 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
    ```
 2. 그 conversation의 흐름을 봅니다.
    ```bash
-    docker compose exec -T api python - c_2 < scripts/trace_conversation.py
+     docker compose exec -T api python - c_2 < scripts/trace_conversation.py
    ```
    ```text
    질문 1  (2026-12-21 00:00:40 KST)
@@ -229,25 +277,26 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
    ```
 3. 도구 결과와 답변은 200자까지만 나옵니다. 모두 보려면 `--full`을 붙입니다.
    ```bash
-    docker compose exec -T api python - c_2 --full < scripts/trace_conversation.py
+     docker compose exec -T api python - c_2 --full < scripts/trace_conversation.py
    ```
 
 **출력 읽는 법**
 
 
-| 표시                 | 뜻                                                                                            |
-| ------------------ | -------------------------------------------------------------------------------------------- |
-| `질문 n`             | 질문 하나의 기록. 같은 conversation의 다음 질문은 `질문 2`, `질문 3`으로 이어짐                                      |
-| 둘째 열               | 실행한 node. `start`는 질문을 받은 시점                                                                 |
-| 셋째 열               | 그 node가 걸린 시간. `agent`와 `answer`는 LLM 응답을 기다린 시간                                             |
-| `→ 도구(인자)`         | `agent`의 LLM이 고른 도구와 인자                                                                      |
-| `← 도구: 결과`         | `tools`가 LLM에 돌려준 결과. 인자가 틀려 실패하면 도구 이름 뒤에 `[error]`                                         |
-| `출처 n개 (+m)`       | 인용할 수 있는 출처(`sources`)의 수. `(+m)`이 없는 `tools` 줄은 새 근거를 찾지 못한 호출                              |
-| `도구 없이 끝냄`         | `agent`가 근거를 다 모았다고 판단함. 다음이 `answer`                                                        |
-| `[n] R023 12쪽 “…”` | 답변에 붙은 citation                                                                              |
-| `실패: 오류 종류`        | 그 node가 오류로 끝남. 오류 문구는 API key 일부가 들어 있을 수 있어 종류만 표시. 실패한 위치는 `docker compose logs api`에서 확인 |
-| `재시도로 성공`          | 실패한 질문을 다시 보내, 실패한 node부터 이어서 실행함. 이 줄의 걸린 시간에는 다시 보낼 때까지 기다린 시간이 들어 있음                      |
-| `끝나지 않음`           | 답변까지 가지 못한 질문. 실패한 뒤 재시도하지 않았거나 지금 실행 중                                                      |
+| 표시                 | 뜻                                                                                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `질문 n`             | 질문 하나의 기록. 같은 conversation의 다음 질문은 `질문 2`, `질문 3`으로 이어짐                                                                             |
+| 둘째 열               | 실행한 node. `start`는 질문을 받은 시점                                                                                                        |
+| 셋째 열               | 그 node가 걸린 시간. `agent`와 `answer`는 LLM 응답을 기다린 시간                                                                                    |
+| `→ 도구(인자)`         | `agent`의 LLM이 고른 도구와 인자                                                                                                             |
+| `← 도구: 결과`         | `tools`가 LLM에 돌려준 결과. 인자가 틀려 실패하면 도구 이름 뒤에 `[error]`                                                                                |
+| `출처 n개 (+m)`       | 인용할 수 있는 출처(`sources`)의 수. `(+m)`이 없는 `tools` 줄은 새 근거를 찾지 못한 호출                                                                     |
+| `도구 없이 끝냄`         | `agent`가 근거를 다 모았다고 판단함. 다음이 `answer`                                                                                               |
+| `[n] R023 12쪽 “…”` | 답변에 붙은 citation                                                                                                                     |
+| `출처가 틀려 다시 씀`      | 답변의 번호나 `source_id`가 틀려 `answer`가 다시 씀. 틀린 이유와 버린 답변을 함께 표시                                                                         |
+| `실패: 오류 종류`        | 그 node가 오류로 끝남. 오류 문구는 API key 일부가 들어 있을 수 있어 종류만 표시. `AnswerFormatError`는 틀린 이유와 버린 답변도 표시. 실패한 위치는 `docker compose logs api`에서 확인 |
+| `재시도로 성공`          | 실패한 질문을 다시 보내, 실패한 node부터 이어서 실행함. 이 줄의 걸린 시간에는 다시 보낼 때까지 기다린 시간이 들어 있음                                                             |
+| `끝나지 않음`           | 답변까지 가지 못한 질문. 실패한 뒤 재시도하지 않았거나 지금 실행 중                                                                                             |
 
 
 - `.venv`가 있으면 `python scripts/trace_conversation.py c_2`로도 실행합니다. `.env`의 `RFP_DATABASE_URL`이 실행 중인 DB를 가리켜야 합니다. `<`를 쓸 수 없는 PowerShell에서는 이 방법을 씁니다.
@@ -272,7 +321,7 @@ LangGraph 테이블의 구조와 저장 형식은 라이브러리가 정하므�
 1. `src/db/models.py`를 고칩니다.
 2. 로컬 DB를 최신으로 맞춘 상태에서 revision을 만듭니다. 번호는 4자리 순번입니다.
    ```bash
-    alembic revision --autogenerate --rev-id 0005 -m "add_something"   # 0005_add_something.py
+     alembic revision --autogenerate --rev-id 0005 -m "add_something"   # 0005_add_something.py
    ```
 3. 만들어진 파일을 반드시 읽고 고칩니다. 컬럼 이름 변경은 "삭제 + 추가"로 만들어지므로 `op.alter_column`으로 바꿉니다. `downgrade`도 확인합니다.
 4. revision 파일은 `models.py`를 import하지 않고 `op.create_table` 등을 직접 씁니다. model이 나중에 바뀌어도 옛 revision의 결과가 달라지지 않게 하기 위함입니다.

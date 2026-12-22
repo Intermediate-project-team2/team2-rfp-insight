@@ -3,7 +3,7 @@
 - 문단(빈 줄) 단위로 모아 SIZE 글자까지 채운다. 청크 길이는 항상 SIZE 이하다.
 - 다음 청크는 앞 청크 끝을 최대 OVERLAP 만큼 겹쳐 시작한다(다음 본문이 들어갈 자리를 먼저 확보).
 - 긴 문단은 줄 > <br> > 빈칸 경계에서 자른다.
-- 표를 따로 다루지 않는다. 표가 잘리는 정도는 check_chunks.py 가 잰다.
+- 표를 따로 다루지 않는다. 표가 잘리는 정도는 check_chunks.py 가 잰다. (비교용이며 검색에는 structure_chunks.jsonl 을 쓴다)
 
 사용: python -I -X utf8 src/chunking/chunk_baseline.py <프로젝트 루트> [SIZE] [OVERLAP]
 출력: data/processed/baseline_<SIZE>_<OVERLAP>.jsonl

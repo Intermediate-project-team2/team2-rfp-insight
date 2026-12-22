@@ -8,13 +8,16 @@
 
 ```bash
 # 색인 없이 처음 세 청크 확인
-python -m src.pipelines.rfp_baseline --preview
+python -m src.pipelines.rag.search --preview
 
 # 로컬 임베딩으로 검색 동작 확인
-python -m src.pipelines.rfp_baseline "제안서 제출 기한은?"
+python -m src.pipelines.rag.search "제안서 제출 기한은?"
 
 # 실제 의미 검색 · OPENAI_API_KEY 필요, 유료
-python -m src.pipelines.rfp_baseline --openai
+python -m src.pipelines.rag.search --openai
+
+# 설정 파일의 [embedding] provider(openai 또는 local)로 검색
+python -m src.pipelines.rag.search --configs-provider
 ```
 
 질문을 생략하면 대화형으로 실행된다. 같은 색인에서 여러 질문을 검색할 수 있고 빈 줄을 입력하면 종료한다.
@@ -27,17 +30,17 @@ K와 문서 필터 설정 → 질문 임베딩 → Chroma 코사인 거리순 �
                        출처와 본문 출력 ← 상위 K개 청크
 ```
 
-1. [rfp_baseline.py](../../src/pipelines/rfp_baseline.py)의 `main()`이 구조 청크를 읽어 기존 Chroma 색인을 검증한 뒤 검색기를 준비한다.
-2. [rfp_search.py](../../src/retrieval/rfp_search.py)의 `filter_doc_ids()`가 검색할 문서 ID를 추린다. [baseline.toml](../../configs/baseline.toml)의 기본값은 **K=4**다. `--k`로 변경할 수 있다.
+1. [search.py](../../src/pipelines/rag/search.py)의 `main()`이 구조 청크를 읽어 기존 Chroma 색인을 검증한 뒤 검색기를 준비한다.
+2. [filters.py](../../src/retrieval/filters.py)의 `filter_doc_ids()`가 검색할 문서 ID를 추린다. [01-baseline.toml](../../configs/01-baseline.toml)의 기본값은 **K=4**다. `--k`로 변경할 수 있다.
 3. `--agency`나 `--title`을 지정하면 `matches()`가 기관명과 사업명을 비교해 대상 문서 ID를 추린다. 정규화한 문자열이 부분 일치하거나 문자열 유사도가 `retrieval.metadata_similarity_threshold` 이상이면 일치로 본다. 베이스라인에서는 1.0으로 설정해 정규화 후 부분 일치만 허용한다. 이 기준은 벡터 검색 점수에는 적용하지 않는다. 두 조건을 지정하면 둘 다 충족해야 한다.
-4. [ChromaRetriever](../../src/retrieval/chroma.py)의 `retrieve()`가 색인과 같은 모델로 질문을 벡터화한다. Chroma는 코사인 거리가 가까운 순으로 최대 K개를 반환한다.
+4. [ChromaRetriever](../../src/retrieval/chroma_retriever.py)의 `retrieve()`가 색인과 같은 모델로 질문을 벡터화한다. Chroma는 코사인 거리가 가까운 순으로 최대 K개를 반환한다.
 
 ## Agent 검색 계약
 
 검색 CLI와 평가는 [Retriever 계약](../../src/retrieval/contract.py)을 구현한 같은 클래스를 사용한다. 이미 색인된 코사인 거리 저장소를 전달하면 검색기 생성 시 재색인하지 않는다. Agent의 실제 검색기 교체는 별도 통합 단계에서 진행한다.
 
 ```python
-from src.retrieval.chroma import ChromaRetriever
+from src.retrieval.chroma_retriever import ChromaRetriever
 
 retriever = ChromaRetriever(store, aliases)
 hits = await retriever.retrieve(query, doc_ids=doc_ids, top_k=settings.retrieval.top_k)
@@ -51,7 +54,7 @@ hits = await retriever.retrieve(query, doc_ids=doc_ids, top_k=settings.retrieval
 |---|---|---|
 | `await retriever.retrieve(query, doc_ids, top_k)` | `list[RetrievedChunk]` | 첫 줄 머리말을 제외한 본문, 문서·청크 ID, 페이지 범위, 유사도를 반환한다. |
 | `format_context(results, documents)` | `str` | CLI가 출력하는 문자열이다. 각 본문 앞에 문서 ID, 기관명, 사업명, 페이지를 붙인다. |
-| 평가용 [`search_chroma()`](../../evaluation/baseline.py) | `list[RetrievedChunk]` | 청크 ID, 문서 ID, 본문, 페이지 범위와 유사도 점수(`1 - 거리`)를 반환한다. |
+| 평가용 [`search_chroma()`](../../evaluation/retrieval/baseline.py) | `list[RetrievedChunk]` | 청크 ID, 문서 ID, 본문, 페이지 범위와 유사도 점수(`1 - 거리`)를 반환한다. |
 
 **결과 해석** · 점수 하한이 없어 관련성이 낮은 청크도 반환될 수 있다. 필터에 맞는 문서가 없으면 빈 목록을 반환한다.
 

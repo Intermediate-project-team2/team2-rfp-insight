@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from src.retrieval.contract import RetrievedChunk
-from src.utils.rfp_documents import structure_body
+from src.vectorstore.documents import structure_body
 
 
 if TYPE_CHECKING:

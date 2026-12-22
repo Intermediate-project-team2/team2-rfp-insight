@@ -4,7 +4,7 @@
 대상: parsed/pages.jsonl, parsed/pages_clean.jsonl, parsed/tables.jsonl
 출력: parsed/스키마검증.md (요약), parsed/스키마_실패.csv (실패 레코드)
 주의: 스키마 통과는 '형식이 맞다'는 뜻이지 '원본과 내용이 같다'는 뜻이 아니다.
-      내용 정확성은 verify_all.py와 원본 PDF 대조로 따로 확인한다.
+      내용 정확성은 원본 PDF 대조로 따로 확인한다.
 """
 import csv
 import json

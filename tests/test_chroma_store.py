@@ -4,9 +4,10 @@ from unittest.mock import AsyncMock
 import pytest
 from langchain_core.documents import Document
 
-from src.embeddings.rfp_demo import DemoEmbeddings
-from src.retrieval.chroma import ChromaRetriever
-from src.retrieval.rfp_search import filter_doc_ids, format_context
+from src.embeddings.demo_embeddings import DemoEmbeddings
+from src.retrieval.chroma_retriever import ChromaRetriever
+from src.retrieval.context import format_context
+from src.retrieval.filters import filter_doc_ids
 from src.vectorstore.memory import build_store
 
 
@@ -54,7 +55,7 @@ def test_aliases_body_score_and_empty_scope():
 
 
 def test_metadata_similarity_threshold():
-    from src.retrieval.rfp_search import matches
+    from src.retrieval.filters import matches
 
     assert matches("서울시청", "서울시장", 0.75)
     assert not matches("서울시청", "서울시장", 0.8)

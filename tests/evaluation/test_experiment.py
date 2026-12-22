@@ -6,8 +6,8 @@ import sys
 
 import pytest
 
-from evaluation.analysis import classify
-from evaluation.experiment import digest, load_structure, main
+from evaluation.retrieval.analysis import classify
+from evaluation.retrieval.experiment import digest, load_structure, main
 
 
 def test_structure_input(tmp_path):
@@ -16,7 +16,7 @@ def test_structure_input(tmp_path):
                  method="structure_v2", pages=[1, 2], page_start=1, page_end=2,
                  text="[사업]\n예산", org="기관", biz="사업", spans=[["", 1, 0, 1], ["", 2, 0, 1]])
     path.write_text(json.dumps(chunk))
-    chunks, lookup = load_structure(path, digest(path))
+    chunks, lookup = load_structure(path, digest(path), "structure_v2")
     assert lookup.canonical("R075") == "R006"
     assert chunks[0].page_content == chunk["text"]
     assert chunks[0].id == chunk["chunk_id"]
@@ -25,7 +25,10 @@ def test_structure_input(tmp_path):
         "agency": "기관", "title": "사업",
     }
     with pytest.raises(ValueError, match="SHA-256"):
-        load_structure(path, "unknown")
+        load_structure(path, "unknown", "structure_v2")
+    # 설정의 chunking.method와 다른 청크 파일은 색인·평가 전에 멈춘다
+    with pytest.raises(ValueError, match="chunking.method"):
+        load_structure(path, digest(path), "structure_v3")
 
 
 def test_failure_review():
@@ -41,12 +44,12 @@ def test_failure_review():
 @pytest.fixture
 def indexed(structure_path, tmp_path, monkeypatch):
     import chromadb
-    from src.pipelines import rfp_index
+    from src.pipelines.rag import build_index
 
-    monkeypatch.setattr(rfp_index.chroma, "create_client",
+    monkeypatch.setattr(build_index.chroma, "create_client",
                         lambda *_: chromadb.PersistentClient(path=str(tmp_path / "chroma")))
-    monkeypatch.setattr(sys, "argv", ["rfp_index"])
-    rfp_index.main()
+    monkeypatch.setattr(sys, "argv", ["build_index"])
+    build_index.main()
     return structure_path
 
 
@@ -63,6 +66,9 @@ def test_structure_experiment(tmp_path, monkeypatch, override, indexed):
     config = json.loads((output / "config.json").read_text())
     assert config["service_k"] == service_k
     assert config["evaluation_ks"] == expected
+    # 실험 이름은 실험설정 파일 이름, 설정 파일 지문도 함께 남긴다
+    assert config["experiment"] == "experiment"
+    assert config["setting_sha256"] == digest(tmp_path / "configs/experiment.toml")
     assert config["document_k"] == [1, 5]
     assert config["document_candidates"] == 50
     assert config["indexed_chunks"] == config["chunks"] == 2
@@ -105,7 +111,7 @@ def test_invalid_k_before_indexing(monkeypatch, invalid):
 
 def test_interactive_search_uses_structure_input(indexed, monkeypatch, capsys):
     structure_path = indexed
-    from src.pipelines.rfp_baseline import main as search
+    from src.pipelines.rag.search import main as search
 
     monkeypatch.chdir(structure_path.parent)
     monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--structure", str(structure_path),
@@ -118,12 +124,13 @@ def test_interactive_search_uses_structure_input(indexed, monkeypatch, capsys):
 @pytest.mark.parametrize(("options", "expected_k"), [([], 1), (["--k", "2"], 2)])
 def test_search_config_and_override(indexed, monkeypatch, capsys, options, expected_k):
     structure_path = indexed
-    from src.pipelines.rfp_baseline import main as search
+    from src.pipelines.rag.search import main as search
 
     config_path = structure_path.parents[2] / "search.toml"
     config_path.write_text(
         '[retrieval]\ntop_k = 1\nmetadata_similarity_threshold = 0.8\n'
-        '[embedding]\nmodel = "test-model"\n'
+        '[embedding]\nprovider = "openai"\nmodel = "test-model"\n'
+        '[chunking]\nmethod = "structure_v2"\n'
         '[vectorstore]\ncollection_name = "rfp-test"\n'
         '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds = 1\nmax_retries = 0\n'
         '[document_search]\nmin_name_similarity = 0.6\n'
@@ -135,9 +142,9 @@ def test_search_config_and_override(indexed, monkeypatch, capsys, options, expec
 
 
 def test_configured_model_in_search_and_evaluation(indexed, tmp_path, monkeypatch):
-    from src.embeddings import rfp_openai
-    from src.embeddings.rfp_demo import DemoEmbeddings
-    from src.pipelines.rfp_baseline import main as search
+    from src.embeddings import openai_embeddings
+    from src.embeddings.demo_embeddings import DemoEmbeddings
+    from src.pipelines.rag.search import main as search
 
     models = []
 
@@ -147,10 +154,10 @@ def test_configured_model_in_search_and_evaluation(indexed, tmp_path, monkeypatc
         return DemoEmbeddings()
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-only-key")
-    monkeypatch.setattr(rfp_openai, "OpenAIEmbeddings", fake_openai)
-    from src.pipelines import rfp_index
-    monkeypatch.setattr(sys, "argv", ["rfp_index", "--openai"])
-    rfp_index.main()
+    monkeypatch.setattr(openai_embeddings, "OpenAIEmbeddings", fake_openai)
+    from src.pipelines.rag import build_index
+    monkeypatch.setattr(sys, "argv", ["build_index", "--openai"])
+    build_index.main()
     monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--openai"])
     search()
     output = tmp_path / "results"
@@ -164,7 +171,7 @@ def test_configured_model_in_search_and_evaluation(indexed, tmp_path, monkeypatc
 
 @pytest.mark.parametrize("command", ["search", "experiment"])
 def test_openai_requires_key_before_indexing(command, structure_path, monkeypatch, capsys):
-    from src.pipelines.rfp_baseline import main as search
+    from src.pipelines.rag.search import main as search
 
     monkeypatch.setenv("OPENAI_API_KEY", "")
     monkeypatch.setattr(sys, "argv", [command, "--openai"])
@@ -172,3 +179,64 @@ def test_openai_requires_key_before_indexing(command, structure_path, monkeypatc
         (search if command == "search" else main)()
     assert error.value.code == 2
     assert "OPENAI_API_KEY" in capsys.readouterr().err
+
+
+@pytest.fixture
+def local_provider(structure_path):
+    """설정 파일의 [embedding] provider를 local로 바꾼다. [llm]의 provider는 그대로 둔다."""
+    config_path = structure_path.parents[2] / "configs/experiment.toml"
+    text = config_path.read_text(encoding="utf-8")
+    config_path.write_text(text.replace('[embedding]\nprovider = "openai"', '[embedding]\nprovider = "local"'),
+                           encoding="utf-8")
+    return structure_path
+
+
+@pytest.mark.parametrize("command", ["build_index", "search", "experiment"])
+def test_openai_option_is_refused_when_provider_is_local(command, local_provider, monkeypatch, capsys):
+    from src.pipelines.rag import build_index
+    from src.pipelines.rag.search import main as search
+
+    monkeypatch.setattr(sys, "argv", [command, "--openai"])
+    with pytest.raises(SystemExit) as error:
+        {"build_index": build_index.main, "search": search, "experiment": main}[command]()
+    assert error.value.code == 2
+    assert "--configs-provider" in capsys.readouterr().err
+
+
+def test_configs_provider_indexes_and_evaluates_with_the_local_server(local_provider, tmp_path, monkeypatch):
+    import chromadb
+    from src.embeddings import openai_embeddings
+    from src.embeddings.demo_embeddings import DemoEmbeddings
+    from src.pipelines.rag import build_index
+
+    calls = []
+
+    def fake_embeddings(**kwargs):
+        calls.append(kwargs)
+        return DemoEmbeddings()
+
+    monkeypatch.setenv("RFP_LOCAL_EMBEDDING_BASE_URL", "http://localhost:8001/v1")
+    monkeypatch.setattr(openai_embeddings, "OpenAIEmbeddings", fake_embeddings)
+    monkeypatch.setattr(build_index.chroma, "create_client",
+                        lambda *_: chromadb.PersistentClient(path=str(tmp_path / "chroma")))
+    monkeypatch.setattr(sys, "argv", ["build_index", "--configs-provider"])
+    build_index.main()
+    output = tmp_path / "results"
+    monkeypatch.setattr(sys, "argv", ["experiment", "--configs-provider", "--output", str(output)])
+    main()
+
+    config = json.loads((output / "config.json").read_text())
+    assert config["embedding_provider"] == "local"
+    assert "-local-" in config["collection"]
+    assert {call["base_url"] for call in calls} == {"http://localhost:8001/v1"}
+    assert all(call["api_key"] == "EMPTY" for call in calls)
+
+
+def test_openai_and_configs_provider_cannot_be_used_together(structure_path, monkeypatch, capsys):
+    from src.pipelines.rag import build_index
+
+    monkeypatch.setattr(sys, "argv", ["build_index", "--openai", "--configs-provider"])
+    with pytest.raises(SystemExit) as error:
+        build_index.main()
+    assert error.value.code == 2
+    assert "not allowed with argument" in capsys.readouterr().err

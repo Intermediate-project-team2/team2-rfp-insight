@@ -500,4 +500,7 @@ def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool
 
 if __name__ == "__main__":
     a = sys.argv
-    main(Path(a[1]), *map(int, a[2:4]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from src.config import load_override_file  # noqa: E402  (설정은 진입점에서만 읽는다)
+
+    main(Path(a[1]), *map(int, a[2:4]), override_file=load_override_file())
