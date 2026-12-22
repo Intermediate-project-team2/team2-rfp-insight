@@ -315,9 +315,12 @@ def test_embedding_server_tells_when_model_is_missing(tmp_path):
     assert "--host" not in result.stdout  # vllm을 실행하지 않았다
 
 
-@pytest.mark.parametrize("files", [(), ("config.json",)], ids=["empty", "no-weights"])
+@pytest.mark.parametrize(
+    "files", [(), ("config.json",), ("config.json", "training_args.bin")], ids=["empty", "no-weights", "other-bin"]
+)
 def test_embedding_server_tells_when_download_was_interrupted(tmp_path, files):
-    # 받다가 끊기면 폴더와 작은 파일만 남는다. 가장 큰 가중치 파일까지 있어야 받은 것으로 본다
+    # 받다가 끊기면 폴더와 작은 파일만 남는다. 가장 큰 가중치 파일까지 있어야 받은 것으로 본다.
+    # PIXIE에는 가중치가 아닌 작은 .bin 파일(training_args.bin)도 있으므로 이것에 속지 않아야 한다
     make_model_folder(tmp_path / ".cache" / "huggingface" / "hub", files)
     result = run_serve(tmp_path, script=EMBEDDING, has_model=False)
     assert result.returncode == 1

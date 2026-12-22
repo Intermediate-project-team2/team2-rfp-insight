@@ -39,12 +39,13 @@ EMBEDDING_GPU_MEMORY="${EMBEDDING_GPU_MEMORY:-0.10}"
 SERVING_DIR="${SERVING_DIR:-$HOME/llm-serving}"
 
 # 모델을 끝까지 받았는지 본다. 받다가 끊기면 폴더와 작은 파일만 남으므로, 폴더가 있는지만 보지 않고
-# 설정 파일(config.json)과 가장 큰 가중치 파일(.safetensors 또는 .bin)이 함께 있는지 확인한다
+# 설정 파일(config.json)과 가장 큰 가중치 파일(*.safetensors 또는 pytorch_model*.bin)이 함께 있는지 확인한다.
+# .bin을 모두 가중치로 보면 안 된다. PIXIE에는 학습 설정을 담은 작은 training_args.bin도 있다
 has_model_files() {
     local folder weights
     for folder in "$1"/*/; do                      # snapshots 안의 버전별 폴더
         [ -e "${folder}config.json" ] || continue
-        for weights in "$folder"*.safetensors "$folder"*.bin; do
+        for weights in "$folder"*.safetensors "$folder"pytorch_model*.bin; do
             [ -e "$weights" ] && return 0
         done
     done
