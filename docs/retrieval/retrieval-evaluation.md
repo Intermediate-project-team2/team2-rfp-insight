@@ -30,7 +30,7 @@ RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experimen
 
 서비스 K는 `RFP_CONFIG_FILE`로 선택한 TOML의 `retrieval.top_k`다. 기본 설정은 4다. 평가 K는 서비스 K를 따르며, `--k 4 5`를 추가하면 서비스 K 기록은 유지하고 같은 색인에서 4와 5를 비교한다.
 
-`RFP_DATA_DIR`을 지정하면 해당 폴더 아래의 `processed/structure_chunks.jsonl`과 `evaluation/v0/`(또는 `v1/`)을 읽는다. `--structure`는 청크 경로만 변경한다.
+`RFP_DATA_DIR`을 지정하면 해당 폴더 아래의 청크 파일과 `evaluation/v0/`(또는 `v1/`)을 읽는다. V0는 문서 10건만 담은 `processed/structure_chunks_v0.jsonl`(전체 파일에서 자동으로 만듦), V1은 전체 문서의 `processed/structure_chunks.jsonl`을 쓰므로, 같은 파일로 만든 색인이 먼저 있어야 한다([evaluation/README.md](../../evaluation/README.md)의 실행 명령). `--structure`는 청크 경로만 변경한다.
 
 ## 메타데이터 필터 평가 기준
 

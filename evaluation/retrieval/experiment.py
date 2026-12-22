@@ -23,6 +23,7 @@ from src.vectorstore.documents import structure_body, structure_documents
 from src.vectorstore.index import add_embedding_options, prepare_index, uses_configured_embeddings
 
 from evaluation import runs
+from evaluation.corpus import chunk_file
 
 from .analysis import DOCUMENT_K, analyze
 from .baseline import search_chroma
@@ -81,7 +82,7 @@ def main():
 
 async def _run():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--structure", type=Path, help="구조 기반 청크 JSONL")
+    parser.add_argument("--structure", type=Path, help="구조 기반 청크 JSONL. 생략하면 질문셋의 문서 범위(evaluation/corpus.py)")
     add_embedding_options(parser)
     parser.add_argument("--question-set", choices=QUESTION_SETS, default="V0",
                         help="평가 질문셋 (기본 V0)")
@@ -97,7 +98,7 @@ async def _run():
         use_configured = uses_configured_embeddings(args, settings)
     except ConfigurationError as exc:
         parser.error(str(exc))
-    structure_path = args.structure or settings.data_dir / "processed/structure_chunks.jsonl"
+    structure_path = args.structure or chunk_file(settings.data_dir, args.question_set)
     folder, files, load_cases = QUESTION_SETS[args.question_set]
     questions_dir = settings.data_dir / folder
     service_k = settings.retrieval.top_k

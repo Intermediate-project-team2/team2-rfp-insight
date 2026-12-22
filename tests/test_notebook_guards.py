@@ -3,6 +3,9 @@
 노트북 전체 실행에는 청크 파일과 Chroma가 필요해 CI에서 돌리지 않는다. 여기서는 셀 코드만 가짜 값으로 실행한다.
 """
 
+import ast
+import asyncio
+import inspect
 import json
 from types import SimpleNamespace
 
@@ -16,7 +19,7 @@ CELLS = {cell["id"]: "".join(cell["source"])
 # 모델을 부르는 셀. 켜는 스위치는 3.1만 REAL이고 나머지는 RUN이다
 MODEL_CELLS = {
     "exp-07": "REAL", "exp-13": "RUN", "exp-17": "RUN", "exp-19": "RUN",
-    "exp-22": "RUN", "exp-23": "RUN", "exp-29": "RUN",
+    "exp-22": "RUN", "exp-23": "RUN", "exp-29": "RUN", "exp-37": "RUN",
 }
 LOADED = ("configs/09-x.toml", "바꾼 점", "V0")
 
@@ -56,7 +59,10 @@ def run_on(space, cell_id, **changes):
     code = code.replace(f"{switch} = False", f"{switch} = True")
     for old, new in changes.items():
         code = code.replace(f"{old} = ", f"{old} = {new}  # ", 1)
-    exec(code, space)
+    # 노트북처럼 셀에서 바로 await를 쓸 수 있게 한다
+    result = eval(compile(code, cell_id, "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT), space)
+    if inspect.iscoroutine(result):
+        asyncio.run(result)
 
 
 def write_answers(folder, count=5, error=None, answer="답변"):
@@ -92,7 +98,7 @@ def test_locked_cell_stops_before_any_command(space, cell_id):
     assert space["calls"] == []
 
 
-@pytest.mark.parametrize("cell_id", ["exp-17", "exp-19", "exp-22", "exp-23", "exp-29"])
+@pytest.mark.parametrize("cell_id", ["exp-17", "exp-19", "exp-22", "exp-23", "exp-29", "exp-37"])
 @pytest.mark.parametrize(("name", "value", "message"), [
     ("smoke_ok", None, "스모크"),
     ("LOADED", None, "다시 실행"),
@@ -114,6 +120,26 @@ def test_missing_key_and_index_stop(space):
     with pytest.raises(AssertionError, match="OPENAI_API_KEY"):
         run_on(space, "exp-17")
     assert space["calls"] == []
+
+
+def test_only_api_smoke_runs_without_config(space):
+    """CONFIG가 비어 있으면 4.2 API 스모크만 부를 수 있다."""
+    space.update(CONFIG="", CHANGED="", LOADED=("", "", "V0"), smoke_ok=("", "", "V0"))
+    for cell_id in MODEL_CELLS.keys() - {"exp-37"}:
+        with pytest.raises(AssertionError, match="CONFIG와 CHANGED"):
+            run_on(space, cell_id)
+    assert space["calls"] == []
+    space["check_model_call"]("API 스모크", "embedding", "llm", "judge", index=False, named=False)
+
+
+def test_paid_index_uses_the_question_set_documents(space):
+    """유료 색인은 질문셋 범위(V0면 문서 10건)의 청크 파일만 임베딩한다. 전체 문서를 임베딩하면 비용이 약 9배다."""
+    run_on(space, "exp-17")
+    assert space["calls"] == [
+        ("src.pipelines.rag.build_index", "--configs-provider", "--structure", space["STRUCTURE"])]
+    assert "STRUCTURE = chunk_file(settings.data_dir, QUESTION_SET)" in CELLS["exp-05"]
+    for code in CELLS.values():
+        assert code.count('cli("src.pipelines.rag.build_index"') == code.count('"--structure", STRUCTURE)')
 
 
 def test_full_generation_needs_a_trial(space):

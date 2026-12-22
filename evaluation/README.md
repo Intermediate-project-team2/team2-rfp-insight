@@ -14,6 +14,10 @@ RAG의 각 단계를 V0·V1 질문셋으로 평가하는 코드입니다. 평가
 저장소 루트에서 실행합니다. 실험설정은 `configs/`의 `{번호}-{바꾼 점}.toml` 파일 하나이고, 파일 이름이 실험 이름입니다([실험 이름 규칙](../docs/experiment-naming.md)).
 
 ```bash
+# V0용 색인: V0 문서 10건만 담은 청크 파일을 만들고 색인 (임베딩 모델 호출)
+python -m evaluation.corpus
+RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m src.pipelines.rag.build_index --configs-provider --structure data/processed/structure_chunks_v0.jsonl
+
 # 검색 평가: 설정 파일의 임베딩 모델(OpenAI 또는 로컬)로 실험 02-top-k-9의 점수를 냄
 RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --configs-provider
 
@@ -28,7 +32,9 @@ python -m evaluation.generation compare
 
 검색 평가와 생성 베이스라인은 같은 질문셋(기본 V0)으로 실행합니다. 검색 평가를 V1로 하려면 `--question-set V1`을 붙입니다.
 
-노트북에서 실행하려면 [experiment_template.ipynb](../notebooks/experiment_template.ipynb)를 `notebooks/{실험 이름}.ipynb`로 복사해 실험마다 하나씩 씁니다. 앞부분에서는 질문 하나로 검색과 생성을 한 단계씩 해 보고, 뒷부분에서는 위 명령을 그대로 불러 전체를 평가합니다. 템플릿을 그대로 전체 실행하면 모델을 부르지 않는 스모크가 되고, 모델을 부르는 셀은 `ALLOW_MODEL_CALLS`와 `RUN`을 모두 켜고 앞 단계가 끝나 있어야 실행됩니다.
+**V0는 질문을 만들 때 쓴 문서 10건만, V1은 전체 문서를 색인하고 검색합니다.** 범위는 [corpus.py](corpus.py)에서만 정합니다. V0용 청크 파일은 전체 청크 파일에서 자동으로 만들고, 전체 파일이 바뀌면 다시 만듭니다(색인도 다시 해야 합니다). 서버는 항상 전체 문서를 검색하므로 V0 점수는 실제 서비스보다 쉬운 조건의 점수입니다.
+
+노트북에서 실행하려면 [experiment_template.ipynb](../notebooks/experiment_template.ipynb)를 `notebooks/{실험 이름}.ipynb`로 복사해 실험마다 하나씩 씁니다. 앞부분에서는 질문 하나로 검색과 생성을 한 단계씩 해 보고, 뒷부분에서는 위 명령을 그대로 불러 전체를 평가합니다. 템플릿을 그대로 전체 실행하면 모델을 부르지 않는 스모크가 되고, 모델을 부르는 셀은 `ALLOW_MODEL_CALLS`와 `RUN`을 모두 켜고 앞 단계가 끝나 있어야 실행됩니다. OpenAI API가 되는지만 보려면 `ALLOW_MODEL_CALLS`와 4.2 API 스모크의 `RUN`만 켭니다. 문서 한 건으로 임베딩, 답변 1개, 채점 1개를 불러 보고 결과는 저장하지 않습니다.
 
 ## 결과 위치
 

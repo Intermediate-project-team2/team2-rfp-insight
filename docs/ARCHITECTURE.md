@@ -13,6 +13,7 @@
 |2026-12-22 | 출처가 틀린 답변을 `answer`가 한 번 다시 쓰고, 버린 답변과 이유를 log와 checkpoint에 남김. 7.1 갱신 |
 |2026-12-22 | 청크 방법을 설정 `[chunking] method`로 옮김(4.1). 검색 평가 코드를 `evaluation/retrieval/`로 옮겨 평가 대상별로 폴더를 나눔. 실행 명령은 `python -m evaluation.retrieval.experiment`. 실험 이름 규칙(`docs/experiment-naming.md`)을 정하고, 실험설정을 `configs/{번호}-*.toml`로, 검색·생성 평가 결과를 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모음. 생성 베이스라인도 `evaluation/generation/baseline.py`로 옮겨 같은 폴더에 씀. 3장 폴더 구조, 4.1, 5.2 그림 갱신 |
 |2026-12-22 | 기준 실험(`01-baseline`)을 단순 RAG와 V0 질문셋으로 정함. 검색 평가에 `--question-set`(기본 V0)을 추가하고 생성 답변 채점도 V0를 받음. 실험마다 복사해 쓰는 노트북 템플릿 `notebooks/experiment_template.ipynb` 추가. 3장, 5.2 그림 갱신 |
+|2026-12-22 | V0 평가는 V0 문서 10건만 색인하고 검색함(`evaluation/corpus.py`). V1과 서버는 전체 문서를 그대로 씀. 3장 갱신 |
 
 ## 1. 기술 스택
 
@@ -150,6 +151,7 @@ team2-rfp-insight/
 │
 ├── evaluation/               # 평가 코드. 평가 대상별로 폴더를 나눔 (평가 데이터는 data/evaluation/)
 │   ├── README.md             # 폴더별 역할, 실행 명령, 결과 위치
+│   ├── corpus.py             # 질문셋별 문서 범위: V0는 문서 10건, V1은 전체
 │   ├── runs.py               # 실험 결과 폴더 위치({RFP_DATA_DIR}/runs/{실험 이름}/)와 실험 이름 검사
 │   ├── retrieval/            # 검색 평가: V0(기본)·V1 문항으로 근거 Recall, MRR, 문서 Hit, 지연 시간 측정
 │   │   ├── experiment.py     # 평가 CLI, 색인 검증 및 실험 설정 기록

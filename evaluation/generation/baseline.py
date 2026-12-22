@@ -21,6 +21,7 @@ from dotenv import dotenv_values
 from langchain_core.messages import AIMessage
 
 from evaluation import runs
+from evaluation.corpus import chunk_file
 from evaluation.generation.judge import check_tracing_off
 from src.chunking.embedding_input import read_structure
 from src.config import PROJECT_ROOT, load_settings
@@ -400,13 +401,10 @@ def main(argv: list[str] | None = None):
 
     question_set_path = args.questions
 
-    chunk_data_path = (
-        settings.data_dir / "processed" / "structure_chunks.jsonl"
-    )
-
     questions = load_questions(question_set_path)
     question_set = get_question_set_version(questions)
     questions = select_questions(questions, args.limit)
+    chunk_data_path = chunk_file(settings.data_dir, question_set)
 
     try:
         run_id, run_dir = plan_run_dir(settings, args.limit, datetime.now(timezone.utc), args.demo)
