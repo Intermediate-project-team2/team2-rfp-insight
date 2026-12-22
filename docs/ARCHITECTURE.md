@@ -10,6 +10,7 @@
 |2026-12-21 | 임베딩·검색·평가 베이스라인 구현 및 Chroma 영구 저장 구성. 3장 폴더 구조, 4장 설정, 8장 결정 갱신 |
 |2026-12-21 | BACKLOG 9단계 앞 절반. 서버가 가상 공고 대신 Chroma 색인을 검색(`src/retrieval/factory.py`). 임베딩 제공자를 `[embedding] provider`(`openai`, `local`)와 `RFP_LOCAL_EMBEDDING_BASE_URL`로 고름. 색인 CLI에 `--configs-provider` 추가. 6단계보다 9단계의 베이스라인 측정을 먼저 함. 3장, 4장, 8장 갱신 |
 |2026-12-21 | 로컬 LLM 서버(vLLM) 실행 스크립트(`scripts/local_models/`)와 사용법(`docs/local-models.md`) 추가. 1장 LLM, 로컬 서빙 프레임워크, 임베딩 모델을 팀 노션의 기술 스택에 맞춤. 8장 LLM 연결 갱신(tool calling, Docker Compose에서 쓰는 주소), 미정 항목을 모델 비교 방식 결정으로 바꿈. `compose.yaml`에 `host.docker.internal` 추가 |
+|2026-12-22 | 출처가 틀린 답변을 `answer`가 한 번 다시 쓰고, 버린 답변과 이유를 log와 checkpoint에 남김. 7.1 갱신 |
 
 ## 1. 기술 스택
 
@@ -459,7 +460,7 @@ flowchart TD
 
 - **`agent`**: 대화 기록과 도구 목록을 LLM에 보내 다음에 부를 도구를 받습니다.
 - **`tools`**: 도구를 실행합니다. 도구는 LLM이 읽을 결과와 출처 목록을 함께 돌려주고, 출처는 state의 `sources`에 `source_id`별로 쌓입니다. 인자가 틀리면 오류를 LLM에 알려 다시 고르게 합니다.
-- **`answer`**: LLM이 답변 본문과, 근거 번호 `[n]`마다 `source_id`와 인용할 문장을 냅니다. 번호와 출처가 맞지 않으면 답변을 저장하지 않고 실패(`AGENT_FAILED`)로 끝냅니다.
+- **`answer`**: LLM이 답변 본문과, 근거 번호 `[n]`마다 `source_id`와 인용할 문장을 냅니다. 번호와 출처가 맞지 않으면 틀린 이유를 LLM에 알려 한 번 다시 쓰게 하고, 또 틀리면 답변을 저장하지 않고 실패(`AGENT_FAILED`)로 끝냅니다. 버린 답변과 틀린 이유는 checkpoint에(성공하면 state의 `rejected_drafts`, 실패하면 오류 문구), 틀린 이유와 `source_id`는 log에도 남깁니다.
 
 출처의 `source_id`는 세 종류입니다.
 

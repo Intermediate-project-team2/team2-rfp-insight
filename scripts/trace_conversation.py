@@ -70,12 +70,16 @@ def next_nodes(item: CheckpointTuple) -> list[str]:
 
 
 def failed_error_types(item: CheckpointTuple) -> list[str]:
-    """이 checkpoint 다음 node가 실패했으면 오류 종류. 오류 문구에는 API key 일부가 들어 있을 수 있어 종류만 꺼낸다."""
+    """이 checkpoint 다음 node가 실패했으면 오류 종류. 오류 문구에는 API key 일부가 들어 있을 수 있어 종류만 꺼낸다.
+
+    AnswerFormatError의 문구는 우리 코드가 만들고 틀린 출처가 들어 있으므로 그대로 보여 준다.
+    """
     types = []
     for _task_id, channel, value in item.pending_writes or []:
         if channel == ERROR_CHANNEL:
             matched = re.match(r"[A-Za-z_][A-Za-z0-9_.]*", str(value))
-            types.append(matched.group() if matched else "알 수 없는 오류")
+            error_type = matched.group() if matched else "알 수 없는 오류"
+            types.append(str(value) if error_type == "AnswerFormatError" else error_type)
     return types
 
 
@@ -141,6 +145,10 @@ def print_run(number: int, run: list[CheckpointTuple], seen: set[str], source_co
         if node == "answer" and result:
             # answer의 LLM 호출은 message로 남지 않아 token 수를 알 수 없다.
             llm_calls += 1
+            for draft in values.get("rejected_drafts") or []:
+                llm_calls += 1
+                lines.append(f"출처가 틀려 다시 씀: {draft['reason']}")
+                lines.append(f"  버린 답변: {one_line(draft['content'], full)}")
             lines.append(f"{result['type']}: {one_line(result['content'], full)}")
             for citation in result["citations"]:
                 page = "위치 없음" if citation["page"] is None else f"{citation['page']}쪽"
@@ -151,7 +159,7 @@ def print_run(number: int, run: list[CheckpointTuple], seen: set[str], source_co
         for line in lines[1:]:
             print(pad + line)
         for error_type in failed_error_types(item):
-            print(f"  {'':8}  {', '.join(next_nodes(item)):<6} {'':8}  실패: {error_type}")
+            print(f"  {'':8}  {', '.join(next_nodes(item)):<6} {'':8}  실패: {one_line(error_type, full)}")
         previous = item
 
     total = (checkpoint_time(run[-1]) - checkpoint_time(run[0])).total_seconds()

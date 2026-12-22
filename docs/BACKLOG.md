@@ -588,7 +588,7 @@ sequenceDiagram
 > - **시간 제한**: LLM 요청 한 번에 120초, 재시도 2번입니다. 모든 호출이 끝나므로 409 `CONVERSATION_BUSY`가 계속되지 않습니다. 그래프 전체의 시간 제한은 따로 두지 않았습니다. 도구 호출이 계속 반복되면 LangGraph의 기본 반복 한도(25)에서 `AGENT_FAILED`가 됩니다.
 > - **도구 5개**: `select_rfp_with_metadata`, `select_metadata_with_doc_ids`, `retrieve_with_query_and_doc_ids`, `calculate`, `days_between`. `days_between`은 날짜 차이를 계산하는 도구로, 계산식에 날짜 문법을 넣지 않으려고 따로 뒀습니다.
 > - **검색 결과**: 검색 도구는 점수가 낮아도 `top_k`개를 그대로 돌려줍니다. 관련 없는 결과는 6단계의 `grade`가 거릅니다.
-> - **citation**: 도구가 값마다 출처(`doc_id`, 사업명, `page`, 원문)를 붙이고, LLM은 출처 번호만 고릅니다. `doc_id`, `title`, `page`는 코드가 채우므로 LLM이 지어낼 수 없습니다. chunk 원문에 없는 `quote`는 버리고, 번호와 출처가 맞지 않는 답변은 저장하지 않습니다(`AGENT_FAILED`).
+> - **citation**: 도구가 값마다 출처(`doc_id`, 사업명, `page`, 원문)를 붙이고, LLM은 출처 번호만 고릅니다. `doc_id`, `title`, `page`는 코드가 채우므로 LLM이 지어낼 수 없습니다. chunk 원문에 없는 `quote`는 버리고, 번호와 출처가 맞지 않는 답변은 한 번 다시 쓰게 하고, 또 틀리면 저장하지 않습니다(`AGENT_FAILED`).
 > - **metadata 답변의 근거**: 예산은 `budget_page`와 `budget_quote`, 사업기간은 `duration_page`와 `duration_text`, 마감은 `deadline_page`와 `deadline_quote`를 씁니다. 공고번호처럼 위치를 모르는 값은 본문을 검색해 근거를 찾습니다.
 > - **문서에 위치가 없는 값**: 검색해도 근거가 없으면 citation 없이 답하고 "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다"라고 적습니다(Case 3-1). 실제 100건에서 마감 83건 중 75건, 예산 2건이 나라장터에서 가져온 값입니다.
 > - **공고 찾기**: `src/db/crud.py`의 `search_documents`가 조건으로 공고를 찾습니다. 조건은 기관명, 사업명(비슷한 이름), 주제어, 사업 유형, 분야, 예산, 사업기간(개월), 마감이고, `duplicate_of`가 있는 공고는 항상 뺍니다. 비슷한 이름의 기준값은 `configs/baseline.toml`의 `min_name_similarity`이고, 정한 근거는 [development.md](development.md#비슷한-이름-찾기)에 있습니다.
