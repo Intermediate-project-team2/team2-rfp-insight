@@ -23,6 +23,7 @@ def valid_config(*, top_k=4, threshold="0.8", embedding='provider = "openai"\nmo
     return (
         f"[retrieval]\ntop_k = {top_k}\nmetadata_similarity_threshold = {threshold}\n"
         f"[embedding]\n{embedding}\n"
+        '[chunking]\nmethod = "structure_v2"\n'
         '[vectorstore]\ncollection_name = "rfp-test"\n'
         + llm + search
     )
@@ -42,7 +43,7 @@ def config_file_with(tmp_path, contents: str):
 
 def test_baseline_is_read_when_no_file_is_selected(tmp_path):
     settings = load_settings(env_file_with(tmp_path))
-    assert settings.config_file == PROJECT_ROOT / "configs" / "baseline.toml"
+    assert settings.config_file == PROJECT_ROOT / "configs" / "01-baseline.toml"
     assert settings.retrieval.top_k == 4
 
 
@@ -58,7 +59,7 @@ def test_env_file_selects_config_file(tmp_path):
 def test_environment_variable_overrides_env_file_selection(tmp_path, monkeypatch):
     selected = config_file_with(tmp_path, valid_config(top_k=2))
     monkeypatch.setenv("RFP_CONFIG_FILE", str(selected))
-    settings = load_settings(env_file_with(tmp_path, "RFP_CONFIG_FILE=configs/baseline.toml\n"))
+    settings = load_settings(env_file_with(tmp_path, "RFP_CONFIG_FILE=configs/01-baseline.toml\n"))
     assert settings.retrieval.top_k == 2
 
 

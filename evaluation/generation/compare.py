@@ -49,16 +49,16 @@ class CompareRow:
 
 
 def load_summaries(runs_dir: Path) -> list[dict]:
-    """runs_dir/*/summary.json을 모두 읽는다. 폴더가 없으면 빈 목록. 요약이 없는 실행 폴더는 건너뛴다."""
+    """runs_dir/*/generation/summary.json을 모두 읽는다. 폴더가 없으면 빈 목록. 요약이 없는 실험은 건너뛴다."""
     if not runs_dir.is_dir():
         return []
     summaries = []
-    for path in sorted(runs_dir.glob("*/summary.json")):
+    for path in sorted(runs_dir.glob("*/generation/summary.json")):
         try:
             summaries.append(json.loads(_read_text(path)))
         except json.JSONDecodeError as e:
             raise EvalInputError(
-                f"{path.parent.name}/summary.json을 읽을 수 없습니다({e.msg}). "
+                f"{path.parent.parent.name}/generation/summary.json을 읽을 수 없습니다({e.msg}). "
                 f"그 실행에서 score를 다시 실행하면 새로 만들어집니다.") from None
     return summaries
 

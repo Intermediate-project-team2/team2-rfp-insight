@@ -8,9 +8,9 @@ RAG가 만든 답변을 채점 모델(`gpt-6.1-terra`)로 채점하고, 지표�
 
 ```text
 data/evaluation/v1/v1_questions_50.json        질문셋 (확정)
-data/evaluation/runs/{run_id}/                 실험 하나 = 폴더 하나 (예: exp-001)
-├── answers.jsonl      ← 생성 담당이 만듦: 답변과 모델에게 준 자료
-├── run_info.json      ← 생성 담당이 만듦: 실험 설정
+data/runs/{실험 이름}/generation/               실험 하나 = 폴더 하나 (예: runs/01-baseline/generation/)
+├── answers.jsonl      ← baseline.py가 만듦: 답변과 모델에게 준 자료
+├── run_info.json      ← baseline.py가 만듦: 실험 설정
 ├── overrides.jsonl    ← 사람이 고친 채점 (선택)
 ├── judgments.jsonl    → score가 만듦: 문항별 채점 결과
 ├── failures.md        → score가 만듦: 실패한 답변 모음
@@ -53,13 +53,13 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 ### `run_info.json`: 실험 설정
 
 ```json
-{"run_id": "exp-001", "created_at": "2026-12-18T10:00:00", "question_set": "V1", "context_mode": "retrieved",
+{"run_id": "01-baseline", "created_at": "2026-12-18T10:00:00", "question_set": "V1", "context_mode": "retrieved",
  "changed": "첫 기준 실험", "generation": {"temperature": 0}, "retrieval": {"top_k": 5}}
 ```
 
 | 필드 | 설명 |
 |---|---|
-| `run_id` | 폴더 이름과 같게 |
+| `run_id` | 실험 이름과 같게. 실험 이름은 실험설정 파일 이름입니다([실험 이름 규칙](../../docs/experiment-naming.md)) |
 | `created_at` | 실험한 날짜·시각. 반드시 `2026-12-18T10:00:00` 형식(`YYYY-MM-DDTHH:MM:SS`, 시간대 없음)이어야 하고, 다른 형식이면 오류가 납니다. `compare`가 이 순서로 기준 실험을 정합니다. Python에서는 `datetime.now().isoformat(timespec="seconds")`로 만들 수 있습니다 |
 | `question_set` | `"V1"` |
 | `context_mode` | `"gold"`(정답 근거 방식) 또는 `"retrieved"`(검색까지 하는 전체 방식) |
@@ -84,9 +84,9 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 저장소 폴더에서 실행합니다. `.env`에 `OPENAI_API_KEY`가 있어야 `score`가 채점 모델을 부를 수 있습니다.
 
 ```powershell
-.venv\Scripts\python -m evaluation.generation estimate --run exp-001
-.venv\Scripts\python -m evaluation.generation score --run exp-001 --limit 5
-.venv\Scripts\python -m evaluation.generation score --run exp-001 --budget 1.0
+.venv\Scripts\python -m evaluation.generation estimate --run 01-baseline
+.venv\Scripts\python -m evaluation.generation score --run 01-baseline --limit 5
+.venv\Scripts\python -m evaluation.generation score --run 01-baseline --budget 1.0
 .venv\Scripts\python -m evaluation.generation compare
 ```
 

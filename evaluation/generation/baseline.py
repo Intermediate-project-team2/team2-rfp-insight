@@ -1,27 +1,33 @@
+"""Naive RAG 생성 베이스라인. 검색한 청크로 답변을 만들어 생성 평가 입력(answers.jsonl, run_info.json)을 남긴다.
+
+실험 이름은 RFP_CONFIG_FILE로 고른 실험설정 파일 이름이다(docs/experiment-naming.md).
+전체 문항 실행은 {RFP_DATA_DIR}/runs/{실험 이름}/generation/에, --limit 실행은 흐름 확인용이라 runs/_demo/에 쓴다.
+"""
+
 import argparse
 import asyncio
 import hashlib
 import json
 import os
-import re
 import subprocess
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
-from shutil import copyfile
 from time import perf_counter
 
 import openai
 from dotenv import dotenv_values
 
+from evaluation import runs
 from evaluation.generation.judge import check_tracing_off
+from src.chunking.embedding_input import read_structure
 from src.config import PROJECT_ROOT, load_settings
 from src.llm.client import create_llm
-from src.pipelines.rfp_index import prepare_index, read_structure
-from src.retrieval.chroma import ChromaRetriever
+from src.retrieval.chroma_retriever import ChromaRetriever
+from src.retrieval.context import format_context
 from src.retrieval.contract import RetrievedChunk
-from src.retrieval.rfp_search import format_context
-from src.utils.rfp_documents import document_aliases, structure_documents
 from src.vectorstore import chroma
+from src.vectorstore.documents import document_aliases, structure_documents
+from src.vectorstore.index import prepare_index
 
 
 PROMPT_VERSION = "baseline-v1"
@@ -192,18 +198,45 @@ def evaluate_question(
     }
 
 
-def create_run_dir(data_dir: Path, run_id: str) -> Path:
-    """실험 이름을 검증하고 결과 저장 폴더를 생성한다."""
+def plan_run_dir(settings, limit: int | None, now: datetime | None = None) -> tuple[str, Path]:
+    """(실행 ID, 결과 폴더)를 정한다. 폴더는 아직 만들지 않는다.
 
-    if not re.fullmatch(r"[a-zA-Z0-9_-]+", run_id):
-        raise ValueError(
-            "실험 이름은 영문, 숫자, 하이픈, 밑줄만 사용할 수 있습니다."
+    실험 이름은 실험설정 파일 이름이다. 전체 문항 실행은 runs/{실험 이름}/generation/에 쓰고 실행 ID는 실험 이름이다.
+    --limit 실행은 흐름 확인용이라 실험 폴더를 차지하지 않도록 runs/_demo/{실험 이름}-{시각}/에 쓴다.
+    이름이 규칙에 맞지 않으면 ValueError, 이미 결과가 있으면 FileExistsError.
+    """
+
+    name = settings.config_file.stem
+
+    if limit is not None:
+        run_dir = runs.demo_dir(settings.data_dir, name, now)
+        return run_dir.name, run_dir
+
+    run_dir = runs.experiment_dir(settings.data_dir, name) / "generation"
+
+    if run_dir.exists():
+        raise FileExistsError(
+            f"이미 생성 결과가 있습니다: {run_dir}. "
+            "설정을 바꿨다면 새 번호로 실험설정 파일을 만드세요(docs/experiment-naming.md)."
         )
 
-    run_dir = data_dir / "evaluation" / "runs" / run_id
-    run_dir.mkdir(parents=True, exist_ok=False)
+    return name, run_dir
 
-    return run_dir
+
+def create_run_dir(settings, run_dir: Path) -> None:
+    """결과 폴더를 만들고 실험설정 파일 사본(setting.toml)을 남긴다.
+
+    실험 폴더에서는 검색 평가와 같은 사본을 runs/{실험 이름}/setting.toml에 두고,
+    결과가 나온 뒤 설정 파일을 고쳤으면 ValueError로 멈춘다.
+    """
+
+    if run_dir.name == "generation":
+        # 사본이 지금 설정과 다르면 폴더를 만들기 전에 멈춘다
+        runs.keep_setting(settings.config_file, run_dir.parent)
+        run_dir.mkdir(exist_ok=False)
+    else:
+        run_dir.mkdir(parents=True, exist_ok=False)
+        runs.keep_setting(settings.config_file, run_dir)
 
 
 def get_file_sha256(path: Path) -> str:
@@ -234,6 +267,7 @@ def get_code_version() -> dict:
 
 def save_run_info(
     run_dir: Path,
+    run_id: str,
     settings,
     changed: str,
     question_set: str,
@@ -246,7 +280,7 @@ def save_run_info(
     """실험 설정 및 재현에 필요한 정보를 저장한다."""
 
     run_info = {
-        "run_id": run_dir.name,
+        "run_id": run_id,
         "created_at": datetime.now().isoformat(timespec="seconds"),
         "question_set": question_set,
         "context_mode": "retrieved",
@@ -283,8 +317,6 @@ def save_run_info(
 
     with (run_dir / "run_info.json").open("w", encoding="utf-8") as file:
         json.dump(run_info, file, ensure_ascii=False, indent=2)
-
-    copyfile(settings.config_file, run_dir / "experiment.toml")
 
     (run_dir / "prompt.txt").write_text(
         SYSTEM_PROMPT,
@@ -333,10 +365,10 @@ def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(
         description="Naive RAG 생성 베이스라인 평가"
     )
-    parser.add_argument("--run", required=True)
-    parser.add_argument("--changed", required=True)
+    parser.add_argument("--changed", required=True, help="이 실험에서 바꾼 것. 비교표에 나온다")
     parser.add_argument("--questions", type=Path, required=True)
-    parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--limit", type=int, default=None,
+                        help="유형별로 돌아가며 고른 문항 수. 주면 흐름 확인용으로 runs/_demo/에 쓴다")
 
     args = parser.parse_args(argv)
 
@@ -360,8 +392,13 @@ def main(argv: list[str] | None = None):
     question_set = get_question_set_version(questions)
     questions = select_questions(questions, args.limit)
 
+    try:
+        run_id, run_dir = plan_run_dir(settings, args.limit, datetime.now(timezone.utc))
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
+
     rows, source_hash = read_structure(chunk_data_path)
-    chunks = structure_documents(rows)
+    chunks = structure_documents(rows, settings.chunking.method)
 
     documents = {
         chunk.metadata["doc_id"]: {
@@ -375,8 +412,6 @@ def main(argv: list[str] | None = None):
         (row["doc_id"], row.get("duplicate_doc_ids", []))
         for row in rows
     )
-
-    run_dir = create_run_dir(settings.data_dir, args.run)
 
     llm = create_llm(
         settings.llm,
@@ -394,8 +429,15 @@ def main(argv: list[str] | None = None):
         store = chroma.open_store(client, spec, embeddings)
         retriever = ChromaRetriever(store, aliases)
 
+        # 색인을 연 뒤에 폴더를 만든다. 색인이 없어 멈춘 실행이 빈 폴더로 실험 이름을 차지하지 않게 한다.
+        try:
+            create_run_dir(settings, run_dir)
+        except ValueError as exc:
+            parser.error(str(exc))
+
         save_run_info(
             run_dir=run_dir,
+            run_id=run_id,
             settings=settings,
             changed=args.changed,
             question_set=question_set,

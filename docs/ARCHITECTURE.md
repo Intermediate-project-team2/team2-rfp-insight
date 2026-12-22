@@ -11,6 +11,7 @@
 |2026-12-21 | BACKLOG 9단계 앞 절반. 서버가 가상 공고 대신 Chroma 색인을 검색(`src/retrieval/factory.py`). 임베딩 제공자를 `[embedding] provider`(`openai`, `local`)와 `RFP_LOCAL_EMBEDDING_BASE_URL`로 고름. 색인 CLI에 `--configs-provider` 추가. 6단계보다 9단계의 베이스라인 측정을 먼저 함. 3장, 4장, 8장 갱신 |
 |2026-12-21 | 로컬 LLM 서버(vLLM) 실행 스크립트(`scripts/local_models/`)와 사용법(`docs/local-models.md`) 추가. 1장 LLM, 로컬 서빙 프레임워크, 임베딩 모델을 팀 노션의 기술 스택에 맞춤. 8장 LLM 연결 갱신(tool calling, Docker Compose에서 쓰는 주소), 미정 항목을 모델 비교 방식 결정으로 바꿈. `compose.yaml`에 `host.docker.internal` 추가 |
 |2026-12-22 | 출처가 틀린 답변을 `answer`가 한 번 다시 쓰고, 버린 답변과 이유를 log와 checkpoint에 남김. 7.1 갱신 |
+|2026-12-22 | 청크 방법을 설정 `[chunking] method`로 옮김(4.1). 검색 평가 코드를 `evaluation/retrieval/`로 옮겨 평가 대상별로 폴더를 나눔. 실행 명령은 `python -m evaluation.retrieval.experiment`. 실험 이름 규칙(`docs/experiment-naming.md`)을 정하고, 실험설정을 `configs/{번호}-*.toml`로, 검색·생성 평가 결과를 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모음. 생성 베이스라인도 `evaluation/generation/baseline.py`로 옮겨 같은 폴더에 씀. 3장 폴더 구조, 4.1, 5.2 그림 갱신 |
 
 ## 1. 기술 스택
 
@@ -35,17 +36,30 @@
 ## 2. 개념적 시스템 구성
 
 ```mermaid
-flowchart TD
-    A[RFP Document] --> B[Document Parsing]
-    B --> C[Text Chunking]
-    C --> D[Embedding]
-    D --> E[(Vector Store)]
-    F[User Query] --> G[Retrieval]
-    E --> G
-    G --> H[LLM / Agent]
-    H --> I[Response]
-``` 
-- TODO: 가로 레이아웃으로 정리하기.
+---
+config:
+  theme: redux-color
+  look: classic
+---
+flowchart LR
+  subgraph PREP["미리 준비 · 공고가 바뀔 때만"]
+    direction LR
+    A["RFP 문서<br/>HWP · PDF"] --> B["문서 파싱"] --> C["청킹"] --> D["임베딩"] --> E[("벡터 DB<br/>Chroma")]
+    B --> M[("공고 metadata<br/>PostgreSQL")]
+  end
+  subgraph ASK["질문할 때마다"]
+    direction LR
+    Q["사용자 질문"] --> AG["에이전트<br/>LLM"]
+    AG <--> T1["공고 찾기<br/>metadata 조회"]
+    AG <--> T2["본문 검색<br/>벡터 검색"]
+    AG --> R["답변 + 출처"]
+  end
+  M -.-> T1
+  E -.-> T2
+```
+
+- 왼쪽은 공고가 바뀔 때만 실행하고, 오른쪽은 질문마다 실행합니다. 점선은 오른쪽이 왼쪽에서 만든 저장소를 읽는다는 뜻입니다.
+- 에이전트는 필요한 만큼 도구를 부른 뒤 답변을 씁니다. 파일 단위 흐름은 [5.2. RAG pipeline](#52-rag-pipeline)에 있습니다.
 
 ## 3. 폴더 구조
 
@@ -88,18 +102,21 @@ team2-rfp-insight/
 │   ├── chunking/             # 텍스트 분할
 │   │   └── embedding_input.py # 청크 JSONL 로딩(read_chunks, 해시와 함께 읽는 read_structure) 및 임베딩 입력 변환
 │   ├── embeddings/           # 임베딩 모델 연동
-│   │   ├── rfp_demo.py      # 로컬 테스트용 문자 기반 임베딩
-│   │   └── rfp_openai.py    # 설정에 따라 OpenAI API 또는 로컬 임베딩 서버(OpenAI 호환)에 연결
+│   │   ├── demo_embeddings.py   # 로컬 테스트용 문자 기반 임베딩
+│   │   └── openai_embeddings.py # 설정에 따라 OpenAI API 또는 로컬 임베딩 서버(OpenAI 호환)에 연결
 │   ├── vectorstore/          # 벡터 데이터 저장 및 관리
-│   │   ├── chroma.py        # HTTP 연결, 색인 생성 및 재사용 검증
-│   │   └── memory.py        # 테스트 전용 메모리 Chroma
+│   │   ├── chroma.py         # HTTP 연결, 색인 생성 및 재사용 검증
+│   │   ├── documents.py      # 구조 청크 검증 및 LangChain Document 변환, 중복 공고 ID 묶기
+│   │   ├── index.py          # 임베딩 옵션과 색인 이름 결정, 임베딩 선택과 Chroma 연결 준비
+│   │   └── memory.py         # 테스트 전용 메모리 Chroma
 │   ├── retrieval/            # 관련 문서 검색
 │   │   ├── contract.py       # 검색 함수의 입출력 형식
-│   │   ├── chroma.py        # Retriever 계약에 맞춘 비동기 Chroma 검색 및 결과 변환
-│   │   ├── factory.py       # 서버와 평가가 쓰는 Chroma 검색기를 만듦. 이미 만든 색인만 엶
-│   │   ├── rfp_search.py    # 기관명·사업명 필터와 출처 표시
-│   │   ├── sample.py         # 가상 공고를 사용하는 키워드 검색
-│   │   └── sample_chunks.jsonl # 샘플 검색용 가상 공고
+│   │   ├── chroma_retriever.py # Retriever 계약에 맞춘 비동기 Chroma 검색 및 결과 변환
+│   │   ├── factory.py        # 서버와 평가가 쓰는 Chroma 검색기를 만듦. 이미 만든 색인만 엶
+│   │   ├── sample_retriever.py # 가상 공고를 사용하는 키워드 검색
+│   │   ├── sample_chunks.jsonl # 샘플 검색용 가상 공고
+│   │   ├── filters.py        # 기관명·사업명으로 검색할 공고 범위 정하기
+│   │   └── context.py        # 검색 결과에 출처를 붙여 글로 만들기
 │   ├── llm/                  # LLM 연동 및 응답 생성
 │   │   └── client.py         # 설정에 따라 OpenAI API 또는 로컬 모델에 연결
 │   ├── agents/               # Agent 구현
@@ -112,36 +129,42 @@ team2-rfp-insight/
 │   │       ├── retrieve.py   # retrieve_with_query_and_doc_ids
 │   │       └── calculate.py  # calculate, days_between
 │   ├── pipelines/            # 각 모듈의 기능을 하나의 실행 흐름으로 연결
-│   │   ├── rfp_index.py     # 최초 색인 CLI와 공통 연결 설정
-│   │   └── rfp_baseline.py  # 청크 미리보기 및 기존 색인 검색 CLI
+│   │   └── rag/              # 색인과 검색 실행
+│   │       ├── build_index.py # 최초 색인 CLI
+│   │       └── search.py     # 청크 미리보기 및 기존 색인 검색 CLI
 │   └── utils/                # 공통 유틸리티
-│       ├── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
-│       └── rfp_documents.py # 구조 청크 검증 및 LangChain Document 변환
+│       └── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
-│   ├── baseline.toml         # 기본 설정 (검색, 임베딩, 컬렉션, LLM 및 공고 이름 유사도 설정)
+│   ├── 01-baseline.toml      # 팀 기준 설정이자 첫 실험. 서버의 기본 설정 (검색, 임베딩, 컬렉션, LLM 및 공고 이름 유사도 설정)
+│   ├── 02-top-k-9.toml       # 실험설정. {번호}-{바꾼 점}.toml, 파일 이름이 실험 이름 (docs/experiment-naming.md)
 │   └── generation_judge.json # 생성 평가 채점 모델 설정과 단가
 │
 ├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
 │   ├── processed/            # 파싱 및 전처리 결과
 │   ├── vectorstore/          # 벡터 인덱스
-│   └── evaluation/           # 평가용 데이터 세트
+│   ├── evaluation/           # 평가용 데이터 세트 (질문셋, 검색 라벨)
+│   └── runs/                 # 실험 결과. 실험 하나 = runs/{실험 이름}/ (retrieval/, generation/)
 │
-├── evaluation/               # 검색 성능 평가
-│   ├── experiment.py         # 평가 CLI, 색인 검증 및 실험 설정 기록
-│   ├── dataset.py            # V1 질문 파일 검증 및 검색 라벨 연결
-│   ├── baseline.py           # 평가용 검색 조건 변환 및 검색 시간 측정
-│   ├── evaluate.py           # 조건별 검색 실행, 문항별 기록 및 재채점
-│   ├── chunk_lookup.py       # 청크 ID로 원본 청크 조회
-│   ├── matching.py           # 검색 결과와 정답 인용 근거 대조
-│   ├── scoring.py            # 문항별 점수 계산 및 집계
-│   ├── analysis.py           # 실험 결과 비교표 및 실패 사례 분석
-│   └── metrics/              # 근거 검색, 문서 순위 및 지연 시간 지표
+├── evaluation/               # 평가 코드. 평가 대상별로 폴더를 나눔 (평가 데이터는 data/evaluation/)
+│   ├── README.md             # 폴더별 역할, 실행 명령, 결과 위치
+│   ├── runs.py               # 실험 결과 폴더 위치({RFP_DATA_DIR}/runs/{실험 이름}/)와 실험 이름 검사
+│   ├── retrieval/            # 검색 평가: V1 문항으로 근거 Recall, MRR, 문서 Hit, 지연 시간 측정
+│   │   ├── experiment.py     # 평가 CLI, 색인 검증 및 실험 설정 기록
+│   │   ├── dataset.py        # V1 질문 파일 검증 및 검색 라벨 연결
+│   │   ├── baseline.py       # 평가용 검색 조건 변환 및 검색 시간 측정
+│   │   ├── evaluate.py       # 조건별 검색 실행, 문항별 기록 및 재채점
+│   │   ├── chunk_lookup.py   # 청크 ID로 원본 청크 조회
+│   │   ├── matching.py       # 검색 결과와 정답 인용 근거 대조
+│   │   ├── scoring.py        # 문항별 점수 계산 및 집계
+│   │   ├── analysis.py       # 실험 결과 비교표 및 실패 사례 분석
+│   │   └── metrics/          # 근거 검색, 문서 순위 및 지연 시간 지표
+│   ├── generation/           # 생성 평가: 채점 모델로 채점, 요약, 실행 비교
+│   │   └── baseline.py       # 생성 베이스라인: 검색 결과로 답변을 만들어 채점 입력을 남김
+│   └── v0/                   # V0 질문셋 검증: 기준 커밋의 코드를 임시 사본에서 실행
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
-├── evaluation/               # 평가 코드 (평가 데이터는 data/evaluation/)
-│   └── generation/           # 생성 평가: 채점 모델로 채점, 요약, 실행 비교
 │
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
 │   ├── evaluation/           # 평가 데이터 로딩, 근거 매칭, 지표 및 실험 실행 테스트
@@ -159,6 +182,8 @@ team2-rfp-insight/
 │   ├── ARCHITECTURE.md       # 기술 스택, 폴더 구조, 설계 결정
 │   ├── BACKLOG.md            # 개발 순서, 단계별 완료 기준과 테스트케이스
 │   ├── development.md        # 개발환경 및 개인 커널 안내
+│   ├── experiment-naming.md  # 실험설정·청크 버전·색인·질문셋 이름 규칙
+│   ├── generation-baseline.md # 생성 베이스라인 실행 및 결과 안내
 │   ├── retrieval/            # 검색 베이스라인 가이드
 │   │   ├── embedding-indexing.md # 청크 임베딩 및 Chroma 색인
 │   │   ├── retrieval.md      # 검색 CLI 사용법 및 결과 형식
@@ -185,7 +210,7 @@ team2-rfp-insight/
     - 문서 파싱 → 청킹 → 임베딩 → 적재 → 검색 → (평가) → 생성 → (평가) 시퀀스를  적절히 조립한 코드가 위치한다. 
 - 기능 코드:
   - `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/`에서 호출 가능한 모듈 형식으로 개발한다.
-- `evaluation/`: 평가 코드는 `src/`를 가져다 쓸 수 있지만, `src/`는 `evaluation/`을 가져다 쓰지 않는다. 사용법은 [evaluation/generation/README.md](../evaluation/generation/README.md)
+- `evaluation/`: 평가 코드는 `src/`를 가져다 쓸 수 있지만, `src/`는 `evaluation/`을 가져다 쓰지 않는다. 폴더별 역할과 실행 명령은 [evaluation/README.md](../evaluation/README.md)
 
 ## 4. 서버 및 모델/RAG 설정 적용
 
@@ -201,11 +226,13 @@ team2-rfp-insight/
 | 우선 순위 | 프로세스 환경변수 → `.env` → 코드의 기본값               | `.env`의 `RFP_CONFIG_FILE`이 가리키는 파일 하나. |
 
 - `RFP_CONFIG_FILE`은 어느 파일을 읽을지만 정합니다.
-- 평가처럼 값을 바꿔 실행할 때는 `configs/baseline.toml`을 복사해 변경하고 싶은 설정을 수정한 후, `.env`의 `RFP_CONFIG_FILE`에 그 파일을 명시합니다.
+- 평가처럼 값을 바꿔 실행할 때는 `configs/01-baseline.toml`을 같은 폴더에 [실험 이름 규칙](experiment-naming.md)에 맞는 이름으로 복사해 변경하고 싶은 설정을 수정한 후, `RFP_CONFIG_FILE`에 그 파일을 명시합니다. 파일 이름이 실험 이름이 되고, 결과는 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모입니다.
 
 검색 및 평가 CLI는 `retrieval.top_k`, `retrieval.metadata_similarity_threshold`(0~1), `embedding.provider`, `embedding.model`을 모두 검증합니다. CLI가 임베딩 객체를 생성해 벡터 저장소에 넘기고, 기관명·사업명 비교에 사용할 유사도 기준을 검색 모듈에 전달합니다.
 
 검색·평가 CLI는 옵션이 없으면 무료 `DemoEmbeddings`를 쓰고, `--configs-provider`를 주면 `[embedding]`의 `provider`로 실제 임베딩을 씁니다. `--openai`는 예전 명령을 그대로 쓰기 위한 옵션이라 `provider`가 `openai`일 때만 받습니다. 실제 임베딩은 `provider`가 `openai`면 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_EMBEDDING_BASE_URL`이 필요합니다. Compose는 두 값을 `api` 컨테이너에 전달합니다. `load_settings()`가 읽은 값을 CLI와 서버가 임베딩 생성 함수(`create_embeddings`)에 전달하며, 임베딩 모듈은 프로세스 환경변수를 변경하지 않습니다.
+
+`chunking.method`는 색인할 청크 파일의 `method` 값이다. 색인 생성, 검색, 평가가 청크 파일을 읽을 때 모든 행이 이 값인지 확인하고, Chroma 컬렉션 메타데이터의 `chunk_method`와도 대조한다. 다른 청크 방법을 쓰려면 이 값만 바꾸는 것으로는 부족하고, 머리말·본문을 나누는 코드(`vectorstore/documents.py`)도 그 형식을 지원해야 한다.
 
 `vectorstore.collection_name`은 컬렉션 이름의 접두사다. 임베딩 제공자, 모델명과 원본 청크 파일에 따라 색인을 분리한다. `RFP_CHROMA_HOST`와 `RFP_CHROMA_PORT`는 [개발환경 가이드](development.md)에서 관리한다.
 
@@ -371,10 +398,75 @@ flowchart TB
 
 ### 5.2. RAG pipeline
 
-> TODO: 파싱 -> 청킹 -> 임베딩 -> 적재 -> 검색 -> [평가] -> 생성 -> [평가] 
-파이프라인이 완성되면 여기에 mermaid Flowchart & Subgraph로 표현합니다. 
-> 
-> TODO: `pipelines/`는 `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/` 등 개별 기능을 가져와 사용하되, 개별 기능에서는 `pipelines/`를 역으로 import하지 않는 구조를 사용한다. 
+파싱 → 청킹 → 임베딩 → 적재 → 검색 → [평가] → 생성 → [평가] 순서입니다.
+
+- 실선 화살표: 데이터가 흐르는 방향. 점선 화살표: `main.py`가 서버를 켤 때 검색기를 넣어 주는 관계.
+- 회색은 구현된 것, 파란색은 아직 만들지 않은 것입니다. 구현되면 회색으로 바꿉니다.
+- subgraph 제목의 `pipelines/...` 파일은 그 단계를 한 번에 실행하는 명령입니다.
+
+```mermaid
+---
+config:
+  theme: redux-color
+  look: classic
+---
+flowchart TB
+  RAW[("원본 RFP<br/>HWP · PDF")]
+  CH[("structure_chunks.jsonl<br/>구조 기반 청크")]
+  VS[("Chroma<br/>컬렉션")]
+
+  subgraph PREP["① 파싱 · 청킹<br/>pipelines/run_pipeline.py"]
+    P1["<b>parsers/</b><br/>텍스트와 표를<br/>추출하고<br/>metadata를 만듦"]:::old
+    C1["<b>chunking/</b><br/>문서 구조를 따라<br/>청크를 나눔"]:::old
+  end
+
+  subgraph IDX["② 임베딩 · 적재<br/>pipelines/rag/build_index.py"]
+    I0["<b>chunking/<br/>embedding_input.py</b><br/>청크 파일과<br/>해시를 읽음"]:::old
+    I1["<b>vectorstore/index.py</b><br/>색인 이름을 정하고<br/>임베딩과<br/>Chroma 연결을 준비"]:::old
+    I2["<b>vectorstore/documents.py</b><br/>청크를 검증해<br/>Document로 변환"]:::old
+    I3["<b>embeddings/</b><br/>demo, OpenAI 또는<br/>로컬 서버 임베딩"]:::old
+    I4["<b>vectorstore/chroma.py</b><br/>색인을 만들고<br/>다시 쓸 때 검증"]:::old
+  end
+
+  subgraph RET["③ 검색 · retrieval/<br/>CLI: pipelines/rag/search.py"]
+    R1["<b>filters.py</b><br/>기관명·사업명으로<br/>공고 범위를 정함"]:::old
+    R2["<b>chroma_retriever.py</b><br/>질문과 가까운<br/>청크 top_k개를 찾음"]:::old
+    R3["<b>context.py</b><br/>검색 결과에<br/>출처를 붙임"]:::old
+  end
+
+  subgraph GEN["④ 생성 · agents/ · llm/"]
+    G1["<b>main.py</b><br/>factory.py가 만든<br/>검색기를 넣어 줌"]:::old
+    G2["<b>tools/retrieve.py</b><br/>Retriever 계약으로<br/>본문을 검색"]:::old
+    G3["<b>graph.py · nodes.py</b><br/>답변을 쓰고<br/>출처를 붙임"]:::old
+  end
+
+  subgraph EV["[평가] · evaluation/"]
+    E1["<b>retrieval/</b><br/>검색 평가<br/>V1 50문항"]:::old
+    E2["<b>generation/baseline.py</b><br/>그래프 없이 검색 결과로<br/>답변을 만들어<br/>answers.jsonl에 기록"]:::old
+    E4["<b>에이전트 답변 기록</b><br/>질문셋을 그래프로<br/>실행해 answers.jsonl에<br/>기록 (예정)"]:::new
+    E3["<b>generation/</b><br/>채점 모델로<br/>답변을 채점"]:::old
+  end
+
+  RAW --> P1 --> C1 --> CH --> I0 --> I2 --> I4
+  I3 --> I1 --> I4 --> VS
+  VS --> R2
+  R1 --> R2 --> R3
+  R2 --> G2 --> G3
+  G1 -.-> G2
+  R2 --> E1
+  R3 --> E2 --> E3
+  G3 --> E4 --> E3
+
+  classDef new fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
+  classDef old fill:#F3F4F6,stroke:#9CA3AF,color:#374151
+```
+
+**의존 규칙**
+
+1. `pipelines/`는 `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/` 같은 기능 폴더를 가져다 쓰고, 기능 폴더는 `pipelines/`를 import하지 않습니다.
+    - 서버(`main.py`)와 평가(`evaluation/`)도 같은 기능 함수를 씁니다. 예를 들어 색인을 준비하는 `prepare_index()`는 CLI가 아니라 `vectorstore/index.py`에 둡니다.
+2. 검색 구현은 `retrieval/contract.py`의 `Retriever` 계약만 지키면 바꿀 수 있습니다. 에이전트 도구는 계약만 알고, 어떤 검색기를 쓸지는 `main.py`가 정합니다.
+3. `parsers/`와 `chunking/`의 스크립트는 `python -I src/...`처럼 파일 경로로 실행하므로, 옮길 때는 데이터 담당과 먼저 정합니다.
 
 
 ## 6. 사용자 질문 하나가 처리되는 흐름
@@ -526,7 +618,7 @@ flowchart TD
 | 배포 | Docker Compose로 `api`, `db`, `chroma` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, 데이터 폴더(`RFP_DATA_DIR`, 기본값 `data/`)는 `api`의 `/app/data`에 읽기 전용으로 연결 |
 | DB | SQLAlchemy `AsyncSession` |
 | DB 드라이버 | psycopg 3 하나로 통일. `AsyncPostgresSaver`에 필요하고 SQLAlchemy도 지원 |
-| 벡터 DB | `rfp_index`가 별도로 색인하고 `chroma-data` 볼륨에 저장한다. `api`는 `RFP_CHROMA_HOST`가 있으면 시작할 때 청크 파일(`RFP_DATA_DIR`의 `processed/structure_chunks.jsonl`)의 해시와 `[embedding]`으로 색인 이름을 정해 그 색인을 열고, 검색 도구에 `ChromaRetriever`를 넘긴다. 색인이 없거나 맞지 않으면 시작하지 않고, 문서를 임베딩하지 않는다. `RFP_CHROMA_HOST`가 없으면(테스트, Docker 없는 개발) 가상 공고 4건(`SampleRetriever`)으로 검색한다. 검색 범위는 PostgreSQL에서 고른 `doc_ids`로 지정 |
+| 벡터 DB | `pipelines/rag/build_index.py`가 별도로 색인하고 `chroma-data` 볼륨에 저장한다. `api`는 `RFP_CHROMA_HOST`가 있으면 시작할 때 청크 파일(`RFP_DATA_DIR`의 `processed/structure_chunks.jsonl`)의 해시와 `[embedding]`으로 색인 이름을 정해 그 색인을 열고, 검색 도구에 `ChromaRetriever`를 넘긴다. 색인이 없거나 맞지 않으면 시작하지 않고, 문서를 임베딩하지 않는다. `RFP_CHROMA_HOST`가 없으면(테스트, Docker 없는 개발) 가상 공고 4건(`SampleRetriever`)으로 검색한다. 검색 범위는 PostgreSQL에서 고른 `doc_ids`로 지정 |
 | 체크포인터 | `AsyncPostgresSaver`. 앱 테이블과 같은 데이터베이스에 저장하고, 서버를 켤 때 `setup()`으로 테이블을 준비. SQLAlchemy를 쓰지 않으므로 psycopg 연결 pool을 따로 둠 |
 | 테이블 구조 버전 | Alembic. 서버를 켤 때 `upgrade head`를 자동으로 실행. 앱 테이블만 관리하고 checkpoint 테이블은 `setup()`에 맡김. 규칙은 [development.md](development.md#db-구조-버전) |
 | ID | DB는 `BIGINT` identity, API는 `c_7`처럼 앞에 글자를 붙인 문자열. conversation은 LangGraph `thread_id`도 `c_7` |

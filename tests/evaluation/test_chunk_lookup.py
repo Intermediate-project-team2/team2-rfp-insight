@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from evaluation.chunk_lookup import ChunkLookup
+from evaluation.retrieval.chunk_lookup import ChunkLookup
 from src.retrieval.contract import RetrievedChunk
 
 

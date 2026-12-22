@@ -8,10 +8,11 @@ import httpx
 import openai
 import pytest
 
-from evaluation import generation_baseline as baseline
+from evaluation.generation import baseline
 from evaluation.generation.judge import JudgeSetupError
-from evaluation.generation_baseline import (
+from evaluation.generation.baseline import (
     create_run_dir,
+    plan_run_dir,
     select_questions,
     get_question_set_version,
     evaluate_question,
@@ -22,19 +23,63 @@ from src.retrieval.contract import RetrievedChunk
 from src.vectorstore.chroma import IndexSpec
 
 
-# 1. 실험 경로 검증
+# 1. 실험 경로 검증 (실험 이름 = 실험설정 파일 이름)
 
-@pytest.mark.parametrize("run_id", ["../test", "/tmp/test", ""])
-def test_invalid_run_id(tmp_path, run_id):
+def experiment_settings(tmp_path, file_name="01-baseline.toml"):
+    config_path = tmp_path / "configs" / file_name
+    config_path.parent.mkdir(exist_ok=True)
+    config_path.write_text('[llm]\nmodel = "test-model"\n', encoding="utf-8")
+    return SimpleNamespace(data_dir=tmp_path / "data", config_file=config_path)
+
+
+@pytest.mark.parametrize("file_name", ["Baseline.toml", "01_baseline.toml", "-01.toml"])
+def test_invalid_experiment_name(tmp_path, file_name):
     with pytest.raises(ValueError):
-        create_run_dir(tmp_path, run_id)
+        plan_run_dir(experiment_settings(tmp_path, file_name), limit=None)
 
 
-def test_duplicate_run_id(tmp_path):
-    create_run_dir(tmp_path, "test-001")
+def test_full_run_uses_experiment_folder(tmp_path):
+    settings = experiment_settings(tmp_path)
+    run_id, run_dir = plan_run_dir(settings, limit=None)
+
+    assert run_id == "01-baseline"
+    assert run_dir == tmp_path / "data" / "runs" / "01-baseline" / "generation"
+    assert not run_dir.exists()
+
+    create_run_dir(settings, run_dir)
+    assert (run_dir.parent / "setting.toml").read_bytes() == settings.config_file.read_bytes()
+
+
+def test_existing_result_is_refused(tmp_path):
+    settings = experiment_settings(tmp_path)
+    _, run_dir = plan_run_dir(settings, limit=None)
+    create_run_dir(settings, run_dir)
 
     with pytest.raises(FileExistsError):
-        create_run_dir(tmp_path, "test-001")
+        plan_run_dir(settings, limit=None)
+
+
+def test_changed_setting_is_refused(tmp_path):
+    settings = experiment_settings(tmp_path)
+    folder = tmp_path / "data" / "runs" / "01-baseline"
+    folder.mkdir(parents=True)
+    (folder / "setting.toml").write_text("[retrieval]\ntop_k = 9\n", encoding="utf-8")
+    _, run_dir = plan_run_dir(settings, limit=None)
+
+    with pytest.raises(ValueError):
+        create_run_dir(settings, run_dir)
+
+
+def test_limited_run_stays_out_of_experiment_folder(tmp_path):
+    settings = experiment_settings(tmp_path)
+    run_id, run_dir = plan_run_dir(settings, limit=5)
+
+    assert run_dir.parent == tmp_path / "data" / "runs" / "_demo"
+    assert run_id == run_dir.name and run_id.startswith("01-baseline-")
+
+    create_run_dir(settings, run_dir)
+    assert (run_dir / "setting.toml").is_file()
+    assert not (tmp_path / "data" / "runs" / "01-baseline").exists()
 
 
 # 2. 질문 선택 및 버전 검증
@@ -193,13 +238,14 @@ def test_save_run_info(tmp_path, monkeypatch):
     chunk_path = tmp_path / "structure_chunks.jsonl"
     chunk_path.write_text("{}", encoding="utf-8")
 
-    config_path = tmp_path / "experiment.toml"
+    config_path = tmp_path / "01-baseline.toml"
     config_path.write_text(
         '[llm]\nmodel = "test-model"\n',
         encoding="utf-8",
     )
 
     settings = SimpleNamespace(
+        data_dir=tmp_path / "data",
         config_file=config_path,
         llm=LLMConfig(
             provider="openai",
@@ -221,17 +267,20 @@ def test_save_run_info(tmp_path, monkeypatch):
         ).hexdigest(),
         chunk_count=1,
         provider="openai",
+        chunk_method="structure_v2",
     )
 
     monkeypatch.setattr(
-        "evaluation.generation_baseline.get_code_version",
+        "evaluation.generation.baseline.get_code_version",
         lambda: {"commit_sha": "test-commit", "dirty": False},
     )
 
-    run_dir = create_run_dir(tmp_path, "test-001")
+    run_id, run_dir = plan_run_dir(settings, limit=None)
+    create_run_dir(settings, run_dir)
 
     save_run_info(
         run_dir=run_dir,
+        run_id=run_id,
         settings=settings,
         changed="테스트 실험",
         question_set="V0",
@@ -246,6 +295,7 @@ def test_save_run_info(tmp_path, monkeypatch):
         (run_dir / "run_info.json").read_text(encoding="utf-8")
     )
 
+    assert info["run_id"] == "01-baseline"
     assert info["question_set"] == "V0"
     assert info["question_data"]["count"] == 1
     assert info["question_data"]["qids"] == ["TEST-01"]
@@ -255,7 +305,7 @@ def test_save_run_info(tmp_path, monkeypatch):
     assert info["vectorstore"]["collection_name"] == spec.name
     assert info["code"]["commit_sha"] == "test-commit"
 
-    assert (run_dir / "experiment.toml").is_file()
+    assert (run_dir.parent / "setting.toml").is_file()
     assert (run_dir / "prompt.txt").is_file()
 
 # 5. 전체 실행 흐름 검증
@@ -298,7 +348,7 @@ def test_main_end_to_end(tmp_path, monkeypatch):
         encoding="utf-8",
     )
 
-    config_path = tmp_path / "baseline.toml"
+    config_path = tmp_path / "01-baseline.toml"
     config_path.write_text(
         '[llm]\nmodel = "test-model"\n',
         encoding="utf-8",
@@ -307,6 +357,7 @@ def test_main_end_to_end(tmp_path, monkeypatch):
     settings = SimpleNamespace(
         data_dir=tmp_path,
         config_file=config_path,
+        chunking=SimpleNamespace(method="structure_v2"),
         openai_api_key="test-key",
         local_llm_base_url=None,
         llm=LLMConfig(
@@ -329,6 +380,7 @@ def test_main_end_to_end(tmp_path, monkeypatch):
         ).hexdigest(),
         chunk_count=1,
         provider="openai",
+        chunk_method="structure_v2",
     )
 
     retriever = Mock()
@@ -384,13 +436,11 @@ def test_main_end_to_end(tmp_path, monkeypatch):
     )
 
     baseline.main([
-        "--run", "test-e2e",
         "--changed", "전체 실행 흐름 검증",
         "--questions", str(question_path),
-        "--limit", "5",
     ])
 
-    run_dir = tmp_path / "evaluation" / "runs" / "test-e2e"
+    run_dir = tmp_path / "runs" / "01-baseline" / "generation"
 
     answers = [
         json.loads(line)
@@ -413,11 +463,12 @@ def test_main_end_to_end(tmp_path, monkeypatch):
         for answer in answers
     )
 
+    assert info["run_id"] == "01-baseline"
     assert info["question_set"] == "V0"
     assert info["question_data"]["count"] == 5
     assert info["vectorstore"]["collection_name"] == spec.name
 
-    assert (run_dir / "experiment.toml").is_file()
+    assert (run_dir.parent / "setting.toml").is_file()
     assert (run_dir / "prompt.txt").is_file()
 
     create_llm_mock.assert_called_once()
@@ -540,7 +591,6 @@ def test_main_rejects_tracing(tmp_path, monkeypatch, variable, source):
 
     with pytest.raises(JudgeSetupError, match=variable):
         baseline.main([
-            "--run", "test-tracing",
             "--changed", "외부 추적 방지 검증",
             "--questions", "questions.json",
         ])

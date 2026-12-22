@@ -7,10 +7,10 @@ import chromadb
 import pytest
 from langchain_core.documents import Document
 
-from src.embeddings.rfp_demo import DemoEmbeddings
+from src.embeddings.demo_embeddings import DemoEmbeddings
 from src.vectorstore.chroma import IndexSpec, IndexUnavailable, index_documents, open_store
 
-SPEC = IndexSpec("test-rfp", "DemoEmbeddings", "a" * 64, 1, "demo")
+SPEC = IndexSpec("test-rfp", "DemoEmbeddings", "a" * 64, 1, "demo", "structure_v2")
 CHUNKS = [Document(id="c1", page_content="[사업]\n예산", metadata={"doc_id": "A"})]
 
 
@@ -62,14 +62,14 @@ def test_separate_process_reuses_index(tmp_path):
 import sys
 import chromadb
 from langchain_core.documents import Document
-from src.embeddings.rfp_demo import DemoEmbeddings
+from src.embeddings.demo_embeddings import DemoEmbeddings
 from src.vectorstore.chroma import IndexSpec, index_documents, open_store
 
 class QueryOnly(DemoEmbeddings):
     def embed_documents(self, texts):
         raise AssertionError("문서를 재임베딩했습니다.")
 
-spec = IndexSpec("reopen", "demo", "b" * 64, 1, "demo")
+spec = IndexSpec("reopen", "demo", "b" * 64, 1, "demo", "structure_v2")
 chunks = [Document(id="one", page_content="[공고]\\n예산", metadata={"doc_id": "A"})]
 with chromadb.PersistentClient(path="index") as client:
     if sys.argv[1] == "write":

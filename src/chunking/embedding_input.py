@@ -43,7 +43,7 @@ def read_chunks(path) -> list[dict]:
 def read_structure(path) -> tuple[list[dict], str]:
     """청크 파일을 읽어 (청크 목록, 파일의 sha256)을 돌려준다.
 
-    색인 이름에 이 해시가 들어가므로, 색인을 만들 때(rfp_index)와 열 때(서버, 평가) 같은 함수를 쓴다.
+    색인 이름에 이 해시가 들어가므로, 색인을 만들 때(src/pipelines/rag/build_index.py)와 열 때(서버, 평가) 같은 함수를 쓴다.
     읽는 동안 파일이 바뀌면 다른 내용의 해시가 붙지 않도록 멈춘다.
     """
     path = Path(path)

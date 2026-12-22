@@ -11,7 +11,7 @@ from src.main import create_app
 
 SECRET = "example-secret-value"
 # fixture가 PROJECT_ROOT를 바꾸기 전의 저장소 경로로 잡아 둔다.
-BASELINE_CONFIG = PROJECT_ROOT / "configs" / "baseline.toml"
+BASELINE_CONFIG = PROJECT_ROOT / "configs" / "01-baseline.toml"
 
 
 class Echo(BaseModel):

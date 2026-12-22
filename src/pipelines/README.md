@@ -7,4 +7,4 @@ python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더>          
 python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse   # 원본 HWP·PDF 부터 전부 (약 1시간)
 ```
 
-`rfp_index.py`, `rfp_baseline.py`는 검색 색인·검색 실행 코드입니다.
+검색 색인·검색 실행 코드는 `rag/build_index.py`, `rag/search.py`입니다.

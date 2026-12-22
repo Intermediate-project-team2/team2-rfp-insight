@@ -62,7 +62,7 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 | `POSTGRES_DB`                  | `rfp_insight`           | DB 이름                                                                |
 | `RFP_LOG_LEVEL`                | `INFO`                  | 서버 log 수준. uvicorn의 접속 log에는 적용되지 않음                                 |
 | `RFP_DATA_DIR`                 | `data`                  | 이 PC의 데이터 폴더. 컨테이너의 `/app/data`에 읽기 전용으로 연결                          |
-| `RFP_CONFIG_FILE`              | `configs/baseline.toml` | 읽을 설정 파일(`top_k`, LLM 등). 저장소 기준 상대경로만 사용                            |
+| `RFP_CONFIG_FILE`              | `configs/01-baseline.toml` | 읽을 설정 파일(`top_k`, LLM 등). 저장소 기준 상대경로만 사용                         |
 | `OPENAI_API_KEY`               | 없음                      | OpenAI LLM 또는 OpenAI 임베딩 사용 시 필수                                     |
 | `RFP_CHROMA_HOST`              | CLI는 localhost          | Compose 내부 API는 chroma 사용. Docker 없이 API를 실행할 때 값이 없으면 가상 공고 4건으로 검색 |
 | `RFP_CHROMA_PORT`              | 8000                    | 호스트에서 접속할 Chroma 포트                                                  |
@@ -108,7 +108,7 @@ RFP_DATABASE_URL=postgresql+psycopg://rfp:rfp@localhost:5432/rfp_insight python 
     
     ```bash
     docker compose build api
-    docker compose run --rm api python -m src.pipelines.rfp_index --openai
+    docker compose run --rm api python -m src.pipelines.rag.build_index --openai
     ```
 3. 색인 확인
   ```bash
@@ -191,7 +191,7 @@ docker compose exec api python -m src add-consultant --email consultant1@example
 - **낱말별 점수**: 찾는 이름의 낱말마다 공고의 이름에 들어 있으면 1.0, 아니면 `word_similarity`. 낱말이 조금씩 다른 이름을 찾습니다.
 - **이름 전체의 점수**: 이름 전체의 `word_similarity`. "구축", "시스템"처럼 흔한 낱말만 같은 공고의 점수를 낮춥니다.
 - 기관명은 사업명에서도 찾습니다. 발주 기관이 아니라 사업명에만 나오는 기관이 있습니다(`R045`의 강릉어선안전조업국).
-- 기관명과 사업명 중 하나라도 `configs/baseline.toml`의 `min_name_similarity` 이상이면 후보가 되고, 점수가 높은 순으로 정렬합니다.
+- 기관명과 사업명 중 하나라도 `configs/01-baseline.toml`의 `min_name_similarity` 이상이면 후보가 되고, 점수가 높은 순으로 정렬합니다.
 
 **기준값 0.6을 정한 근거**
 
@@ -219,7 +219,7 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
 
 **주의: **질문마다 OpenAI API 비용이 듭니다.**
 
-1. `.env`의 `OPENAI_API_KEY`에 key를 넣습니다. 모델은 `configs/baseline.toml`의 `[llm] model`입니다.
+1. `.env`의 `OPENAI_API_KEY`에 key를 넣습니다. 모델은 `configs/01-baseline.toml`의 `[llm] model`입니다.
 2. 서버를 실행하고 계정과 샘플 공고를 넣습니다.
    ```bash
      docker compose up --build -d --wait

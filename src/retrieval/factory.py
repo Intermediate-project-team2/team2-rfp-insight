@@ -4,26 +4,19 @@ import logging
 
 from src.chunking.embedding_input import read_structure
 from src.config import ConfigurationError, Settings
-from src.embeddings.rfp_openai import create_embeddings
-from src.retrieval.chroma import ChromaRetriever
-from src.utils.rfp_documents import document_aliases, structure_documents
-from src.vectorstore.chroma import IndexSpec, open_store
+from src.embeddings.openai_embeddings import create_embeddings
+from src.retrieval.chroma_retriever import ChromaRetriever
+from src.vectorstore.chroma import open_store
+from src.vectorstore.documents import document_aliases, structure_documents
+# 색인 CLI(src/pipelines/rag/build_index.py)도 이 함수로 같은 색인 이름을 만든다.
+from src.vectorstore.index import index_spec
 
 logger = logging.getLogger(__name__)
 
-# RFP_DATA_DIR 기준. 색인 CLI(src/pipelines/rfp_index.py)의 기본 입력과 같은 파일이다.
+# RFP_DATA_DIR 기준. 색인 CLI(src/pipelines/rag/build_index.py)의 기본 입력과 같은 파일이다.
 STRUCTURE_FILE = "processed/structure_chunks.jsonl"
 
-
-def index_spec(settings: Settings, source_sha256: str, chunk_count: int) -> IndexSpec:
-    """설정 파일의 [embedding]과 청크 파일로 색인 이름을 정한다. 색인 CLI도 이 함수로 같은 이름을 만든다."""
-    return IndexSpec(
-        settings.vectorstore.collection_name,
-        settings.embedding.model,
-        source_sha256,
-        chunk_count,
-        settings.embedding.provider,
-    )
+__all__ = ["STRUCTURE_FILE", "create_retriever", "index_spec"]
 
 
 def create_retriever(settings: Settings, client) -> ChromaRetriever:
@@ -37,7 +30,7 @@ def create_retriever(settings: Settings, client) -> ChromaRetriever:
     if not path.is_file():
         raise ConfigurationError(f"구조 청크 파일이 없습니다: {path}. 색인할 때 쓴 파일을 RFP_DATA_DIR의 {STRUCTURE_FILE}에 두세요.")
     rows, source_sha256 = read_structure(path)
-    chunks = structure_documents(rows)
+    chunks = structure_documents(rows, settings.chunking.method)
     # 중복 공고(예: R075)의 doc_id로 검색해도 대표 공고(R006)의 chunk를 찾는다.
     aliases = document_aliases((row["doc_id"], row.get("duplicate_doc_ids", [])) for row in rows)
     spec = index_spec(settings, source_sha256, len(chunks))

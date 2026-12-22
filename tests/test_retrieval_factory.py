@@ -14,12 +14,12 @@ import pytest
 
 from src import main
 from src.config import ConfigurationError, load_settings
-from src.embeddings import rfp_openai
-from src.embeddings.rfp_demo import DemoEmbeddings
-from src.pipelines import rfp_index
-from src.retrieval.chroma import ChromaRetriever
+from src.embeddings import openai_embeddings
+from src.embeddings.demo_embeddings import DemoEmbeddings
+from src.pipelines.rag import build_index
+from src.retrieval.chroma_retriever import ChromaRetriever
 from src.retrieval.factory import create_retriever
-from src.retrieval.sample import SampleRetriever
+from src.retrieval.sample_retriever import SampleRetriever
 from src.vectorstore import chroma
 
 CREATE_CLIENT = chroma.create_client
@@ -43,7 +43,7 @@ def embedded_models(monkeypatch):
         models.append(model)
         return DemoEmbeddings()
 
-    monkeypatch.setattr(rfp_openai, "OpenAIEmbeddings", fake_openai)
+    monkeypatch.setattr(openai_embeddings, "OpenAIEmbeddings", fake_openai)
     return models
 
 
@@ -70,9 +70,9 @@ def client(tmp_path, monkeypatch):
 def indexed(settings, client, monkeypatch):
     """색인 CLI를 문서에 적힌 그대로(--openai) 실행해 색인을 만든다."""
     monkeypatch.setattr(chroma, "create_client", lambda *_: client)
-    monkeypatch.setattr(rfp_index, "load_settings", lambda: settings)
-    monkeypatch.setattr(sys, "argv", ["rfp_index", "--openai"])
-    rfp_index.main()
+    monkeypatch.setattr(build_index, "load_settings", lambda: settings)
+    monkeypatch.setattr(sys, "argv", ["build_index", "--openai"])
+    build_index.main()
     client.close.reset_mock()
     return client
 

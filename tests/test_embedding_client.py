@@ -3,7 +3,7 @@
 import pytest
 
 from src.config import ConfigurationError, EmbeddingConfig
-from src.embeddings.rfp_openai import create_embeddings
+from src.embeddings.openai_embeddings import create_embeddings
 
 OPENAI = EmbeddingConfig(provider="openai", model="test-model")
 LOCAL = EmbeddingConfig(provider="local", model="test-local-model")

@@ -15,7 +15,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from src.config import ConfigurationError, load_settings
 from src.main import build_agent_graph, create_app
 from src.retrieval.contract import Retriever
-from src.retrieval.sample import SampleRetriever
+from src.retrieval.sample_retriever import SampleRetriever
 
 BUDGET_QUESTION = "스마트 가로등 통합관제 예산 얼마야?"
 BUDGET_ANSWER = [
@@ -116,9 +116,9 @@ def test_body_question_is_answered_with_a_quote_from_the_chunk(start, new_conver
 
 def test_answer_cites_the_page_of_the_chunk_found_in_chroma(start, new_conversation, ask):
     # BACKLOG 9단계. 가상 공고 대신 Chroma 검색기를 넣어도 도구와 그래프를 고치지 않고 같은 출처가 나온다.
-    from src.embeddings.rfp_demo import DemoEmbeddings
-    from src.retrieval.chroma import ChromaRetriever
-    from src.utils.rfp_documents import structure_documents
+    from src.embeddings.demo_embeddings import DemoEmbeddings
+    from src.retrieval.chroma_retriever import ChromaRetriever
+    from src.vectorstore.documents import structure_documents
     from src.vectorstore.memory import build_store
 
     rows = [
@@ -126,7 +126,7 @@ def test_answer_cites_the_page_of_the_chunk_found_in_chroma(start, new_conversat
              text="[가온시청 | 스마트 가로등 통합관제]\n제안서 평가는 기술 80점, 가격 20점으로 한다.",
              pages=[44, 45], page_start=44, page_end=45),
     ]
-    retriever = ChromaRetriever(build_store(structure_documents(rows), DemoEmbeddings()))
+    retriever = ChromaRetriever(build_store(structure_documents(rows, "structure_v2"), DemoEmbeddings()))
     client, llm = start(
         [
             call("retrieve_with_query_and_doc_ids", query="평가 배점", doc_ids=["R023"]),

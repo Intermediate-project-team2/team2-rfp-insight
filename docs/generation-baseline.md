@@ -22,8 +22,7 @@ Naive RAG 기반으로 검색된 청크를 LLM에 전달하여 답변을 생성�
 ### 소규모 검증 (5문항)
 
 ```bash
-python -m evaluation.generation_baseline \
-  --run baseline-v0-smoke-001 \
+RFP_CONFIG_FILE=configs/01-baseline.toml python -m evaluation.generation.baseline \
   --changed "V0 생성 베이스라인 검증" \
   --questions data/evaluation/v0/v0_questions_50.json \
   --limit 5
@@ -32,8 +31,7 @@ python -m evaluation.generation_baseline \
 ### 전체 평가
 
 ```bash
-python -m evaluation.generation_baseline \
-  --run baseline-v0-001 \
+RFP_CONFIG_FILE=configs/01-baseline.toml python -m evaluation.generation.baseline \
   --changed "V0 생성 베이스라인 전체 평가" \
   --questions data/evaluation/v0/v0_questions_50.json
 ```
@@ -42,24 +40,26 @@ python -m evaluation.generation_baseline \
 
 | 옵션 | 설명 | 필수 여부 |
 |---|---|---|
-| `--run` | 실험 식별자 | 필수 |
 | `--changed` | 실험 변경사항 | 필수 |
 | `--questions` | 평가 질문 파일 경로 | 필수 |
-| `--limit` | 평가 문항 수 제한 | 선택 |
+| `--limit` | 평가 문항 수 제한. 흐름 확인용 | 선택 |
 
 `--limit`을 지정하면 질문 유형별로 순환 선택한다. 생략하면 전체 문항을 평가한다.
 
-실험 식별자는 영문, 숫자, 하이픈, 밑줄만 허용하며 기존 실험명은 재사용할 수 없다.
+실험 이름은 `RFP_CONFIG_FILE`로 고른 실험설정 파일 이름이며, [실험 이름 규칙](experiment-naming.md)을 따른다. 같은 실험의 생성 결과가 이미 있거나, 결과가 나온 뒤 설정 파일을 고쳤으면 실행하지 않는다. 답변을 만들다 중단된 실행을 다시 하려면 해당 `generation/` 폴더를 먼저 지운다.
 
 ## 4. 실험 결과
 
-저장 경로: `data/evaluation/runs/<run_id>/`
+저장 경로
+
+- 전체 평가: `{RFP_DATA_DIR}/runs/{실험 이름}/generation/`. 검색 평가 결과와 같은 실험 폴더에 모인다.
+- `--limit` 실행: `{RFP_DATA_DIR}/runs/_demo/{실험 이름}-{시각}/`. 실험 결과로 치지 않으므로 채점과 비교 대상이 아니다.
 
 | 파일 | 내용 |
 |---|---|
 | `answers.jsonl` | 문항별 답변, 검색 근거(문서 ID, 청크 ID, 기관명, 사업명, 페이지, 본문), 모델명, 응답시간, 토큰 수, 오류 |
 | `run_info.json` | 데이터 해시, 평가 조건, 임베딩 및 색인 정보, 프롬프트 및 코드 버전 |
-| `experiment.toml` | 실험 설정 복사본 |
+| `setting.toml` | 실험설정 파일 사본. 전체 평가에서는 한 단계 위인 `runs/{실험 이름}/`에 둔다 |
 | `prompt.txt` | 시스템 프롬프트 원문 |
 
 생성 모델에 전달한 검색 근거는 출처 정보와 함께 저장하며, 채점 시 동일한 근거를 활용한다.
@@ -93,14 +93,14 @@ Docker 컨테이너의 localhost는 호스트를 가리키지 않으므로 실�
 ### CLI 및 의존성 검증
 
 ```bash
-python -m evaluation.generation_baseline --help
+python -m evaluation.generation.baseline --help
 python -m pip check
 ```
 
 ### 자동화 테스트
 
 ```bash
-python -m pytest tests/test_generation_baseline.py -q
+python -m pytest tests/evaluation/test_generation_baseline.py -q
 ```
 
 주요 검증 항목:

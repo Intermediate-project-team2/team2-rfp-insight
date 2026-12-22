@@ -5,11 +5,13 @@ import asyncio
 from pathlib import Path
 
 from src.config import ConfigurationError, load_settings
-from src.pipelines.rfp_index import add_embedding_options, prepare_index, read_structure, uses_configured_embeddings
+from src.chunking.embedding_input import read_structure
+from src.retrieval.chroma_retriever import ChromaRetriever
+from src.retrieval.context import format_context
+from src.retrieval.filters import filter_doc_ids
 from src.vectorstore import chroma
-from src.retrieval.chroma import ChromaRetriever
-from src.retrieval.rfp_search import filter_doc_ids, format_context
-from src.utils.rfp_documents import document_aliases, structure_documents
+from src.vectorstore.documents import document_aliases, structure_documents
+from src.vectorstore.index import add_embedding_options, prepare_index, uses_configured_embeddings
 
 
 def main():
@@ -34,7 +36,7 @@ async def _run():
     if not structure_path.is_file():
         parser.error(f"구조 청크 파일이 없습니다: {structure_path}")
     rows, source_hash = read_structure(structure_path)
-    chunks = structure_documents(rows)
+    chunks = structure_documents(rows, settings.chunking.method)
     if args.preview:
         for chunk in chunks[:3]:
             print(chunk.metadata, chunk.page_content)
