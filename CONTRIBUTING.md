@@ -44,6 +44,7 @@ flowchart LR
 | docs | 문서 변경 | `docs: 협업 가이드 작성` |
 | refactor | 동작 변경 없는 구조 개선 | `refactor: LLM 모듈 분리` |
 | test | 테스트 추가 및 수정 | `test: 검색 기능 테스트 추가` |
+| exp | 실험 결과 추가 | `exp: 02-top-k-9 실험 결과 추가` |
 | chore | 환경 및 관리 작업 | `chore: requirements.txt 설정` |
 | style | 동작 변경 없는 코드 형식 수정 | `style: 들여쓰기 정리` |
 | perf | 성능 개선 | `perf: 임베딩 처리 속도 개선` |
@@ -52,7 +53,8 @@ flowchart LR
 
 - 기본: `type/task-name`
 - Issue 번호 선택 사용: `type/12-task-name`
-- Commit Type 8개를 동일하게 사용한다. 신규 기능은 `feat/`로 시작한다.
+- Commit Type 9개를 동일하게 사용한다. 신규 기능은 `feat/`로 시작한다.
+- 실험 결과는 항상 `exp/{실험 이름}`으로 한다. 예: `exp/02-top-k-9`
 - kebab-case로 작명한다. 
     - 예: `feat/pdf-parser`, `feat/agent-tools`, `fix/retrieval-error`, `docs/collaboration-guide`
     - 영어 소문자, 하이픈으로 단어 구분, 공백 금지
