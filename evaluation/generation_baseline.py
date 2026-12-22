@@ -16,6 +16,7 @@ from src.llm.client import create_llm
 from src.pipelines.rfp_index import prepare_index, read_structure
 from src.retrieval.chroma import ChromaRetriever
 from src.retrieval.contract import RetrievedChunk
+from src.retrieval.rfp_search import format_context
 from src.utils.rfp_documents import document_aliases, structure_documents
 from src.vectorstore import chroma
 
@@ -92,14 +93,19 @@ def retrieve_chunks(retriever, question: str, top_k: int):
     )
 
 
-def build_contexts(results: list[RetrievedChunk]) -> list[dict]:
+def build_contexts(
+    results: list[RetrievedChunk],
+    documents: dict,
+) -> list[dict]:
+    """검색 결과에 출처 정보를 추가하고 채점용 근거를 구성한다."""
+
     contexts = []
 
     for chunk in results:
         context = {
             "chunk_id": chunk.chunk_id,
             "doc_id": chunk.doc_id,
-            "text": chunk.text,
+            "text": format_context([chunk], documents),
         }
         contexts.append(context)
 
@@ -110,9 +116,7 @@ def generate_answer(llm, question: str, contexts: list[dict]):
     """검색 결과를 기반으로 답변을 생성한다."""
 
     context_text = "\n\n".join(
-        f"[문서 ID: {context['doc_id']} | 청크 ID: {context['chunk_id']}]\n"
-        f"{context['text']}"
-        for context in contexts
+        context["text"] for context in contexts
     )
 
     messages = [
@@ -132,6 +136,7 @@ def evaluate_question(
     item: dict,
     model: str,
     top_k: int,
+    documents: dict,
 ) -> dict:
     """문항 하나의 검색, 답변 생성 및 실행 정보를 기록한다."""
 
@@ -145,9 +150,9 @@ def evaluate_question(
 
     try:
         results = retrieve_chunks(
-    retriever, item["question"], top_k
-)
-        contexts = build_contexts(results)
+            retriever, item["question"], top_k
+        )
+        contexts = build_contexts(results, documents)
 
         response = generate_answer(llm, item["question"], contexts)
 
@@ -290,6 +295,7 @@ def run_evaluation(
     questions: list[dict],
     settings,
     run_dir: Path,
+    documents: dict,
 ):
     """평가 질문별 답변을 생성하고 결과를 JSONL에 저장한다."""
 
@@ -302,6 +308,7 @@ def run_evaluation(
                 item,
                 settings.llm.model,
                 settings.retrieval.top_k,
+                documents,
             )
 
             file.write(json.dumps(result, ensure_ascii=False) + "\n")
@@ -345,6 +352,14 @@ def main(argv: list[str] | None = None):
     rows, source_hash = read_structure(chunk_data_path)
     chunks = structure_documents(rows)
 
+    documents = {
+        chunk.metadata["doc_id"]: {
+            "agency": chunk.metadata["agency"],
+            "title": chunk.metadata["title"],
+        }
+        for chunk in chunks
+    }
+
     aliases = document_aliases(
         (row["doc_id"], row.get("duplicate_doc_ids", []))
         for row in rows
@@ -386,6 +401,7 @@ def main(argv: list[str] | None = None):
             questions=questions,
             settings=settings,
             run_dir=run_dir,
+            documents=documents,
         )
 
 
