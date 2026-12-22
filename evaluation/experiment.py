@@ -1,0 +1,163 @@
+"""Phase 5 검색 실험. 같은 색인에 서비스 K별로 요청하고 실행 설정과 분석표를 보존한다."""
+
+import argparse
+import asyncio
+import hashlib
+import json
+import platform
+import shlex
+import subprocess
+import sys
+from datetime import datetime, timezone
+from functools import partial
+from importlib.metadata import version
+from pathlib import Path
+
+from src.config import ConfigurationError, load_settings
+from src.pipelines.rfp_index import prepare_index, read_structure
+from src.vectorstore import chroma
+from src.retrieval.chroma import ChromaRetriever
+from src.retrieval.contract import RetrievedChunk
+from src.retrieval.rfp_search import format_context
+from src.utils.rfp_documents import structure_body, structure_documents
+
+from .analysis import DOCUMENT_K, analyze
+from .baseline import search_chroma
+from .chunk_lookup import ChunkLookup
+from .dataset import load_v1
+from .evaluate import DOCUMENT_CANDIDATES, evaluate
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def load_structure(path, expected_hash):
+    """원본 ID와 머리말을 유지한다. 인덱스에는 검색과 출처에 필요한 메타데이터만 넣는다."""
+    rows, source_hash = read_structure(path)
+    if source_hash != expected_hash:
+        raise ValueError("청크 파일과 컬렉션의 SHA-256 불일치")
+    return structure_documents(rows), ChunkLookup(rows)
+
+
+def git_version():
+    result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
+                            text=True, check=False)
+    return result.stdout.strip() or None
+
+
+def main():
+    asyncio.run(_run())
+
+
+async def _run():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--structure", type=Path, help="structure_v2 JSONL")
+    parser.add_argument("--openai", action="store_true", help="실제 유료 임베딩 사용")
+    parser.add_argument("--tokens", action="store_true", help="cl100k_base로 전달 컨텍스트 측정")
+    parser.add_argument("--comparable-qid", action="append", default=[],
+                        help="필터 없이도 대상이 명확한 직접 비교 문항 ID (반복 가능)")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--k", type=int, nargs="+", choices=range(1, 21), metavar="K",
+                        help="평가할 청크 수(1~20). 생략하면 팀 공통 top_k만 사용")
+    args = parser.parse_args()
+    try:
+        settings = load_settings()
+    except ConfigurationError as exc:
+        parser.error(str(exc))
+    structure_path = args.structure or settings.data_dir / "processed/structure_chunks.jsonl"
+    v1_dir = settings.data_dir / "evaluation/v1"
+    service_k = settings.retrieval.top_k
+    evaluation_ks = list(dict.fromkeys(args.k or [service_k]))
+    print(f"서비스 K={service_k}, 평가 K={evaluation_ks}", flush=True)
+    now = datetime.now(timezone.utc)
+    output = args.output or ROOT / "evaluation/results" / now.strftime("run-%Y%m%d-%H%M%S-%f")
+    if output.exists():
+        parser.error("기존 결과를 덮어쓸 수 없습니다. 새 폴더를 지정하세요.")
+    paths = [structure_path, v1_dir / "v1_questions_50.json", v1_dir / "v1_retrieval_labels.json",
+             v1_dir / "v1_questions_50.sha256"]
+    missing_files = [str(path) for path in paths if not path.is_file()]
+    if missing_files:
+        parser.error("평가 입력 파일 누락: " + ", ".join(missing_files))
+    hashes = {p.name: digest(p) for p in paths}
+    cases = load_v1(v1_dir).baseline
+    if not cases:
+        parser.error("평가 가능한 V1 문항이 없습니다.")
+    if set(args.comparable_qid) - {c.qid for c in cases if c.search.filters}:
+        parser.error("직접 비교 문항은 허용 필터가 있는 평가 문항이어야 합니다.")
+    chunks, lookup = load_structure(structure_path, hashes[structure_path.name])
+    by_id = {c.metadata["chunk_id"]: c for c in chunks}
+    docs = {c.metadata["doc_id"]: c.metadata for c in chunks}
+    missing = {lookup.canonical(d) for c in cases for d in c.label.relevant_doc_ids} - docs.keys()
+    if missing:
+        parser.error(f"색인에 정답 문서 누락 {sorted(missing)}")
+    encoder = None
+    if args.tokens:
+        import tiktoken
+        encoder = tiktoken.get_encoding("cl100k_base")
+
+    try:
+        connection = prepare_index(settings, args.openai, hashes[structure_path.name], len(chunks))
+        with connection as (client, spec, embeddings):
+            store = chroma.open_store(client, spec, embeddings)
+            indexed_chunks = spec.chunk_count
+            search = partial(
+                search_chroma, ChromaRetriever(store, lookup.aliases), documents=docs,
+                threshold=settings.retrieval.metadata_similarity_threshold,
+            )
+            output.mkdir(parents=True)
+            sources = [*sorted((ROOT / "evaluation").glob("*.py")),
+                       *sorted((ROOT / "evaluation/metrics").glob("*.py")),
+                       *[ROOT / "src" / f for f in ("chunking/embedding_input.py", "config.py",
+                          "vectorstore/chroma.py", "pipelines/rfp_index.py",
+                          "embeddings/rfp_demo.py", "embeddings/rfp_openai.py", "pipelines/rfp_baseline.py",
+                          "retrieval/chroma.py", "retrieval/rfp_search.py", "retrieval/contract.py", "utils/rfp_documents.py")]]
+            config = dict(
+                run_id=output.name, started_utc=now.isoformat(), git_commit=git_version(),
+                source_sha256={str(p.relative_to(ROOT)): digest(p) for p in sources},
+                command=shlex.join(["python", "-m", "evaluation.experiment", *sys.argv[1:]]),
+                python=platform.python_version(), platform=platform.platform(),
+                packages={p: version(p) for p in ("chromadb", "langchain-chroma", "numpy")},
+                inputs_sha256=hashes, questions=len(cases), documents=len(docs), chunks=len(chunks),
+                indexed_chunks=indexed_chunks,
+                collection=spec.name, distance="cosine", matching="body_text",
+                metadata_similarity_threshold=settings.retrieval.metadata_similarity_threshold,
+                model=spec.model, semantic=args.openai,
+                dimensions=len(store.get(limit=1, include=["embeddings"])["embeddings"][0]),
+                input_policy="structure_v2_with_header",
+                service_k=service_k, evaluation_ks=evaluation_ks,
+                document_k=DOCUMENT_K, document_candidates=DOCUMENT_CANDIDATES,
+                concurrency=1, repeats=1, warmup=0, cache="persistent Chroma HTTP collection",
+                tokenizer=encoder.name if encoder else None,
+            )
+            (output / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False),
+                                                encoding="utf-8")
+            rows = []
+            for k in evaluation_ks:
+                directory = output / f"k{k}"
+                await evaluate(cases, lookup, search, k, directory, comparable_qids=args.comparable_qid)
+                for line in (directory / "per_question.jsonl").read_text(encoding="utf-8").splitlines():
+                    row = json.loads(line)
+                    row["service_doc_ids"] = [h["doc_id"] for h in row["service_hits"]]
+                    row["context_tokens"] = None
+                    if not row["service_error"] and encoder:
+                        hits = [
+                            RetrievedChunk(**h, text=structure_body(by_id[h["chunk_id"]].page_content))
+                            for h in row["service_hits"]
+                        ]
+                        row["context_tokens"] = len(encoder.encode_ordinary(format_context(hits, docs)))
+                    rows.append(row)
+            with (output / "records.jsonl").open("x", encoding="utf-8") as stream:
+                for row in rows:
+                    stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+            analyze(rows, output)
+            print(f"{output} · {len(rows)}건 · {config['model']}")
+    except (ConfigurationError, chroma.IndexUnavailable) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

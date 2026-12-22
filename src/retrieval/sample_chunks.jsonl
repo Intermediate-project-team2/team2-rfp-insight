@@ -1,3 +1,4 @@
+{"chunk_id": "R023#0000", "doc_id": "R023", "page_start": 1, "page_end": 1, "text": "입찰공고\n공고번호: 20261201234\n공고일: 2026년 12월 1일"}
 {"chunk_id": "R023#0001", "doc_id": "R023", "page_start": 2, "page_end": 2, "text": "스마트 가로등 통합관제\n사업기간: 계약일로부터 8개월"}
 {"chunk_id": "R023#0002", "doc_id": "R023", "page_start": 3, "page_end": 3, "text": "제출마감: 2027년 1월 5일 17시\n제출 서류는 마감 시각 전까지 도착하여야 한다."}
 {"chunk_id": "R023#0003", "doc_id": "R023", "page_start": 5, "page_end": 5, "text": "제출방식: 나라장터 전자 제출\n방문 및 우편 접수는 받지 않는다."}
@@ -14,3 +15,7 @@
 {"chunk_id": "R047#0001", "doc_id": "R047", "page_start": 1, "page_end": 1, "text": "학사정보시스템 고도화\n수강신청, 성적, 장학 업무를 하나의 화면으로 통합한다."}
 {"chunk_id": "R047#0002", "doc_id": "R047", "page_start": 9, "page_end": 9, "text": "보안 요구사항\n학생의 개인정보를 조회한 기록은 3년간 보관하여야 한다."}
 {"chunk_id": "R047#0003", "doc_id": "R047", "page_start": 12, "page_end": 13, "text": "성능 요구사항\n수강신청 기간에 동시 접속자 5,000명을 처리하여야 한다."}
+{"chunk_id": "R052#0001", "doc_id": "R052", "page_start": 2, "page_end": 2, "text": "공공도서관 통합예약시스템 구축\n사업기간: 계약일로부터 6개월"}
+{"chunk_id": "R052#0002", "doc_id": "R052", "page_start": 5, "page_end": 5, "text": "사업예산: 220,000,000원 (VAT 포함)"}
+{"chunk_id": "R052#0003", "doc_id": "R052", "page_start": 11, "page_end": 11, "text": "주요 요구사항\n- 열람실 좌석과 문화강좌를 한 화면에서 예약\n- 모바일 회원증 발급"}
+{"chunk_id": "R052#0004", "doc_id": "R052", "page_start": 20, "page_end": 20, "text": "제출방식: 나라장터 전자 제출\n입찰 일정은 나라장터 공고를 따른다."}

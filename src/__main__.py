@@ -1,10 +1,12 @@
 """Run with python -m src check from the repository root.
 
 계정 등록: python -m src add-consultant --email consultant1@example.com --name 김입찰
+공고 적재: python -m src load-documents --file data/processed/metadata_100.csv
 """
 
 import argparse
 import asyncio
+import csv
 import getpass
 import sys
 from pathlib import Path
@@ -15,6 +17,7 @@ from .config import ConfigurationError, load_settings
 from .db.database import create_engine, create_session_factory
 from .db.migrate import upgrade_to_head
 from .services.auth_service import AuthService, DuplicateEmailError, InvalidPasswordError
+from .services.document_service import DocumentCsvError, DocumentService, read_documents_csv
 
 
 def check(env_file: Path | None) -> int:
@@ -30,6 +33,18 @@ def check(env_file: Path | None) -> int:
     print("OK: Python 3.12 / 로컬 설정 / 설정 파일 / 데이터 디렉터리")
     print("외부 API 및 모델 연결: 검증 대상 아님")
     return 0
+
+
+def read_database_url(env_file: Path | None) -> str | None:
+    """DB에 쓰는 명령이 함께 쓴다. 설정이 틀리면 이유를 출력하고 None."""
+    try:
+        settings = load_settings(env_file)
+    except ConfigurationError:
+        print("FAIL: 로컬 설정을 확인하세요 (환경파일, RFP_LOG_LEVEL, RFP_CONFIG_FILE과 설정 파일).", file=sys.stderr)
+        return None
+    if settings.database_url is None:
+        print("FAIL: RFP_DATABASE_URL이 없습니다. .env.example을 참고해 설정하세요.", file=sys.stderr)
+    return settings.database_url
 
 
 def read_password() -> str | None:
@@ -60,16 +75,11 @@ def add_consultant(email: str, name: str, env_file: Path | None) -> int:
     if password is None:
         print("FAIL: 두 비밀번호가 다릅니다.", file=sys.stderr)
         return 1
-    try:
-        settings = load_settings(env_file)
-    except ConfigurationError:
-        print("FAIL: 로컬 설정을 확인하세요 (환경파일, RFP_LOG_LEVEL, RFP_CONFIG_FILE과 설정 파일).", file=sys.stderr)
-        return 1
-    if settings.database_url is None:
-        print("FAIL: RFP_DATABASE_URL이 없습니다. .env.example을 참고해 설정하세요.", file=sys.stderr)
+    database_url = read_database_url(env_file)
+    if database_url is None:
         return 1
     try:
-        consultant_id, saved_email = asyncio.run(register(settings.database_url, email, name, password))
+        consultant_id, saved_email = asyncio.run(register(database_url, email, name, password))
     except (DuplicateEmailError, InvalidPasswordError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
@@ -77,6 +87,41 @@ def add_consultant(email: str, name: str, env_file: Path | None) -> int:
         print("FAIL: DB에 연결할 수 없습니다 (RFP_DATABASE_URL 확인).", file=sys.stderr)
         return 1
     print(f"OK: consultant_id={consultant_id} {saved_email} 등록")
+    return 0
+
+
+async def store_documents(database_url: str, rows: list[dict]) -> tuple[int, int]:
+    # 서버와 같은 순서로 DB 구조를 최신으로 맞춘 뒤 적재한다.
+    engine = create_engine(database_url)
+    try:
+        await upgrade_to_head(engine)
+        async with create_session_factory(engine)() as session:
+            return await DocumentService(session).load(rows)
+    finally:
+        await engine.dispose()
+
+
+def load_documents(file: Path, env_file: Path | None) -> int:
+    """CSV에 틀린 곳이 하나라도 있으면 모두 출력하고 아무것도 저장하지 않는다."""
+    try:
+        rows = read_documents_csv(file)
+    except DocumentCsvError as error:
+        print(f"FAIL: CSV에 틀린 곳이 {len(error.errors)}개 있어 적재하지 않았습니다.", file=sys.stderr)
+        for line in error.errors:
+            print(f"  {line}", file=sys.stderr)
+        return 1
+    except (OSError, UnicodeDecodeError, csv.Error):
+        print("FAIL: CSV 파일을 읽을 수 없습니다 (경로와 UTF-8 encoding 확인).", file=sys.stderr)
+        return 1
+    database_url = read_database_url(env_file)
+    if database_url is None:
+        return 1
+    try:
+        added, updated = asyncio.run(store_documents(database_url, rows))
+    except (OperationalError, OSError):
+        print("FAIL: DB에 연결할 수 없습니다 (RFP_DATABASE_URL 확인).", file=sys.stderr)
+        return 1
+    print(f"OK: 공고 {len(rows)}건 적재 (새로 {added}, 갱신 {updated})")
     return 0
 
 
@@ -89,6 +134,9 @@ def main(argv: list[str] | None = None) -> int:
     add_parser.add_argument("--email", required=True)
     add_parser.add_argument("--name", required=True)
     add_parser.add_argument("--env-file", type=Path, help="선택할 환경변수 파일 경로")
+    load_parser = commands.add_parser("load-documents", help="공고 metadata CSV를 documents 테이블에 적재")
+    load_parser.add_argument("--file", type=Path, required=True, help="데이터 파트가 만든 metadata CSV 경로")
+    load_parser.add_argument("--env-file", type=Path, help="선택할 환경변수 파일 경로")
     args = parser.parse_args(argv)
 
     if sys.version_info[:2] != (3, 12):
@@ -96,6 +144,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.command == "add-consultant":
         return add_consultant(args.email, args.name, args.env_file)
+    if args.command == "load-documents":
+        return load_documents(args.file, args.env_file)
     return check(args.env_file)
 
 

@@ -1,18 +1,25 @@
 """FastAPI 앱의 진입점. 실행: uvicorn src.main:app --port 8080"""
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from langchain_core.language_models import BaseChatModel
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from langgraph.graph.state import CompiledStateGraph
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.agents.mock_graph import build_mock_graph
+from src.agents.graph import build_graph
+from src.agents.tools import build_tools
 from src.api.router import router
-from src.config import ConfigurationError, load_settings
+from src.config import ConfigurationError, Settings, load_settings
 from src.db.database import check_connection, create_checkpointer_pool, create_engine, create_session_factory
 from src.db.migrate import upgrade_to_head
 from src.exceptions import register_exception_handlers
+from src.llm.client import create_llm
+from src.retrieval.sample import SampleRetriever
 from src.services.chat_service import ChatService
 
 logger = logging.getLogger(__name__)
@@ -21,8 +28,30 @@ logger = logging.getLogger(__name__)
 MIN_SESSION_SECRET_LENGTH = 32
 
 
+GraphBuilder = Callable[[BaseCheckpointSaver, async_sessionmaker[AsyncSession], Settings], CompiledStateGraph]
+
+
+def build_agent_graph(
+    checkpointer: BaseCheckpointSaver,
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    llm: BaseChatModel | None = None,
+) -> CompiledStateGraph:
+    """질문에 답하는 그래프. llm을 주지 않으면 설정 파일의 [llm]에 따라 OpenAI API 또는 로컬 모델에 연결한다."""
+    if llm is None:
+        llm = create_llm(settings.llm, settings.openai_api_key, settings.local_llm_base_url)
+    tools = build_tools(
+        session_factory,
+        # 실제 검색으로 바꾸는 것은 BACKLOG 9단계다.
+        SampleRetriever(),
+        top_k=settings.retrieval.top_k,
+        min_name_similarity=settings.document_search.min_name_similarity,
+    )
+    return build_graph(checkpointer, llm, tools)
+
+
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI, graph_builder: GraphBuilder) -> AsyncIterator[None]:
     settings = load_settings()
     logging.basicConfig(level=settings.log_level)
     if settings.database_url is None:
@@ -34,27 +63,38 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             f"RFP_SESSION_SECRET이 없거나 {MIN_SESSION_SECRET_LENGTH}자보다 짧습니다. .env.example을 참고해 설정하세요."
         )
     logger.info(
-        "설정: log_level=%s, data_dir=%s, config_file=%s, top_k=%d, max_question_length=%d",
+        "설정: log_level=%s, data_dir=%s, config_file=%s, top_k=%d, max_question_length=%d, "
+        "llm=%s/%s, llm_timeout_seconds=%d, llm_max_retries=%d, min_name_similarity=%s",
         settings.log_level,
         settings.data_dir,
         settings.config_file.name,
         settings.retrieval.top_k,
         settings.max_question_length,
+        settings.llm.provider,
+        settings.llm.model,
+        settings.llm.timeout_seconds,
+        settings.llm.max_retries,
+        settings.document_search.min_name_similarity,
     )
     engine = create_engine(settings.database_url)
+    app.state.chroma_client = None
     try:
         await check_connection(engine)
         await upgrade_to_head(engine)
         # 설정은 여기서 한 번만 읽는다. 이후 코드는 app.state.settings에서 필요한 값만 인자로 받는다.
         app.state.settings = settings
+        # Compose에서는 chroma 호스트를 지정한다. 검색 색인은 서버 시작과 독립적이다.
+        if settings.chroma_host:
+            from src.vectorstore.chroma import create_client
+            app.state.chroma_client = create_client(settings.chroma_host, settings.chroma_port)
         session_factory = create_session_factory(engine)
         app.state.session_factory = session_factory
         async with create_checkpointer_pool(settings.database_url) as checkpointer_pool:
             checkpointer = AsyncPostgresSaver(checkpointer_pool)
             # checkpoint 테이블은 Alembic이 아니라 라이브러리가 만들고 버전을 관리한다.
             await checkpointer.setup()
-            # 5단계에서 실제 그래프로 바꾼다.
-            chat_service = ChatService(session_factory, build_mock_graph(checkpointer))
+            # 설정에 필요한 key나 주소가 없으면 여기서 ConfigurationError로 서버가 시작하지 않는다.
+            chat_service = ChatService(session_factory, graph_builder(checkpointer, session_factory, settings))
             app.state.chat_service = chat_service
             try:
                 yield
@@ -62,11 +102,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 # pool을 닫기 전에 실행 중인 답변을 멈춘다.
                 await chat_service.close()
     finally:
+        if app.state.chroma_client is not None:
+            app.state.chroma_client.close()
         await engine.dispose()
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="RFP Insight", lifespan=lifespan)
+def create_app(graph_builder: GraphBuilder = build_agent_graph) -> FastAPI:
+    """graph_builder는 테스트에서 가짜 LLM이나 다른 그래프를 넣을 때만 바꾼다."""
+    app = FastAPI(title="RFP Insight", lifespan=lambda app: lifespan(app, graph_builder))
     register_exception_handlers(app)
     app.include_router(router)
     return app

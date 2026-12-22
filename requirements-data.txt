@@ -1,0 +1,12 @@
+# 데이터 파트(파싱·청킹·검증 노트북) 의존성. API 이미지에는 넣지 않는다.
+# src/parsers
+pymupdf==1.28.2
+rapidocr==3.10.1
+onnxruntime==1.32.0
+pywin32==312; sys_platform == "win32"
+openpyxl==3.1.5
+
+# notebooks (kernel: requirements-dev.txt)
+olefile==0.47
+pandas==2.3.3
+matplotlib==3.11.0

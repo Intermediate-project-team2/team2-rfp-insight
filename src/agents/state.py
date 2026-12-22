@@ -1,6 +1,7 @@
-"""그래프와 chat_service 사이의 약속. mock 그래프와 5단계의 실제 그래프가 같은 형식을 쓴다.
+"""그래프와 chat_service 사이의 약속. 실제 그래프(graph.py)와 테스트용 mock 그래프(tests/mock_graph.py)가 같은 형식을 쓴다.
 
 - 질문: {"messages": [HumanMessage(content, id="m_101")], "result": None}으로 시작한다.
+- 출처: 도구가 찾은 근거는 sources에 쌓인다. 같은 conversation의 다음 질문에서도 다시 인용할 수 있다.
 - 진행 상태: node가 send_status("find")를 부르면 chat_service가 status event로 보낸다.
 - 답변: 그래프가 끝났을 때 state의 result. answer 또는 abstain.
 - 되묻기: interrupt(Clarification)으로 멈춘다. 사용자의 다음 message가 그 답이 된다(Command(resume=content)).
@@ -12,7 +13,8 @@ from langchain_core.messages import AnyMessage
 from langgraph.config import get_stream_writer
 from langgraph.graph.message import add_messages
 
-Step = Literal["analyze", "find", "summary", "search", "calculate", "answer", "verify"]
+# verify는 BACKLOG 6단계부터 보낸다.
+Step = Literal["analyze", "find", "search", "calculate", "answer", "verify"]
 
 
 class Citation(TypedDict):
@@ -21,6 +23,24 @@ class Citation(TypedDict):
     title: str
     page: int | None
     quote: str | None
+
+
+class Source(TypedDict):
+    """도구가 찾은 근거 하나. answer node가 LLM이 고른 source_id를 Citation으로 바꿀 때 쓴다.
+
+    doc_id, title, page는 여기 있는 값만 쓰므로 LLM이 지어낼 수 없다.
+    """
+
+    # 공고 자체는 "R023", metadata 값은 "R023:budget", 본문 chunk는 "R023#0006"
+    source_id: str
+    doc_id: str
+    title: str
+    # 공고 자체를 가리키는 출처는 위치가 없다.
+    page: int | None
+    # metadata 값이면 그 근거 원문, 본문이면 chunk 전체
+    text: str | None
+    # True면 text가 그대로 quote다(metadata 값). False면 LLM이 text에서 문장을 고른다.
+    quote_is_text: bool
 
 
 class AgentResult(TypedDict):
@@ -34,10 +54,16 @@ class Clarification(TypedDict):
     options: list[str]
 
 
+def merge_sources(old: dict[str, Source] | None, new: dict[str, Source] | None) -> dict[str, Source]:
+    return {**(old or {}), **(new or {})}
+
+
 class AgentState(TypedDict, total=False):
     # 같은 id의 message는 다시 넣어도 하나만 남는다. 재시도한 질문이 두 번 쌓이지 않는다.
     messages: Annotated[list[AnyMessage], add_messages]
     result: AgentResult | None
+    # source_id → Source. 지우지 않고 쌓는다.
+    sources: Annotated[dict[str, Source], merge_sources]
 
 
 def send_status(step: Step) -> None:

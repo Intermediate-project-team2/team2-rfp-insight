@@ -1,9 +1,18 @@
 """PostgreSQL 조회와 저장. service와 에이전트 도구가 같은 함수를 쓴다. commit은 부르는 쪽이 한다."""
 
-from sqlalchemy import select
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from functools import reduce
+from operator import add
+from typing import Literal
+
+from sqlalchemy import ColumnElement, Float, Integer, case, func, literal, null, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.db.models import Consultant, Conversation, Message
+from src.db.models import Consultant, Conversation, Document, Message
 
 
 async def get_consultant(session: AsyncSession, consultant_id: int) -> Consultant | None:
@@ -75,3 +84,195 @@ async def list_messages(session: AsyncSession, conversation_id: int, *, before: 
     if before is not None:
         query = query.where(Message.id < before)
     return list(await session.scalars(query.order_by(Message.id.desc()).limit(limit)))
+
+
+async def get_document(session: AsyncSession, doc_id: str) -> Document | None:
+    return await session.get(Document, doc_id)
+
+
+async def get_documents(session: AsyncSession, doc_ids: list[str]) -> list[Document]:
+    """doc_id 순서로 반환한다. 없는 doc_id는 건너뛴다."""
+    query = select(Document).where(Document.doc_id.in_(doc_ids)).order_by(Document.doc_id)
+    return list(await session.scalars(query))
+
+
+async def upsert_documents(session: AsyncSession, rows: list[dict]) -> None:
+    """없는 공고는 추가하고 있는 공고는 모든 값을 바꾼다. rows의 key는 Document의 컬럼 이름이다.
+
+    한 문장으로 실행하므로 duplicate_of가 같은 rows의 뒤쪽 공고를 가리켜도 된다.
+    """
+    statement = insert(Document).values(rows)
+    columns = [column.name for column in Document.__table__.columns if not column.primary_key]
+    replaced = {name: statement.excluded[name] for name in columns}
+    await session.execute(statement.on_conflict_do_update(index_elements=[Document.doc_id], set_=replaced))
+
+
+DocumentSort = Literal["relevance", "budget_desc", "budget_asc", "deadline_asc", "deadline_desc"]
+
+
+@dataclass(frozen=True)
+class DocumentMatch:
+    document: Document
+    # 0.0~1.0. 그 조건을 주지 않았으면 None이다.
+    agency_similarity: float | None
+    project_name_similarity: float | None
+    # 들어 있는 keyword 수. keywords를 주지 않았으면 None이다.
+    keyword_matches: int | None
+
+
+@dataclass(frozen=True)
+class DocumentSearchResult:
+    matches: list[DocumentMatch]
+    # 조건에 맞는 전체 건수. matches는 그중 limit건이다.
+    total: int
+    # 다른 조건에는 맞지만, 범위 조건이나 정렬에 쓴 값(예산, 사업기간, 마감)이 비어 있어 빠진 건수.
+    missing: int
+
+
+def _compact(text: str) -> str:
+    """띄어쓰기, 문장부호, 대소문자의 차이를 없앤다. _compact_column과 같은 결과여야 한다."""
+    return re.sub(r"[\W_]+", "", text.lower())
+
+
+def _compact_column(column: ColumnElement) -> ColumnElement:
+    return func.regexp_replace(func.lower(column), "[^[:alnum:]]+", "", "g")
+
+
+def _name_similarity(name: str, column: ColumnElement) -> ColumnElement:
+    """name이 column의 이름과 얼마나 비슷한지 0.0~1.0으로 계산한다. 그대로 들어 있으면 1.0이다.
+
+    아니면 두 값을 평균한다. 계산식과 기준값(min_name_similarity)을 정한 근거는 docs/development.md에 있다.
+    - 낱말별: name의 낱말마다 column에 들어 있으면 1.0, 아니면 pg_trgm의 word_similarity. 그 평균.
+      "강릉어선안전국 상황관제 구축"처럼 낱말이 조금씩 다른 이름을 찾는다.
+    - 전체: name 전체의 word_similarity. 띄어쓰기를 없앤 것과 그대로 둔 것 중 큰 값.
+      "구축", "시스템"처럼 흔한 낱말만 같은 공고의 점수를 낮춘다.
+    """
+    compact_column = _compact_column(column)
+    lowered_column = func.lower(column)
+    words = [word for word in name.lower().split() if _compact(word)]
+    by_word = reduce(
+        add,
+        [
+            case((func.strpos(compact_column, _compact(word)) > 0, 1.0), else_=func.word_similarity(word, lowered_column))
+            for word in words
+        ],
+    ) / len(words)
+    whole = func.greatest(
+        func.word_similarity(_compact(name), compact_column), func.word_similarity(name.lower(), lowered_column)
+    )
+    contained = func.strpos(compact_column, _compact(name)) > 0
+    return case((contained, 1.0), else_=((by_word + whole) / 2).cast(Float))
+
+
+async def search_documents(
+    session: AsyncSession,
+    *,
+    min_name_similarity: float,
+    agency: str | None = None,
+    project_name: str | None = None,
+    keywords: Sequence[str] = (),
+    category: str | None = None,
+    domain: str | None = None,
+    budget_min: int | None = None,
+    budget_max: int | None = None,
+    duration_days_min: int | None = None,
+    duration_days_max: int | None = None,
+    deadline_from: date | None = None,
+    deadline_to: date | None = None,
+    sort: DocumentSort = "relevance",
+    limit: int = 10,
+) -> DocumentSearchResult:
+    """조건에 맞는 공고를 찾는다. duplicate_of가 있는 공고는 항상 뺀다.
+
+    - agency, project_name: 비슷한 이름. 둘을 함께 주면 하나만 비슷해도 찾고, 둘 다 비슷한 공고를 앞에 둔다.
+      agency는 사업명에서도 찾는다. 기관처럼 부르는 이름이 사업명에만 있는 공고가 있다.
+    - keywords: 사업명, keywords, domain, tech_tags에 하나라도 들어 있으면 찾고, 많이 들어 있는 공고를 앞에 둔다.
+    - category, domain: 값이 같아야 한다.
+    - 범위 조건: 양 끝 값을 포함한다.
+    """
+    conditions: list[ColumnElement] = [Document.duplicate_of.is_(None)]
+
+    agency_similarity = project_name_similarity = keyword_matches = None
+    if agency is not None and _compact(agency):
+        agency_similarity = func.greatest(
+            _name_similarity(agency, Document.agency), _name_similarity(agency, Document.project_name)
+        )
+    if project_name is not None and _compact(project_name):
+        project_name_similarity = _name_similarity(project_name, Document.project_name)
+    similarities = [value for value in (agency_similarity, project_name_similarity) if value is not None]
+    if similarities:
+        conditions.append(func.greatest(*similarities) >= min_name_similarity)
+
+    words = [word for word in map(_compact, keywords) if word]
+    if words:
+        searched = _compact_column(
+            func.concat_ws(
+                " ",
+                Document.project_name,
+                func.array_to_string(Document.keywords, " "),
+                func.array_to_string(Document.domain, " "),
+                func.array_to_string(Document.tech_tags, " "),
+            )
+        )
+        keyword_matches = reduce(add, [case((func.strpos(searched, word) > 0, 1), else_=0) for word in words])
+        conditions.append(keyword_matches > 0)
+
+    if category is not None:
+        conditions.append(Document.category == category)
+    if domain is not None:
+        conditions.append(Document.domain.contains([domain]))
+
+    # 범위 조건이나 정렬에 쓰는 값은 비어 있으면 비교할 수 없다. 그런 공고는 빼고 건수만 알려 준다.
+    needed: list[ColumnElement] = []
+    ranges: list[ColumnElement] = []
+    for column, low, high, sorts in (
+        (Document.budget_krw, budget_min, budget_max, ("budget_desc", "budget_asc")),
+        (Document.duration_days, duration_days_min, duration_days_max, ()),
+        (Document.bid_deadline_date, deadline_from, deadline_to, ("deadline_asc", "deadline_desc")),
+    ):
+        if low is not None:
+            ranges.append(column >= low)
+        if high is not None:
+            ranges.append(column <= high)
+        if low is not None or high is not None or sort in sorts:
+            needed.append(column)
+
+    matched = [*conditions, *(column.is_not(None) for column in needed), *ranges]
+    total = await session.scalar(select(func.count()).select_from(Document).where(*matched))
+    missing = 0
+    if needed:
+        without_value = or_(*(column.is_(None) for column in needed))
+        missing = await session.scalar(select(func.count()).select_from(Document).where(*conditions, without_value))
+
+    if sort == "budget_desc":
+        order = [Document.budget_krw.desc()]
+    elif sort == "budget_asc":
+        order = [Document.budget_krw.asc()]
+    elif sort == "deadline_asc":
+        order = [Document.bid_deadline_date.asc(), Document.bid_deadline_time.asc().nulls_last()]
+    elif sort == "deadline_desc":
+        order = [Document.bid_deadline_date.desc(), Document.bid_deadline_time.desc().nulls_last()]
+    else:
+        order = []
+        if similarities:
+            order.append(reduce(add, similarities).desc())
+        if keyword_matches is not None:
+            order.append(keyword_matches.desc())
+
+    query = (
+        select(
+            Document,
+            (null() if agency_similarity is None else agency_similarity).cast(Float).label("agency_similarity"),
+            (null() if project_name_similarity is None else project_name_similarity)
+            .cast(Float)
+            .label("project_name_similarity"),
+            (null() if keyword_matches is None else keyword_matches).cast(Integer).label("keyword_matches"),
+        )
+        .where(*matched)
+        .order_by(*order, Document.doc_id)
+        .limit(limit)
+    )
+    rows = await session.execute(query)
+    return DocumentSearchResult(
+        matches=[DocumentMatch(*row) for row in rows], total=total or 0, missing=missing or 0
+    )

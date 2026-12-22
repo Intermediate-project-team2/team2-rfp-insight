@@ -1,0 +1,212 @@
+"""실제 그래프로 답하는 message 전송(docs/BACKLOG.md 5단계). RFP_DATABASE_URL이 있을 때만 실행한다.
+
+LLM만 가짜(tests/fake_llm.py)이고 도구, DB, SSE는 실제다. 실제 LLM으로 하는 확인은 BACKLOG의 TC-AGT를 직접 실행한다.
+"""
+
+import dataclasses
+import re
+
+import pytest
+from fake_llm import ScriptedChatModel, answer, call, ready
+from fastapi.testclient import TestClient
+from langchain_openai import ChatOpenAI
+from langgraph.checkpoint.memory import InMemorySaver
+
+from src.config import ConfigurationError, load_settings
+from src.main import build_agent_graph, create_app
+
+BUDGET_QUESTION = "스마트 가로등 통합관제 예산 얼마야?"
+BUDGET_ANSWER = [
+    call("select_rfp_with_metadata", project_name="스마트 가로등 통합관제"),
+    call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+    ready(),
+    answer("스마트 가로등 통합관제의 예산은 3억 5천만 원입니다. [1]", ("R023:budget", None)),
+]
+
+
+@pytest.fixture
+def start(database_url, sample_documents, register, login_credentials):
+    """가짜 LLM의 응답 목록을 받아, 그 LLM으로 답하는 서버에 login한 client와 LLM을 돌려주는 함수."""
+    clients = []
+
+    def start(responses: list) -> tuple[TestClient, ScriptedChatModel]:
+        llm = ScriptedChatModel(responses=responses)
+
+        def graph_builder(checkpointer, session_factory, settings):
+            return build_agent_graph(checkpointer, session_factory, settings, llm=llm)
+
+        client = TestClient(create_app(graph_builder=graph_builder))
+        client.__enter__()
+        clients.append(client)
+        if len(clients) == 1:
+            register(login_credentials["email"], "김입찰", login_credentials["password"])
+        assert client.post("/api/auth/login", json=login_credentials).status_code == 200
+        return client, llm
+
+    yield start
+    for client in clients:
+        client.__exit__(None, None, None)
+
+
+def history(client: TestClient, conversation_id: str) -> dict:
+    response = client.get(f"/api/conversations/{conversation_id}/messages")
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_tests_never_use_a_real_openai_key(fake_openai_api_key):
+    assert load_settings().openai_api_key == fake_openai_api_key
+
+
+def test_metadata_question_is_answered_with_the_page_and_quote_of_the_document(start, new_conversation, ask):
+    # TC-AGT-02
+    client, llm = start(list(BUDGET_ANSWER))
+    conversation_id = new_conversation(client)
+
+    events = ask(client, conversation_id, BUDGET_QUESTION)
+
+    assert [(event, data.get("step")) for event, data in events[1:-1]] == [
+        ("status", "analyze"),
+        ("status", "find"),
+        ("status", "analyze"),
+        ("status", "find"),
+        ("status", "analyze"),
+        ("status", "answer"),
+    ]
+    result = events[-1][1]
+    assert events[-1][0] == "result"
+    assert (result["type"], result["content"]) == ("answer", "스마트 가로등 통합관제의 예산은 3억 5천만 원입니다. [1]")
+    assert result["citations"] == [
+        {
+            "number": 1,
+            "doc_id": "R023",
+            "title": "스마트 가로등 통합관제",
+            "page": 12,
+            "quote": "사업예산: 350,000,000원 (VAT 포함)",
+        }
+    ]
+    assert history(client, conversation_id)["messages"][-1] == result
+    assert llm.responses == []
+
+
+def test_body_question_is_answered_with_a_quote_from_the_chunk(start, new_conversation, ask):
+    # TC-AGT-01
+    client, _ = start(
+        [
+            call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R023"]),
+            ready(),
+            answer(
+                "- 개인정보는 암호화해 저장해야 합니다. [1]\n- 관리자 접속에는 2단계 인증을 적용해야 합니다. [2]",
+                ("R023#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
+                ("R023#0007", "관리자 계정은 2단계 인증을 적용하여야 한다."),
+            ),
+        ]
+    )
+
+    events = ask(client, new_conversation(client), "스마트 가로등 통합관제 보안 요구사항 정리해줘")
+
+    assert [(c["doc_id"], c["page"], c["quote"]) for c in events[-1][1]["citations"]] == [
+        ("R023", 31, "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
+        ("R023", 32, "관리자 계정은 2단계 인증을 적용하여야 한다."),
+    ]
+
+
+def test_value_from_the_procurement_site_is_answered_without_a_citation(start, new_conversation, ask):
+    # TC-AGT-11. 가짜 LLM이므로 문구를 쓰는지는 확인할 수 없고, 도구가 문구를 주는 것과 출처 없는 답변이 저장되는 것을 본다.
+    client, llm = start(
+        [
+            call("select_metadata_with_doc_ids", doc_ids=["R052"]),
+            call("retrieve_with_query_and_doc_ids", query="제출 마감", doc_ids=["R052"]),
+            ready(),
+            answer("제출 마감은 2027년 1월 20일 10시입니다. 나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다."),
+        ]
+    )
+
+    events = ask(client, new_conversation(client), "공공도서관 통합예약시스템 마감 언제야?")
+
+    assert "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다." in llm.calls[1][-1].content
+    assert events[-1][1]["citations"] == []
+
+
+def test_follow_up_question_is_answered_in_the_same_conversation(start, new_conversation, ask):
+    # TC-AGT-09
+    client, llm = start(
+        [
+            *BUDGET_ANSWER,
+            call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R023"]),
+            ready(),
+            answer("개인정보는 암호화해 저장해야 합니다. [1]", ("R023#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.")),
+        ]
+    )
+    conversation_id = new_conversation(client)
+    ask(client, conversation_id, BUDGET_QUESTION)
+
+    events = ask(client, conversation_id, "그 사업 보안 요구사항은?")
+
+    # 두 번째 질문의 첫 LLM 호출이 앞 질문과 답변을 함께 받는다.
+    earlier = [message.content for message in llm.calls[4]]
+    assert BUDGET_QUESTION in earlier and "스마트 가로등 통합관제의 예산은 3억 5천만 원입니다. [1]" in earlier
+    assert events[-1][1]["citations"][0]["page"] == 31
+
+
+def test_failed_answer_can_be_retried_with_the_same_question(start, new_conversation, ask, caplog):
+    # TC-AGT-10, TC-HIS-04, TC-MSG-07
+    client, llm = start([RuntimeError("Incorrect API key provided: sk-proj-secret")])
+    conversation_id = new_conversation(client)
+
+    with caplog.at_level("ERROR"):
+        failed = ask(client, conversation_id, "안녕")
+
+    assert failed[-1] == ("error", {"code": "AGENT_FAILED", "message": "답변을 만들지 못했습니다. 다시 시도해 주세요."})
+    assert "sk-proj-secret" not in caplog.text
+    after_failure = history(client, conversation_id)
+    assert [m["role"] for m in after_failure["messages"]] == ["user"]
+    assert after_failure["is_answering"] is False
+
+    llm.responses.extend([ready(), answer("안녕하세요. 궁금한 공고를 말씀해 주세요.")])
+    retried = ask(client, conversation_id, "안녕")
+
+    assert retried[0][1]["message_id"] == failed[0][1]["message_id"]
+    assert (retried[-1][0], retried[-1][1]["type"]) == ("result", "answer")
+    assert retried[-1][1]["citations"] == []
+
+
+def test_answer_survives_a_server_restart_and_the_next_question_continues(start, new_conversation, ask):
+    client, _ = start(list(BUDGET_ANSWER))
+    conversation_id = new_conversation(client)
+    ask(client, conversation_id, BUDGET_QUESTION)
+
+    restarted, llm = start([ready(), answer("앞에서 말씀드린 예산은 3억 5천만 원입니다. [1]", ("R023:budget", None))])
+    events = ask(restarted, conversation_id, "방금 말한 예산 다시 알려줘")
+
+    # 대화와 출처가 PostgreSQL의 checkpoint에 남아 있다.
+    assert BUDGET_QUESTION in [message.content for message in llm.calls[0]]
+    assert events[-1][1]["citations"][0]["page"] == 12
+
+
+def test_real_model_is_built_from_settings_when_none_is_given(with_sessions):
+    async def work(session_factory):
+        graph = build_agent_graph(InMemorySaver(), session_factory, load_settings())
+        return graph.get_graph().nodes.keys()
+
+    assert {"agent", "tools", "answer"} <= set(with_sessions(work))
+
+
+def test_graph_is_not_built_without_the_key_of_the_configured_provider(with_sessions):
+    settings = dataclasses.replace(load_settings(), openai_api_key=None)
+
+    async def work(session_factory):
+        return build_agent_graph(InMemorySaver(), session_factory, settings)
+
+    with pytest.raises(ConfigurationError, match="OPENAI_API_KEY"):
+        with_sessions(work)
+
+
+def test_status_messages_no_longer_include_summary(start, new_conversation, ask):
+    from typing import get_args
+
+    from src.agents.state import Step
+    from src.schemas.chat import STATUS_MESSAGES
+
+    assert get_args(Step) == ("analyze", "find", "search", "calculate", "answer", "verify")
+    assert set(STATUS_MESSAGES) == set(get_args(Step))

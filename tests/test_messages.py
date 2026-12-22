@@ -1,6 +1,7 @@
 """message 전송(docs/BACKLOG.md 3단계 TC-MSG). RFP_DATABASE_URL이 있을 때만 실행한다.
 
-mock 그래프는 "가로등 사업 마감 언제야?"만 되묻고 나머지는 같은 답을 준다. abstain, 실패, 재시도는 5단계에서 확인한다.
+mock 그래프(tests/mock_graph.py)는 "가로등 사업 마감 언제야?"만 되묻고 나머지는 같은 답을 준다.
+실제 그래프의 답변, 실패, 재시도는 tests/test_agent_messages.py에서 확인한다.
 """
 
 import re
@@ -11,7 +12,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine as create_sync_engine
 from sqlalchemy import text
 
-from src.main import create_app
 
 QUESTION = "스마트 가로등 사업 예산 얼마야?"
 CLARIFICATION_QUESTION = "가로등 사업 마감 언제야?"
@@ -19,7 +19,6 @@ OPTIONS = ["R023: 스마트 가로등 통합관제", "R031: 스마트 가로등 
 STATUSES = [
     {"step": "analyze", "message": "질문을 분석하는 중입니다"},
     {"step": "find", "message": "공고를 찾는 중입니다"},
-    {"step": "summary", "message": "공고 요약을 확인하는 중입니다"},
     {"step": "search", "message": "공고 본문을 검색하는 중입니다"},
     {"step": "calculate", "message": "계산하는 중입니다"},
     {"step": "answer", "message": "답변을 작성하는 중입니다"},
@@ -51,7 +50,7 @@ def test_question_is_saved_and_answered_over_the_stream(logged_in_client, new_co
 
     events = ask(logged_in_client, conversation_id, QUESTION)
 
-    assert [event for event, _ in events] == ["accepted", *["status"] * 7, "result"]
+    assert [event for event, _ in events] == ["accepted", *["status"] * 6, "result"]
     accepted, result = events[0][1], events[-1][1]
     assert re.fullmatch(KST_TIME, accepted.pop("created_at"))
     assert accepted == {
@@ -106,7 +105,7 @@ def test_clarification_is_answered_with_an_option(logged_in_client, new_conversa
 
     second = ask(logged_in_client, conversation_id, OPTIONS[0])
 
-    assert [event for event, _ in second] == ["accepted", *["status"] * 7, "result"]
+    assert [event for event, _ in second] == ["accepted", *["status"] * 6, "result"]
     assert (second[0][1]["role"], second[0][1]["content"]) == ("user", OPTIONS[0])
     assert second[-1][1]["type"] == "answer"
     saved = history(logged_in_client, conversation_id)["messages"]
@@ -129,18 +128,20 @@ def test_another_question_is_taken_as_the_reply_to_the_clarification(logged_in_c
     assert events[-1][1]["type"] == "answer"
 
 
-def test_clarification_can_be_answered_after_the_server_restarts(database_url, register, new_conversation, ask):
-    with TestClient(create_app()) as client:
+def test_clarification_can_be_answered_after_the_server_restarts(
+    database_url, register, new_conversation, ask, mock_app_factory,
+):
+    with TestClient(mock_app_factory()) as client:
         register(LOGIN_EMAIL, "김입찰", LOGIN_PASSWORD)
         assert client.post("/api/auth/login", json=LOGIN_BODY).status_code == 200
         conversation_id = new_conversation(client)
         assert ask(client, conversation_id, CLARIFICATION_QUESTION)[-1][1]["type"] == "clarification"
 
-    with TestClient(create_app()) as client:
+    with TestClient(mock_app_factory()) as client:
         assert client.post("/api/auth/login", json=LOGIN_BODY).status_code == 200
         events = ask(client, conversation_id, OPTIONS[0])
 
-    assert [event for event, _ in events] == ["accepted", *["status"] * 7, "result"]
+    assert [event for event, _ in events] == ["accepted", *["status"] * 6, "result"]
     assert events[-1][1]["type"] == "answer"
 
 
@@ -226,9 +227,9 @@ def test_question_longer_than_the_limit_is_rejected(logged_in_client, new_conver
     assert events[-1][0] == "result"
 
 
-def test_question_limit_follows_the_setting(database_url, register, new_conversation, ask, monkeypatch):
+def test_question_limit_follows_the_setting(database_url, register, new_conversation, ask, monkeypatch, mock_app_factory):
     monkeypatch.setenv("RFP_MAX_QUESTION_LENGTH", "10")
-    with TestClient(create_app()) as client:
+    with TestClient(mock_app_factory()) as client:
         register(LOGIN_EMAIL, "김입찰", LOGIN_PASSWORD)
         assert client.post("/api/auth/login", json=LOGIN_BODY).status_code == 200
         conversation_id = new_conversation(client)

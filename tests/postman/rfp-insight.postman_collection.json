@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "RFP Insight API",
-    "description": "실행 중인 서버에 요청을 보내 동작을 직접 확인합니다. 형식은 `docs/API.md`, 테스트케이스 번호는 `docs/BACKLOG.md`를 따릅니다.\n\n**준비**\n1. 서버 실행: `docker compose up --build -d --wait`\n2. 계정 등록: `docker compose exec api python -m src add-consultant --email <email> --name <이름>`\n3. collection의 Variables에서 `email`, `password`에 등록한 값을 넣습니다. `base_url`은 `.env`의 `RFP_API_PORT`를 바꿨다면 port를 맞춥니다.\n\n**실행**: 폴더 1 → 4 순서로 보냅니다. Collection Runner로 한 번에 실행해도 됩니다.\n\npassword를 넣은 채로 collection을 export해 commit하지 않습니다.",
+    "description": "실행 중인 서버에 요청을 보내 동작을 직접 확인합니다. 형식은 `docs/API.md`, 테스트케이스 번호는 `docs/BACKLOG.md`를 따릅니다.\n\n**준비**\n1. 서버 실행: `docker compose up --build -d --wait`\n2. 계정 등록: `docker compose exec api python -m src add-consultant --email <email> --name <이름>`\n3. 샘플 공고 적재: `docker compose exec api python -m src load-documents --file src/db/sample_documents.csv`\n4. `.env`의 `OPENAI_API_KEY`에 key를 넣습니다. 실제 LLM이 답하므로 질문마다 비용이 듭니다.\n5. collection의 Variables에서 `email`, `password`에 등록한 값을 넣습니다. `base_url`은 `.env`의 `RFP_API_PORT`를 바꿨다면 port를 맞춥니다.\n\n**실행**: 폴더 1 → 7 순서로 보냅니다. Collection Runner로 한 번에 실행할 때는 폴더 6을 뺍니다. 폴더 6은 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다.\n\npassword를 넣은 채로 collection을 export해 commit하지 않습니다.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -22,11 +22,11 @@
       "value": ""
     },
     {
-      "key": "option",
+      "key": "before",
       "value": ""
     },
     {
-      "key": "before",
+      "key": "failed_message_id",
       "value": ""
     }
   ],
@@ -206,7 +206,7 @@
                 "messages"
               ]
             },
-            "description": "`accepted` → `status` 7번 → `result`(answer). 3단계의 mock 그래프는 질문 내용과 관계없이 같은 답을 줍니다. 답변에 약 2초가 걸립니다.",
+            "description": "`accepted` → `status` 여러 번 → `result`(answer). 실제 LLM이 답하므로 문장과 걸리는 시간은 실행할 때마다 다릅니다.",
             "body": {
               "mode": "raw",
               "raw": "{\"content\": \"스마트 가로등 사업 예산 얼마야?\"}",
@@ -247,143 +247,10 @@
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "    pm.expect(result.created_at).to.match(/\\+09:00$/);",
                   "});",
-                  "pm.test(\"status 7번\", () => {",
-                  "    pm.expect(events.filter((e) => e.event === \"status\").length).to.eql(7);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "되묻기가 나오는 질문 (TC-MSG-03 1번)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Accept",
-                "value": "text/event-stream"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "conversations",
-                "{{conversation_id}}",
-                "messages"
-              ]
-            },
-            "description": "mock 그래프는 이 질문에만 되묻습니다. `result`의 `type`이 `clarification`이고 `options`가 2개입니다.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\"content\": \"가로등 사업 마감 언제야?\"}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "function readEvents() {",
-                  "    const events = [];",
-                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
-                  "    let match;",
-                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
-                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
-                  "    }",
-                  "    return events;",
-                  "}",
-                  "const events = readEvents();",
-                  "pm.test(\"result는 clarification, options 2개\", () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    const result = events[events.length - 1].data;",
-                  "    pm.expect(result.type).to.eql(\"clarification\");",
-                  "    pm.expect(result.options).to.have.lengthOf(2);",
-                  "    pm.collectionVariables.set(\"option\", result.options[0]);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "option으로 답하기 (TC-MSG-03 2번)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Accept",
-                "value": "text/event-stream"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "conversations",
-                "{{conversation_id}}",
-                "messages"
-              ]
-            },
-            "description": "앞 요청이 저장한 첫 번째 option을 보냅니다. 다른 질문을 보내도 되묻기의 답으로 처리합니다(TC-MSG-04).",
-            "body": {
-              "mode": "raw",
-              "raw": "{\"content\": \"{{option}}\"}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "function readEvents() {",
-                  "    const events = [];",
-                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
-                  "    let match;",
-                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
-                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
-                  "    }",
-                  "    return events;",
-                  "}",
-                  "const events = readEvents();",
-                  "pm.test(\"accepted로 시작해 result로 끝난다\", () => {",
-                  "    pm.response.to.have.status(200);",
-                  "    pm.expect(events[0].event).to.eql(\"accepted\");",
-                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
-                  "});",
-                  "pm.test(\"accepted는 저장된 user message\", () => {",
-                  "    pm.expect(events[0].data.role).to.eql(\"user\");",
-                  "    pm.expect(events[0].data.message_id).to.match(/^m_[1-9][0-9]*$/);",
-                  "});",
-                  "pm.test(\"result는 answer이고 created_at은 KST\", () => {",
-                  "    const result = events[events.length - 1].data;",
-                  "    pm.expect(result.type).to.eql(\"answer\");",
-                  "    pm.expect(result.created_at).to.match(/\\+09:00$/);",
+                  "pm.test(\"status는 analyze로 시작해 answer로 끝난다\", () => {",
+                  "    const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "    pm.expect(steps[0]).to.eql(\"analyze\");",
+                  "    pm.expect(steps[steps.length - 1]).to.eql(\"answer\");",
                   "});"
                 ]
               }
@@ -415,7 +282,7 @@
                 "messages"
               ]
             },
-            "description": "**직접 해 보는 요청입니다.** '질문 (TC-MSG-01)'을 보내고 답변이 끝나기 전(약 2초 안)에 이 요청을 보내면 409 `CONVERSATION_BUSY`입니다. 답변이 끝난 뒤에 보내면 200으로 정상 처리됩니다. Collection Runner는 요청을 하나씩 보내므로 항상 200입니다.",
+            "description": "**직접 해 보는 요청입니다.** '질문 (TC-MSG-01)'을 보내고 답변이 끝나기 전에 이 요청을 보내면 409 `CONVERSATION_BUSY`입니다. 답변이 끝난 뒤에 보내면 200으로 정상 처리됩니다. Collection Runner는 요청을 하나씩 보내므로 항상 200입니다.",
             "body": {
               "mode": "raw",
               "raw": "{\"content\": \"새 질문\"}",
@@ -899,7 +766,1427 @@
       ]
     },
     {
-      "name": "4. logout 뒤",
+      "name": "4. 공고 metadata 조회",
+      "item": [
+        {
+          "name": "공고 metadata (TC-DOC-02)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/R023/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "R023",
+                "metadata"
+              ]
+            },
+            "description": "샘플 공고를 적재한 뒤 보냅니다. key 이름은 데이터 파트의 CSV 열 이름과 같습니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200, 가상 공고 R023\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(body.doc_id).to.eql(\"R023\");",
+                  "    pm.expect(body.project_name).to.eql(\"스마트 가로등 통합관제\");",
+                  "    pm.expect(body.budget_krw).to.eql(350000000);",
+                  "});",
+                  "pm.test(\"마감은 날짜, 시각, 원래 값으로 나뉨\", () => {",
+                  "    pm.expect(body.bid_deadline_date).to.eql(\"2027-01-05\");",
+                  "    pm.expect(body.bid_deadline_time).to.eql(\"17:00:00\");",
+                  "    pm.expect(body.bid_deadline_raw).to.eql(\"2027-01-05T17:00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "일부 값이 없는 공고 (TC-DOC-03)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/R047/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "R047",
+                "metadata"
+              ]
+            },
+            "description": "없는 값은 `null`, `tech_tags`는 빈 리스트입니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200, 없는 값은 null\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(body.budget_krw).to.eql(null);",
+                  "    pm.expect(body.bid_deadline_date).to.eql(null);",
+                  "    pm.expect(body.tech_tags).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "없는 공고 (TC-DOC-06)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/R999/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "R999",
+                "metadata"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 NOT_FOUND\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. 에이전트 기본 답변",
+      "description": "실제 LLM을 부릅니다. `.env`에 `OPENAI_API_KEY`가 있어야 하고 질문마다 비용이 듭니다. 문장은 실행할 때마다 달라지므로 값과 citation만 검사합니다. 기대 결과는 `docs/BACKLOG.md` 5단계의 표에 있습니다.",
+      "item": [
+        {
+          "name": "새 conversation (TC-AGT-01)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "본문에서 답하는 질문 (TC-AGT-01)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "암호화 저장과 2단계 인증을 답합니다. citation은 `R023`의 31, 32쪽입니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"스마트 가로등 통합관제 보안 요구사항 정리해줘\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const has = (doc_id, page) => result.citations.some((c) => c.doc_id === doc_id && c.page === page);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"citation은 R023의 31, 32쪽\", () => {",
+                  "    pm.expect(result.citations).to.not.be.empty;",
+                  "    result.citations.forEach((c) => {",
+                  "        pm.expect(c.doc_id).to.eql(\"R023\");",
+                  "        pm.expect(c.page).to.be.oneOf([31, 32]);",
+                  "    });",
+                  "});",
+                  "pm.test(\"citation마다 quote가 있다\", () => {",
+                  "    result.citations.forEach((c) => pm.expect(c.quote).to.be.a(\"string\").and.not.empty);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-AGT-02)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "metadata에서 답하는 질문 (TC-AGT-02)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "3억 5천만 원. citation은 `R023`의 12쪽이고 `quote`는 `documents`의 `budget_quote`입니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"스마트 가로등 통합관제 예산 얼마야?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const has = (doc_id, page) => result.citations.some((c) => c.doc_id === doc_id && c.page === page);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"find status가 온다\", () => pm.expect(steps).to.include(\"find\"));",
+                  "pm.test(\"citation은 R023의 12쪽, quote는 예산 원문\", () => {",
+                  "    const citation = result.citations.find((c) => c.doc_id === \"R023\" && c.page === 12);",
+                  "    pm.expect(citation, \"R023 12쪽\").to.exist;",
+                  "    pm.expect(citation.quote).to.eql(\"사업예산: 350,000,000원 (VAT 포함)\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-AGT-03)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "두 공고 비교 (TC-AGT-03)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "유지보수가 1억 3천만 원 더 많습니다. citation은 `R023`의 12쪽, `R031`의 8쪽입니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"스마트 가로등 통합관제와 유지보수 예산 비교해줘\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const has = (doc_id, page) => result.citations.some((c) => c.doc_id === doc_id && c.page === page);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"citation은 R023의 12쪽, R031의 8쪽\", () => {",
+                  "    pm.expect(has(\"R023\", 12), \"R023 12쪽\").to.eql(true);",
+                  "    pm.expect(has(\"R031\", 8), \"R031 8쪽\").to.eql(true);",
+                  "});",
+                  "pm.test(\"citation마다 quote가 있다\", () => {",
+                  "    result.citations.forEach((c) => pm.expect(c.quote).to.be.a(\"string\").and.not.empty);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-AGT-04)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "조건으로 찾는 목록 (TC-AGT-04)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "`R023`, `R031` 2건. citation은 `R023`의 3쪽, `R031`의 4쪽입니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"1월 10일까지 마감하는 가로등 공고 보여줘\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const has = (doc_id, page) => result.citations.some((c) => c.doc_id === doc_id && c.page === page);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"citation은 R023의 3쪽, R031의 4쪽\", () => {",
+                  "    pm.expect(has(\"R023\", 3), \"R023 3쪽\").to.eql(true);",
+                  "    pm.expect(has(\"R031\", 4), \"R031 4쪽\").to.eql(true);",
+                  "});",
+                  "pm.test(\"citation마다 quote가 있다\", () => {",
+                  "    result.citations.forEach((c) => pm.expect(c.quote).to.be.a(\"string\").and.not.empty);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-AGT-05)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "조건에 맞는 공고 없음 (TC-AGT-05)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "조건에 맞는 공고가 없다고 답합니다. citation은 없습니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"예산 100억 넘는 가로등 공고 있어?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const has = (doc_id, page) => result.citations.some((c) => c.doc_id === doc_id && c.page === page);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"citation 없음\", () => pm.expect(result.citations).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-AGT-06)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "날짜 계산 (TC-AGT-06)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "2027년 1월 5일까지 남은 일수를 오늘(KST) 기준으로 답합니다. citation은 `R023`의 3쪽입니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"스마트 가로등 통합관제 마감까지 며칠 남았어?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const has = (doc_id, page) => result.citations.some((c) => c.doc_id === doc_id && c.page === page);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"calculate status가 온다\", () => pm.expect(steps).to.include(\"calculate\"));",
+                  "pm.test(\"남은 일수가 오늘(KST) 기준으로 맞다\", () => {",
+                  "    const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);",
+                  "    const days = Math.round((Date.parse(\"2027-01-05\") - Date.parse(today)) / 86400000);",
+                  "    pm.expect(result.content).to.include(String(days));",
+                  "});",
+                  "pm.test(\"citation은 R023의 3쪽\", () => pm.expect(has(\"R023\", 3)).to.eql(true));",
+                  "pm.test(\"citation마다 quote가 있다\", () => {",
+                  "    result.citations.forEach((c) => pm.expect(c.quote).to.be.a(\"string\").and.not.empty);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-AGT-07)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "위치 컬럼이 없는 값 (TC-AGT-07)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "20261201234. `documents`에 위치가 없는 값이라 본문을 검색해 근거를 찾습니다. citation은 `R023`의 1쪽입니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"스마트 가로등 통합관제 공고번호 알려줘\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const has = (doc_id, page) => result.citations.some((c) => c.doc_id === doc_id && c.page === page);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"공고번호를 답한다\", () => pm.expect(result.content).to.include(\"20261201234\"));",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"citation은 R023의 1쪽, quote에 공고번호\", () => {",
+                  "    const citation = result.citations.find((c) => c.doc_id === \"R023\" && c.page === 1);",
+                  "    pm.expect(citation, \"R023 1쪽\").to.exist;",
+                  "    pm.expect(citation.quote).to.include(\"20261201234\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-AGT-08)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "인사 (TC-AGT-08)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "도구를 부르지 않고 인사로 답합니다. citation은 없습니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"안녕\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const has = (doc_id, page) => result.citations.some((c) => c.doc_id === doc_id && c.page === page);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"citation 없음\", () => pm.expect(result.citations).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-AGT-09)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "첫 질문 (TC-AGT-09 1번)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "3억 5천만 원.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"스마트 가로등 통합관제 예산 얼마야?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const has = (doc_id, page) => result.citations.some((c) => c.doc_id === doc_id && c.page === page);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"citation은 R023의 12쪽\", () => pm.expect(has(\"R023\", 12)).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "이어지는 질문 (TC-AGT-09 2번)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "사업명을 말하지 않아도 앞 질문의 `R023`으로 답합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"그 사업 보안 요구사항은?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const has = (doc_id, page) => result.citations.some((c) => c.doc_id === doc_id && c.page === page);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"citation은 R023의 31, 32쪽\", () => {",
+                  "    pm.expect(result.citations).to.not.be.empty;",
+                  "    result.citations.forEach((c) => {",
+                  "        pm.expect(c.doc_id).to.eql(\"R023\");",
+                  "        pm.expect(c.page).to.be.oneOf([31, 32]);",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-AGT-11)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "문서에 위치가 없는 값 (TC-AGT-11)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "2027년 1월 20일 10시. 나라장터에서 가져온 값이라 공고 문서에 위치가 없습니다. 나라장터 기준이라고 적고 citation은 없습니다(API.md Case 3-1).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"공공도서관 통합예약시스템 마감 언제야?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const has = (doc_id, page) => result.citations.some((c) => c.doc_id === doc_id && c.page === page);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"나라장터 기준이라고 적는다\", () => pm.expect(result.content).to.include(\"나라장터\"));",
+                  "pm.test(\"citation 없음\", () => pm.expect(result.citations).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. 답변 실패와 재시도",
+      "description": "**직접 실행하는 폴더입니다. Collection Runner에서는 뺍니다.**\n\n1. `.env`의 `OPENAI_API_KEY`를 틀린 값으로 바꾸고 `docker compose up -d --wait`로 다시 시작합니다.\n2. '새 conversation'부터 '지난 message 조회 (TC-HIS-04)'까지 보냅니다.\n3. `OPENAI_API_KEY`를 올바른 값으로 되돌리고 다시 시작합니다.\n4. '같은 질문 다시 보내기 (TC-MSG-07)'를 보냅니다.\n\n서버를 다시 시작해도 login cookie는 유효합니다.",
+      "item": [
+        {
+          "name": "새 conversation (TC-AGT-10)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "잘못된 key로 질문 (TC-AGT-10)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "`accepted` 뒤에 `error`(`AGENT_FAILED`)가 옵니다. 응답에 key가 없어야 하고, `docker compose logs api`에도 오류 종류만 있어야 합니다(log는 직접 확인).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"안녕\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "pm.test(\"accepted 뒤에 error(AGENT_FAILED)\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[0].event).to.eql(\"accepted\");",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"error\");",
+                  "    pm.expect(events[events.length - 1].data.code).to.eql(\"AGENT_FAILED\");",
+                  "    pm.collectionVariables.set(\"failed_message_id\", events[0].data.message_id);",
+                  "});",
+                  "pm.test(\"응답에 key가 없다\", () => pm.expect(pm.response.text()).to.not.match(/sk-|api[_ ]key/i));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "지난 message 조회 (TC-HIS-04)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "답변 없이 끝난 질문입니다. 마지막 message가 질문이고 `is_answering`이 `false`입니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200, 마지막이 질문, is_answering false\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(body.messages[body.messages.length - 1].role).to.eql(\"user\");",
+                  "    pm.expect(body.messages[body.messages.length - 1].message_id).to.eql(pm.variables.get(\"failed_message_id\"));",
+                  "    pm.expect(body.is_answering).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "같은 질문 다시 보내기 (TC-MSG-07)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "올바른 key로 다시 시작한 뒤에 보냅니다. 질문을 새로 저장하지 않으므로 `accepted`의 `message_id`가 TC-AGT-10과 같습니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"안녕\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "pm.test(\"accepted의 message_id가 TC-AGT-10과 같다\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[0].data.message_id).to.eql(pm.variables.get(\"failed_message_id\"));",
+                  "});",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(events[events.length - 1].data.type).to.eql(\"answer\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. logout 뒤",
       "item": [
         {
           "name": "logout",
@@ -995,6 +2282,39 @@
                 "conversations",
                 "{{conversation_id}}",
                 "messages"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 NOT_AUTHENTICATED\", () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"NOT_AUTHENTICATED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "login 없이 공고 metadata 조회 (TC-DOC-07)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/R023/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "R023",
+                "metadata"
               ]
             },
             "description": ""

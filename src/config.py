@@ -1,14 +1,13 @@
-"""Local configuration without credential output."""
+"""Local configuration without provider selection or credential output."""
 
 import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, StringConstraints
-from typing import Annotated
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
@@ -28,6 +27,15 @@ class _FileSection(BaseModel):
 class RetrievalConfig(_FileSection):
     # strict: "4", 4.0, true를 정수로 바꾸지 않는다.
     top_k: int = Field(ge=1, le=20, strict=True)
+    metadata_similarity_threshold: float = Field(ge=0, le=1, strict=True)
+
+
+class EmbeddingConfig(_FileSection):
+    model: str = Field(pattern=r"\S")
+
+
+class VectorStoreConfig(_FileSection):
+    collection_name: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$")
 
 
 class LLMConfig(_FileSection):
@@ -40,11 +48,19 @@ class LLMConfig(_FileSection):
     max_retries: int = Field(ge=0, strict=True)
 
 
+class DocumentSearchConfig(_FileSection):
+    # 조건으로 공고를 찾을 때, 기관명이나 사업명이 이 값 이상 비슷한 공고만 후보로 본다. 0.0~1.0
+    min_name_similarity: float = Field(ge=0, le=1, strict=True)
+
+
 class FileConfig(_FileSection):
     """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 모든 key가 필수다."""
 
     retrieval: RetrievalConfig
+    embedding: EmbeddingConfig
+    vectorstore: VectorStoreConfig
     llm: LLMConfig
+    document_search: DocumentSearchConfig
 
 
 @dataclass(frozen=True)
@@ -53,16 +69,21 @@ class Settings:
     log_level: str
     config_file: Path
     retrieval: RetrievalConfig
+    embedding: EmbeddingConfig
+    vectorstore: VectorStoreConfig
+    chroma_host: str | None
+    chroma_port: int
     llm: LLMConfig
+    document_search: DocumentSearchConfig
     # 질문 한 건의 최대 글자 수. 모델의 입력 한도에 맞춰 조절한다(docs/API.md 6번).
     max_question_length: int
     # 서버를 켤 때만 필요하다. password가 들어 있으므로 repr에서 숨긴다.
     database_url: str | None = field(default=None, repr=False)
-    # session cookie의 서명 key. 서버를 켤 때만 필요하다.
-    session_secret: str | None = field(default=None, repr=False)
     # repr=False: 화면에 출력해도 key가 보이지 않는다.
     openai_api_key: str | None = field(default=None, repr=False)
     local_llm_base_url: str | None = None
+    # session cookie의 서명 key. 서버를 켤 때만 필요하다.
+    session_secret: str | None = field(default=None, repr=False)
 
 
 def _describe(error: dict) -> str:
@@ -90,6 +111,17 @@ def load_config_file(path: Path) -> FileConfig:
     except ValidationError as error:
         details = ", ".join(_describe(item) for item in error.errors())
         raise ConfigurationError(f"설정 파일({path.name})을 확인하세요: {details}") from None
+
+
+def load_override_file(env_file: Path | None = None) -> Path | None:
+    """청킹의 표 경계 판정 파일 지정(RFP_OVERRIDE_FILE). 서버 설정과 무관하게 이 값만 읽는다. 상대경로는 저장소 루트 기준."""
+    path = env_file if env_file is not None else PROJECT_ROOT / ".env"
+    try:
+        values = dotenv_values(path, interpolate=False) if path.is_file() else {}
+    except (OSError, UnicodeError):
+        raise ConfigurationError("환경변수 파일을 읽을 수 없습니다.") from None
+    value = (os.environ.get("RFP_OVERRIDE_FILE", values.get("RFP_OVERRIDE_FILE")) or "").strip()
+    return PROJECT_ROOT / value if value else None
 
 
 def load_settings(env_file: Path | None = None) -> Settings:
@@ -122,7 +154,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
     def read_or_none(name: str) -> str | None:
         # 비어 있어도 여기서는 오류로 보지 않는다. LLM을 만들 때 create_llm이 확인한다.
         return (os.environ.get(name) or values.get(name) or "").strip() or None
-    
+
     raw_length = read("RFP_MAX_QUESTION_LENGTH", str(DEFAULT_MAX_QUESTION_LENGTH))
     if not (raw_length.isascii() and raw_length.isdigit() and int(raw_length) >= 1):
         raise ConfigurationError("RFP_MAX_QUESTION_LENGTH는 1 이상의 정수여야 합니다.")
@@ -130,6 +162,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
     def read_optional(name: str) -> str | None:
         return read(name, "") if name in os.environ or name in values else None
 
+    port = read("RFP_CHROMA_PORT", "8000")
+    if not port.isascii() or not port.isdigit() or len(port) > 5 or not 1 <= int(port) <= 65535:
+        raise ConfigurationError("RFP_CHROMA_PORT는 1~65535 사이의 정수여야 합니다.")
     database_url = read_optional("RFP_DATABASE_URL")
     session_secret = read_optional("RFP_SESSION_SECRET")
     return Settings(
@@ -137,9 +172,14 @@ def load_settings(env_file: Path | None = None) -> Settings:
         log_level=level,
         config_file=config_file,
         retrieval=file_config.retrieval,
+        embedding=file_config.embedding,
+        vectorstore=file_config.vectorstore,
+        chroma_host=read_optional("RFP_CHROMA_HOST"),
+        chroma_port=int(port),
         llm=file_config.llm,
+        document_search=file_config.document_search,
         openai_api_key=read_or_none("OPENAI_API_KEY"),
-        local_llm_base_url=read_or_none("RFP_LOCAL_LLM_BASE_URL"),    
+        local_llm_base_url=read_or_none("RFP_LOCAL_LLM_BASE_URL"),
         max_question_length=int(raw_length),
         database_url=database_url,
         session_secret=session_secret,
