@@ -1,7 +1,7 @@
 """생성 평가 명령. 저장소 폴더에서 실행한다.
 
-    .venv\\Scripts\\python -m evaluation.generation estimate --run e01-baseline
-    .venv\\Scripts\\python -m evaluation.generation score --run e01-baseline --limit 5
+    .venv\\Scripts\\python -m evaluation.generation estimate --run 01-baseline
+    .venv\\Scripts\\python -m evaluation.generation score --run 01-baseline --limit 5
     .venv\\Scripts\\python -m evaluation.generation compare
 
 - estimate: 예상 비용만 보여 준다. API를 부르지 않는다.

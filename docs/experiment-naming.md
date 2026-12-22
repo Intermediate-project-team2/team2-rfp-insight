@@ -1,6 +1,6 @@
 # 실험 이름 규칙
 
-> 2026-12-22에 정했습니다. 팀 의견에 따라 바뀔 수 있습니다. 실험설정(`configs/experiments/`)과 결과 폴더(`runs/`)는 코드에 반영했고, 청크 버전 폴더(`processed/chunks/`)는 청킹 담당과 정한 뒤 반영합니다.
+> 2026-12-22에 정했습니다. 팀 의견에 따라 바뀔 수 있습니다. 실험설정(`configs/{번호}-*.toml`)과 결과 폴더(`runs/`)는 코드에 반영했고, 청크 버전 폴더(`processed/chunks/`)는 청킹 담당과 정한 뒤 반영합니다.
 
 실험 결과는 나중에 이름만 보고 찾고 비교합니다. 그래서 이름만 보고도 **무엇을 바꾼 실험인지** 알 수 있어야 하고, **같은 이름이 다른 내용을 가리키는 일**이 없어야 합니다. 이 문서는 이름을 붙이는 네 가지를 정합니다.
 
@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 질문셋 | `V{번호}` | `V1` | `data/evaluation/v1/` |
 | 청크 버전 | `{방법}-v{번호}` | `structure-v2` | `processed/chunks/structure-v2/` |
-| 실험설정 | `e{번호}-{바꾼 점}` | `e02-top-k-9` | `configs/experiments/e02-top-k-9.toml`, `runs/e02-top-k-9/` |
+| 실험설정 | `{번호}-{바꾼 점}` | `02-top-k-9` | `configs/02-top-k-9.toml`, `runs/02-top-k-9/` |
 | 색인 접두사 | `rfp-{청크 버전}` | `rfp-structure-v2` | 설정 TOML의 `vectorstore.collection_name` |
 
 ## 1. 공통 규칙
@@ -18,23 +18,23 @@
 - **결과가 나온 뒤에는 설정 파일을 고치지 않습니다.** 값을 바꾸려면 새 번호로 새 파일을 만듭니다.
 - 이름에는 바꾼 것만 적습니다. 나머지 설정은 파일 안에 있습니다.
 
-## 2. 실험설정: `e{번호}-{바꾼 점}`
+## 2. 실험설정: `{번호}-{바꾼 점}`
 
-실험설정 하나는 `configs/experiments/` 아래 TOML 파일 하나입니다. 파일 이름(확장자 제외)이 곧 실험 이름이고, 결과 폴더 `{RFP_DATA_DIR}/runs/{실험 이름}/`의 이름이 됩니다. 실행할 때는 `RFP_CONFIG_FILE`로 그 파일을 고릅니다.
+실험설정 하나는 `configs/` 바로 아래의 `{번호}-{바꾼 점}.toml` 파일 하나입니다. 같은 폴더의 `generation_judge.json`(채점 모델 설정)은 실험설정이 아닙니다. 파일 이름(확장자 제외)이 곧 실험 이름이고, 결과 폴더 `{RFP_DATA_DIR}/runs/{실험 이름}/`의 이름이 됩니다. 실행할 때는 `RFP_CONFIG_FILE`로 그 파일을 고릅니다.
 
 ```bash
-RFP_CONFIG_FILE=configs/experiments/e02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
+RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
 ```
 
 코드는 이름이 규칙(영어 소문자, 숫자, 하이픈)에 맞지 않으면 멈춥니다. 같은 실험의 결과가 이미 있거나, 결과가 나온 뒤 설정 파일을 고쳤으면 검색 평가를 시작하지 않습니다. 결과 폴더의 모양은 [evaluation/README.md](../evaluation/README.md)에 있습니다.
 
-- **번호**: 만든 순서대로 `e01`부터 붙입니다. 이름순으로 정렬하면 시간순이 됩니다. 새 번호를 쓰기 전에 `configs/experiments/`와 팀 Google Drive의 `runs/`에서 마지막 번호를 확인합니다. 실험 결과는 각자 만들어 Drive에 그대로 옮기므로([결과 공유](../evaluation/README.md#결과-공유)), 두 곳을 모두 봐야 번호가 겹치지 않습니다.
+- **번호**: 만든 순서대로 `01`부터 붙입니다. 이름순으로 정렬하면 시간순이 됩니다. 새 번호를 쓰기 전에 `configs/`의 번호로 시작하는 `.toml`과 팀 Google Drive의 `runs/`에서 마지막 번호를 확인합니다. 실험 결과는 각자 만들어 Drive에 그대로 옮기므로([결과 공유](../evaluation/README.md#결과-공유)), 두 곳을 모두 봐야 번호가 겹치지 않습니다.
 - **바꾼 점**: 기준 실험과 다른 것을 1~2개만 짧게 적습니다. 여러 개를 함께 바꿨다면 핵심 하나만 이름에 쓰고, 나머지는 파일 맨 위 주석에 적습니다.
 - **파일 맨 위 주석**: 기준 실험과 바꾼 점을 적습니다. 검색 평가를 처음 실행할 때 이 파일이 `runs/{실험 이름}/setting.toml`로 복사되므로, 결과와 함께 남습니다. RFP 내용은 적지 않습니다.
 
 ```toml
-# 실험: e02-top-k-9
-# 기준: e01-baseline
+# 실험: 02-top-k-9
+# 기준: 01-baseline
 # 바꾼 점: retrieval.top_k 4 → 9 (멀티 문서 질문의 근거 누락이 많아서)
 ```
 
@@ -42,11 +42,11 @@ RFP_CONFIG_FILE=configs/experiments/e02-top-k-9.toml python -m evaluation.retrie
 
 | 이름 | 기준 | 바꾼 점 |
 |---|---|---|
-| `e01-baseline` | 없음 | 팀 기준 설정(`configs/baseline.toml`)을 그대로 복사 |
-| `e02-top-k-9` | `e01` | `retrieval.top_k` 4 → 9 |
-| `e03-chunk-structure-v3` | `e01` | 청크 `structure-v2` → `structure-v3` |
-| `e04-llm-qwen` | `e01` | 로컬 모델 `qwen3.5-9b` |
-| `e05-gold` | `e01` | 생성 평가를 정답 근거 방식(`gold`)으로. 검색 결과 없음 |
+| `01-baseline` | 없음 | 없음. 팀 기준 설정이고 서버의 기본 설정 |
+| `02-top-k-9` | `01` | `retrieval.top_k` 4 → 9 |
+| `03-chunk-structure-v3` | `01` | 청크 `structure-v2` → `structure-v3` |
+| `04-llm-qwen` | `01` | 로컬 모델 `qwen3.5-9b` |
+| `05-gold` | `01` | 생성 평가를 정답 근거 방식(`gold`)으로. 검색 결과 없음 |
 
 ### 바꾼 점에 쓰는 말
 
@@ -59,7 +59,7 @@ RFP_CONFIG_FILE=configs/experiments/e02-top-k-9.toml python -m evaluation.retrie
 | 임베딩 모델 | `emb-{small \| large}` | `emb-large` |
 | 생성 모델 | `llm-{모델}` | `llm-qwen` |
 | 프롬프트 | `prompt-{번호}` | `prompt-2` |
-| 정답 근거 방식 | `gold` | `e05-gold` |
+| 정답 근거 방식 | `gold` | `05-gold` |
 
 ### 이렇게 짓지 않습니다
 
@@ -67,11 +67,11 @@ RFP_CONFIG_FILE=configs/experiments/e02-top-k-9.toml python -m evaluation.retrie
 |---|---|
 | `test`, `new`, `final`, `tmp` | 무엇을 바꿨는지 알 수 없고, 같은 이름을 또 쓰게 됩니다 |
 | `kim-exp`, `0222` | 사람과 날짜는 이름이 아니라 파일 안이나 git 기록에 남습니다 |
-| `e06-k9-v3-qwen-prompt2` | 한 번에 너무 많이 바꿔서 어떤 변경이 점수를 바꿨는지 알 수 없습니다. 실험을 나눕니다 |
+| `06-k9-v3-qwen-prompt2` | 한 번에 너무 많이 바꿔서 어떤 변경이 점수를 바꿨는지 알 수 없습니다. 실험을 나눕니다 |
 
-### `configs/baseline.toml`과의 관계
+### 팀 기준 설정
 
-`baseline.toml`은 서버가 쓰는 팀 기준 설정이고, 실험 이름이 아닙니다. 실험에서 더 나은 값을 찾으면 팀에서 정한 뒤 `baseline.toml`에 옮기고, 그 상태를 새 번호의 기준 실험으로 복사합니다(예: `e10-baseline`). `e01-baseline`과 `e02-top-k-9`(예전 `configs/experiment_sample.toml`)은 이미 만들어 두었습니다.
+따로 된 기준 설정 파일은 없습니다. `{번호}-baseline` 실험설정이 곧 팀 기준 설정이고, 서버는 `RFP_CONFIG_FILE`이 없으면 `src/config.py`의 `DEFAULT_CONFIG_FILE`(지금은 `configs/01-baseline.toml`)을 읽습니다. 실험에서 더 나은 값을 찾으면 팀에서 정한 뒤 그 값으로 새 번호의 기준 실험을 만들고(예: `10-baseline`), `DEFAULT_CONFIG_FILE`, `.env.example`, `compose.yaml`의 기본 경로를 함께 바꿉니다. 옛 기준 실험 파일은 결과와 짝이 맞아야 하므로 고치거나 지우지 않습니다. `01-baseline`과 `02-top-k-9`(예전 `configs/experiment_sample.toml`)은 이미 만들어 두었습니다.
 
 ## 3. 청크 버전: `{방법}-v{번호}`
 

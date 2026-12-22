@@ -1,3 +1,7 @@
+# 실험: 01-baseline
+# 기준: 없음
+# 바꾼 점: 없음. 팀 기준 설정(2026-12-22). RFP_CONFIG_FILE이 없으면 서버가 이 파일을 읽는다
+
 # 팀이 함께 정하는 설정값. 서버를 켤 때 src/config.py가 한 번 읽는다.
 # API key, password 같은 비밀 값은 넣지 않는다(.env에 둔다).
 # 모든 key는 필수다. 새 key를 추가하면 src/config.py의 model에도 추가한다.

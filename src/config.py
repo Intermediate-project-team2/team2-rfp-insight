@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
-DEFAULT_CONFIG_FILE = "configs/baseline.toml"
+DEFAULT_CONFIG_FILE = "configs/01-baseline.toml"
 DEFAULT_MAX_QUESTION_LENGTH = 4000
 
 

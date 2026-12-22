@@ -17,8 +17,8 @@ V1 50문항 중 단순 사실(F), 단일 문서(S), 복수 문서(M) 각 10문�
 # 로컬 임베딩으로 실행 흐름 확인 → {RFP_DATA_DIR}/runs/_demo/
 python -m evaluation.retrieval.experiment
 
-# 실제 성능 측정 · OPENAI_API_KEY 필요, 유료 → {RFP_DATA_DIR}/runs/e02-top-k-9/retrieval/
-RFP_CONFIG_FILE=configs/experiments/e02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
+# 실제 성능 측정 · OPENAI_API_KEY 필요, 유료 → {RFP_DATA_DIR}/runs/02-top-k-9/retrieval/
+RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
 ```
 
 실험 이름은 `RFP_CONFIG_FILE`이 가리키는 실험설정 파일 이름이다. 같은 실험의 결과가 이미 있거나, 실험설정 파일이 처음 실행 때 복사해 둔 `setting.toml`과 다르면 시작하지 않는다. 결과 폴더 규칙은 [evaluation/README.md](../../evaluation/README.md), 이름 규칙은 [experiment-naming.md](../experiment-naming.md)를 따른다.
@@ -29,7 +29,7 @@ RFP_CONFIG_FILE=configs/experiments/e02-top-k-9.toml python -m evaluation.retrie
 
 ## 메타데이터 필터 평가 기준
 
-[베이스라인](../../configs/baseline.toml)은 `retrieval.metadata_similarity_threshold = 1.0`을 사용한다. 기관명·사업명을 정규화한 뒤 필터 문자열이 해당 필드에 포함되면 일치로 판정한다. 예를 들어 `서울`은 `서울시청`과 일치하지만 `서울시장`은 `서울시청`과 일치하지 않는다. 이 기준은 전체 검색이나 벡터 유사도 점수에 영향을 주지 않는다.
+[베이스라인](../../configs/01-baseline.toml)은 `retrieval.metadata_similarity_threshold = 1.0`을 사용한다. 기관명·사업명을 정규화한 뒤 필터 문자열이 해당 필드에 포함되면 일치로 판정한다. 예를 들어 `서울`은 `서울시청`과 일치하지만 `서울시장`은 `서울시청`과 일치하지 않는다. 이 기준은 전체 검색이나 벡터 유사도 점수에 영향을 주지 않는다.
 
 Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.75 등으로 낮춰 유사한 표기까지 허용했을 때 필터 검색의 근거 Recall과 오탐 사례가 어떻게 달라지는지 비교한다. 실행별 적용값은 `config.json`의 `metadata_similarity_threshold`에서 확인한다.
 

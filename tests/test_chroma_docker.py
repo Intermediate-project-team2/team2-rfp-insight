@@ -15,7 +15,7 @@ def test_persist_after_recreate(tmp_path):
     root = Path(__file__).resolve().parents[1]
     project = f"rfp-test-{uuid4().hex}"
     env = dict(os.environ, RFP_SESSION_SECRET=uuid4().hex, RFP_CHROMA_PORT="0",
-               RFP_CHROMA_HOST="127.0.0.1", RFP_CONFIG_FILE="configs/baseline.toml",
+               RFP_CHROMA_HOST="127.0.0.1", RFP_CONFIG_FILE="configs/01-baseline.toml",
                RFP_DATA_DIR=str(tmp_path), PYTHONPATH=str(root))
     compose = ["docker", "compose", "--env-file", os.devnull, "-f", str(root / "compose.yaml"),
                "-p", project]

@@ -11,15 +11,15 @@ RAG의 각 단계를 V0·V1 질문셋으로 평가하는 코드입니다. 평가
 
 ## 실행
 
-저장소 루트에서 실행합니다. 실험설정은 `configs/experiments/`의 TOML 파일 하나이고, 파일 이름이 실험 이름입니다([실험 이름 규칙](../docs/experiment-naming.md)).
+저장소 루트에서 실행합니다. 실험설정은 `configs/`의 `{번호}-{바꾼 점}.toml` 파일 하나이고, 파일 이름이 실험 이름입니다([실험 이름 규칙](../docs/experiment-naming.md)).
 
 ```bash
-# 검색 평가: 실제 유료 임베딩(--openai)으로 실험 e02-top-k-9의 점수를 냄
-RFP_CONFIG_FILE=configs/experiments/e02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
+# 검색 평가: 실제 유료 임베딩(--openai)으로 실험 02-top-k-9의 점수를 냄
+RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
 
-# 생성 평가: 생성 담당이 runs/e02-top-k-9/generation/에 답변을 넣은 뒤 예상 비용 → 채점 → 비교
-python -m evaluation.generation estimate --run e02-top-k-9
-python -m evaluation.generation score --run e02-top-k-9
+# 생성 평가: 생성 담당이 runs/02-top-k-9/generation/에 답변을 넣은 뒤 예상 비용 → 채점 → 비교
+python -m evaluation.generation estimate --run 02-top-k-9
+python -m evaluation.generation score --run 02-top-k-9
 python -m evaluation.generation compare
 ```
 
@@ -29,12 +29,12 @@ python -m evaluation.generation compare
 
 ```text
 {RFP_DATA_DIR}/runs/
-├── e02-top-k-9/
+├── 02-top-k-9/
 │   ├── setting.toml     실험설정 파일 사본. 검색 평가가 처음 실행될 때 복사
 │   ├── retrieval/       검색 평가 결과 (config.json, records.jsonl, comparison.csv, failures.csv, k9/)
 │   └── generation/      생성 답변과 채점 결과 (answers.jsonl, run_info.json, judgments.jsonl, summary.json …)
 └── _demo/               demo 임베딩으로 흐름만 확인한 검색 평가. 점수에 의미가 없어 실험 폴더와 나눔
-    └── e02-top-k-9-20261222-100000-000000/
+    └── 02-top-k-9-20261222-100000-000000/
 ```
 
 - **같은 실험을 다시 돌리지 않습니다.** `retrieval/`이 이미 있으면 검색 평가가 멈춥니다. 설정을 바꿨다면 새 번호로 실험설정 파일을 만듭니다. 평가 코드의 버그를 고쳐 다시 내야 한다면 그 실험의 `retrieval/`을 지우고 돌립니다.

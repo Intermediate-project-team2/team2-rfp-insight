@@ -5,7 +5,7 @@
     ├── retrieval/      검색 평가 결과
     └── generation/     생성 답변과 채점 결과
 
-실험 이름은 실험설정 파일 이름과 같다(configs/experiments/e02-top-k-9.toml → e02-top-k-9).
+실험 이름은 실험설정 파일 이름과 같다(configs/02-top-k-9.toml → 02-top-k-9).
 이름 규칙은 docs/experiment-naming.md에 있다. 경로는 여기서만 만든다.
 """
 

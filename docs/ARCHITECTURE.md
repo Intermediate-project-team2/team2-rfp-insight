@@ -9,7 +9,7 @@
 |2026-12-20 | BACKLOG 5단계 구현. mock 그래프를 실제 LLM 그래프(`agent`, `tools`, `answer`)로 교체, LLM 연결과 도구 5개 추가, SSE의 `summary` step 삭제. 3장, 4장, 5.1, 7장, 8장 갱신 |
 |2026-12-21 | 임베딩·검색·평가 베이스라인 구현 및 Chroma 영구 저장 구성. 3장 폴더 구조, 4장 설정, 8장 결정 갱신 |
 |2026-12-21 | 로컬 LLM 서버(vLLM) 실행 스크립트(`scripts/local_models/`)와 사용법(`docs/local-models.md`) 추가. 1장 LLM, 로컬 서빙 프레임워크, 임베딩 모델을 팀 노션의 기술 스택에 맞춤. 8장 LLM 연결 갱신(tool calling, Docker Compose에서 쓰는 주소), 미정 항목을 모델 비교 방식 결정으로 바꿈. `compose.yaml`에 `host.docker.internal` 추가 |
-|2026-12-22 | 청크 방법을 설정 `[chunking] method`로 옮김(4.1). 검색 평가 코드를 `evaluation/retrieval/`로 옮겨 평가 대상별로 폴더를 나눔. 실행 명령은 `python -m evaluation.retrieval.experiment`. 실험 이름 규칙(`docs/experiment-naming.md`)을 정하고, 실험설정을 `configs/experiments/`에, 검색·생성 평가 결과를 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모음. 3장 폴더 구조, 4.1, 5.2 그림 갱신 |
+|2026-12-22 | 청크 방법을 설정 `[chunking] method`로 옮김(4.1). 검색 평가 코드를 `evaluation/retrieval/`로 옮겨 평가 대상별로 폴더를 나눔. 실행 명령은 `python -m evaluation.retrieval.experiment`. 실험 이름 규칙(`docs/experiment-naming.md`)을 정하고, 실험설정을 `configs/{번호}-*.toml`로, 검색·생성 평가 결과를 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모음. 3장 폴더 구조, 4.1, 5.2 그림 갱신 |
 
 ## 1. 기술 스택
 
@@ -133,8 +133,8 @@ team2-rfp-insight/
 │       └── ids.py            # DB의 정수 ID와 API의 c_7, m_102 형식 변환
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
-│   ├── baseline.toml         # 기본 설정 (검색, 임베딩, 컬렉션, LLM 및 공고 이름 유사도 설정)
-│   ├── experiments/          # 실험설정. 파일 이름이 실험 이름 (예: e02-top-k-9.toml, docs/experiment-naming.md)
+│   ├── 01-baseline.toml      # 팀 기준 설정이자 첫 실험. 서버의 기본 설정 (검색, 임베딩, 컬렉션, LLM 및 공고 이름 유사도 설정)
+│   ├── 02-top-k-9.toml       # 실험설정. {번호}-{바꾼 점}.toml, 파일 이름이 실험 이름 (docs/experiment-naming.md)
 │   └── generation_judge.json # 생성 평가 채점 모델 설정과 단가
 │
 ├── data/                     # 데이터 관리
@@ -221,7 +221,7 @@ team2-rfp-insight/
 | 우선 순위 | 프로세스 환경변수 → `.env` → 코드의 기본값               | `.env`의 `RFP_CONFIG_FILE`이 가리키는 파일 하나. |
 
 - `RFP_CONFIG_FILE`은 어느 파일을 읽을지만 정합니다.
-- 평가처럼 값을 바꿔 실행할 때는 `configs/baseline.toml`을 `configs/experiments/` 아래에 [실험 이름 규칙](experiment-naming.md)에 맞는 이름으로 복사해 변경하고 싶은 설정을 수정한 후, `RFP_CONFIG_FILE`에 그 파일을 명시합니다. 파일 이름이 실험 이름이 되고, 결과는 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모입니다.
+- 평가처럼 값을 바꿔 실행할 때는 `configs/01-baseline.toml`을 같은 폴더에 [실험 이름 규칙](experiment-naming.md)에 맞는 이름으로 복사해 변경하고 싶은 설정을 수정한 후, `RFP_CONFIG_FILE`에 그 파일을 명시합니다. 파일 이름이 실험 이름이 되고, 결과는 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모입니다.
 
 검색 및 평가 CLI는 `retrieval.top_k`, `retrieval.metadata_similarity_threshold`(0~1), `embedding.model`을 모두 검증합니다. CLI가 임베딩 객체를 생성해 벡터 저장소에 넘기고, 기관명·사업명 비교에 사용할 유사도 기준을 검색 모듈에 전달합니다.
 

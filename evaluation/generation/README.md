@@ -8,7 +8,7 @@ RAG가 만든 답변을 채점 모델(`gpt-6.1-terra`)로 채점하고, 지표�
 
 ```text
 data/evaluation/v1/v1_questions_50.json        질문셋 (확정)
-data/runs/{실험 이름}/generation/               실험 하나 = 폴더 하나 (예: runs/e01-baseline/generation/)
+data/runs/{실험 이름}/generation/               실험 하나 = 폴더 하나 (예: runs/01-baseline/generation/)
 ├── answers.jsonl      ← 생성 담당이 만듦: 답변과 모델에게 준 자료
 ├── run_info.json      ← 생성 담당이 만듦: 실험 설정
 ├── overrides.jsonl    ← 사람이 고친 채점 (선택)
@@ -53,7 +53,7 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 ### `run_info.json`: 실험 설정
 
 ```json
-{"run_id": "e01-baseline", "created_at": "2026-12-18T10:00:00", "question_set": "V1", "context_mode": "retrieved",
+{"run_id": "01-baseline", "created_at": "2026-12-18T10:00:00", "question_set": "V1", "context_mode": "retrieved",
  "changed": "첫 기준 실험", "generation": {"temperature": 0}, "retrieval": {"top_k": 5}}
 ```
 
@@ -84,9 +84,9 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 저장소 폴더에서 실행합니다. `.env`에 `OPENAI_API_KEY`가 있어야 `score`가 채점 모델을 부를 수 있습니다.
 
 ```powershell
-.venv\Scripts\python -m evaluation.generation estimate --run e01-baseline
-.venv\Scripts\python -m evaluation.generation score --run e01-baseline --limit 5
-.venv\Scripts\python -m evaluation.generation score --run e01-baseline --budget 1.0
+.venv\Scripts\python -m evaluation.generation estimate --run 01-baseline
+.venv\Scripts\python -m evaluation.generation score --run 01-baseline --limit 5
+.venv\Scripts\python -m evaluation.generation score --run 01-baseline --budget 1.0
 .venv\Scripts\python -m evaluation.generation compare
 ```
 

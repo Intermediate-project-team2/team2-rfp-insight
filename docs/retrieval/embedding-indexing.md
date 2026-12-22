@@ -12,7 +12,7 @@
 |---|---|---|
 | 1 | [embedding_input.py](../../src/chunking/embedding_input.py) · `read_chunks()` | JSONL을 한 줄에 한 청크씩 읽는다. |
 | 2 | [documents.py](../../src/vectorstore/documents.py) · `structure_documents()` | 필수 필드를 검사하고 1번 파일의 `to_records()`로 변환한 뒤 LangChain 문서로 만든다. |
-| 3 | [baseline.toml](../../configs/baseline.toml) · [openai_embeddings.py](../../src/embeddings/openai_embeddings.py) | `--openai`를 지정하면 `create_embeddings()`가 선택한 TOML의 `embedding.model`(기본 설정은 `text-embedding-3-small`)을 준비한다. 기본 실행은 [demo_embeddings.py](../../src/embeddings/demo_embeddings.py)의 로컬 임베딩을 쓴다. |
+| 3 | [01-baseline.toml](../../configs/01-baseline.toml) · [openai_embeddings.py](../../src/embeddings/openai_embeddings.py) | `--openai`를 지정하면 `create_embeddings()`가 선택한 TOML의 `embedding.model`(기본 설정은 `text-embedding-3-small`)을 준비한다. 기본 실행은 [demo_embeddings.py](../../src/embeddings/demo_embeddings.py)의 로컬 임베딩을 쓴다. |
 | 4 | [chroma.py](../../src/vectorstore/chroma.py) · `index_documents()` | Chroma 컬렉션을 만들고 256개씩 `add_documents()`를 호출한다. 이때 본문을 벡터로 변환하고 벡터·텍스트·메타데이터를 함께 저장한다. |
 
 원본 `chunk_id`가 저장 ID다. 검색용 메타데이터에는 `chunk_id`, `doc_id`, `agency`, `title`, `page`, `page_end`를 남긴다. 평가에 필요한 `spans` 등은 원본 JSONL에서 ID로 조회한다.

@@ -127,7 +127,7 @@ vLLM은 OpenAI와 같은 요청 형식(OpenAI 호환 API)으로 답하므로, `C
 그래서 vLLM을 Docker 다리 주소 `172.17.0.1`(VM이 컨테이너들과 이어지는 주소, 인터넷에서는 닿지 않음)에 열고,
 `compose.yaml`의 `extra_hosts`가 컨테이너 안의 이름 `host.docker.internal`을 이 주소로 이어 줍니다.
 
-설정 파일: `configs/baseline.toml`은 팀이 같이 쓰는 파일이라 직접 바꾸지 않습니다.
+설정 파일: `configs/01-baseline.toml`은 팀이 같이 쓰는 파일이라 직접 바꾸지 않습니다.
 복사본(예: `configs/local.toml`)을 만들어 `[llm]`만 바꾸고, `.env`의 `RFP_CONFIG_FILE`이 그 파일을 가리키게 합니다.
 
 ```toml
