@@ -1,19 +1,16 @@
 """HWP 5.0 원본에서 문단 글과 표(셀 행·열·병합·글)를 꺼내 parsed/hwp_reference.jsonl 로 저장한다.
 
-PDF 파싱의 정답 대조와 띄어쓰기 복원(restore_spacing.py)에 쓴다. 설치 없이 Windows 의 OLE 기능(ole.py)을 쓴다.
+PDF 파싱의 정답 대조와 띄어쓰기 복원(restore_spacing.py)에 쓴다. HWP 파일 구조는 olefile 로 읽어 리눅스에서도 돈다.
 사용: python -I -X utf8 src/parsers/hwp_reference.py <프로젝트 루트>
 """
 import json
-import os
 import struct
 import sys
-import tempfile
 import unicodedata
 import zlib
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import ole  # noqa: E402
+import olefile
 
 # 8글자를 차지하는 제어 문자 (본문 글자가 아니다)
 LONG = {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23}
@@ -65,11 +62,12 @@ def visible(raw, marks):
 
 
 def parse(path):
-    f = ole.OleFileIO(path)
-    compressed = f.openstream("FileHeader").read()[36] & 1
+    with olefile.OleFileIO(path) as f:
+        compressed = f.openstream("FileHeader").read()[36] & 1
+        names = sorted((e for e in f.listdir() if e[0] == "BodyText"), key=lambda e: int(e[1][7:]))
+        sections = [f.openstream(e).read() for e in names]
     paras, tables = [], []
-    for e in sorted(f.listdir(), key=lambda e: int(e[1][7:])):
-        data = f.openstream(e).read()
+    for data in sections:
         if compressed:
             data = zlib.decompress(data, -15)
         stack = []  # 열린 표
@@ -105,12 +103,10 @@ def parse(path):
 def main(root: Path) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     out = root / "parsed" / "hwp_reference.jsonl"
-    cwd = os.getcwd()
     n, failed = 0, []
-    # ole.py 는 현재 폴더에 임시 복사본을 만들므로 임시 폴더에서 연다
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, out.open("w", encoding="utf-8") as w:
-        os.chdir(tmp)
-        for p in sorted((root / "원본").glob("*.hwp")):
+    with out.open("w", encoding="utf-8") as w:
+        # 파일 순서가 운영체제에 따라 달라지지 않게 소문자 이름으로 정렬한다
+        for p in sorted((root / "원본").glob("*.hwp"), key=lambda p: p.name.lower()):
             if p.name.startswith("tmp"):
                 continue
             try:
@@ -121,7 +117,6 @@ def main(root: Path) -> None:
             w.write(json.dumps({"doc": unicodedata.normalize("NFC", p.stem), "paras": paras, "tables": tables},
                                ensure_ascii=False) + "\n")
             n += 1
-        os.chdir(cwd)
     for name, why in failed:
         print("실패:", name, why)
     print(f"HWP {n}개 -> {out}")

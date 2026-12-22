@@ -28,6 +28,23 @@ logger = logging.getLogger(__name__)
 # cookie 서명을 추측할 수 없을 만큼 길어야 한다. secrets.token_urlsafe(32)는 43자.
 MIN_SESSION_SECRET_LENGTH = 32
 
+# compose.yaml의 api healthcheck가 부르는 주소. 10초마다 부르므로 성공한 기록은 접속 log에 남기지 않는다.
+DOCKER_HEALTHCHECK_PATH = "/api/health?source=docker-healthcheck"
+
+
+class SkipDockerHealthCheck(logging.Filter):
+    """compose의 healthcheck가 성공한 기록만 뺀다. 직접 부른 /api/health와 실패한 healthcheck는 남긴다."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # uvicorn 접속 log의 args: (client 주소, method, query를 포함한 path, HTTP 버전, status code)
+        args = record.args
+        healthcheck = isinstance(args, tuple) and len(args) == 5 and args[2] == DOCKER_HEALTHCHECK_PATH
+        return not (healthcheck and args[4] == 200)
+
+
+# 같은 객체는 한 번만 붙으므로 lifespan이 여러 번 실행돼도 filter가 늘지 않는다.
+skip_docker_healthcheck = SkipDockerHealthCheck()
+
 
 GraphBuilder = Callable[[BaseCheckpointSaver, async_sessionmaker[AsyncSession], Settings, Retriever], CompiledStateGraph]
 
@@ -58,6 +75,8 @@ def build_agent_graph(
 async def lifespan(app: FastAPI, graph_builder: GraphBuilder) -> AsyncIterator[None]:
     settings = load_settings()
     logging.basicConfig(level=settings.log_level)
+    # 접속 log는 uvicorn이 따로 설정하므로 RFP_LOG_LEVEL이 적용되지 않는다.
+    logging.getLogger("uvicorn.access").addFilter(skip_docker_healthcheck)
     if settings.database_url is None:
         raise ConfigurationError("RFP_DATABASE_URL이 없습니다. .env.example을 참고해 설정하세요.")
     if not settings.data_dir.is_dir():

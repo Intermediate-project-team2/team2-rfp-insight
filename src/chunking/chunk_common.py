@@ -175,7 +175,8 @@ def read_jsonl(path: Path) -> list:
 
 def write(path: Path, chunks: list) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    # 줄바꿈을 CRLF 로 고정한다: 이미 넘긴 청크 파일(윈도우에서 만듦)과 리눅스에서 만든 파일이 바이트까지 같아야 색인이 같은 입력으로 본다
+    with open(path, "w", encoding="utf-8", newline="\r\n") as f:
         for c in chunks:
             f.write(json.dumps(c, ensure_ascii=False) + "\n")
     n = [c["n_chars"] for c in chunks]
