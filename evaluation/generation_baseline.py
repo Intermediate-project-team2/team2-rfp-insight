@@ -293,8 +293,6 @@ def run_evaluation(
 ):
     """평가 질문별 답변을 생성하고 결과를 JSONL에 저장한다."""
 
-    save_run_info(run_dir, settings, changed)
-
     with (run_dir / "answers.jsonl").open("w", encoding="utf-8") as file:
         for index, item in enumerate(questions, start=1):
 
@@ -321,7 +319,7 @@ def run_evaluation(
     print("평가 결과 저장 완료:", run_dir)
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(
         description="Naive RAG 생성 베이스라인 평가"
     )
@@ -330,17 +328,20 @@ if __name__ == "__main__":
     parser.add_argument("--questions", type=Path, required=True)
     parser.add_argument("--limit", type=int, default=None)
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     settings = load_settings()
 
     question_set_path = args.questions
 
-    chunk_data_path = settings.data_dir / "processed" / "structure_chunks.jsonl"
+    chunk_data_path = (
+        settings.data_dir / "processed" / "structure_chunks.jsonl"
+    )
 
     questions = load_questions(question_set_path)
     question_set = get_question_set_version(questions)
     questions = select_questions(questions, args.limit)
+
     rows, source_hash = read_structure(chunk_data_path)
     chunks = structure_documents(rows)
 
@@ -350,35 +351,6 @@ if __name__ == "__main__":
     )
 
     run_dir = create_run_dir(settings.data_dir, args.run)
-
-    store = chroma.open_store(client, spec, embeddings)
-    retriever = ChromaRetriever(store, aliases)
-
-    save_run_info(
-        run_dir=run_dir,
-        settings=settings,
-        changed=args.changed,
-        question_set=question_set,
-        question_set_path=question_set_path,
-        chunk_data_path=chunk_data_path,
-        questions=questions,
-        limit=args.limit,
-        spec=spec,
-    )
-
-    run_evaluation(
-        llm=llm,
-        retriever=retriever,
-        questions=questions,
-        settings=settings,
-        run_dir=run_dir,
-    )
-
-    llm = create_llm(
-        settings.llm,
-        openai_api_key=settings.openai_api_key,
-        local_base_url=settings.local_llm_base_url,
-    )
 
     llm = create_llm(
         settings.llm,
@@ -396,6 +368,18 @@ if __name__ == "__main__":
         store = chroma.open_store(client, spec, embeddings)
         retriever = ChromaRetriever(store, aliases)
 
+        save_run_info(
+            run_dir=run_dir,
+            settings=settings,
+            changed=args.changed,
+            question_set=question_set,
+            question_set_path=question_set_path,
+            chunk_data_path=chunk_data_path,
+            questions=questions,
+            limit=args.limit,
+            spec=spec,
+        )
+
         run_evaluation(
             llm=llm,
             retriever=retriever,
@@ -403,3 +387,7 @@ if __name__ == "__main__":
             settings=settings,
             run_dir=run_dir,
         )
+
+
+if __name__ == "__main__":
+    main()
