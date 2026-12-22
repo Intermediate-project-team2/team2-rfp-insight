@@ -40,7 +40,8 @@ flowchart TB
   S5 -- "검증할 답변이 생김" --> S6
   S5 -- "AI 메시지에 출처 목록 실제로 연결" --> S8
   S6 --> S7
-  S6 -- "평가할 에이전트가 준비됨" --> S9
+  S5 -- "평가할 에이전트가 준비됨" --> S9
+  S9 -. "측정 결과가 근거" .-> S6
   RAG -. "검색 함수가 계약대로 구현됨" .-> S9
 
   classDef core fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
@@ -55,10 +56,10 @@ flowchart TB
 | [3. message 전송, 조회](#3-message-전송-조회) | `POST /conversations/{conversation_id}/messages`<br/>`GET /conversations/{conversation_id}/messages` | M2 | 완료 | 질문 저장, 재시도, 되묻기에 이어서 답하기, 새로고침 후 대화 복원 |
 | [4. 공고 metadata](#4-공고-metadata) | `GET /documents/{doc_id}/metadata` | M2 | 구현 완료 | 공고 metadata 적재, 조회 |
 | [5. 에이전트 기본 답변](#5-에이전트-기본-답변) | `POST /conversations/{conversation_id}/messages` | M2 | 구현 완료 | **핵심 기능 시연** |
-| [6. 출처 검증, abstain](#6-출처-검증-abstain) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | 근거 없는 답변 차단 |
+| [6. 출처 검증, abstain](#6-출처-검증-abstain) | `POST /conversations/{conversation_id}/messages` | M2 | 보류. 9단계 측정 결과로 필요한 것만 진행 | 근거 없는 답변 차단 |
 | [7. 되묻기](#7-되묻기) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | 모호한 질문 처리 |
 | [8. PDF 조회](#8-pdf-조회) | `GET /documents/{doc_id}/raw` | M2 | 예정 | citation에서 원문 확인 |
-| [9. 실제 검색으로 교체, 평가](#9-실제-검색으로-교체-평가) | | | 예정 | 50문항 평가 |
+| [9. 실제 검색으로 교체, 평가](#9-실제-검색으로-교체-평가) | | | 검색 교체 구현 완료, 평가 준비 중 | 50문항 평가 |
 | [10. 대화 목록 조회](#10-대화-목록-조회) | `GET /conversations` | M3 | 예정 | 사이드바에서 지난 대화 열기 |
 | [11. 공고 summary](#11-공고-summary) | `GET /documents/{doc_id}/summary` | | 일정이 남으면 진행.<br/>그때까지 endpoint는 mock, 도구는 없음 | 공고의 핵심 항목 조회 |
 
@@ -93,8 +94,8 @@ config:
 ---
 flowchart LR
   TOOL["에이전트 도구"] -- "query, doc_ids, top_k" --> C{{"<b>Retriever</b><br/>contract.py"}}
-  C -- "지금" --> SAMPLE["<b>SampleRetriever</b><br/>가상 공고 4건에서<br/>질문의 단어가 있는<br/>chunk를 찾음"]:::now
-  C -. "9단계" .-> REAL["<b>실제 검색</b><br/>벡터 검색"]:::ext
+  C -- "RFP_CHROMA_HOST 없음<br/>(테스트, Docker 없는 개발)" --> SAMPLE["<b>SampleRetriever</b><br/>가상 공고 4건에서<br/>질문의 단어가 있는<br/>chunk를 찾음"]
+  C -- "RFP_CHROMA_HOST 있음<br/>(9단계)" --> REAL["<b>ChromaRetriever</b><br/>실제 공고의<br/>벡터 검색"]:::now
 
   classDef now fill:#DCFCE7,stroke:#16A34A,color:#14532D
   classDef ext fill:#F3F4F6,stroke:#9CA3AF,color:#374151
@@ -552,7 +553,7 @@ sequenceDiagram
   end
 ```
 
-샘플 공고는 `src/db/sample_documents.csv`의 가상 공고(`R023`, `R031`, `R047`. 5단계에서 `R052`를 추가해 4건)이고, 실제 CSV는 commit하지 않고 `data/processed/`에 둡니다. 적재 방법은 [development.md](development.md#공고-적재)에 있습니다.
+샘플 공고는 `src/db/sample_documents.csv`의 가상 공고(`R023`, `R031`, `R047`. 5단계에서 `R052`를 추가해 4건)이고, 실제 CSV는 commit하지 않고 `data/processed/`에 둡니다. 적재 방법은 [development.md](development.md#공고-메타데이터-적재)에 있습니다.
 
 **테스트케이스**
 
@@ -584,10 +585,10 @@ sequenceDiagram
 > 정한 것
 > - **그래프**: `agent ⇄ tools → answer`입니다. `agent`가 도구를 고르고, 더 부를 도구가 없으면 `answer`가 답변을 씁니다. `grade`, `rewrite`, `verify`, abstain은 [6단계](#6-출처-검증-abstain), `ask_user`는 [7단계](#7-되묻기)에 추가합니다.
 > - **LLM 연결**: 설정 파일의 `[llm]`(`provider`, `model`, `timeout_seconds`, `max_retries`)에 따라 OpenAI API 또는 로컬 모델에 연결합니다. 설정에 필요한 `OPENAI_API_KEY`나 `RFP_LOCAL_LLM_BASE_URL`이 없으면 서버가 시작하지 않습니다.
-> - **시간 제한**: LLM 요청 한 번에 120초, 재시도 2번입니다. 모든 호출이 끝나므로 409 `CONVERSATION_BUSY`가 계속되지 않습니다. 그래프 전체의 시간 제한은 따로 두지 않았습니다. 도구 호출이 계속 반복되면 LangGraph의 기본 반복 한도(25)에서 `AGENT_FAILED`가 됩니다.
+> - **시간 제한**: LLM 요청 한 번에 120초, 재시도 2번입니다. 모든 호출이 끝나므로 409 `CONVERSATION_BUSY`가 계속되지 않습니다. 그래프 전체의 시간 제한은 따로 두지 않았습니다. 도구 호출 횟수의 한도도 없습니다. LangGraph의 기본 반복 한도는 설치된 `langgraph` 1.3.4에서 10007이라 사실상 한도가 없습니다. 도구 호출 횟수 한도는 9단계 측정 결과를 보고 6단계에서 정합니다.
 > - **도구 5개**: `select_rfp_with_metadata`, `select_metadata_with_doc_ids`, `retrieve_with_query_and_doc_ids`, `calculate`, `days_between`. `days_between`은 날짜 차이를 계산하는 도구로, 계산식에 날짜 문법을 넣지 않으려고 따로 뒀습니다.
 > - **검색 결과**: 검색 도구는 점수가 낮아도 `top_k`개를 그대로 돌려줍니다. 관련 없는 결과는 6단계의 `grade`가 거릅니다.
-> - **citation**: 도구가 값마다 출처(`doc_id`, 사업명, `page`, 원문)를 붙이고, LLM은 출처 번호만 고릅니다. `doc_id`, `title`, `page`는 코드가 채우므로 LLM이 지어낼 수 없습니다. chunk 원문에 없는 `quote`는 버리고, 번호와 출처가 맞지 않는 답변은 저장하지 않습니다(`AGENT_FAILED`).
+> - **citation**: 도구가 값마다 출처(`doc_id`, 사업명, `page`, 원문)를 붙이고, LLM은 출처 번호만 고릅니다. `doc_id`, `title`, `page`는 코드가 채우므로 LLM이 지어낼 수 없습니다. chunk 원문에 없는 `quote`는 버리고, 번호와 출처가 맞지 않는 답변은 한 번 다시 쓰게 하고, 또 틀리면 저장하지 않습니다(`AGENT_FAILED`).
 > - **metadata 답변의 근거**: 예산은 `budget_page`와 `budget_quote`, 사업기간은 `duration_page`와 `duration_text`, 마감은 `deadline_page`와 `deadline_quote`를 씁니다. 공고번호처럼 위치를 모르는 값은 본문을 검색해 근거를 찾습니다.
 > - **문서에 위치가 없는 값**: 검색해도 근거가 없으면 citation 없이 답하고 "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다"라고 적습니다(Case 3-1). 실제 100건에서 마감 83건 중 75건, 예산 2건이 나라장터에서 가져온 값입니다.
 > - **공고 찾기**: `src/db/crud.py`의 `search_documents`가 조건으로 공고를 찾습니다. 조건은 기관명, 사업명(비슷한 이름), 주제어, 사업 유형, 분야, 예산, 사업기간(개월), 마감이고, `duplicate_of`가 있는 공고는 항상 뺍니다. 비슷한 이름의 기준값은 `configs/baseline.toml`의 `min_name_similarity`이고, 정한 근거는 [development.md](development.md#비슷한-이름-찾기)에 있습니다.
@@ -666,6 +667,8 @@ flowchart LR
 - [ ] 반복 횟수가 한도를 넘지 않는다.
 
 > 순서의 근거: 평가 50문항 중 "없다고 답변"은 8문항, 되묻기를 기대하는 문항은 0개입니다.
+>
+> 순서 변경(2026-12-21): 이 단계는 보류하고 9단계의 베이스라인 측정을 먼저 합니다. 5단계 그래프로 50문항의 도구 호출 수, 비용, 검색·생성 성능을 재고, 지어낸 답(Case 11), 도구 호출 수(Case 12), 출처 오류(Case 13)처럼 측정 결과가 근거가 되는 장치만 추가합니다.
 
 ```mermaid
 ---
@@ -791,12 +794,15 @@ sequenceDiagram
 **목표**: 샘플을 실제 데이터와 검색으로 바꾸고 품질을 측정합니다.
 
 **완료 기준**
-- [ ] `compose.yaml`에 Chroma 컨테이너를 추가하고 `api`가 HTTP로 연결한다.
-- [ ] 에이전트 코드를 고치지 않고 검색 구현만 바꾼다.
+- [x] `compose.yaml`에 Chroma 컨테이너를 추가하고 `api`가 HTTP로 연결한다.
+- [x] 에이전트 코드를 고치지 않고 검색 구현만 바꾼다.
 - [ ] 50문항 결과를 유형별로 기록한다.
 - [ ] 결과를 보고 grade, rewrite 기준을 조정한다.
 
-> 5단계가 끝나고 검색 파트 코드가 병합되면 앞당길 수 있습니다.
+> 6단계보다 먼저 진행합니다(2026-12-21). 5단계 그래프 그대로 측정한 결과가 6단계에서 무엇을 추가할지의 근거입니다.
+>
+> - `api`는 `RFP_CHROMA_HOST`가 있으면 시작할 때 색인 CLI가 만든 색인을 열어 검색합니다. 색인이 없거나 청크 파일과 맞지 않으면 시작하지 않습니다. 색인을 만드는 방법은 [development.md](development.md#chroma-서버와-색인)에 있습니다.
+> - 임베딩 제공자는 `[embedding] provider`(`openai`, `local`)로 고릅니다. `local`이면 `.env`에 `RFP_LOCAL_EMBEDDING_BASE_URL`이 필요합니다.
 
 ```mermaid
 ---
@@ -807,7 +813,7 @@ config:
 flowchart LR
   REAL["실제 검색"] --> T1{"계약 테스트<br/>통과?"}
   T1 -- "아니요" --> FIX["계약에 맞게 수정"] --> REAL
-  T1 -- "예" --> SWAP["SampleRetriever<br/>교체"]
+  T1 -- "예" --> SWAP["SampleRetriever<br/>교체<br/><b>TC-SRCH-01 ~ 03</b>"]
   SWAP --> EV["50문항 실행"]
   EV --> E1["<b>TC-EVAL-01</b><br/>단순 사실 10"] & E2["<b>TC-EVAL-02</b><br/>문서 1개 10"] & E3["<b>TC-EVAL-03</b><br/>여러 문서 10"] & E4["<b>TC-EVAL-04</b><br/>문서에 없음 10"] & E5["<b>TC-EVAL-05</b><br/>맥락 유지 10"]
   E1 & E2 & E3 & E4 & E5 --> REC["유형별 점수 기록"]
@@ -819,13 +825,16 @@ flowchart LR
 
 **테스트케이스**
 
-| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
-| --- | --- | --- | --- | --- | --- |
-| TC-EVAL-01 | 정상 | login 상태, 실제 공고와 검색 연결 | 단순 사실 10문항을 문항마다 새 conversation에서 질문 | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 ~ 2점)를 기록 | - |
-| TC-EVAL-02 | 정상 | login 상태, 실제 공고와 검색 연결 | 문서 1개 참고 10문항을 문항마다 새 conversation에서 질문 | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 ~ 2점)를 기록 | - |
-| TC-EVAL-03 | 정상 | login 상태, 실제 공고와 검색 연결 | 여러 문서 참고 10문항을 문항마다 새 conversation에서 질문 | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 ~ 2점)를 기록 | - |
-| TC-EVAL-04 | 예외 | login 상태, 실제 공고와 검색 연결 | 문서에 없는 질문 10문항을 문항마다 새 conversation에서 질문 | 8문항은 정보가 없다고 답함. 1문항은 질문의 틀린 내용을 바로잡고, 1문항은 문서에 있는 것만 답함 | - |
-| TC-EVAL-05 | 정상 | login 상태, 실제 공고와 검색 연결 | 맥락 유지 10문항을 `history` 다음에 이어서 질문 | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 ~ 2점)를 기록 | - |
+| TC ID      | 구분  | 사전 조건                                                                                                                                     | 테스트 스텝 및 입력 값                                                        | 기대 결과                                                                                                                  | 결과   |
+| ---------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---- |
+| TC-SRCH-01 | 정상  | 1. 구조 청크 파일을 `data/processed/structure_chunks.jsonl`에 둠<br/>2. `python -m src.pipelines.rfp_index --openai`로 색인<br/>3. 실제 metadata CSV 적재 | 1. `docker compose up -d --build`<br/>2. login 후 실제 공고 하나의 본문 내용을 질문 | 1. `api` 정상 시작. log에 `검색 색인: rfp-structure-v2-openai-...`<br/>2. `result`의 citation이 실제 공고의 `doc_id`, page, quote를 가리킴 | Pass |
+| TC-SRCH-02 | 예외  | 색인을 만들지 않음(`chroma-data` 볼륨이 비어 있음)                                                                                                       | `docker compose up -d --build`                                       | `api`가 시작하지 않음. log에 `색인 없음: ...`                                                                                      | Pass |
+| TC-SRCH-03 | 예외  | `data/processed/structure_chunks.jsonl`이 없음                                                                                               | `docker compose up -d --build`                                       | `api`가 시작하지 않음. log에 `구조 청크 파일이 없습니다`                                                                                  | Pass |
+| TC-EVAL-01 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 단순 사실 10문항을 문항마다 새 conversation에서 질문                                 | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
+| TC-EVAL-02 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 문서 1개 참고 10문항을 문항마다 새 conversation에서 질문                              | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
+| TC-EVAL-03 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 여러 문서 참고 10문항을 문항마다 새 conversation에서 질문                              | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
+| TC-EVAL-04 | 예외  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 문서에 없는 질문 10문항을 문항마다 새 conversation에서 질문                             | 8문항은 정보가 없다고 답함. 1문항은 질문의 틀린 내용을 바로잡고, 1문항은 문서에 있는 것만 답함                                                               | -    |
+| TC-EVAL-05 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 맥락 유지 10문항을 `history` 다음에 이어서 질문                                     | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
 
 ### 10. 대화 목록 조회
 

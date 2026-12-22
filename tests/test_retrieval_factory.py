@@ -1,0 +1,196 @@
+"""서버가 색인 CLI가 만든 Chroma 색인을 열어 검색기로 쓰는지 Docker와 외부 API 없이 검사한다.
+
+임베딩은 DemoEmbeddings로 바꿔 끼우고, Chroma 서버 대신 디스크에 저장하는 client를 쓴다.
+"""
+
+import asyncio
+import json
+import sys
+from dataclasses import replace
+from unittest.mock import AsyncMock, MagicMock, Mock
+
+import chromadb
+import pytest
+
+from src import main
+from src.config import ConfigurationError, load_settings
+from src.embeddings import rfp_openai
+from src.embeddings.rfp_demo import DemoEmbeddings
+from src.pipelines import rfp_index
+from src.retrieval.chroma import ChromaRetriever
+from src.retrieval.factory import create_retriever
+from src.retrieval.sample import SampleRetriever
+from src.vectorstore import chroma
+
+CREATE_CLIENT = chroma.create_client
+
+ROWS = [
+    dict(chunk_id="R006#0000", doc_id="R006", duplicate_doc_ids=["R075"], org="가온시청", biz="스마트 가로등 통합관제",
+         method="structure_v2", text="[가온시청 | 스마트 가로등 통합관제]\n사업 예산은 3억 5천만 원이다.",
+         pages=[12, 13], page_start=12, page_end=13),
+    dict(chunk_id="R047#0000", doc_id="R047", org="나래대학교", biz="학사정보시스템 고도화",
+         method="structure_v2", text="[나래대학교 | 학사정보시스템 고도화]\n관리자 계정은 2단계 인증을 적용한다.",
+         pages=[31], page_start=31, page_end=31),
+]
+
+
+@pytest.fixture
+def embedded_models(monkeypatch):
+    """실제 OpenAI 대신 DemoEmbeddings로 임베딩하고, 설정에서 받은 모델 이름을 모은다."""
+    models = []
+
+    def fake_openai(*, model, api_key, **local_options):
+        models.append(model)
+        return DemoEmbeddings()
+
+    monkeypatch.setattr(rfp_openai, "OpenAIEmbeddings", fake_openai)
+    return models
+
+
+@pytest.fixture
+def settings(tmp_path, embedded_models):
+    """data_dir의 processed/에 청크 파일을 둔 설정."""
+    structure = tmp_path / "data/processed/structure_chunks.jsonl"
+    structure.parent.mkdir(parents=True)
+    structure.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in ROWS), encoding="utf-8")
+    env = tmp_path / "server.env"
+    env.write_text("")
+    return replace(load_settings(env), data_dir=tmp_path / "data")
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    """Chroma 서버 대신 디스크에 저장하는 client. 색인 CLI와 서버가 닫아도 테스트에서 계속 쓸 수 있게 close만 바꾼다."""
+    with chromadb.PersistentClient(path=str(tmp_path / "chroma")) as client:
+        monkeypatch.setattr(client, "close", Mock())
+        yield client
+
+
+@pytest.fixture
+def indexed(settings, client, monkeypatch):
+    """색인 CLI를 문서에 적힌 그대로(--openai) 실행해 색인을 만든다."""
+    monkeypatch.setattr(chroma, "create_client", lambda *_: client)
+    monkeypatch.setattr(rfp_index, "load_settings", lambda: settings)
+    monkeypatch.setattr(sys, "argv", ["rfp_index", "--openai"])
+    rfp_index.main()
+    client.close.reset_mock()
+    return client
+
+
+def test_server_opens_the_index_made_by_the_cli(settings, indexed, embedded_models):
+    retriever = create_retriever(settings, indexed)
+
+    assert isinstance(retriever, ChromaRetriever)
+    hits = asyncio.run(retriever.retrieve("2단계 인증", doc_ids=["R047"], top_k=1))
+    assert [(hit.chunk_id, hit.page_start, hit.page_end) for hit in hits] == [("R047#0000", 31, 31)]
+    # 머리말은 빼고 본문만 돌려준다.
+    assert hits[0].text == "관리자 계정은 2단계 인증을 적용한다."
+    # 색인할 때와 서버가 열 때 모두 설정 파일의 모델을 쓴다.
+    assert embedded_models == [settings.embedding.model] * 2
+
+
+def test_duplicate_notice_id_finds_the_representative_chunks(settings, indexed):
+    retriever = create_retriever(settings, indexed)
+
+    hits = asyncio.run(retriever.retrieve("사업 예산", doc_ids=["R075"], top_k=4))
+
+    assert [hit.doc_id for hit in hits] == ["R006"]
+
+
+def test_missing_index_is_reported(settings, client):
+    with pytest.raises(chroma.IndexUnavailable, match="색인 없음"):
+        create_retriever(settings, client)
+
+
+def test_index_of_another_chunk_file_is_not_used(settings, indexed):
+    # 청크 파일이 바뀌면 해시가 달라져 다른 이름의 색인을 찾는다.
+    path = settings.data_dir / "processed/structure_chunks.jsonl"
+    path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+
+    with pytest.raises(chroma.IndexUnavailable, match="색인 없음"):
+        create_retriever(settings, indexed)
+
+
+def test_index_of_another_provider_is_not_used(settings, indexed):
+    local = replace(settings, embedding=settings.embedding.model_copy(update={"provider": "local"}),
+                    local_embedding_base_url="http://localhost:8001/v1")
+
+    with pytest.raises(chroma.IndexUnavailable, match="색인 없음"):
+        create_retriever(local, indexed)
+
+
+def test_missing_chunk_file_is_reported(settings, client):
+    (settings.data_dir / "processed/structure_chunks.jsonl").unlink()
+
+    with pytest.raises(ConfigurationError, match="구조 청크 파일이 없습니다"):
+        create_retriever(settings, client)
+
+
+def test_missing_key_is_reported_before_reading_the_chunk_file(settings, client):
+    (settings.data_dir / "processed/structure_chunks.jsonl").unlink()
+
+    with pytest.raises(ConfigurationError, match="OPENAI_API_KEY"):
+        create_retriever(replace(settings, openai_api_key=None), client)
+
+
+@pytest.fixture
+def start_server(settings, monkeypatch):
+    """DB 없이 lifespan만 실행한다. graph_builder가 받은 검색기를 돌려준다."""
+    monkeypatch.setattr(main, "create_engine", lambda _: AsyncMock())
+    monkeypatch.setattr(main, "check_connection", AsyncMock())
+    monkeypatch.setattr(main, "upgrade_to_head", AsyncMock())
+    monkeypatch.setattr(main, "create_session_factory", Mock())
+    monkeypatch.setattr(main, "create_checkpointer_pool", MagicMock())
+    monkeypatch.setattr(main, "AsyncPostgresSaver", Mock(return_value=AsyncMock()))
+
+    def start(**changes):
+        server_settings = replace(settings, database_url="test", session_secret="x" * 32, **changes)
+        monkeypatch.setattr(main, "load_settings", lambda: server_settings)
+        graph_builder = Mock()
+
+        async def run():
+            app = main.create_app(graph_builder=graph_builder)
+            async with app.router.lifespan_context(app):
+                pass
+
+        asyncio.run(run())
+        return graph_builder.call_args.args[3]
+
+    return start
+
+
+def test_server_searches_the_index_when_chroma_host_is_set(start_server, indexed, monkeypatch):
+    # 색인 CLI가 쓰던 가짜 create_client를 지우고, 서버가 실제 create_client로 HttpClient를 부르게 한다.
+    monkeypatch.setattr(chroma, "create_client", CREATE_CLIENT)
+    connect = Mock(return_value=indexed)
+    monkeypatch.setattr(chroma.chromadb, "HttpClient", connect)
+
+    retriever = start_server(chroma_host="chroma", chroma_port=8000)
+
+    assert isinstance(retriever, ChromaRetriever)
+    connect.assert_called_once_with(host="chroma", port=8000)
+    # 서버가 끝날 때 연결을 닫는다.
+    indexed.close.assert_called_once()
+
+
+def test_server_does_not_start_without_the_index(start_server, client, monkeypatch):
+    monkeypatch.setattr(chroma.chromadb, "HttpClient", Mock(return_value=client))
+
+    with pytest.raises(chroma.IndexUnavailable, match="색인 없음"):
+        start_server(chroma_host="chroma", chroma_port=8000)
+
+    # 가상 공고로 바꿔 시작하지도, 색인을 새로 만들지도 않는다. 연결은 닫는다.
+    assert client.count_collections() == 0
+    client.close.assert_called_once()
+
+
+def test_server_searches_sample_notices_without_chroma_host(start_server, monkeypatch, caplog):
+    connect = Mock()
+    monkeypatch.setattr(chroma.chromadb, "HttpClient", connect)
+
+    with caplog.at_level("WARNING"):
+        retriever = start_server(chroma_host=None)
+
+    assert isinstance(retriever, SampleRetriever)
+    connect.assert_not_called()
+    assert "가상 공고" in caplog.text

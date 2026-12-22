@@ -9,6 +9,9 @@ top_k = 9
 metadata_similarity_threshold = 1.0
 
 [embedding]
+# "openai"(OpenAI API) 또는 "local"(로컬 임베딩 서버). "local"이면 .env에 RFP_LOCAL_EMBEDDING_BASE_URL이 필요하다.
+# provider나 model을 바꾸면 색인 이름도 바뀌므로, 같은 설정으로 색인 CLI를 먼저 실행해야 서버가 시작한다.
+provider = "openai"
 model = "text-embedding-3-small"
 
 [vectorstore]

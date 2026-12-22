@@ -19,6 +19,9 @@ python -m evaluation.experiment
 
 # 실제 성능 측정 · OPENAI_API_KEY 필요, 유료
 python -m evaluation.experiment --openai
+
+# 설정 파일의 [embedding] provider(openai 또는 local)로 측정
+python -m evaluation.experiment --configs-provider
 ```
 
 서비스 K는 `RFP_CONFIG_FILE`로 선택한 TOML의 `retrieval.top_k`다. 기본 설정은 4다. 평가 K는 서비스 K를 따르며, `--k 4 5`를 추가하면 서비스 K 기록은 유지하고 같은 색인에서 4와 5를 비교한다.

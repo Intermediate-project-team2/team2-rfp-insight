@@ -2,7 +2,7 @@ import hashlib
 import json
 from contextlib import nullcontext
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, create_autospec
 
 import httpx
 import openai
@@ -360,12 +360,13 @@ def test_main_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(
         baseline, "create_llm", create_llm_mock
     )
+    # autospec: 실제 prepare_index와 인자 이름이 다르면 TypeError로 실패한다.
+    prepare_index_mock = create_autospec(
+        baseline.prepare_index,
+        return_value=nullcontext((Mock(), spec, Mock())),
+    )
     monkeypatch.setattr(
-        baseline,
-        "prepare_index",
-        lambda *args, **kwargs: nullcontext(
-            (Mock(), spec, Mock())
-        ),
+        baseline, "prepare_index", prepare_index_mock
     )
     monkeypatch.setattr(
         baseline.chroma, "open_store", Mock()

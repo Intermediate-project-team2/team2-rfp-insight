@@ -14,7 +14,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from src.config import ConfigurationError, load_settings
-from src.pipelines.rfp_index import prepare_index, read_structure
+from src.pipelines.rfp_index import add_embedding_options, prepare_index, read_structure, uses_configured_embeddings
 from src.vectorstore import chroma
 from src.retrieval.chroma import ChromaRetriever
 from src.retrieval.contract import RetrievedChunk
@@ -56,7 +56,7 @@ def main():
 async def _run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--structure", type=Path, help="structure_v2 JSONL")
-    parser.add_argument("--openai", action="store_true", help="실제 유료 임베딩 사용")
+    add_embedding_options(parser)
     parser.add_argument("--tokens", action="store_true", help="cl100k_base로 전달 컨텍스트 측정")
     parser.add_argument("--comparable-qid", action="append", default=[],
                         help="필터 없이도 대상이 명확한 직접 비교 문항 ID (반복 가능)")
@@ -100,7 +100,8 @@ async def _run():
         encoder = tiktoken.get_encoding("cl100k_base")
 
     try:
-        connection = prepare_index(settings, args.openai, hashes[structure_path.name], len(chunks))
+        use_configured = uses_configured_embeddings(args, settings)
+        connection = prepare_index(settings, use_configured, hashes[structure_path.name], len(chunks))
         with connection as (client, spec, embeddings):
             store = chroma.open_store(client, spec, embeddings)
             indexed_chunks = spec.chunk_count
@@ -113,7 +114,7 @@ async def _run():
                        *sorted((ROOT / "evaluation/metrics").glob("*.py")),
                        *[ROOT / "src" / f for f in ("chunking/embedding_input.py", "config.py",
                           "vectorstore/chroma.py", "pipelines/rfp_index.py",
-                          "embeddings/rfp_demo.py", "embeddings/rfp_openai.py", "pipelines/rfp_baseline.py",
+                          "embeddings/rfp_demo.py", "embeddings/rfp_openai.py", "pipelines/rfp_baseline.py", "retrieval/factory.py",
                           "retrieval/chroma.py", "retrieval/rfp_search.py", "retrieval/contract.py", "utils/rfp_documents.py")]]
             config = dict(
                 run_id=output.name, started_utc=now.isoformat(), git_commit=git_version(),
@@ -125,7 +126,7 @@ async def _run():
                 indexed_chunks=indexed_chunks,
                 collection=spec.name, distance="cosine", matching="body_text",
                 metadata_similarity_threshold=settings.retrieval.metadata_similarity_threshold,
-                model=spec.model, semantic=args.openai,
+                model=spec.model, embedding_provider=spec.provider, semantic=use_configured,
                 dimensions=len(store.get(limit=1, include=["embeddings"])["embeddings"][0]),
                 input_policy="structure_v2_with_header",
                 service_k=service_k, evaluation_ks=evaluation_ks,

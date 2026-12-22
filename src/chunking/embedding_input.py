@@ -10,6 +10,7 @@
         texts = [r["text"] for r in batch]        # 임베딩 모델에 넣을 글
         metas = [r["metadata"] for r in batch]    # 벡터와 함께 저장할 값
 """
+import hashlib
 import json
 from pathlib import Path
 from typing import Iterator
@@ -37,6 +38,22 @@ def read_chunks(path) -> list[dict]:
                 raise TypeError(f"JSONL {no}행: 객체(dict)가 필요함")
             out.append(row)
     return out
+
+
+def read_structure(path) -> tuple[list[dict], str]:
+    """청크 파일을 읽어 (청크 목록, 파일의 sha256)을 돌려준다.
+
+    색인 이름에 이 해시가 들어가므로, 색인을 만들 때(rfp_index)와 열 때(서버, 평가) 같은 함수를 쓴다.
+    읽는 동안 파일이 바뀌면 다른 내용의 해시가 붙지 않도록 멈춘다.
+    """
+    path = Path(path)
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    rows = read_chunks(path)
+    with path.open("rb") as stream:
+        if digest != hashlib.file_digest(stream, "sha256").hexdigest():
+            raise ValueError("읽는 동안 청크 파일이 변경되었습니다.")
+    return rows, digest
 
 
 def to_records(chunks: list[dict], skip_empty: bool = True) -> list[dict]:

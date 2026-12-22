@@ -386,7 +386,7 @@ def main(argv: list[str] | None = None):
 
     with prepare_index(
         settings,
-        use_openai=True,
+        use_configured=True,
         source_hash=source_hash,
         count=len(chunks),
     ) as (client, spec, embeddings):

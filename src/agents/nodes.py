@@ -1,20 +1,26 @@
 """그래프의 node. LLM과 도구는 graph.py의 build_graph가 넘겨 준다."""
 
+import json
+import logging
 import re
 from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, AnyMessage, RemoveMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
+from langgraph.config import get_config
 from pydantic import BaseModel, Field, ValidationError
 
-from src.agents.prompts import AGENT_PROMPT, ANSWER_PROMPT
-from src.agents.state import AgentResult, AgentState, Citation, Source, Step, send_status
+from src.agents.prompts import AGENT_PROMPT, ANSWER_PROMPT, REWRITE_PROMPT
+from src.agents.state import AgentResult, AgentState, Citation, RejectedDraft, Source, Step, send_status
+
+logger = logging.getLogger(__name__)
 
 KST = timezone(timedelta(hours=9))
 WEEKDAYS = "월화수목금토일"
 MAX_QUOTE_LENGTH = 500  # docs/API.md의 citations[].quote
+MAX_ANSWER_ATTEMPTS = 2  # 번호나 출처가 틀리면 한 번만 다시 쓴다.
 
 # 도구를 부를 때 보내는 진행 단계(docs/API.md의 step 표)
 TOOL_STEPS: dict[str, Step] = {
@@ -29,7 +35,7 @@ _MARKER = re.compile(r"\[(\d+)\]")
 
 
 class AnswerFormatError(Exception):
-    """LLM이 쓴 답변의 번호와 출처가 맞지 않는다. 답변을 저장하지 않고, 재시도하면 답변을 다시 쓴다."""
+    """LLM이 쓴 답변의 번호와 출처가 맞지 않는다. 답변을 저장하지 않는다."""
 
 
 class DraftCitation(BaseModel):
@@ -79,12 +85,15 @@ def build_citations(draft: AnswerDraft, sources: dict[str, Source]) -> list[Cita
     """LLM이 고른 source_id를 Citation으로 바꾼다. doc_id, title, page는 도구가 찾은 값만 쓴다."""
     used = {int(number) for number in _MARKER.findall(draft.content)}
     if used != set(range(1, len(draft.citations) + 1)):
-        raise AnswerFormatError("답변 본문의 번호와 출처 목록이 맞지 않습니다.")
+        raise AnswerFormatError(
+            f"답변 본문의 번호와 출처 목록이 맞지 않습니다: 본문의 번호 {sorted(used)}, 출처 {len(draft.citations)}개"
+        )
+    unknown = [cited.source_id for cited in draft.citations if cited.source_id not in sources]
+    if unknown:
+        raise AnswerFormatError(f"도구 결과에 없는 출처를 인용했습니다: {json.dumps(unknown, ensure_ascii=False)}")
     citations: list[Citation] = []
     for number, cited in enumerate(draft.citations, start=1):
-        source = sources.get(cited.source_id)
-        if source is None:
-            raise AnswerFormatError("도구 결과에 없는 출처를 인용했습니다.")
+        source = sources[cited.source_id]
         quote = None
         if source["text"] is not None:
             if source["quote_is_text"]:
@@ -153,17 +162,40 @@ def make_answer(llm: BaseChatModel, today: Callable[[], date]):
     llm_for_answer = llm.with_structured_output(AnswerDraft)
 
     async def answer(state: AgentState) -> AgentState:
-        """모은 정보로 답변을 쓰고 출처를 붙인다."""
+        """모은 정보로 답변을 쓰고 출처를 붙인다. 번호나 출처가 틀리면 이유를 알려 주고 한 번 다시 쓰게 한다."""
         send_status("answer")
         # 마지막 message는 agent의 "준비됨"이다. LLM에 보내지 않고, 지운 뒤 그 자리에 답변을 저장한다.
         # 답변에는 새 id를 준다. LLM 제공자가 준 id에 다른 내용을 담으면 그 id의 원래 응답과 어긋난다.
         *history, ready = state["messages"]
         system = SystemMessage(ANSWER_PROMPT.format(today=_describe_today(today())))
-        draft: AnswerDraft = await llm_for_answer.ainvoke([system, *drop_unanswered_tool_calls(history)])
-        citations = build_citations(draft, state.get("sources", {}))
+        prompt: list[AnyMessage] = [system, *drop_unanswered_tool_calls(history)]
+        rejected: list[RejectedDraft] = []
+        while True:
+            draft: AnswerDraft = await llm_for_answer.ainvoke(prompt)
+            try:
+                citations = build_citations(draft, state.get("sources", {}))
+                break
+            except AnswerFormatError as error:
+                reason = str(error)
+                source_ids = [cited.source_id for cited in draft.citations]
+                rejected.append(RejectedDraft(reason=reason, content=draft.content, source_ids=source_ids))
+                # 답변 본문은 log에 남기지 않는다. 본문은 checkpoint에서 본다(scripts/trace_conversation.py).
+                logger.warning(
+                    "답변의 출처가 틀림: conversation_id=%s, attempt=%d/%d, reason=%s, source_ids=%s",
+                    get_config()["configurable"].get("thread_id"),
+                    len(rejected),
+                    MAX_ANSWER_ATTEMPTS,
+                    reason,
+                    json.dumps(source_ids, ensure_ascii=False),
+                )
+                if len(rejected) == MAX_ANSWER_ATTEMPTS:
+                    # 실패하면 state가 저장되지 않는다. LangGraph가 checkpoint에 남기는 오류 문구에 버린 답변을 담는다.
+                    raise AnswerFormatError(json.dumps(rejected, ensure_ascii=False)) from error
+                prompt += [AIMessage(draft.model_dump_json()), HumanMessage(REWRITE_PROMPT.format(reason=reason))]
         return {
             "messages": [RemoveMessage(id=ready.id), AIMessage(content=draft.content)],
             "result": AgentResult(type="answer", content=draft.content, citations=citations),
+            "rejected_drafts": rejected,
         }
 
     return answer
