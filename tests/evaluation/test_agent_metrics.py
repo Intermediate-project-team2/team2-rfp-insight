@@ -18,7 +18,7 @@ def hit(chunk_id: str, score: float = 0.5) -> dict:
 
 
 def record(qid: str, category: str, *, searches=(), citations=(), tools=(), llm_calls=None, error_kind=None,
-           expected_behavior="answer") -> dict:
+           expected_behavior="answer", rejected=()) -> dict:
     return {
         "qid": qid, "category": category, "expected_behavior": expected_behavior,
         "result_type": None if error_kind else "answer", "error_kind": error_kind, "error": None,
@@ -31,6 +31,8 @@ def record(qid: str, category: str, *, searches=(), citations=(), tools=(), llm_
         "searches": [{"query": "q", "doc_ids": None, "top_k": 4, "latency_sec": 0.1, "hits": list(hits)}
                      for hits in searches],
         "citations": list(citations),
+        "rejected_drafts": [{"reason": "도구 결과에 없는 출처를 인용했습니다", "content": "버린 답변", "source_ids": ["X#0001"],
+                             "kind": kind} for kind in rejected],
     }
 
 
@@ -44,8 +46,9 @@ RECORDS = [
                                              "retrieve_with_query_and_doc_ids"],
            searches=[[hit("B#0000")], [hit("A#0000"), hit("B#0000")]], citations=[citation("A", 1)]),
     # 정답 근거 B#0000을 찾지 못했고, 다른 문서를 quote 없이 인용했다.
+    # 한 번 다시 써서 저장됐다.
     record("V1-F-02", "simple_fact", tools=["retrieve_with_query_and_doc_ids"], searches=[[hit("A#0000")]],
-           citations=[citation("A", 1, None)]),
+           citations=[citation("A", 1, None)], rejected=["unknown_source"]),
     # 반복 한도에 걸려 답하지 못했다.
     record("V1-S-01", "single_document", tools=["retrieve_with_query_and_doc_ids"] * 12,
            searches=[[hit("A#0000")]] * 12, error_kind="recursion_limit"),
@@ -73,6 +76,9 @@ def test_summary_counts_efficiency_citations_and_retrieval(structure_path):
     assert overall["llm_calls_by_node"]["answer"] == {"calls": 3, "input_tokens": 900, "output_tokens": 120}
     # 토큰 수를 모르는 문항은 분포에서 뺀다.
     assert overall["input_tokens"]["count"] == 3
+    assert overall["answer_rewrites"] == {
+        "questions_rewritten": {"rate": 0.25, "count": 1, "of": 4}, "recovered": 1, "failed": 0,
+        "rejected_drafts": 1, "rejected_by_kind": {"unknown_source": 1}}
 
     citations = summary["by_category"]["simple_fact"]["citations"]
     assert citations["answers_with_citation"] == {"rate": 1.0, "count": 2, "of": 2}
@@ -88,6 +94,13 @@ def test_summary_counts_efficiency_citations_and_retrieval(structure_path):
     # 실패한 두 문항 중 F-01은 근거를 찾고도 실패(생성 쪽), F-02는 근거를 못 찾고 실패(검색 쪽)했다.
     assert summary["by_category"]["simple_fact"]["failure_causes"] == {
         "failed": 2, "failed_with_evidence": 1, "failed_without_evidence": 1}
+
+
+def test_records_written_before_rewrites_were_recorded_count_as_not_rewritten(structure_path):
+    questions = load_questions(structure_path.parents[3] / "evaluation/v1/v1_questions_50.json")
+    old = [{key: value for key, value in row.items() if key != "rejected_drafts"} for row in RECORDS]
+
+    assert summarize(old, questions)["overall"]["answer_rewrites"]["questions_rewritten"]["count"] == 0
 
 
 def test_summary_without_labels_leaves_retrieval_empty(structure_path):
@@ -111,7 +124,7 @@ def test_write_summary_keeps_only_numbers(structure_path, tmp_path):
     assert json.loads(text) == written
     assert written["overall"]["retrieval"]["scored"] == 2
     # 질문, 인용문, 검색어는 요약에 없다.
-    for content in ("인용", "사업 예산", '"q"'):
+    for content in ("인용", "사업 예산", '"q"', "버린 답변", "X#0001"):
         assert content not in text
 
 
@@ -121,4 +134,5 @@ def test_format_summary_shows_one_line_per_category(structure_path):
     lines = format_summary(summarize(RECORDS, questions)).splitlines()
 
     assert [line.split(" | ")[0] for line in lines[1:]] == ["단순 사실", "문서 1개", "문서에 없음", "전체"]
-    assert lines[-1].split(" | ")[1:3] == ["4", "1"]
+    assert lines[0].split(" | ")[1:4] == ["문항", "오류", "다시 씀"]
+    assert lines[-1].split(" | ")[1:4] == ["4", "1", "1"]

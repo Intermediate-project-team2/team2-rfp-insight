@@ -12,7 +12,7 @@ python -m evaluation.agent_run --run exp-001 --summarize   채점 결과로 실�
 data/runs/exp-001/generation/
 ├── answers.jsonl        답변과 모델에게 준 자료(contexts). 채점기가 읽음
 ├── run_info.json        실험 설정(모델, top_k, 색인 이름, commit, 반복 한도)
-├── agent_records.jsonl  문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), 출처
+├── agent_records.jsonl  문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), 출처, 출처가 틀려 버린 답변
 ├── agent_summary.json   숫자만 든 요약
 └── judgments.jsonl 등   score가 만듦 (evaluation/generation/README.md)
 ```
@@ -64,7 +64,8 @@ python -m evaluation.agent_run --run exp-001 --summarize
 
 - 문항마다 새 thread에서 실행합니다. 맥락 유지 문항은 `history`를 user, assistant message로 먼저 넣고 질문합니다.
 - 문항 하나가 끝날 때마다 바로 저장합니다. 중간에 멈추면 `--resume`으로 이어서 실행합니다.
-- 반복 한도를 넘거나(`recursion_limit`) 답변의 번호와 출처가 맞지 않으면(`answer_format`) 그 문항은 생성 실패로 기록하고 다음 문항으로 갑니다. 그때까지 받은 도구 결과는 `contexts`에 남습니다.
+- 반복 한도를 넘으면(`recursion_limit`) 그 문항은 생성 실패로 기록하고 다음 문항으로 갑니다. 그때까지 받은 도구 결과는 `contexts`에 남습니다.
+- 답변의 번호와 출처가 맞지 않거나 도구 결과에 없는 출처를 인용하면 서버와 같이 `answer`가 한 번 다시 씁니다. 버린 답변은 `agent_records.jsonl`의 `rejected_drafts`에 이유, 본문, `source_id`, 틀린 종류(`marker_mismatch`, `unknown_source`)와 함께 남습니다. 두 번 다 틀리면 생성 실패(`answer_format`)이고, 오류 칸에는 횟수와 마지막 이유만 씁니다.
 - 인증 실패, 권한 없음, 사용 한도 초과는 다음 문항도 실패하므로 실행 전체를 멈춥니다. 그 문항은 기록하지 않으므로 `--resume`으로 다시 실행할 수 있습니다.
 - 오류는 종류만 기록합니다. OpenAI의 오류 문구에는 API key 일부가 들어 있을 수 있습니다.
 - LangSmith 기록(`LANGSMITH_TRACING` 등)이 켜져 있으면 시작하지 않습니다. 채점기와 같은 규칙입니다.
@@ -76,6 +77,7 @@ python -m evaluation.agent_run --run exp-001 --summarize
 | 항목 | 뜻 | 6단계에서 근거가 되는 장치 |
 |---|---|---|
 | `errors` | 오류 종류별 문항 수(`recursion_limit`, `answer_format`, `other`) | 도구 호출 한도(Case 12), verify(Case 13) |
+| `answer_rewrites` | 출처가 틀려 다시 쓴 문항 수와 비율, 다시 써서 저장된 문항(`recovered`), 두 번 다 틀린 문항(`failed`), 틀린 종류별 버린 답변 수 | verify(Case 13) |
 | `tool_calls`, `tool_calls_by_name`, `searches` | 문항마다 도구 호출 수와 검색 수의 평균, 중앙값, 최대 | 도구 호출 한도(Case 12)의 값 |
 | `llm_calls`, `llm_calls_by_node`, `input_tokens`, `output_tokens` | LLM 호출 수와 토큰. node별(`agent`, `answer`)로도 셉니다 | grade를 넣으면 늘어날 비용의 기준 |
 | `latency_sec` | 질문부터 답변까지 걸린 시간(초) | |

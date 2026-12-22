@@ -145,12 +145,44 @@ def test_recursion_limit_ends_the_question_and_keeps_what_was_found(data_dir):
     assert len(record["tool_calls"]) == 2
 
 
-def test_wrong_citation_numbers_are_recorded_as_answer_format_error(data_dir):
-    execute([ready(), answer("근거 번호가 없는 답변 [2]", ("R923#0006", None))], "--qid", "V1-F-01")
+def test_answers_wrong_twice_are_recorded_as_answer_format_error_with_both_drafts(data_dir):
+    execute([
+        ready(),
+        answer("번호가 틀린 첫 답변 [2]", ("R923#0006", None)),
+        answer("번호가 틀린 둘째 답변 [3]", ("R923#0006", None)),
+    ], "--qid", "V1-F-01")
 
-    [record] = read_jsonl(run_paths(data_dir, "exp-test").dir / "agent_records.jsonl")
+    paths = run_paths(data_dir, "exp-test")
+    [record] = read_jsonl(paths.dir / "agent_records.jsonl")
     assert record["error_kind"] == "answer_format"
-    assert record["error"].startswith("AnswerFormatError: ")
+    assert [call["node"] for call in record["llm_calls"]] == ["agent", "answer", "answer"]
+    assert [(d["content"], d["kind"]) for d in record["rejected_drafts"]] == [
+        ("번호가 틀린 첫 답변 [2]", "marker_mismatch"), ("번호가 틀린 둘째 답변 [3]", "marker_mismatch")]
+    # 오류 문구에는 버린 답변 본문 대신 횟수와 마지막 이유만 남는다.
+    assert record["error"].startswith("AnswerFormatError: 출처가 틀린 답변 2번. 마지막 이유: 답변 본문의 번호")
+    assert "둘째 답변" not in record["error"]
+    [row] = read_jsonl(paths.answers)
+    assert (row["answer"], row["error"]) == (None, record["error"])
+    rewrites = json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))["overall"]["answer_rewrites"]
+    assert (rewrites["recovered"], rewrites["failed"], rewrites["rejected_by_kind"]) == (0, 1, {"marker_mismatch": 2})
+
+
+def test_answer_rewritten_once_is_saved_and_the_rejected_draft_is_recorded(data_dir):
+    execute([
+        ready(),
+        # 도구를 부르지 않았으므로 어떤 source_id도 도구 결과에 없다.
+        answer("예산은 3억 원입니다. [1]", ("R999#0001", None)),
+        answer("공고 문서에서 근거를 찾지 못했습니다."),
+    ], "--qid", "V1-F-01")
+
+    paths = run_paths(data_dir, "exp-test")
+    [record] = read_jsonl(paths.dir / "agent_records.jsonl")
+    assert (record["error_kind"], record["result_type"]) == (None, "answer")
+    assert [(d["source_ids"], d["kind"]) for d in record["rejected_drafts"]] == [(["R999#0001"], "unknown_source")]
+    [row] = read_jsonl(paths.answers)
+    assert row["answer"] == "공고 문서에서 근거를 찾지 못했습니다."
+    rewrites = json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))["overall"]["answer_rewrites"]
+    assert (rewrites["questions_rewritten"]["count"], rewrites["recovered"], rewrites["failed"]) == (1, 1, 0)
 
 
 def test_resume_runs_only_the_remaining_questions(data_dir):

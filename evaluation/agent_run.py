@@ -14,7 +14,7 @@
 
 실험 폴더({RFP_DATA_DIR}/runs/{실험 이름}/generation/)에 쓰는 파일
 - answers.jsonl, run_info.json: evaluation/generation/README.md의 형식. 채점기가 읽는다
-- agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), 출처. RFP 내용이 있으므로 공유하지 않는다
+- agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), 출처, 출처가 틀려 버린 답변. RFP 내용이 있으므로 공유하지 않는다
 - agent_summary.json: 숫자만 든 요약(evaluation/agent_metrics.py). 공유할 수 있다
 """
 
@@ -56,6 +56,11 @@ RETRIEVE_TOOL = "retrieve_with_query_and_doc_ids"
 METADATA_TOOLS = ("select_rfp_with_metadata", "select_metadata_with_doc_ids")
 # 계산 도구 결과는 문서가 아니지만 모델이 본 자료이므로 contexts에 이 이름으로 넣는다.
 CALCULATION_DOC_ID = "계산"
+# answer가 답변을 버린 이유(src/agents/nodes.py의 build_citations가 내는 문구)의 앞부분과 그 종류
+REJECTION_KINDS = (
+    ("답변 본문의 번호와 출처 목록이 맞지 않습니다", "marker_mismatch"),
+    ("도구 결과에 없는 출처를 인용했습니다", "unknown_source"),
+)
 
 
 class RunStopped(RuntimeError):
@@ -197,12 +202,45 @@ def _is_fatal(error: BaseException) -> bool:
     return isinstance(error, openai.RateLimitError) and getattr(error, "code", None) == "insufficient_quota"
 
 
-def describe_error(error: BaseException, recursion_limit: int) -> tuple[str, str]:
+def rejection_kind(reason: str) -> str:
+    """버린 답변이 왜 틀렸는지. reason은 src/agents/nodes.py의 build_citations가 낸 문구다."""
+    for prefix, kind in REJECTION_KINDS:
+        if reason.startswith(prefix):
+            return kind
+    return "other"
+
+
+def rejected_drafts(values: dict, error: BaseException | None) -> list[dict]:
+    """answer가 출처가 틀려 버린 답변(reason, content, source_ids)에 틀린 종류(kind)를 붙인다.
+
+    다시 써서 성공하면 state의 rejected_drafts에 있다. 두 번 다 틀려 실패하면 state가 저장되지 않으므로,
+    answer가 버린 답변 전부를 JSON으로 담아 낸 AnswerFormatError의 문구에서 읽는다.
+    """
+    if isinstance(error, AnswerFormatError):
+        try:
+            drafts = json.loads(str(error))
+        except json.JSONDecodeError:
+            drafts = []
+    elif error is None:
+        drafts = values.get("rejected_drafts") or []
+    else:
+        # 다시 쓰는 도중 LLM 호출이 실패하는 등 다른 오류로 끝나면 버린 답변은 남지 않는다.
+        drafts = []
+    if not isinstance(drafts, list):
+        drafts = []
+    return [{**draft, "kind": rejection_kind(draft.get("reason", ""))} for draft in drafts if isinstance(draft, dict)]
+
+
+def describe_error(error: BaseException, recursion_limit: int, drafts: list[dict]) -> tuple[str, str]:
     """(종류, 기록할 문구). OpenAI 오류 문구에는 key 일부가 들어 있을 수 있으므로 문구 대신 오류 종류만 남긴다."""
     if isinstance(error, GraphRecursionError):
         return "recursion_limit", f"반복 한도({recursion_limit} step)를 넘었습니다."
     if isinstance(error, AnswerFormatError):
-        # 이 오류의 문구는 코드가 정한 한국어 문장이다.
+        # 오류 문구는 버린 답변 전체(JSON)다. 답변 본문은 agent_records.jsonl의 rejected_drafts에 따로 남기고,
+        # 여기에는 횟수와 마지막 이유(코드가 정한 문장)만 쓴다.
+        if drafts:
+            return "answer_format", (f"AnswerFormatError: 출처가 틀린 답변 {len(drafts)}번. "
+                                     f"마지막 이유: {drafts[-1].get('reason')}")
         return "answer_format", f"AnswerFormatError: {error}"
     return "other", type(error).__name__
 
@@ -223,6 +261,7 @@ async def answer_question(
         "callbacks": [usage],
     }
     retriever.take()
+    failure: Exception | None = None
     error_kind = error_text = None
     started = perf_counter()
     try:
@@ -230,11 +269,14 @@ async def answer_question(
     except Exception as error:  # noqa: BLE001 - 문항 하나의 실패는 기록하고 다음 문항으로 간다
         if _is_fatal(error):
             raise RunStopped(f"{type(error).__name__}: 인증이나 사용 한도 문제로 실행을 멈춥니다.") from None
-        error_kind, error_text = describe_error(error, recursion_limit)
+        failure = error
     latency = round(perf_counter() - started, 3)
 
     # 실패해도 그때까지의 message(도구 결과)는 checkpoint에 남아 있다.
     state = await graph.aget_state(config)
+    drafts = rejected_drafts(state.values, failure)
+    if failure is not None:
+        error_kind, error_text = describe_error(failure, recursion_limit, drafts)
     messages = state.values.get("messages", [])[len(question.history):]
     result = state.values.get("result") if error_kind is None else None
     tool_calls, contexts = collect_tool_results(messages)
@@ -261,6 +303,8 @@ async def answer_question(
         "tool_calls": tool_calls,
         "searches": retriever.take(),
         "citations": result["citations"] if result else [],
+        # 출처가 틀려 버린 답변. 한 번에 맞았으면 빈 리스트다.
+        "rejected_drafts": drafts,
     }
     return answer_row, record
 
@@ -296,8 +340,9 @@ async def run_questions(
         _append(paths.answers, answer_row)
         _append(records_path, record)
         status = record["error_kind"] or "ok"
+        rewrites = f" 출처가 틀려 다시 씀 {len(record['rejected_drafts'])}회" if record["rejected_drafts"] else ""
         progress(f"[{number}/{len(questions)}] {question.qid} {status} 도구 {len(record['tool_calls'])}회 "
-                 f"LLM {len(record['llm_calls'])}회 {record['latency_sec']:.1f}초")
+                 f"LLM {len(record['llm_calls'])}회 {record['latency_sec']:.1f}초{rewrites}")
     return len(questions)
 
 

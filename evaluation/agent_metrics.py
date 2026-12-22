@@ -2,6 +2,7 @@
 
 - 효율: 문항마다 도구 호출 수, 검색 수, LLM 호출 수, 토큰, 시간
 - 실패: 오류 종류(반복 한도, 답변 형식 오류 등)별 문항 수
+- 다시 쓰기: answer가 출처가 틀려 답변을 다시 쓴 문항 수와 틀린 종류
 - 출처: 출처가 있는 답변 비율, quote가 있는 출처 비율, 정답 근거와 문서·쪽이 맞는 출처 비율
 - 검색: 에이전트가 실제로 검색한 chunk에 정답 근거가 있었는지. V1 검색 라벨과 청크 파일이 있을 때만 계산한다
 - 실패 원인: 채점 결과(judgments.jsonl)가 있으면 실패한 문항을 "근거를 찾았는데 실패"와 "근거를 못 찾음"으로 나눈다
@@ -72,6 +73,22 @@ def efficiency(records: list[dict]) -> dict:
         "input_tokens": _distribution([_tokens(record, "input_tokens") for record in records]),
         "output_tokens": _distribution([_tokens(record, "output_tokens") for record in records]),
         "latency_sec": _distribution([record["latency_sec"] for record in records]),
+    }
+
+
+def answer_rewrites(records: list[dict]) -> dict:
+    """answer가 출처가 틀려 다시 쓴 횟수. 출처 검증(6단계 verify, Case 13)이 얼마나 필요한지의 근거다.
+
+    recovered는 다시 써서 저장된 문항, failed는 두 번 다 틀려 답변 형식 오류로 끝난 문항이다.
+    """
+    rewritten = [record for record in records if record.get("rejected_drafts")]
+    kinds = Counter(draft["kind"] for record in rewritten for draft in record["rejected_drafts"])
+    return {
+        "questions_rewritten": _ratio(len(rewritten), len(records)),
+        "recovered": sum(record["error_kind"] is None for record in rewritten),
+        "failed": sum(record["error_kind"] == "answer_format" for record in rewritten),
+        "rejected_drafts": sum(kinds.values()),
+        "rejected_by_kind": dict(kinds),
     }
 
 
@@ -205,6 +222,7 @@ def summarize(records: list[dict], questions: dict[str, Question], *, aliases: d
     def section(group: list[dict]) -> dict:
         return {
             **efficiency(group),
+            "answer_rewrites": answer_rewrites(group),
             "citations": citation_quality(group, questions, aliases),
             "retrieval": retrieval_quality(group, scores) if scores is not None else None,
             "failure_causes": failure_causes(group, judgments, scores or {}) if judgments else None,
@@ -270,11 +288,12 @@ def format_summary(summary: dict) -> str:
             current = current.get(key)
         return "-" if current is None else f"{current * scale:.{digits}f}"
 
-    lines = ["유형 | 문항 | 오류 | 도구 평균/최대 | LLM 평균 | 입력/출력 토큰 평균 | 시간 평균(초) | 출처 쪽 일치 | 근거 검색"]
+    lines = ["유형 | 문항 | 오류 | 다시 씀 | 도구 평균/최대 | LLM 평균 | 입력/출력 토큰 평균 | 시간 평균(초) | 출처 쪽 일치 | 근거 검색"]
     for key, section in [*summary["by_category"].items(), ("overall", summary["overall"])]:
         errors = sum(section["errors"].values())
         lines.append(" | ".join([
             names.get(key, "전체"), str(section["questions"]), str(errors),
+            str(section["answer_rewrites"]["questions_rewritten"]["count"]),
             f"{value(section, 'tool_calls', 'mean')}/{value(section, 'tool_calls', 'max', digits=0)}",
             value(section, "llm_calls", "mean"),
             f"{value(section, 'input_tokens', 'mean', digits=0)}/{value(section, 'output_tokens', 'mean', digits=0)}",

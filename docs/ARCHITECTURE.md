@@ -160,7 +160,7 @@ team2-rfp-insight/
 │   ├── corpus.py             # 질문셋별 검색 범위: V0는 문서 10건, V1은 전체
 │   ├── runs.py               # 실험 결과 폴더 위치({RFP_DATA_DIR}/runs/{실험 이름}/)와 실험 이름 검사
 │   ├── agent_run.py          # 에이전트 그래프로 V1 문항을 풀어 생성 평가 파일과 도구 호출·토큰 기록을 남김
-│   ├── agent_metrics.py      # 위 기록으로 도구 호출 수, 토큰, 출처 정확도, 에이전트 검색의 근거 재현율 요약
+│   ├── agent_metrics.py      # 위 기록으로 도구 호출 수, 토큰, 출처 정확도, 다시 쓴 답변, 에이전트 검색의 근거 재현율 요약
 │   ├── retrieval/            # 검색 평가: V0(기본)·V1 문항으로 근거 Recall, MRR, 문서 Hit, 지연 시간 측정
 │   │   ├── experiment.py     # 평가 CLI, 색인 검증 및 실험 설정 기록
 │   │   ├── dataset.py        # V0·V1 질문 파일 검증 및 검색 라벨 연결
