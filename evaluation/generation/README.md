@@ -126,7 +126,7 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 ## 5. 비용 주의
 
 - 팀 전체 OpenAI 한도는 $20이고, 넘으면 키가 비활성화됩니다. 채점 전에 `estimate`로 비용을 확인하세요.
-- `configs/generation_judge.json`의 단가는 아직 **공식 가격표로 확인하지 않은 값**입니다(`prices_checked_at`이 `null`). 그동안 비용 옆에 `(단가 미확인)`이 붙습니다. 확인하면 단가와 날짜를 고쳐 주세요.
+- `configs/generation_judge.json`의 단가는 2026-12-22에 [OpenAI 가격표](https://developers.openai.com/api/docs/pricing)의 표준 요금으로 확인했습니다. 캐시 요금은 넣지 않아 실제 청구액과 조금 다를 수 있습니다. 모델을 바꾸면 단가와 확인한 날짜(`prices_checked_at`)를 함께 고칩니다. 날짜가 `null`이면 비용 옆에 `(단가 미확인)`이 붙습니다.
 - 예상 비용은 "출력이 한도(`max_output_tokens`)까지 나온다"고 보고 계산한 최대값입니다. 실제는 보통 더 적습니다.
 - 채점 모델의 추론 단계(`reasoning_effort`)는 가장 싼 `none`입니다. 올리면 추론 토큰도 출력 비용이 되고 출력 한도에 포함되므로, `max_output_tokens`도 함께 올려야 합니다.
 - 생성 비용은 `prices_per_1m_tokens`에 그 모델의 단가가 있을 때만 계산합니다.

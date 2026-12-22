@@ -63,6 +63,7 @@ flowchart LR
 - 제목은 Commit Convention과 동일하게 작성한다.
 - 일반 작업 PR은 `base: develop`, `compare: 작업 Branch`로 설정되었는지 확인한다.
 - PR 양식의 모든 항목을 작성한다.
+- 실험 결과를 올리는 PR은 실험용 양식([experiment.md](.github/PULL_REQUEST_TEMPLATE/experiment.md))을 쓴다. PR 작성 화면의 주소 끝에 `?expand=1&template=experiment.md`를 붙이면 양식이 채워진다(주소에 이미 `?`가 있으면 `&template=experiment.md`만 붙인다).
 - 테스트하지 않았다면 미실행 사실과 이유를 명시한다. 해당 없는 항목은 해당 없음으로 표시한다.
 - **PR 작성자가 관련 팀원에게 직접 리뷰를 요청**하거나 팀 채팅을 통해 PR을 알린다.
 - `develop` 및 `main` 대상 PR은 PR 작성자 외 **팀원 최소 1명의 승인**이 필요하다. 보호 Ruleset의 필수 승인 인원은 1명으로 운영한다.
