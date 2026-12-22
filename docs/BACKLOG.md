@@ -825,16 +825,16 @@ flowchart LR
 
 **테스트케이스**
 
-| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
-| --- | --- | --- | --- | --- | --- |
-| TC-SRCH-01 | 정상 | 1. 구조 청크 파일을 `data/processed/structure_chunks.jsonl`에 둠<br/>2. `python -m src.pipelines.rfp_index --openai`로 색인<br/>3. 실제 metadata CSV 적재 | 1. `docker compose up -d --build`<br/>2. login 후 실제 공고 하나의 본문 내용을 질문 | 1. `api` 정상 시작. log에 `검색 색인: rfp-structure-v2-openai-...`<br/>2. `result`의 citation이 실제 공고의 `doc_id`, page, quote를 가리킴 | - |
-| TC-SRCH-02 | 예외 | 색인을 만들지 않음(`chroma-data` 볼륨이 비어 있음) | `docker compose up -d --build` | `api`가 시작하지 않음. log에 `색인 없음: ...` | - |
-| TC-SRCH-03 | 예외 | `data/processed/structure_chunks.jsonl`이 없음 | `docker compose up -d --build` | `api`가 시작하지 않음. log에 `구조 청크 파일이 없습니다` | - |
-| TC-EVAL-01 | 정상 | login 상태, 실제 공고와 검색 연결 | 단순 사실 10문항을 문항마다 새 conversation에서 질문 | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 ~ 2점)를 기록 | - |
-| TC-EVAL-02 | 정상 | login 상태, 실제 공고와 검색 연결 | 문서 1개 참고 10문항을 문항마다 새 conversation에서 질문 | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 ~ 2점)를 기록 | - |
-| TC-EVAL-03 | 정상 | login 상태, 실제 공고와 검색 연결 | 여러 문서 참고 10문항을 문항마다 새 conversation에서 질문 | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 ~ 2점)를 기록 | - |
-| TC-EVAL-04 | 예외 | login 상태, 실제 공고와 검색 연결 | 문서에 없는 질문 10문항을 문항마다 새 conversation에서 질문 | 8문항은 정보가 없다고 답함. 1문항은 질문의 틀린 내용을 바로잡고, 1문항은 문서에 있는 것만 답함 | - |
-| TC-EVAL-05 | 정상 | login 상태, 실제 공고와 검색 연결 | 맥락 유지 10문항을 `history` 다음에 이어서 질문 | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 ~ 2점)를 기록 | - |
+| TC ID      | 구분  | 사전 조건                                                                                                                                     | 테스트 스텝 및 입력 값                                                        | 기대 결과                                                                                                                  | 결과   |
+| ---------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---- |
+| TC-SRCH-01 | 정상  | 1. 구조 청크 파일을 `data/processed/structure_chunks.jsonl`에 둠<br/>2. `python -m src.pipelines.rfp_index --openai`로 색인<br/>3. 실제 metadata CSV 적재 | 1. `docker compose up -d --build`<br/>2. login 후 실제 공고 하나의 본문 내용을 질문 | 1. `api` 정상 시작. log에 `검색 색인: rfp-structure-v2-openai-...`<br/>2. `result`의 citation이 실제 공고의 `doc_id`, page, quote를 가리킴 | Pass |
+| TC-SRCH-02 | 예외  | 색인을 만들지 않음(`chroma-data` 볼륨이 비어 있음)                                                                                                       | `docker compose up -d --build`                                       | `api`가 시작하지 않음. log에 `색인 없음: ...`                                                                                      | Pass |
+| TC-SRCH-03 | 예외  | `data/processed/structure_chunks.jsonl`이 없음                                                                                               | `docker compose up -d --build`                                       | `api`가 시작하지 않음. log에 `구조 청크 파일이 없습니다`                                                                                  | Pass |
+| TC-EVAL-01 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 단순 사실 10문항을 문항마다 새 conversation에서 질문                                 | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
+| TC-EVAL-02 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 문서 1개 참고 10문항을 문항마다 새 conversation에서 질문                              | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
+| TC-EVAL-03 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 여러 문서 참고 10문항을 문항마다 새 conversation에서 질문                              | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
+| TC-EVAL-04 | 예외  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 문서에 없는 질문 10문항을 문항마다 새 conversation에서 질문                             | 8문항은 정보가 없다고 답함. 1문항은 질문의 틀린 내용을 바로잡고, 1문항은 문서에 있는 것만 답함                                                               | -    |
+| TC-EVAL-05 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 맥락 유지 10문항을 `history` 다음에 이어서 질문                                     | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
 
 ### 10. 대화 목록 조회
 
