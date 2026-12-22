@@ -82,6 +82,12 @@ def test_limited_run_stays_out_of_experiment_folder(tmp_path):
     assert not (tmp_path / "data" / "runs" / "01-baseline").exists()
 
 
+def test_demo_run_stays_out_of_experiment_folder(tmp_path):
+    # --limit이 없어도 가짜 답변이 실험 결과 자리에 들어가면 안 된다
+    _, run_dir = plan_run_dir(experiment_settings(tmp_path), limit=None, demo=True)
+    assert run_dir.parent == tmp_path / "data" / "runs" / "_demo"
+
+
 # 2. 질문 선택 및 버전 검증
 
 def test_select_questions_by_category():
@@ -597,3 +603,39 @@ def test_main_rejects_tracing(tmp_path, monkeypatch, variable, source):
 
     load_settings_mock.assert_not_called()
     create_llm_mock.assert_not_called()
+
+
+# 8. 스모크(--demo) 검증
+
+def test_demo_does_not_call_models(tmp_path, monkeypatch):
+    questions = [{"qid": "TEST-01", "version": "V0", "category": "F", "question": "테스트 질문"}]
+    question_path = tmp_path / "questions.json"
+    question_path.write_text(json.dumps(questions), encoding="utf-8")
+    (tmp_path / "processed").mkdir()
+    row = {"chunk_id": "CHUNK-01", "doc_id": "R001", "method": "structure_v2", "org": "기관", "biz": "사업",
+           "page_start": 1, "page_end": 1, "text": "[기관 | 사업]\n근거"}
+    (tmp_path / "processed/structure_chunks.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    monkeypatch.setenv("RFP_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("RFP_CONFIG_FILE", "configs/01-baseline.toml")
+
+    spec = IndexSpec("rfp-test", "DemoEmbeddings", "0" * 64, 1, "demo", "structure_v2")
+    prepare_index = create_autospec(baseline.prepare_index, return_value=nullcontext((Mock(), spec, Mock())))
+    create_llm = Mock()
+    retriever = Mock()
+    retriever.retrieve = AsyncMock(return_value=[RetrievedChunk(
+        chunk_id="CHUNK-01", doc_id="R001", text="근거", page_start=1, page_end=1, score=0.9)])
+    monkeypatch.setattr(baseline, "prepare_index", prepare_index)
+    monkeypatch.setattr(baseline, "create_llm", create_llm)
+    monkeypatch.setattr(baseline.chroma, "open_store", Mock())
+    monkeypatch.setattr(baseline, "ChromaRetriever", Mock(return_value=retriever))
+
+    baseline.main(["--demo", "--changed", "스모크", "--questions", str(question_path)])
+
+    create_llm.assert_not_called()
+    assert prepare_index.call_args.kwargs["use_configured"] is False
+    assert [p.name for p in (tmp_path / "runs").iterdir()] == ["_demo"]
+    run_dir, = (tmp_path / "runs/_demo").iterdir()
+    answer = json.loads((run_dir / "answers.jsonl").read_text(encoding="utf-8"))
+    info = json.loads((run_dir / "run_info.json").read_text(encoding="utf-8"))
+    assert answer["model"] == info["generation"]["model"] == "demo"
+    assert answer["error"] is None and answer["answer"]

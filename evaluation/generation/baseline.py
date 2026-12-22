@@ -2,6 +2,7 @@
 
 실험 이름은 RFP_CONFIG_FILE로 고른 실험설정 파일 이름이다(docs/experiment-naming.md).
 전체 문항 실행은 {RFP_DATA_DIR}/runs/{실험 이름}/generation/에, --limit 실행은 흐름 확인용이라 runs/_demo/에 쓴다.
+--demo는 모델을 부르지 않는 스모크다. demo 색인으로 검색하고 정해진 답변을 쓰며, 결과는 항상 runs/_demo/에 쓴다.
 """
 
 import argparse
@@ -10,12 +11,14 @@ import hashlib
 import json
 import os
 import subprocess
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
 
 import openai
 from dotenv import dotenv_values
+from langchain_core.messages import AIMessage
 
 from evaluation import runs
 from evaluation.generation.judge import check_tracing_off
@@ -43,6 +46,13 @@ SYSTEM_PROMPT = """당신은 제안요청서(RFP) 분석 전문가입니다.
 6. 답변의 근거가 되는 문서 ID를 명시하세요.
 7. 답변은 한국어로 명확하게 작성하세요.
 """
+
+
+class DemoLLM:
+    """--demo에서 생성 모델 대신 쓴다. 외부로 아무것도 보내지 않고 늘 같은 답변을 돌려준다."""
+
+    def invoke(self, messages):
+        return AIMessage("demo 답변입니다. 생성 모델을 부르지 않았습니다.")
 
 
 def load_questions(path: Path) -> list[dict]:
@@ -121,7 +131,7 @@ def build_contexts(
     return contexts
 
 
-def generate_answer(llm, question: str, contexts: list[dict]):
+def generate_answer(llm, question: str, contexts: list[dict], system_prompt: str = SYSTEM_PROMPT):
     """검색 결과를 기반으로 답변을 생성한다."""
 
     context_text = "\n\n".join(
@@ -129,7 +139,7 @@ def generate_answer(llm, question: str, contexts: list[dict]):
     )
 
     messages = [
-        ("system", SYSTEM_PROMPT),
+        ("system", system_prompt),
         (
             "human",
             f"참고 문서:\n{context_text}\n\n질문:\n{question}",
@@ -198,17 +208,17 @@ def evaluate_question(
     }
 
 
-def plan_run_dir(settings, limit: int | None, now: datetime | None = None) -> tuple[str, Path]:
+def plan_run_dir(settings, limit: int | None, now: datetime | None = None, demo: bool = False) -> tuple[str, Path]:
     """(실행 ID, 결과 폴더)를 정한다. 폴더는 아직 만들지 않는다.
 
     실험 이름은 실험설정 파일 이름이다. 전체 문항 실행은 runs/{실험 이름}/generation/에 쓰고 실행 ID는 실험 이름이다.
-    --limit 실행은 흐름 확인용이라 실험 폴더를 차지하지 않도록 runs/_demo/{실험 이름}-{시각}/에 쓴다.
+    --limit과 --demo 실행은 흐름 확인용이라 실험 폴더를 차지하지 않도록 runs/_demo/{실험 이름}-{시각}/에 쓴다.
     이름이 규칙에 맞지 않으면 ValueError, 이미 결과가 있으면 FileExistsError.
     """
 
     name = settings.config_file.stem
 
-    if limit is not None:
+    if demo or limit is not None:
         run_dir = runs.demo_dir(settings.data_dir, name, now)
         return run_dir.name, run_dir
 
@@ -369,6 +379,8 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--questions", type=Path, required=True)
     parser.add_argument("--limit", type=int, default=None,
                         help="유형별로 돌아가며 고른 문항 수. 주면 흐름 확인용으로 runs/_demo/에 쓴다")
+    parser.add_argument("--demo", action="store_true",
+                        help="스모크. 임베딩과 생성 모델을 부르지 않고 demo 색인과 정해진 답변으로 흐름만 확인한다")
 
     args = parser.parse_args(argv)
 
@@ -382,6 +394,10 @@ def main(argv: list[str] | None = None):
 
     settings = load_settings()
 
+    if args.demo:
+        # 기록에 실제 모델 이름이 남아 진짜 결과로 보이지 않게 한다
+        settings = replace(settings, llm=settings.llm.model_copy(update={"provider": "demo", "model": "demo"}))
+
     question_set_path = args.questions
 
     chunk_data_path = (
@@ -393,7 +409,7 @@ def main(argv: list[str] | None = None):
     questions = select_questions(questions, args.limit)
 
     try:
-        run_id, run_dir = plan_run_dir(settings, args.limit, datetime.now(timezone.utc))
+        run_id, run_dir = plan_run_dir(settings, args.limit, datetime.now(timezone.utc), args.demo)
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
 
@@ -413,7 +429,7 @@ def main(argv: list[str] | None = None):
         for row in rows
     )
 
-    llm = create_llm(
+    llm = DemoLLM() if args.demo else create_llm(
         settings.llm,
         openai_api_key=settings.openai_api_key,
         local_base_url=settings.local_llm_base_url,
@@ -421,7 +437,7 @@ def main(argv: list[str] | None = None):
 
     with prepare_index(
         settings,
-        use_configured=True,
+        use_configured=not args.demo,
         source_hash=source_hash,
         count=len(chunks),
     ) as (client, spec, embeddings):

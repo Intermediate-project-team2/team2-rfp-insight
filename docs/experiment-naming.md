@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 질문셋 | `V{번호}` | `V1` | `data/evaluation/v1/` |
 | 청크 버전 | `{방법}-v{번호}` | `structure-v2` | `processed/chunks/structure-v2/` |
-| 실험설정 | `{번호}-{바꾼 점}` | `02-top-k-9` | `configs/02-top-k-9.toml`, `runs/02-top-k-9/` |
+| 실험설정 | `{번호}-{바꾼 점}` | `02-top-k-9` | `configs/02-top-k-9.toml`, `runs/02-top-k-9/`, `notebooks/02-top-k-9.ipynb` |
 | 색인 접두사 | `rfp-{청크 버전}` | `rfp-structure-v2` | 설정 TOML의 `vectorstore.collection_name` |
 
 ## 1. 공통 규칙
@@ -30,6 +30,7 @@ RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experimen
 
 - **번호**: 만든 순서대로 `01`부터 붙입니다. 이름순으로 정렬하면 시간순이 됩니다. 새 번호를 쓰기 전에 `configs/`의 번호로 시작하는 `.toml`과 팀 Google Drive의 `runs/`에서 마지막 번호를 확인합니다. 실험 결과는 각자 만들어 Drive에 그대로 옮기므로([결과 공유](../evaluation/README.md#결과-공유)), 두 곳을 모두 봐야 번호가 겹치지 않습니다.
 - **바꾼 점**: 기준 실험과 다른 것을 1~2개만 짧게 적습니다. 여러 개를 함께 바꿨다면 핵심 하나만 이름에 쓰고, 나머지는 파일 맨 위 주석에 적습니다.
+- **노트북**: 노트북으로 실험하면 `notebooks/experiment_template.ipynb`를 `notebooks/{실험 이름}.ipynb`로 복사해 씁니다. 커밋하기 전에 `python scripts/clean_notebook.py notebooks/{실험 이름}.ipynb`로 정리합니다. 점수 표의 출력은 남고, RFP 내용이 나올 수 있는 출력은 지워집니다.
 - **파일 맨 위 주석**: 기준 실험과 바꾼 점을 적습니다. 검색 평가나 생성 베이스라인을 처음 실행할 때 이 파일이 `runs/{실험 이름}/setting.toml`로 복사되므로, 결과와 함께 남습니다. RFP 내용은 적지 않습니다.
 
 ```toml

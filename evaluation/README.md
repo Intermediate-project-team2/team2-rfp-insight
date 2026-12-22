@@ -5,7 +5,7 @@ RAG의 각 단계를 V0·V1 질문셋으로 평가하는 코드입니다. 평가
 
 | 폴더 | 평가 대상 | 하는 일 | 사용법 |
 |---|---|---|---|
-| [retrieval/](retrieval/) | 검색 | V1 문항으로 상위 K개 청크가 필수 근거를 찾았는지(Recall, Hit, MRR), 정답 문서가 상위에 있는지, 검색이 얼마나 걸리는지 잽니다 | [retrieval-evaluation.md](../docs/retrieval/retrieval-evaluation.md) |
+| [retrieval/](retrieval/) | 검색 | V0(기본) 또는 V1 문항으로 상위 K개 청크가 필수 근거를 찾았는지(Recall, Hit, MRR), 정답 문서가 상위에 있는지, 검색이 얼마나 걸리는지 잽니다 | [retrieval-evaluation.md](../docs/retrieval/retrieval-evaluation.md) |
 | [generation/](generation/) | 생성 | RAG가 만든 답변을 채점 모델로 채점하고, 요약하고, 실행끼리 비교합니다 | [generation/README.md](generation/README.md) |
 | [v0/](v0/) | V0 질문셋 | 기준 커밋의 코드를 임시 사본에서 돌려 V0 50문항의 검색·생성·채점 흐름을 확인합니다. `sources/`는 그때의 코드 사본이라 고치지 않습니다 | [v0/README.md](v0/README.md) |
 
@@ -14,17 +14,21 @@ RAG의 각 단계를 V0·V1 질문셋으로 평가하는 코드입니다. 평가
 저장소 루트에서 실행합니다. 실험설정은 `configs/`의 `{번호}-{바꾼 점}.toml` 파일 하나이고, 파일 이름이 실험 이름입니다([실험 이름 규칙](../docs/experiment-naming.md)).
 
 ```bash
-# 검색 평가: 실제 유료 임베딩(--openai)으로 실험 02-top-k-9의 점수를 냄
-RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
+# 검색 평가: 설정 파일의 임베딩 모델(OpenAI 또는 로컬)로 실험 02-top-k-9의 점수를 냄
+RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --configs-provider
 
-# 생성 베이스라인: 같은 실험설정으로 답변을 만들어 runs/02-top-k-9/generation/에 씀 (유료, docs/generation-baseline.md)
-RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.generation.baseline --changed "top_k 4 → 9" --questions data/evaluation/v1/v1_questions_50.json
+# 생성 베이스라인: 같은 실험설정으로 답변을 만들어 runs/02-top-k-9/generation/에 씀 (생성 모델 호출, docs/generation-baseline.md)
+RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.generation.baseline --changed "top_k 4 → 9" --questions data/evaluation/v0/v0_questions_50.json
 
-# 생성 평가: 답변이 있는 실험의 예상 비용 → 채점 → 비교
+# 생성 평가: 답변이 있는 실험의 예상 비용 → 채점(항상 OpenAI 채점 모델) → 비교
 python -m evaluation.generation estimate --run 02-top-k-9
 python -m evaluation.generation score --run 02-top-k-9
 python -m evaluation.generation compare
 ```
+
+검색 평가와 생성 베이스라인은 같은 질문셋(기본 V0)으로 실행합니다. 검색 평가를 V1로 하려면 `--question-set V1`을 붙입니다.
+
+노트북에서 실행하려면 [experiment_template.ipynb](../notebooks/experiment_template.ipynb)를 `notebooks/{실험 이름}.ipynb`로 복사해 실험마다 하나씩 씁니다. 앞부분에서는 질문 하나로 검색과 생성을 한 단계씩 해 보고, 뒷부분에서는 위 명령을 그대로 불러 전체를 평가합니다. 템플릿을 그대로 전체 실행하면 모델을 부르지 않는 스모크가 되고, 모델을 부르는 셀은 `ALLOW_MODEL_CALLS`와 `RUN`을 모두 켜고 앞 단계가 끝나 있어야 실행됩니다.
 
 ## 결과 위치
 
@@ -36,7 +40,7 @@ python -m evaluation.generation compare
 │   ├── setting.toml     실험설정 파일 사본. 검색 평가나 생성 베이스라인을 처음 실행할 때 복사
 │   ├── retrieval/       검색 평가 결과 (config.json, records.jsonl, comparison.csv, failures.csv, k9/)
 │   └── generation/      생성 답변과 채점 결과 (answers.jsonl, run_info.json, judgments.jsonl, summary.json …)
-└── _demo/               흐름만 확인한 실행(demo 임베딩 검색 평가, 생성 베이스라인 --limit). 실험 폴더와 나눔
+└── _demo/               흐름만 확인한 실행(demo 임베딩 검색 평가, 생성 베이스라인 --limit, --demo). 실험 폴더와 나눔
     └── 02-top-k-9-20261222-100000-000000/
 ```
 
