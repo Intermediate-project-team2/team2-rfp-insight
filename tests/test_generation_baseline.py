@@ -98,6 +98,12 @@ def test_evaluate_question_success():
         {"qid": "TEST-01", "question": "테스트 질문"},
         "test-model",
         top_k=4,
+        documents={
+            "R001": {
+                "agency": "테스트 기관",
+                "title": "테스트 사업",
+            }
+        },
     )
 
     assert result["qid"] == "TEST-01"
@@ -110,7 +116,10 @@ def test_evaluate_question_success():
         {
             "chunk_id": "CHUNK-01",
             "doc_id": "R001",
-            "text": "테스트 근거 문서",
+            "text": (
+                "[R001 | 테스트 기관 | 테스트 사업 | p.1]\n"
+                "테스트 근거 문서"
+            ),
         }
     ]
 
@@ -133,6 +142,7 @@ def test_evaluate_question_error():
         {"qid": "TEST-01", "question": "테스트 질문"},
         "test-model",
         top_k=4,
+        documents={},
     )
 
     assert result["answer"] is None
@@ -170,6 +180,7 @@ def test_evaluate_question_fatal_api_error(error_class, status_code):
             {"qid": "TEST-01", "question": "테스트 질문"},
             "test-model",
             top_k=4,
+            documents={},
         )
 
 # 4. 실험 재현 정보 검증
@@ -410,3 +421,75 @@ def test_main_end_to_end(tmp_path, monkeypatch):
     create_llm_mock.assert_called_once()
     assert retriever.retrieve.await_count == 5
     assert llm.invoke.call_count == 5
+
+
+def test_context_metadata_matches_prompt():
+    retriever = Mock()
+    retriever.retrieve = AsyncMock(
+        return_value=[
+            RetrievedChunk(
+                chunk_id="CHUNK-01",
+                doc_id="R001",
+                text="사업 예산은 5억 원이다.",
+                page_start=7,
+                page_end=7,
+                score=0.9,
+            ),
+            RetrievedChunk(
+                chunk_id="CHUNK-02",
+                doc_id="R002",
+                text="사업 예산은 12억 원이다.",
+                page_start=12,
+                page_end=13,
+                score=0.8,
+            ),
+        ]
+    )
+
+    documents = {
+        "R001": {
+            "agency": "평택시",
+            "title": "버스정보시스템 구축",
+        },
+        "R002": {
+            "agency": "울산시",
+            "title": "교통정보시스템 구축",
+        },
+    }
+
+    llm = Mock()
+    llm.invoke.return_value.text = "5억 원입니다."
+    llm.invoke.return_value.usage_metadata = {}
+
+    question = "평택시 사업 예산은 얼마인가요?"
+
+    result = evaluate_question(
+        llm,
+        retriever,
+        {"qid": "TEST-01", "question": question},
+        "test-model",
+        top_k=4,
+        documents=documents,
+    )
+
+    expected_texts = [
+        "[R001 | 평택시 | 버스정보시스템 구축 | p.7]\n"
+        "사업 예산은 5억 원이다.",
+        "[R002 | 울산시 | 교통정보시스템 구축 | p.12-13]\n"
+        "사업 예산은 12억 원이다.",
+    ]
+
+    assert result["error"] is None
+
+    assert [
+        context["text"] for context in result["contexts"]
+    ] == expected_texts
+
+    messages = llm.invoke.call_args.args[0]
+
+    expected_context = "\n\n".join(expected_texts)
+
+    assert messages[1] == (
+        "human",
+        f"참고 문서:\n{expected_context}\n\n질문:\n{question}",
+    )
