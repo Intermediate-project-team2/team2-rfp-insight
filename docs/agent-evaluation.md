@@ -15,7 +15,7 @@ data/runs/01-baseline/
 └── agent/
     ├── answers.jsonl        답변과 모델에게 준 자료(contexts). 채점기가 읽음
     ├── run_info.json        실험 설정(모델, top_k, 색인 이름, commit, 반복 한도)
-    ├── agent_records.jsonl  문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), 출처, 출처가 틀려 버린 답변
+    ├── agent_records.jsonl  문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), metadata로 받은 예산·기간, 출처, 출처가 틀려 버린 답변
     ├── agent_summary.json   숫자만 든 요약
     └── judgments.jsonl 등   score가 만듦 (evaluation/generation/README.md)
 ```
@@ -97,10 +97,11 @@ python -m evaluation.agent_run --summarize
 | `citations.no_answer_citations` | 문서에 없는 질문의 답변에 붙은 출처 수 | grade, abstain(Case 11) |
 | `retrieval.first_search_recall` | 첫 검색만으로 찾은 필수 근거의 비율. LLM이 한 번에 함께 부른 검색은 모두 첫 검색으로 칩니다. `evidence_recall`과의 차이가 추가 검색으로 더 찾은 만큼입니다 | grade, rewrite(Case 11) |
 | `retrieval.evidence_recall` | 에이전트가 검색한 chunk 전체에 필수 근거가 들어 있는 비율. 검색 라벨이 있을 때만 | grade, rewrite(Case 11) |
+| `retrieval.evidence_found` | 본문 검색이나 metadata에서 찾은 필수 근거의 비율. 본문을 검색하지 않은 문항도 넣습니다. metadata는 LLM이 받은 예산과 정답 인용의 금액이 같거나, 사업기간 문구가 정답 인용 안에 있을 때 찾은 것으로 봅니다 | grade, rewrite(Case 11) |
 | `retrieval.document_hit_rate` | 검색한 chunk에 정답 공고가 있는 비율 | |
 | `retrieval.not_searched` | 라벨은 있지만 본문을 한 번도 검색하지 않은 문항 수(metadata만으로 답함 등). 다른 검색 지표의 분모에서 뺍니다 | |
 | `retrieval.first_searched_chunks`, `retrieval.searched_chunks` | 첫 검색과 전체 검색에서 받은 chunk 수. 많이 볼수록 재현율이 유리하므로 함께 봅니다 | |
-| `failure_causes` | 채점에서 실패한 문항을 "필수 근거를 모두 검색했는데 실패"(`failed_with_evidence`, 생성 쪽), "근거를 못 찾음"(`failed_without_evidence`, 검색 쪽), "본문을 검색하지 않고 답함"(`failed_without_search`, metadata나 도구 선택 쪽)으로 나눔. 검색 라벨이 없는 문항은 `failed_unlabeled`. 채점 뒤 `--summarize`로 계산 | 어디를 고칠지 |
+| `failure_causes` | 채점에서 실패한 문항을 "필수 근거를 검색이나 metadata에서 모두 찾았는데 실패"(`failed_with_evidence`, 생성 쪽), "근거를 못 찾음"(`failed_without_evidence`, 검색 쪽), "근거를 못 찾았고 본문을 검색하지도 않음"(`failed_without_search`, 도구 선택 쪽)으로 나눔. 검색 라벨이 없는 문항은 `failed_unlabeled`. 채점 뒤 `--summarize`로 계산 | 어디를 고칠지 |
 
 - 검색 지표는 검색 평가(`evaluation.retrieval.experiment`)와 다릅니다. 검색 평가는 질문으로 한 번만 검색하고, 여기서는 에이전트가 고른 질의와 `doc_ids`로 부른 검색을 모두 합칩니다. K는 그 문항에서 검색한 chunk 수입니다.
 - 정답·실패 판정과 `refused`, `faithful`은 채점기의 `summary.json`에 있습니다. 문서에 없는 질문에 지어낸 답을 했는지는 그쪽의 `must_not_hit`, `faithful`로 봅니다.

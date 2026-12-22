@@ -254,6 +254,15 @@ def test_generation_result_of_the_same_experiment_is_left_alone(data_dir):
     assert generation.answers.read_text(encoding="utf-8") == "생성 베이스라인"
 
 
+def test_metadata_given_to_the_llm_is_recorded_once_per_document(data_dir):
+    execute([call("select_rfp_with_metadata", project_name="스마트 가로등 통합관제"),
+             call("select_metadata_with_doc_ids", doc_ids=["R923"]), ready(), answer("답변")], "--qid", "V1-F-01")
+
+    [record] = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
+    assert [value for value in record["metadata"] if value["doc_id"] == "R923"] == [
+        {"doc_id": "R923", "budget_krw": 350000000, "duration_text": "계약일로부터 8개월"}]
+
+
 def test_searches_called_together_share_a_turn(data_dir):
     together = call("retrieve_with_query_and_doc_ids", query="보안", doc_ids=["R923"])
     together.tool_calls.append({**together.tool_calls[0], "id": "second", "args": {"query": "인증", "doc_ids": ["R923"]}})

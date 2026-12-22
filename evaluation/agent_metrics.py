@@ -4,13 +4,14 @@
 - 실패: 오류 종류(반복 한도, 답변 형식 오류 등)별 문항 수
 - 다시 쓰기: answer가 출처가 틀려 답변을 다시 쓴 문항 수와 틀린 종류
 - 출처: 출처가 있는 답변 비율, quote가 있는 출처 비율, 정답 근거와 문서·쪽이 맞는 출처 비율
-- 검색: 에이전트가 실제로 검색한 chunk에 정답 근거가 있었는지, 첫 검색만으로는 얼마나 찾았는지. V1 검색 라벨과 청크 파일이 있을 때만 계산한다
-- 실패 원인: 채점 결과(judgments.jsonl)가 있으면 실패한 문항을 "근거를 찾았는데 실패", "근거를 못 찾음", "본문을 검색하지 않음"으로 나눈다
+- 검색: 에이전트가 실제로 검색한 chunk에 정답 근거가 있었는지, 첫 검색만으로는 얼마나 찾았는지, metadata까지 더하면 얼마나 찾았는지. V1 검색 라벨과 청크 파일이 있을 때만 계산한다
+- 실패 원인: 채점 결과(judgments.jsonl)가 있으면 실패한 문항을 "근거를 찾았는데 실패", "근거를 못 찾음", "못 찾았고 검색도 하지 않음"으로 나눈다
 
 요약에는 숫자와 설정만 넣는다. 질문, 답변, 검색어, 원문은 넣지 않는다.
 """
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from statistics import fmean, median
@@ -23,6 +24,9 @@ from .generation.schema import CATEGORY_ORDER, Question
 
 RECORDS_FILE = "agent_records.jsonl"
 SUMMARY_FILE = "agent_summary.json"
+# 정답 인용의 금액 표기: "77,241,000원", "773,801천원", "210백만원", "￦195,030,000". 공백은 미리 없앤다.
+_AMOUNT = re.compile(r"(\d[\d,]*)(천|백만|억|)원|[￦₩](\d[\d,]*)")
+_UNITS = {"": 1, "천": 10**3, "백만": 10**6, "억": 10**8}
 
 
 def load_records(path: Path) -> list[dict]:
@@ -163,8 +167,43 @@ def searched_chunks(record: dict, *, first_only: bool = False) -> list[dict]:
     return list(seen.values())
 
 
-def match_searches(records: list[dict], dataset, lookup, *, first_only: bool = False) -> dict:
-    """qid → 에이전트가 검색한 chunk 전체(first_only면 첫 검색만)를 정답 근거와 대조한 점수(evaluation/retrieval/scoring.py의 QuestionScore).
+def _compact(text: str) -> str:
+    return "".join(text.split())
+
+
+def quoted_in_metadata(quote: str, metadata: dict) -> bool:
+    """정답 인용이 metadata 도구가 준 예산이나 사업기간과 같은 내용인지.
+
+    예산은 인용에 같은 금액이 있을 때, 기간은 metadata의 기간 문구가 인용 안에 그대로 있을 때만 같다고 본다.
+    """
+    text = _compact(quote)
+    amounts = {int((won or symbol).replace(",", "")) * _UNITS[unit] for won, unit, symbol in _AMOUNT.findall(text)}
+    if metadata["budget_krw"] is not None and metadata["budget_krw"] in amounts:
+        return True
+    duration = _compact(metadata["duration_text"] or "")
+    return bool(duration) and duration in text
+
+
+def _evidence_found(case, match, metadata: list[dict], lookup) -> float | None:
+    """검색이나 metadata에서 찾은 필수 근거의 비율. 인용 위치를 확인해야 하는 근거가 남으면 None."""
+    citations = {}
+    for index, rank in match.citation_ranks.items():
+        citation = case.evidence[index]
+        in_metadata = any(lookup.canonical(value["doc_id"]) == lookup.canonical(citation.doc_id)
+                          and quoted_in_metadata(citation.quote, value) for value in metadata)
+        if index in match.review and not in_metadata:
+            return None
+        citations[index] = in_metadata or rank is not None
+    groups = case.label.evidence_groups
+    if not groups:
+        return None
+    return sum((any if group.match_type == "any" else all)(citations[i] for i in group.evidence_indices)
+               for group in groups) / len(groups)
+
+
+def match_searches(records: list[dict], dataset, lookup, *, first_only: bool = False) -> tuple[dict, dict]:
+    """qid → 에이전트가 검색한 chunk 전체(first_only면 첫 검색만)를 정답 근거와 대조한 점수(evaluation/retrieval/scoring.py의 QuestionScore)와,
+    qid → metadata에서 찾은 것까지 더한 근거 비율.
 
     K는 그 문항에서 검색한 chunk 수다. 라벨상 검색으로 채점하지 않는 문항(문서에 없음 등)은 넣지 않는다.
     검색 평가(evaluation.retrieval.experiment)는 질문으로 한 번만 검색하지만, 여기서는 에이전트가 고른 질의와 범위로 부른 검색을 모두 합친다.
@@ -173,7 +212,7 @@ def match_searches(records: list[dict], dataset, lookup, *, first_only: bool = F
     from .retrieval.scoring import score_question
 
     cases = {case.qid: case for case in dataset.cases}
-    scores = {}
+    scores, found = {}, {}
     for record in records:
         case = cases.get(record["qid"])
         if case is None or case.exclusion:
@@ -185,14 +224,17 @@ def match_searches(records: list[dict], dataset, lookup, *, first_only: bool = F
             for h in searched_chunks(record, first_only=first_only)
         ]
         k = max(1, len(hits))
-        scores[record["qid"]] = score_question(record["qid"], match_results(case, hits, lookup, document_candidates=k), k)
-    return scores
+        match = match_results(case, hits, lookup, document_candidates=k)
+        scores[record["qid"]] = score_question(record["qid"], match, k)
+        found[record["qid"]] = _evidence_found(case, match, record["metadata"], lookup)
+    return scores, found
 
 
-def retrieval_quality(records: list[dict], scores: dict, first_scores: dict) -> dict:
+def retrieval_quality(records: list[dict], scores: dict, first_scores: dict, found: dict) -> dict:
     """문항마다 같은 가중치. 점수가 없는 문항(인용 위치 검토 필요 등)은 그 지표의 분모에서만 뺀다.
 
     본문을 한 번도 검색하지 않은 문항(metadata만으로 답함 등)은 검색 성능이 아니므로 빼고 not_searched로 센다.
+    evidence_found만 이 문항까지 넣고, metadata에서 찾은 근거도 찾은 것으로 친다.
     """
     labeled = [record for record in records if record["qid"] in scores]
     searched = [record for record in labeled if record["searches"]]
@@ -206,6 +248,7 @@ def retrieval_quality(records: list[dict], scores: dict, first_scores: dict) -> 
     return {
         "scored": len(group),
         "not_searched": len(labeled) - len(searched),
+        "evidence_found": average(found[record["qid"]] for record in labeled),
         "first_search_recall": average(score.evidence_recall for score in first),
         "evidence_recall": average(score.evidence_recall for score in group),
         "evidence_all_found": average(None if score.evidence_recall is None else float(score.evidence_recall == 1)
@@ -216,10 +259,10 @@ def retrieval_quality(records: list[dict], scores: dict, first_scores: dict) -> 
     }
 
 
-def failure_causes(records: list[dict], judgments: dict[str, dict], scores: dict) -> dict:
-    """채점에서 실패한 문항을 나눈다. 필수 근거를 모두 검색했는데 실패했으면 생성 쪽, 못 찾았으면 검색 쪽이다.
+def failure_causes(records: list[dict], judgments: dict[str, dict], found: dict) -> dict:
+    """채점에서 실패한 문항을 나눈다. 필수 근거를 검색이나 metadata에서 모두 찾았는데 실패했으면 생성 쪽, 못 찾았으면 검색 쪽이다.
 
-    본문을 검색하지 않고 답한 문항은 metadata에서 근거를 찾았을 수 있어 따로 센다(failed_without_search).
+    근거를 못 찾았는데 본문을 검색하지도 않았으면 도구 선택 쪽이므로 따로 센다(failed_without_search).
     """
     counts = Counter()
     for record in records:
@@ -227,13 +270,13 @@ def failure_causes(records: list[dict], judgments: dict[str, dict], scores: dict
         if judgment is None or judgment.get("success") is not False:
             continue
         counts["failed"] += 1
-        score = scores.get(record["qid"])
-        if score is None or score.evidence_recall is None:
+        rate = found.get(record["qid"])
+        if rate is None:
             counts["failed_unlabeled"] += 1
+        elif rate == 1:
+            counts["failed_with_evidence"] += 1
         elif not record["searches"]:
             counts["failed_without_search"] += 1
-        elif score.evidence_recall == 1:
-            counts["failed_with_evidence"] += 1
         else:
             counts["failed_without_evidence"] += 1
     return dict(counts)
@@ -243,18 +286,18 @@ def summarize(records: list[dict], questions: dict[str, Question], *, aliases: d
               dataset=None, lookup=None, judgments: dict[str, dict] | None = None) -> dict:
     """전체와 유형별 요약. dataset, lookup이 없으면 검색 지표는 null, judgments가 없으면 실패 원인은 null."""
     aliases = aliases or {}
-    scores = first_scores = None
+    scores = first_scores = found = None
     if dataset is not None and lookup is not None:
-        scores = match_searches(records, dataset, lookup)
-        first_scores = match_searches(records, dataset, lookup, first_only=True)
+        scores, found = match_searches(records, dataset, lookup)
+        first_scores, _ = match_searches(records, dataset, lookup, first_only=True)
 
     def section(group: list[dict]) -> dict:
         return {
             **efficiency(group),
             "answer_rewrites": answer_rewrites(group),
             "citations": citation_quality(group, questions, aliases),
-            "retrieval": retrieval_quality(group, scores, first_scores) if scores is not None else None,
-            "failure_causes": failure_causes(group, judgments, scores or {}) if judgments else None,
+            "retrieval": retrieval_quality(group, scores, first_scores, found) if scores is not None else None,
+            "failure_causes": failure_causes(group, judgments, found or {}) if judgments else None,
         }
 
     by_category = {}
@@ -317,7 +360,7 @@ def format_summary(summary: dict) -> str:
             current = current.get(key)
         return "-" if current is None else f"{current * scale:.{digits}f}"
 
-    lines = ["유형 | 문항 | 오류 | 다시 씀 | 도구 평균/최대 | LLM 평균 | 입력/출력 토큰 평균 | 시간 평균(초) | 출처 쪽 일치 | 근거 검색 첫/전체"]
+    lines = ["유형 | 문항 | 오류 | 다시 씀 | 도구 평균/최대 | LLM 평균 | 입력/출력 토큰 평균 | 시간 평균(초) | 출처 쪽 일치 | 근거 첫 검색/전체 검색/metadata 포함"]
     for key, section in [*summary["by_category"].items(), ("overall", summary["overall"])]:
         errors = sum(section["errors"].values())
         lines.append(" | ".join([
@@ -329,6 +372,7 @@ def format_summary(summary: dict) -> str:
             value(section, "latency_sec", "mean"),
             value(section, "citations", "citation_page_in_evidence", "rate", scale=100, digits=0) + "%",
             f"{value(section, 'retrieval', 'first_search_recall', 'mean', scale=100, digits=0)}"
-            f"/{value(section, 'retrieval', 'evidence_recall', 'mean', scale=100, digits=0)}%",
+            f"/{value(section, 'retrieval', 'evidence_recall', 'mean', scale=100, digits=0)}"
+            f"/{value(section, 'retrieval', 'evidence_found', 'mean', scale=100, digits=0)}%",
         ]))
     return "\n".join(lines)

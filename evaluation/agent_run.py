@@ -14,7 +14,7 @@
 
 실험 이름은 실험설정 파일 이름이다(docs/experiment-naming.md). {RFP_DATA_DIR}/runs/{실험 이름}/agent/에 쓰는 파일
 - answers.jsonl, run_info.json: evaluation/generation/README.md의 형식. 채점기가 읽는다
-- agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), 출처, 출처가 틀려 버린 답변. RFP 내용이 있으므로 공유하지 않는다
+- agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), metadata로 받은 예산·기간, 출처, 출처가 틀려 버린 답변. RFP 내용이 있으므로 공유하지 않는다
 - agent_summary.json: 숫자만 든 요약(evaluation/agent_metrics.py). 공유할 수 있다
 """
 
@@ -201,6 +201,24 @@ def collect_tool_results(messages: list[AnyMessage]) -> tuple[list[dict], list[d
     return tool_calls, contexts
 
 
+def metadata_values(contexts: list[dict]) -> list[dict]:
+    """LLM이 metadata 도구에서 받은 예산과 사업기간. 본문을 검색하지 않고도 정답 근거를 찾았는지 볼 때 쓴다."""
+    values = []
+    for context in contexts:
+        if context["chunk_id"] is not None or context["doc_id"] == CALCULATION_DOC_ID:
+            continue
+        document = json.loads(context["text"])
+        value = {
+            "doc_id": document["doc_id"],
+            "budget_krw": (document["budget"] or {}).get("value_krw"),
+            "duration_text": (document["duration"] or {}).get("text"),
+        }
+        # 같은 공고를 두 도구로 받으면 contexts에는 유사도 점수만 다른 두 줄이 있다.
+        if value not in values:
+            values.append(value)
+    return values
+
+
 def _is_fatal(error: BaseException) -> bool:
     """인증 실패, 권한 없음, 사용 한도 초과는 다음 문항도 실패하므로 실행을 멈춘다."""
     import openai
@@ -310,6 +328,7 @@ async def answer_question(
         "llm_calls": llm_calls,
         "tool_calls": tool_calls,
         "searches": retriever.take(),
+        "metadata": metadata_values(contexts),
         "citations": result["citations"] if result else [],
         # 출처가 틀려 버린 답변. 한 번에 맞았으면 빈 리스트다.
         "rejected_drafts": drafts,

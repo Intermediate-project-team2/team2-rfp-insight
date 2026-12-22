@@ -6,7 +6,9 @@ conftest.py의 라벨에서 V1-F-01의 정답 근거는 A#0000, V1-F-02의 정�
 import dataclasses
 import json
 
-from evaluation.agent_metrics import format_summary, searched_chunks, summarize, write_summary
+import pytest
+
+from evaluation.agent_metrics import format_summary, quoted_in_metadata, searched_chunks, summarize, write_summary
 from evaluation.retrieval.chunk_lookup import ChunkLookup
 from evaluation.retrieval.dataset import load_v1
 from evaluation.generation.files import load_questions
@@ -19,7 +21,7 @@ def hit(chunk_id: str, score: float = 0.5) -> dict:
 
 
 def record(qid: str, category: str, *, searches=(), citations=(), tools=(), llm_calls=None, error_kind=None,
-           expected_behavior="answer", rejected=()) -> dict:
+           expected_behavior="answer", rejected=(), metadata=()) -> dict:
     return {
         "qid": qid, "category": category, "expected_behavior": expected_behavior,
         "result_type": None if error_kind else "answer", "error_kind": error_kind, "error": None,
@@ -31,6 +33,7 @@ def record(qid: str, category: str, *, searches=(), citations=(), tools=(), llm_
         "tool_calls": [{"name": name, "args": {}, "status": "ok"} for name in tools],
         "searches": [{"turn": turn, "query": "q", "doc_ids": None, "top_k": 4, "latency_sec": 0.1, "hits": list(hits)}
                      for turn, hits in enumerate(searches, start=1)],
+        "metadata": list(metadata),
         "citations": list(citations),
         "rejected_drafts": [{"reason": "도구 결과에 없는 출처를 인용했습니다", "content": "버린 답변", "source_ids": ["X#0001"],
                              "kind": kind} for kind in rejected],
@@ -39,6 +42,10 @@ def record(qid: str, category: str, *, searches=(), citations=(), tools=(), llm_
 
 def citation(doc_id: str, page: int | None, quote: str | None = "인용") -> dict:
     return {"number": 1, "doc_id": doc_id, "title": "사업", "page": page, "quote": quote}
+
+
+def budget(doc_id: str, krw: int) -> dict:
+    return {"doc_id": doc_id, "budget_krw": krw, "duration_text": None}
 
 
 RECORDS = [
@@ -137,7 +144,41 @@ def test_questions_answered_without_search_are_counted_apart(structure_path):
     retrieval = summary["retrieval"]
     assert (retrieval["scored"], retrieval["not_searched"]) == (1, 1)
     assert retrieval["evidence_recall"] == retrieval["first_search_recall"] == {"mean": 1.0, "count": 1}
+    assert retrieval["evidence_found"] == {"mean": 0.5, "count": 2}
     assert summary["failure_causes"] == {"failed": 2, "failed_without_search": 1, "failed_with_evidence": 1}
+
+
+def test_evidence_found_in_metadata_counts_as_found(structure_path):
+    v1_dir = structure_path.parents[3] / "evaluation/v1"
+    lookup = ChunkLookup(read_chunks(structure_path))
+    rows = [
+        # 정답 근거 "사업 예산 100원"(A)을 metadata에서만 받았다.
+        record("V1-F-01", "simple_fact", metadata=[budget("A", 100)]),
+        # 정답 근거는 B의 200원이다. 다른 공고의 같은 금액은 근거가 아니다.
+        record("V1-F-02", "simple_fact", searches=[[hit("A#0000")]], metadata=[budget("A", 200), budget("B", 999)]),
+    ]
+    summary = summarize(rows, load_questions(v1_dir / "v1_questions_50.json"), dataset=load_v1(v1_dir), lookup=lookup,
+                        judgments={"V1-F-01": {"success": False}, "V1-F-02": {"success": False}})["overall"]
+
+    assert summary["retrieval"]["evidence_found"] == {"mean": 0.5, "count": 2}
+    # 검색 지표에는 metadata에서 찾은 것을 섞지 않는다.
+    assert summary["retrieval"]["evidence_recall"] == {"mean": 0.0, "count": 1}
+    assert summary["failure_causes"] == {"failed": 2, "failed_with_evidence": 1, "failed_without_evidence": 1}
+
+
+@pytest.mark.parametrize(("quote", "krw", "duration", "same"), [
+    ("사업예산 : 77,241,000원 이내 (VAT포함)", 77_241_000, None, True),
+    ("계\n금 773,801천원", 773_801_000, None, True),
+    ("사 업 비 : 210백만원(부가세 포함)", 210_000_000, None, True),
+    ("사업금액 : 일금 일억구천오백삼만원정(￦195,030,000, VAT포함)", 195_030_000, None, True),
+    ("사업 기간 : 계약일로부터 6개월", None, "계약일로부터 6개월", True),
+    # 총예산이 아닌 부분 금액, 사업기간이 아닌 다른 기간, 값이 없는 metadata
+    ("1차년도 : 금200,000,000원 이내", 400_000_000, None, False),
+    ("하자유지보수기간: 사업을 종료한 날부터 1년", 100_000_000, "계약체결일로부터 90일", False),
+    ("사업기간은 협의한다", None, None, False),
+])
+def test_quote_is_compared_with_metadata_values(quote, krw, duration, same):
+    assert quoted_in_metadata(quote, {"doc_id": "A", "budget_krw": krw, "duration_text": duration}) is same
 
 
 def test_records_written_before_rewrites_were_recorded_count_as_not_rewritten(structure_path):
