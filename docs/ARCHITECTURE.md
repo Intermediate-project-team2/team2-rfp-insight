@@ -107,7 +107,7 @@ team2-rfp-insight/
 │   ├── vectorstore/          # 벡터 데이터 저장 및 관리
 │   │   ├── chroma.py         # HTTP 연결, 색인 생성 및 재사용 검증
 │   │   ├── documents.py      # 구조 청크 검증 및 LangChain Document 변환, 중복 공고 ID 묶기
-│   │   ├── index.py          # 청크 파일 읽기(해시 포함), 임베딩 선택과 Chroma 연결 준비
+│   │   ├── index.py          # 임베딩 옵션과 색인 이름 결정, 임베딩 선택과 Chroma 연결 준비
 │   │   └── memory.py         # 테스트 전용 메모리 Chroma
 │   ├── retrieval/            # 관련 문서 검색
 │   │   ├── contract.py       # 검색 함수의 입출력 형식
@@ -421,7 +421,8 @@ flowchart TB
   end
 
   subgraph IDX["② 임베딩 · 적재<br/>pipelines/rag/build_index.py"]
-    I1["<b>vectorstore/index.py</b><br/>청크 파일과 해시를 읽고<br/>임베딩과<br/>Chroma 연결을 준비"]:::old
+    I0["<b>chunking/<br/>embedding_input.py</b><br/>청크 파일과<br/>해시를 읽음"]:::old
+    I1["<b>vectorstore/index.py</b><br/>색인 이름을 정하고<br/>임베딩과<br/>Chroma 연결을 준비"]:::old
     I2["<b>vectorstore/documents.py</b><br/>청크를 검증해<br/>Document로 변환"]:::old
     I3["<b>embeddings/</b><br/>demo, OpenAI 또는<br/>로컬 서버 임베딩"]:::old
     I4["<b>vectorstore/chroma.py</b><br/>색인을 만들고<br/>다시 쓸 때 검증"]:::old
@@ -446,8 +447,8 @@ flowchart TB
     E3["<b>generation/</b><br/>채점 모델로<br/>답변을 채점"]:::old
   end
 
-  RAW --> P1 --> C1 --> CH --> I1 --> I2 --> I4
-  I3 --> I4 --> VS
+  RAW --> P1 --> C1 --> CH --> I0 --> I2 --> I4
+  I3 --> I1 --> I4 --> VS
   VS --> R2
   R1 --> R2 --> R3
   R2 --> G2 --> G3
