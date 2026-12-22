@@ -9,6 +9,7 @@ import openai
 import pytest
 
 from evaluation import generation_baseline as baseline
+from evaluation.generation.judge import JudgeSetupError
 from evaluation.generation_baseline import (
     create_run_dir,
     select_questions,
@@ -422,6 +423,7 @@ def test_main_end_to_end(tmp_path, monkeypatch):
     assert retriever.retrieve.await_count == 5
     assert llm.invoke.call_count == 5
 
+# 6. 검색 근거 출처 정보 및 프롬프트 일치 검증
 
 def test_context_metadata_matches_prompt():
     retriever = Mock()
@@ -493,3 +495,54 @@ def test_context_metadata_matches_prompt():
         "human",
         f"참고 문서:\n{expected_context}\n\n질문:\n{question}",
     )
+
+# 7. 외부 추적 방지 검증
+
+@pytest.mark.parametrize(
+    "variable",
+    [
+        "LANGSMITH_TRACING",
+        "LANGSMITH_TRACING_V2",
+        "LANGCHAIN_TRACING",
+        "LANGCHAIN_TRACING_V2",
+    ],
+)
+@pytest.mark.parametrize("source", ["environment", "env_file"])
+def test_main_rejects_tracing(tmp_path, monkeypatch, variable, source):
+    monkeypatch.setattr(baseline, "PROJECT_ROOT", tmp_path)
+
+    for name in (
+        "LANGSMITH_TRACING",
+        "LANGSMITH_TRACING_V2",
+        "LANGCHAIN_TRACING",
+        "LANGCHAIN_TRACING_V2",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    if source == "environment":
+        monkeypatch.setenv(variable, "true")
+    else:
+        (tmp_path / ".env").write_text(
+            f"{variable}=true\n",
+            encoding="utf-8",
+        )
+
+    load_settings_mock = Mock()
+    create_llm_mock = Mock()
+
+    monkeypatch.setattr(
+        baseline, "load_settings", load_settings_mock
+    )
+    monkeypatch.setattr(
+        baseline, "create_llm", create_llm_mock
+    )
+
+    with pytest.raises(JudgeSetupError, match=variable):
+        baseline.main([
+            "--run", "test-tracing",
+            "--changed", "외부 추적 방지 검증",
+            "--questions", "questions.json",
+        ])
+
+    load_settings_mock.assert_not_called()
+    create_llm_mock.assert_not_called()
