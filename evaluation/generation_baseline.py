@@ -1,4 +1,5 @@
 import argparse
+import asyncio
 import hashlib
 import json
 import re
@@ -9,13 +10,14 @@ from shutil import copyfile
 from time import perf_counter
 
 import openai
-from langchain_core.documents import Document
 
 from src.config import load_settings
 from src.llm.client import create_llm
-from src.utils.rfp_documents import read_data
-from src.vectorstore.memory import build_store
-from src.retrieval.rfp_search import get_retriever
+from src.pipelines.rfp_index import prepare_index, read_structure
+from src.retrieval.chroma import ChromaRetriever
+from src.retrieval.contract import RetrievedChunk
+from src.utils.rfp_documents import document_aliases, structure_documents
+from src.vectorstore import chroma
 
 
 PROMPT_VERSION = "baseline-v1"
@@ -84,71 +86,21 @@ def select_questions(
     return selected
 
 
-def load_chunks(path: Path) -> list[Document]:
-    """청킹 완료 데이터를 LangChain Document 객체로 변환한다."""
-
-    rows = read_data(path)
-    chunks = []
-
-    for row in rows:
-        chunk = Document(
-            page_content=row["text"],
-            metadata={
-                "chunk_id": row["chunk_id"],
-                "doc_id": row["doc_id"],
-                "agency": row["org"],
-                "title": row["biz"],
-                "page": row["page_start"],
-                "page_start": row["page_start"],
-                "page_end": row["page_end"],
-                "chunk_type": row["chunk_type"],
-            },
-        )
-
-        chunks.append(chunk)
-
-    return chunks
+def retrieve_chunks(retriever, question: str, top_k: int):
+    return asyncio.run(
+        retriever.retrieve(question, top_k=top_k)
+    )
 
 
-def create_retriever(
-    data_path: Path,
-    top_k: int,
-    limit: int | None = None,
-):
-    """청킹 완료 데이터를 기반으로 검색 객체를 생성한다."""
-
-    chunks = load_chunks(data_path)
-
-    if limit is not None:
-        if limit < 1:
-            raise ValueError("limit은 1 이상이어야 합니다.")
-
-        chunks = chunks[:limit]
-
-    store = build_store(chunks)
-    retriever = get_retriever(store, k=top_k)
-
-    return retriever
-
-
-def retrieve_chunks(retriever, question: str):
-    """평가 질문을 기반으로 관련 청크를 검색한다."""
-
-    return retriever.invoke(question)
-
-
-def build_contexts(results: list[Document]) -> list[dict]:
-    """검색 결과를 팀 공통 contexts 저장 규격으로 변환한다."""
-
+def build_contexts(results: list[RetrievedChunk]) -> list[dict]:
     contexts = []
 
-    for doc in results:
+    for chunk in results:
         context = {
-            "chunk_id": doc.metadata["chunk_id"],
-            "doc_id": doc.metadata["doc_id"],
-            "text": doc.page_content,
+            "chunk_id": chunk.chunk_id,
+            "doc_id": chunk.doc_id,
+            "text": chunk.text,
         }
-
         contexts.append(context)
 
     return contexts
@@ -179,6 +131,7 @@ def evaluate_question(
     retriever,
     item: dict,
     model: str,
+    top_k: int,
 ) -> dict:
     """문항 하나의 검색, 답변 생성 및 실행 정보를 기록한다."""
 
@@ -191,7 +144,9 @@ def evaluate_question(
     error = None
 
     try:
-        results = retrieve_chunks(retriever, item["question"])
+        results = retrieve_chunks(
+    retriever, item["question"], top_k
+)
         contexts = build_contexts(results)
 
         response = generate_answer(llm, item["question"], contexts)
@@ -278,7 +233,7 @@ def save_run_info(
     chunk_data_path: Path,
     questions: list[dict],
     limit: int | None,
-    chunk_limit: int | None,
+    spec: chroma.IndexSpec,
 ):
     """실험 설정 및 재현에 필요한 정보를 저장한다."""
 
@@ -299,8 +254,15 @@ def save_run_info(
         },
         "chunk_data": {
             "file": chunk_data_path.name,
-            "sha256": get_file_sha256(chunk_data_path),
-            "limit": chunk_limit,
+            "sha256": spec.source_sha256,
+            "count": spec.chunk_count,
+        },
+        "embedding": {
+            "provider": spec.provider,
+            "model": spec.model,
+        },
+        "vectorstore": {
+            "collection_name": spec.name,
         },
         "prompt": {
             "version": PROMPT_VERSION,
@@ -341,6 +303,7 @@ def run_evaluation(
                 retriever,
                 item,
                 settings.llm.model,
+                settings.retrieval.top_k,
             )
 
             file.write(json.dumps(result, ensure_ascii=False) + "\n")
@@ -366,7 +329,6 @@ if __name__ == "__main__":
     parser.add_argument("--changed", required=True)
     parser.add_argument("--questions", type=Path, required=True)
     parser.add_argument("--limit", type=int, default=None)
-    parser.add_argument("--chunk-limit", type=int, default=None)
 
     args = parser.parse_args()
 
@@ -374,16 +336,23 @@ if __name__ == "__main__":
 
     question_set_path = args.questions
 
-    chunk_data_path = (
-        settings.data_dir / "processed"
-        / "structure_chunks_최종_14563_64600eca.jsonl"
-    )
+    chunk_data_path = settings.data_dir / "processed" / "structure_chunks.jsonl"
 
     questions = load_questions(question_set_path)
     question_set = get_question_set_version(questions)
     questions = select_questions(questions, args.limit)
+    rows, source_hash = read_structure(chunk_data_path)
+    chunks = structure_documents(rows)
+
+    aliases = document_aliases(
+        (row["doc_id"], row.get("duplicate_doc_ids", []))
+        for row in rows
+    )
 
     run_dir = create_run_dir(settings.data_dir, args.run)
+
+    store = chroma.open_store(client, spec, embeddings)
+    retriever = ChromaRetriever(store, aliases)
 
     save_run_info(
         run_dir=run_dir,
@@ -394,25 +363,7 @@ if __name__ == "__main__":
         chunk_data_path=chunk_data_path,
         questions=questions,
         limit=args.limit,
-        chunk_limit=args.chunk_limit,
-    )
-
-    llm = create_llm(
-        settings.llm,
-        openai_api_key=settings.openai_api_key,
-        local_base_url=settings.local_llm_base_url,
-    )
-
-    llm = create_llm(
-        settings.llm,
-        openai_api_key=settings.openai_api_key,
-        local_base_url=settings.local_llm_base_url,
-    )
-
-    retriever = create_retriever(
-        chunk_data_path,
-        top_k=settings.retrieval.top_k,
-        limit=args.chunk_limit,
+        spec=spec,
     )
 
     run_evaluation(
@@ -421,5 +372,34 @@ if __name__ == "__main__":
         questions=questions,
         settings=settings,
         run_dir=run_dir,
-        changed=args.changed,
     )
+
+    llm = create_llm(
+        settings.llm,
+        openai_api_key=settings.openai_api_key,
+        local_base_url=settings.local_llm_base_url,
+    )
+
+    llm = create_llm(
+        settings.llm,
+        openai_api_key=settings.openai_api_key,
+        local_base_url=settings.local_llm_base_url,
+    )
+
+    with prepare_index(
+        settings,
+        use_openai=True,
+        source_hash=source_hash,
+        count=len(chunks),
+    ) as (client, spec, embeddings):
+
+        store = chroma.open_store(client, spec, embeddings)
+        retriever = ChromaRetriever(store, aliases)
+
+        run_evaluation(
+            llm=llm,
+            retriever=retriever,
+            questions=questions,
+            settings=settings,
+            run_dir=run_dir,
+        )
