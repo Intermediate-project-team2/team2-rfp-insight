@@ -66,6 +66,9 @@ def test_structure_experiment(tmp_path, monkeypatch, override, indexed):
     config = json.loads((output / "config.json").read_text())
     assert config["service_k"] == service_k
     assert config["evaluation_ks"] == expected
+    # 실험 이름은 실험설정 파일 이름, 설정 파일 지문도 함께 남긴다
+    assert config["experiment"] == "experiment"
+    assert config["setting_sha256"] == digest(tmp_path / "configs/experiment.toml")
     assert config["document_k"] == [1, 5]
     assert config["document_candidates"] == 50
     assert config["indexed_chunks"] == config["chunks"] == 2

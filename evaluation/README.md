@@ -11,26 +11,35 @@ RAG의 각 단계를 V0·V1 질문셋으로 평가하는 코드입니다. 평가
 
 ## 실행
 
-저장소 루트에서 실행합니다.
+저장소 루트에서 실행합니다. 실험설정은 `configs/experiments/`의 TOML 파일 하나이고, 파일 이름이 실험 이름입니다([실험 이름 규칙](../docs/experiment-naming.md)).
 
 ```bash
-# 검색 평가 (--openai를 붙이면 실제 유료 임베딩)
-python -m evaluation.retrieval.experiment
+# 검색 평가: 실제 유료 임베딩(--openai)으로 실험 e02-top-k-9의 점수를 냄
+RFP_CONFIG_FILE=configs/experiments/e02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
 
-# 생성 평가: 예상 비용 → 채점 → 비교
-python -m evaluation.generation estimate --run exp-001
-python -m evaluation.generation score --run exp-001
+# 생성 평가: 생성 담당이 runs/e02-top-k-9/generation/에 답변을 넣은 뒤 예상 비용 → 채점 → 비교
+python -m evaluation.generation estimate --run e02-top-k-9
+python -m evaluation.generation score --run e02-top-k-9
 python -m evaluation.generation compare
 ```
 
 ## 결과 위치
 
-| 평가 | 결과 위치 |
-|---|---|
-| 검색 | `evaluation/results/run-{시각}/` (저장소 안, Git 제외) |
-| 생성 | `{RFP_DATA_DIR}/evaluation/runs/{run_id}/` |
+실험 하나의 결과는 모두 `{RFP_DATA_DIR}/runs/{실험 이름}/` 아래에 모입니다. 위치는 [runs.py](runs.py)에서만 정합니다.
 
-두 위치를 실험설정 단위의 `{RFP_DATA_DIR}/runs/{실험 이름}/retrieval/`, `generation/`으로 합치는 안을 [실험 이름 규칙](../docs/experiment-naming.md)과 함께 논의하고 있습니다.
+```text
+{RFP_DATA_DIR}/runs/
+├── e02-top-k-9/
+│   ├── setting.toml     실험설정 파일 사본. 검색 평가가 처음 실행될 때 복사
+│   ├── retrieval/       검색 평가 결과 (config.json, records.jsonl, comparison.csv, failures.csv, k9/)
+│   └── generation/      생성 답변과 채점 결과 (answers.jsonl, run_info.json, judgments.jsonl, summary.json …)
+└── _demo/               demo 임베딩으로 흐름만 확인한 검색 평가. 점수에 의미가 없어 실험 폴더와 나눔
+    └── e02-top-k-9-20261222-100000-000000/
+```
+
+- **같은 실험을 다시 돌리지 않습니다.** `retrieval/`이 이미 있으면 검색 평가가 멈춥니다. 설정을 바꿨다면 새 번호로 실험설정 파일을 만듭니다. 평가 코드의 버그를 고쳐 다시 내야 한다면 그 실험의 `retrieval/`을 지우고 돌립니다.
+- **결과가 나온 뒤 실험설정 파일을 고치면 멈춥니다.** `setting.toml`과 내용이 다르면 검색 평가를 시작하지 않습니다.
+- `--output 폴더`를 주면 위 규칙 없이 그 폴더에 씁니다.
 
 ## 지키는 것
 

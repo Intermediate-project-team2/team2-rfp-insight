@@ -9,7 +9,7 @@
 |2026-12-20 | BACKLOG 5단계 구현. mock 그래프를 실제 LLM 그래프(`agent`, `tools`, `answer`)로 교체, LLM 연결과 도구 5개 추가, SSE의 `summary` step 삭제. 3장, 4장, 5.1, 7장, 8장 갱신 |
 |2026-12-21 | 임베딩·검색·평가 베이스라인 구현 및 Chroma 영구 저장 구성. 3장 폴더 구조, 4장 설정, 8장 결정 갱신 |
 |2026-12-21 | 로컬 LLM 서버(vLLM) 실행 스크립트(`scripts/local_models/`)와 사용법(`docs/local-models.md`) 추가. 1장 LLM, 로컬 서빙 프레임워크, 임베딩 모델을 팀 노션의 기술 스택에 맞춤. 8장 LLM 연결 갱신(tool calling, Docker Compose에서 쓰는 주소), 미정 항목을 모델 비교 방식 결정으로 바꿈. `compose.yaml`에 `host.docker.internal` 추가 |
-|2026-12-22 | 청크 방법을 설정 `[chunking] method`로 옮김(4.1). 검색 평가 코드를 `evaluation/retrieval/`로 옮겨 평가 대상별로 폴더를 나눔. 실행 명령은 `python -m evaluation.retrieval.experiment`. 3장 폴더 구조, 5.2 그림 갱신, 실험 이름 규칙 초안(`docs/experiment-naming.md`) 추가 |
+|2026-12-22 | 청크 방법을 설정 `[chunking] method`로 옮김(4.1). 검색 평가 코드를 `evaluation/retrieval/`로 옮겨 평가 대상별로 폴더를 나눔. 실행 명령은 `python -m evaluation.retrieval.experiment`. 실험 이름 규칙(`docs/experiment-naming.md`)을 정하고, 실험설정을 `configs/experiments/`에, 검색·생성 평가 결과를 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모음. 3장 폴더 구조, 4.1, 5.2 그림 갱신 |
 
 ## 1. 기술 스택
 
@@ -134,16 +134,19 @@ team2-rfp-insight/
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
 │   ├── baseline.toml         # 기본 설정 (검색, 임베딩, 컬렉션, LLM 및 공고 이름 유사도 설정)
+│   ├── experiments/          # 실험설정. 파일 이름이 실험 이름 (예: e02-top-k-9.toml, docs/experiment-naming.md)
 │   └── generation_judge.json # 생성 평가 채점 모델 설정과 단가
 │
 ├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
 │   ├── processed/            # 파싱 및 전처리 결과
 │   ├── vectorstore/          # 벡터 인덱스
-│   └── evaluation/           # 평가용 데이터 세트
+│   ├── evaluation/           # 평가용 데이터 세트 (질문셋, 검색 라벨)
+│   └── runs/                 # 실험 결과. 실험 하나 = runs/{실험 이름}/ (retrieval/, generation/)
 │
 ├── evaluation/               # 평가 코드. 평가 대상별로 폴더를 나눔 (평가 데이터는 data/evaluation/)
 │   ├── README.md             # 폴더별 역할, 실행 명령, 결과 위치
+│   ├── runs.py               # 실험 결과 폴더 위치({RFP_DATA_DIR}/runs/{실험 이름}/)와 실험 이름 검사
 │   ├── retrieval/            # 검색 평가: V1 문항으로 근거 Recall, MRR, 문서 Hit, 지연 시간 측정
 │   │   ├── experiment.py     # 평가 CLI, 색인 검증 및 실험 설정 기록
 │   │   ├── dataset.py        # V1 질문 파일 검증 및 검색 라벨 연결
@@ -175,7 +178,7 @@ team2-rfp-insight/
 │   ├── ARCHITECTURE.md       # 기술 스택, 폴더 구조, 설계 결정
 │   ├── BACKLOG.md            # 개발 순서, 단계별 완료 기준과 테스트케이스
 │   ├── development.md        # 개발환경 및 개인 커널 안내
-│   ├── experiment-naming.md  # 실험설정·청크 버전·색인·질문셋 이름 규칙 (초안)
+│   ├── experiment-naming.md  # 실험설정·청크 버전·색인·질문셋 이름 규칙
 │   ├── retrieval/            # 검색 베이스라인 가이드
 │   │   ├── embedding-indexing.md # 청크 임베딩 및 Chroma 색인
 │   │   ├── retrieval.md      # 검색 CLI 사용법 및 결과 형식
@@ -218,7 +221,7 @@ team2-rfp-insight/
 | 우선 순위 | 프로세스 환경변수 → `.env` → 코드의 기본값               | `.env`의 `RFP_CONFIG_FILE`이 가리키는 파일 하나. |
 
 - `RFP_CONFIG_FILE`은 어느 파일을 읽을지만 정합니다.
-- 평가처럼 값을 바꿔 실행할 때는 `configs/baseline.toml`을 복사해 변경하고 싶은 설정을 수정한 후, `.env`의 `RFP_CONFIG_FILE`에 그 파일을 명시합니다.
+- 평가처럼 값을 바꿔 실행할 때는 `configs/baseline.toml`을 `configs/experiments/` 아래에 [실험 이름 규칙](experiment-naming.md)에 맞는 이름으로 복사해 변경하고 싶은 설정을 수정한 후, `RFP_CONFIG_FILE`에 그 파일을 명시합니다. 파일 이름이 실험 이름이 되고, 결과는 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모입니다.
 
 검색 및 평가 CLI는 `retrieval.top_k`, `retrieval.metadata_similarity_threshold`(0~1), `embedding.model`을 모두 검증합니다. CLI가 임베딩 객체를 생성해 벡터 저장소에 넘기고, 기관명·사업명 비교에 사용할 유사도 기준을 검색 모듈에 전달합니다.
 

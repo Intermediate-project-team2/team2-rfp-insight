@@ -182,15 +182,16 @@ def test_load_summaries_missing_dir(tmp_path):
 
 def test_load_summaries_reads_each_run(tmp_path):
     for run_id in ("exp-002", "exp-001"):
-        (tmp_path / run_id).mkdir()
-        (tmp_path / run_id / "summary.json").write_text(
+        (tmp_path / run_id / "generation").mkdir(parents=True)
+        (tmp_path / run_id / "generation" / "summary.json").write_text(
             json.dumps(summ(run_id, "2026-12-19"), ensure_ascii=False), encoding="utf-8")
-    (tmp_path / "exp-003").mkdir()  # 아직 요약이 없는 실행은 건너뜀
+    (tmp_path / "exp-003" / "generation").mkdir(parents=True)  # 아직 요약이 없는 실험은 건너뜀
+    (tmp_path / "exp-004" / "retrieval").mkdir(parents=True)   # 검색 결과만 있는 실험도 건너뜀
     assert [s["run_id"] for s in load_summaries(tmp_path)] == ["exp-001", "exp-002"]
 
 
 def test_load_summaries_broken_file_names_it(tmp_path):
-    (tmp_path / "exp-001").mkdir()
-    (tmp_path / "exp-001" / "summary.json").write_text("{깨짐", encoding="utf-8")
+    (tmp_path / "exp-001" / "generation").mkdir(parents=True)
+    (tmp_path / "exp-001" / "generation" / "summary.json").write_text("{깨짐", encoding="utf-8")
     with pytest.raises(EvalInputError, match="exp-001"):
         load_summaries(tmp_path)

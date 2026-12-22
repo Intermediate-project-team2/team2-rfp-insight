@@ -1,6 +1,6 @@
 # 실험 이름 규칙
 
-> **초안 (2026-12-22).** 팀 합의 전입니다. `configs/experiments/`, `processed/chunks/`, `runs/` 폴더는 아직 코드에 반영되지 않았습니다.
+> 2026-12-22에 정했습니다. 팀 의견에 따라 바뀔 수 있습니다. 실험설정(`configs/experiments/`)과 결과 폴더(`runs/`)는 코드에 반영했고, 청크 버전 폴더(`processed/chunks/`)는 청킹 담당과 정한 뒤 반영합니다.
 
 실험 결과는 나중에 이름만 보고 찾고 비교합니다. 그래서 이름만 보고도 **무엇을 바꾼 실험인지** 알 수 있어야 하고, **같은 이름이 다른 내용을 가리키는 일**이 없어야 합니다. 이 문서는 이름을 붙이는 네 가지를 정합니다.
 
@@ -20,11 +20,17 @@
 
 ## 2. 실험설정: `e{번호}-{바꾼 점}`
 
-실험설정 하나는 `configs/experiments/` 아래 TOML 파일 하나입니다. 파일 이름(확장자 제외)이 곧 실험 이름이고, 결과 폴더 `runs/{실험 이름}/`의 이름이 됩니다.
+실험설정 하나는 `configs/experiments/` 아래 TOML 파일 하나입니다. 파일 이름(확장자 제외)이 곧 실험 이름이고, 결과 폴더 `{RFP_DATA_DIR}/runs/{실험 이름}/`의 이름이 됩니다. 실행할 때는 `RFP_CONFIG_FILE`로 그 파일을 고릅니다.
+
+```bash
+RFP_CONFIG_FILE=configs/experiments/e02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
+```
+
+코드는 이름이 규칙(영어 소문자, 숫자, 하이픈)에 맞지 않으면 멈춥니다. 같은 실험의 결과가 이미 있거나, 결과가 나온 뒤 설정 파일을 고쳤으면 검색 평가를 시작하지 않습니다. 결과 폴더의 모양은 [evaluation/README.md](../evaluation/README.md)에 있습니다.
 
 - **번호**: 만든 순서대로 `e01`부터 붙입니다. 이름순으로 정렬하면 시간순이 됩니다. 새 번호를 쓰기 전에 `configs/experiments/`에서 마지막 번호를 확인합니다.
 - **바꾼 점**: 기준 실험과 다른 것을 1~2개만 짧게 적습니다. 여러 개를 함께 바꿨다면 핵심 하나만 이름에 쓰고, 나머지는 파일 맨 위 주석에 적습니다.
-- **파일 맨 위 주석**: 기준 실험과 바꾼 점을 적습니다. 실행할 때 이 파일이 `runs/` 폴더로 복사되므로, 결과와 함께 남습니다. RFP 내용은 적지 않습니다.
+- **파일 맨 위 주석**: 기준 실험과 바꾼 점을 적습니다. 검색 평가를 처음 실행할 때 이 파일이 `runs/{실험 이름}/setting.toml`로 복사되므로, 결과와 함께 남습니다. RFP 내용은 적지 않습니다.
 
 ```toml
 # 실험: e02-top-k-9
@@ -65,7 +71,7 @@
 
 ### `configs/baseline.toml`과의 관계
 
-`baseline.toml`은 서버가 쓰는 팀 기준 설정이고, 실험 이름이 아닙니다. 실험에서 더 나은 값을 찾으면 팀에서 정한 뒤 `baseline.toml`에 옮기고, 그 상태를 새 번호의 기준 실험으로 복사합니다(예: `e10-baseline`). 지금 있는 `configs/experiment_sample.toml`은 이 규칙에서 `configs/experiments/e02-top-k-9.toml`이 됩니다.
+`baseline.toml`은 서버가 쓰는 팀 기준 설정이고, 실험 이름이 아닙니다. 실험에서 더 나은 값을 찾으면 팀에서 정한 뒤 `baseline.toml`에 옮기고, 그 상태를 새 번호의 기준 실험으로 복사합니다(예: `e10-baseline`). `e01-baseline`과 `e02-top-k-9`(예전 `configs/experiment_sample.toml`)은 이미 만들어 두었습니다.
 
 ## 3. 청크 버전: `{방법}-v{번호}`
 

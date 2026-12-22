@@ -1,0 +1,58 @@
+"""실험 결과 폴더의 위치. 실험설정 하나 = `{RFP_DATA_DIR}/runs/{실험 이름}/` 폴더 하나.
+
+    runs/{실험 이름}/
+    ├── setting.toml    실험설정 파일 사본 (검색 평가가 처음 실행될 때 복사)
+    ├── retrieval/      검색 평가 결과
+    └── generation/     생성 답변과 채점 결과
+
+실험 이름은 실험설정 파일 이름과 같다(configs/experiments/e02-top-k-9.toml → e02-top-k-9).
+이름 규칙은 docs/experiment-naming.md에 있다. 경로는 여기서만 만든다.
+"""
+
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+# 영어 소문자, 숫자, 하이픈만. "../" 같은 이름으로 runs/ 밖을 가리키는 것도 막는다
+NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,99}")
+SETTING_FILE = "setting.toml"
+# 점수에 의미가 없는 demo 임베딩 실행은 실험 폴더 대신 여기에 쓴다. 이름 규칙에 없는 _로 시작해 실험 이름과 겹치지 않는다
+DEMO_DIR = "_demo"
+
+
+def runs_root(data_dir: Path) -> Path:
+    """모든 실험 폴더가 들어 있는 곳."""
+    return data_dir / "runs"
+
+
+def check_name(name: str) -> str:
+    if not NAME_PATTERN.fullmatch(name):
+        raise ValueError(f"실험 이름은 영어 소문자, 숫자, 하이픈만 씁니다(docs/experiment-naming.md): {name!r}")
+    return name
+
+
+def experiment_dir(data_dir: Path, name: str) -> Path:
+    return runs_root(data_dir) / check_name(name)
+
+
+def demo_dir(data_dir: Path, name: str, now: datetime | None = None) -> Path:
+    """demo 실행 결과 폴더. 같은 설정으로 여러 번 돌려도 겹치지 않게 시각을 붙인다."""
+    stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%d-%H%M%S-%f")
+    return runs_root(data_dir) / DEMO_DIR / f"{check_name(name)}-{stamp}"
+
+
+def keep_setting(config_file: Path, folder: Path) -> None:
+    """실험설정 파일을 실험 폴더에 복사해 둔다. 이미 사본이 있으면 지금 설정과 같은지 확인한다.
+
+    결과가 나온 뒤 설정 파일을 고치면 같은 이름 아래 다른 설정의 결과가 섞이므로 멈춘다.
+    """
+    content = config_file.read_bytes()
+    copy = folder / SETTING_FILE
+    if copy.exists():
+        if copy.read_bytes() != content:
+            raise ValueError(
+                f"{config_file.name}의 내용이 이 실험의 {SETTING_FILE}과 다릅니다. "
+                "결과가 나온 뒤에는 설정을 고치지 말고 새 번호로 실험설정 파일을 만드세요.")
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    copy.write_bytes(content)

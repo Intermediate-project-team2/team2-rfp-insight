@@ -14,12 +14,14 @@ V1 50문항 중 단순 사실(F), 단일 문서(S), 복수 문서(M) 각 10문�
 프로젝트 루트에서 아래 명령 중 하나를 실행한다. 먼저 [색인 CLI](embedding-indexing.md)로 같은 모델과 구조 청크를 색인한다. 평가 실행기는 기존 색인을 HTTP로 열며 새로 만들지 않는다.
 
 ```bash
-# 로컬 임베딩으로 실행 흐름 확인
+# 로컬 임베딩으로 실행 흐름 확인 → {RFP_DATA_DIR}/runs/_demo/
 python -m evaluation.retrieval.experiment
 
-# 실제 성능 측정 · OPENAI_API_KEY 필요, 유료
-python -m evaluation.retrieval.experiment --openai
+# 실제 성능 측정 · OPENAI_API_KEY 필요, 유료 → {RFP_DATA_DIR}/runs/e02-top-k-9/retrieval/
+RFP_CONFIG_FILE=configs/experiments/e02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
 ```
+
+실험 이름은 `RFP_CONFIG_FILE`이 가리키는 실험설정 파일 이름이다. 같은 실험의 결과가 이미 있거나, 실험설정 파일이 처음 실행 때 복사해 둔 `setting.toml`과 다르면 시작하지 않는다. 결과 폴더 규칙은 [evaluation/README.md](../../evaluation/README.md), 이름 규칙은 [experiment-naming.md](../experiment-naming.md)를 따른다.
 
 서비스 K는 `RFP_CONFIG_FILE`로 선택한 TOML의 `retrieval.top_k`다. 기본 설정은 4다. 평가 K는 서비스 K를 따르며, `--k 4 5`를 추가하면 서비스 K 기록은 유지하고 같은 색인에서 4와 5를 비교한다.
 
@@ -79,7 +81,7 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
 
 ## 결과 읽기
 
-`evaluation/results/<실행 ID>/`에서 **`comparison.csv`** 를 먼저 확인한다. 아래는 2026-12-20 전체 검색 30문항의 기존 측정값이다.
+`{RFP_DATA_DIR}/runs/{실험 이름}/retrieval/`에서 **`comparison.csv`** 를 먼저 확인한다. 아래는 2026-12-20 전체 검색 30문항의 기존 측정값이다.
 
 | 지표 | 의미 | 결과 |
 |---|---|---:|
@@ -89,7 +91,7 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
 | Document Hit Rate@1 / @5 | 고유 문서 상위 1개 / 5개에 정답 문서가 포함된 비율 | 96.67% / 100% |
 | 검색 지연 시간 | 평균 / P50 / P95 (ms) | 322.61 / 301.83 / 447.26 |
 
-실패 사례는 `failures.csv`, 문항별 검색 기록은 `records.jsonl`, 실제 사용한 모델명·메타데이터 유사도 기준·입력 해시·색인 건수는 `config.json`에서 확인한다.
+실패 사례는 `failures.csv`, 문항별 검색 기록은 `records.jsonl`, 실제 사용한 모델명·메타데이터 유사도 기준·입력 해시·색인 건수·실험설정 파일 지문(`setting_sha256`)은 `config.json`에서 확인한다. 2026-12-22 이전 결과는 저장소 안 `evaluation/results/`에 있다.
 
 ## 평가 테스트
 

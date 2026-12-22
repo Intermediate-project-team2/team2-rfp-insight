@@ -56,7 +56,7 @@ def judgment_dict(qid="T-F-01", **overrides):
 
 def test_run_paths_layout(tmp_path):
     p = run_paths(tmp_path, "exp-001")
-    assert p.dir == tmp_path / "evaluation" / "runs" / "exp-001"
+    assert p.dir == tmp_path / "runs" / "exp-001" / "generation"
     assert (p.answers.name, p.run_info.name, p.judgments.name) == ("answers.jsonl", "run_info.json", "judgments.jsonl")
     assert (p.overrides.name, p.failures.name, p.summary.name) == ("overrides.jsonl", "failures.md", "summary.json")
 

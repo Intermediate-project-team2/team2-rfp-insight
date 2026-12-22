@@ -1,7 +1,7 @@
 """생성 평가 명령. 저장소 폴더에서 실행한다.
 
-    .venv\\Scripts\\python -m evaluation.generation estimate --run exp-001
-    .venv\\Scripts\\python -m evaluation.generation score --run exp-001 --limit 5
+    .venv\\Scripts\\python -m evaluation.generation estimate --run e01-baseline
+    .venv\\Scripts\\python -m evaluation.generation score --run e01-baseline --limit 5
     .venv\\Scripts\\python -m evaluation.generation compare
 
 - estimate: 예상 비용만 보여 준다. API를 부르지 않는다.
@@ -75,12 +75,12 @@ def _build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
 
     estimate = commands.add_parser("estimate", help="예상 비용 보기 (API를 부르지 않음)")
-    estimate.add_argument("--run", required=True, help="실행 이름 (data/evaluation/runs/ 아래 폴더 이름)")
+    estimate.add_argument("--run", required=True, help="실험 이름 ({RFP_DATA_DIR}/runs/ 아래 폴더 이름)")
     estimate.add_argument("--limit", type=int, help="N문항만 (유형을 돌아가며 고름)")
     estimate.add_argument("--rescore", action="store_true", help="이미 채점한 문항도 다시 채점할 때의 비용")
 
     score = commands.add_parser("score", help="채점하기")
-    score.add_argument("--run", required=True, help="실행 이름 (data/evaluation/runs/ 아래 폴더 이름)")
+    score.add_argument("--run", required=True, help="실험 이름 ({RFP_DATA_DIR}/runs/ 아래 폴더 이름)")
     score.add_argument("--limit", type=int, help="N문항만 (유형을 돌아가며 고름)")
     score.add_argument("--budget", type=float, help="이번 실행의 비용 상한(달러). 기본은 설정 파일 값")
     score.add_argument("--yes", action="store_true", help="묻지 않고 바로 진행")
@@ -123,13 +123,14 @@ def _check_option_combinations(args: argparse.Namespace) -> None:
 
 def _load_run(run_id: str) -> LoadedRun:
     """실행 폴더의 파일과 설정을 모두 읽는다. 읽다가 생긴 경고는 화면에 보여 준다."""
-    # "../다른폴더" 같은 이름으로 실행 폴더 밖을 가리키지 못하게 한다
-    if not run_id or run_id in (".", "..") or "/" in run_id or "\\" in run_id:
-        raise EvalInputError(f"실행 이름이 올바르지 않습니다: {run_id}")
     data_dir = load_settings().data_dir
-    paths = run_paths(data_dir, run_id)
+    # 이름 규칙(영어 소문자, 숫자, 하이픈)을 검사하므로 "../다른폴더" 같은 이름도 막힌다
+    try:
+        paths = run_paths(data_dir, run_id)
+    except ValueError as e:
+        raise EvalInputError(str(e)) from None
     if not paths.dir.is_dir():
-        raise EvalInputError(f"실행 폴더가 없습니다: {run_id}")
+        raise EvalInputError(f"실행 폴더가 없습니다: runs/{run_id}/generation")
     run_info = load_run_info(paths.run_info)
     questions = load_questions(question_set_path(data_dir, run_info.question_set))
     answers, answer_warnings = load_answers(paths.answers, questions)
