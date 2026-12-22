@@ -172,6 +172,7 @@ team2-rfp-insight/
 │   ├── ARCHITECTURE.md       # 기술 스택, 폴더 구조, 설계 결정
 │   ├── BACKLOG.md            # 개발 순서, 단계별 완료 기준과 테스트케이스
 │   ├── development.md        # 개발환경 및 개인 커널 안내
+│   ├── experiment-naming.md  # 실험설정·청크 버전·색인·질문셋 이름 규칙 (초안)
 │   ├── retrieval/            # 검색 베이스라인 가이드
 │   │   ├── embedding-indexing.md # 청크 임베딩 및 Chroma 색인
 │   │   ├── retrieval.md      # 검색 CLI 사용법 및 결과 형식
