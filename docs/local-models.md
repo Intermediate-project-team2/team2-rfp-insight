@@ -259,6 +259,10 @@ class PixieEmbeddings(OpenAIEmbeddings):
     def embed_query(self, text, **kwargs):
         return super().embed_query("query: " + text, **kwargs)
 
+    # 비동기 함수는 위의 embed_query를 거치지 않으므로 여기서도 붙인다
+    async def aembed_query(self, text, **kwargs):
+        return await super().aembed_query("query: " + text, **kwargs)
+
 
 embeddings = PixieEmbeddings(
     base_url="http://172.17.0.1:8011/v1",  # Docker Compose의 컨테이너 안에서는 http://host.docker.internal:8011/v1
