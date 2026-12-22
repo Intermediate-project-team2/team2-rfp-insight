@@ -17,7 +17,10 @@ RAG의 각 단계를 V0·V1 질문셋으로 평가하는 코드입니다. 평가
 # 검색 평가: 실제 유료 임베딩(--openai)으로 실험 02-top-k-9의 점수를 냄
 RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
 
-# 생성 평가: 생성 담당이 runs/02-top-k-9/generation/에 답변을 넣은 뒤 예상 비용 → 채점 → 비교
+# 생성 베이스라인: 같은 실험설정으로 답변을 만들어 runs/02-top-k-9/generation/에 씀 (유료, docs/generation-baseline.md)
+RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.generation.baseline --changed "top_k 4 → 9" --questions data/evaluation/v1/v1_questions_50.json
+
+# 생성 평가: 답변이 있는 실험의 예상 비용 → 채점 → 비교
 python -m evaluation.generation estimate --run 02-top-k-9
 python -m evaluation.generation score --run 02-top-k-9
 python -m evaluation.generation compare
@@ -30,16 +33,16 @@ python -m evaluation.generation compare
 ```text
 {RFP_DATA_DIR}/runs/
 ├── 02-top-k-9/
-│   ├── setting.toml     실험설정 파일 사본. 검색 평가가 처음 실행될 때 복사
+│   ├── setting.toml     실험설정 파일 사본. 검색 평가나 생성 베이스라인을 처음 실행할 때 복사
 │   ├── retrieval/       검색 평가 결과 (config.json, records.jsonl, comparison.csv, failures.csv, k9/)
 │   └── generation/      생성 답변과 채점 결과 (answers.jsonl, run_info.json, judgments.jsonl, summary.json …)
-└── _demo/               demo 임베딩으로 흐름만 확인한 검색 평가. 점수에 의미가 없어 실험 폴더와 나눔
+└── _demo/               흐름만 확인한 실행(demo 임베딩 검색 평가, 생성 베이스라인 --limit). 실험 폴더와 나눔
     └── 02-top-k-9-20261222-100000-000000/
 ```
 
-- **같은 실험을 다시 돌리지 않습니다.** `retrieval/`이 이미 있으면 검색 평가가 멈춥니다. 설정을 바꿨다면 새 번호로 실험설정 파일을 만듭니다. 평가 코드의 버그를 고쳐 다시 내야 한다면 그 실험의 `retrieval/`을 지우고 돌립니다.
-- **결과가 나온 뒤 실험설정 파일을 고치면 멈춥니다.** `setting.toml`과 내용이 다르면 검색 평가를 시작하지 않습니다.
-- `--output 폴더`를 주면 위 규칙 없이 그 폴더에 씁니다.
+- **같은 실험을 다시 돌리지 않습니다.** `retrieval/`이 이미 있으면 검색 평가가, `generation/`이 이미 있으면 생성 베이스라인이 멈춥니다. 설정을 바꿨다면 새 번호로 실험설정 파일을 만듭니다. 평가 코드의 버그를 고쳐 다시 내야 한다면 그 실험의 `retrieval/`을 지우고 돌립니다.
+- **결과가 나온 뒤 실험설정 파일을 고치면 멈춥니다.** `setting.toml`과 내용이 다르면 검색 평가와 생성 베이스라인을 시작하지 않습니다.
+- 검색 평가에 `--output 폴더`를 주면 위 규칙 없이 그 폴더에 씁니다.
 
 ## 결과 공유
 
@@ -47,7 +50,7 @@ python -m evaluation.generation compare
 
 - 각자 로컬에서 만든 `runs/` 아래의 실험 폴더(`runs/{실험 이름}/`)를 팀 Google Drive의 `runs/` 폴더에 **그대로** 옮깁니다. 폴더 이름과 안의 구조(`setting.toml`, `retrieval/`, `generation/`)를 바꾸지 않습니다.
 - 다른 사람의 결과를 볼 때는 Drive의 실험 폴더를 자기 `{RFP_DATA_DIR}/runs/` 아래에 그대로 내려받습니다. 그러면 `python -m evaluation.generation compare`가 바로 함께 비교합니다.
-- `_demo/`는 점수에 의미가 없으므로 올리지 않습니다.
+- `_demo/`는 흐름 확인용이므로 올리지 않습니다.
 - 새 실험 번호를 정하기 전에 Drive의 `runs/`에서 마지막 번호를 확인합니다. 팀 전체에서 같은 이름을 두 번 쓰지 않기 위해서입니다.
 - Drive에 이미 있는 실험 폴더는 덮어쓰지 않습니다. 생성 결과를 나중에 더할 때처럼 같은 실험에 파일을 추가할 때는 없던 하위 폴더(`generation/` 등)만 넣습니다.
 - 생성 답변과 채점 결과에는 RFP 내용이 들어 있으므로, Drive 폴더는 팀원에게만 공유하고 링크 공개로 바꾸지 않습니다.

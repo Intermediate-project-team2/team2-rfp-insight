@@ -14,12 +14,13 @@ from importlib.metadata import version
 from pathlib import Path
 
 from src.config import ConfigurationError, load_settings
+from src.chunking.embedding_input import read_structure
 from src.retrieval.chroma_retriever import ChromaRetriever
 from src.retrieval.context import format_context
 from src.retrieval.contract import RetrievedChunk
 from src.vectorstore import chroma
 from src.vectorstore.documents import structure_body, structure_documents
-from src.vectorstore.index import prepare_index, read_structure
+from src.vectorstore.index import add_embedding_options, prepare_index, uses_configured_embeddings
 
 from evaluation import runs
 
@@ -51,16 +52,16 @@ def git_version():
     return result.stdout.strip() or None
 
 
-def result_dir(args, settings, now):
+def result_dir(args, settings, now, use_configured):
     """결과를 쓸 폴더. 실험 이름은 실험설정 파일 이름이다.
 
     --output을 주면 그곳에 쓴다. demo 임베딩은 점수에 의미가 없으므로 runs/_demo/에 쓰고,
-    --openai 실행만 runs/{실험 이름}/retrieval/에 쓰며 설정 파일 사본을 남긴다.
+    실제 임베딩(--openai, --configs-provider) 실행만 runs/{실험 이름}/retrieval/에 쓰며 설정 파일 사본을 남긴다.
     """
     if args.output:
         return args.output
     name = settings.config_file.stem
-    if not args.openai:
+    if not use_configured:
         return runs.demo_dir(settings.data_dir, name, now)
     folder = runs.experiment_dir(settings.data_dir, name)
     if not (folder / "retrieval").exists():
@@ -75,7 +76,7 @@ def main():
 async def _run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--structure", type=Path, help="구조 기반 청크 JSONL")
-    parser.add_argument("--openai", action="store_true", help="실제 유료 임베딩 사용")
+    add_embedding_options(parser)
     parser.add_argument("--tokens", action="store_true", help="cl100k_base로 전달 컨텍스트 측정")
     parser.add_argument("--comparable-qid", action="append", default=[],
                         help="필터 없이도 대상이 명확한 직접 비교 문항 ID (반복 가능)")
@@ -85,6 +86,7 @@ async def _run():
     args = parser.parse_args()
     try:
         settings = load_settings()
+        use_configured = uses_configured_embeddings(args, settings)
     except ConfigurationError as exc:
         parser.error(str(exc))
     structure_path = args.structure or settings.data_dir / "processed/structure_chunks.jsonl"
@@ -95,7 +97,7 @@ async def _run():
     now = datetime.now(timezone.utc)
     experiment = settings.config_file.stem
     try:
-        output = result_dir(args, settings, now)
+        output = result_dir(args, settings, now, use_configured)
     except ValueError as exc:
         parser.error(str(exc))
     if output.exists():
@@ -127,7 +129,7 @@ async def _run():
         encoder = tiktoken.get_encoding("cl100k_base")
 
     try:
-        connection = prepare_index(settings, args.openai, hashes[structure_path.name], len(chunks))
+        connection = prepare_index(settings, use_configured, hashes[structure_path.name], len(chunks))
         with connection as (client, spec, embeddings):
             store = chroma.open_store(client, spec, embeddings)
             indexed_chunks = spec.chunk_count
@@ -141,8 +143,9 @@ async def _run():
                        *[ROOT / "src" / f for f in ("chunking/embedding_input.py", "config.py",
                           "vectorstore/chroma.py", "vectorstore/index.py", "pipelines/rag/build_index.py",
                           "embeddings/demo_embeddings.py", "embeddings/openai_embeddings.py",
-                          "pipelines/rag/search.py", "retrieval/chroma_retriever.py", "retrieval/filters.py",
-                          "retrieval/context.py", "retrieval/contract.py", "vectorstore/documents.py")]]
+                          "pipelines/rag/search.py", "retrieval/factory.py", "retrieval/chroma_retriever.py",
+                          "retrieval/filters.py", "retrieval/context.py", "retrieval/contract.py",
+                          "vectorstore/documents.py")]]
             config = dict(
                 run_id=run_id, experiment=experiment,
                 setting_sha256=digest(settings.config_file),
@@ -155,7 +158,7 @@ async def _run():
                 indexed_chunks=indexed_chunks,
                 collection=spec.name, distance="cosine", matching="body_text",
                 metadata_similarity_threshold=settings.retrieval.metadata_similarity_threshold,
-                model=spec.model, semantic=args.openai,
+                model=spec.model, embedding_provider=spec.provider, semantic=use_configured,
                 dimensions=len(store.get(limit=1, include=["embeddings"])["embeddings"][0]),
                 input_policy=f"{settings.chunking.method}_with_header",
                 service_k=service_k, evaluation_ks=evaluation_ks,

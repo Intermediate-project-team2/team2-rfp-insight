@@ -1,4 +1,4 @@
-"""Chroma 서버 연결과 구조 청크 색인의 생성·검증. 조회 경로에서는 쓰지 않는다."""
+"""Chroma 서버 연결과 구조 청크 색인의 생성·검증. 서버는 open_store로 이미 만든 색인만 열고, 색인은 CLI(index_documents)가 만든다."""
 
 import hashlib
 from dataclasses import dataclass

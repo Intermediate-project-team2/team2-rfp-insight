@@ -49,6 +49,15 @@ class AgentResult(TypedDict):
     citations: list[Citation]
 
 
+class RejectedDraft(TypedDict):
+    """번호나 출처가 틀려 버린 답변. 왜 틀렸는지 나중에 확인하려고 checkpoint에 남긴다."""
+
+    reason: str
+    content: str
+    # LLM이 citations에 적은 source_id. 순서도 그대로다.
+    source_ids: list[str]
+
+
 class Clarification(TypedDict):
     content: str
     options: list[str]
@@ -64,6 +73,8 @@ class AgentState(TypedDict, total=False):
     result: AgentResult | None
     # source_id → Source. 지우지 않고 쌓는다.
     sources: Annotated[dict[str, Source], merge_sources]
+    # 마지막 answer가 다시 쓴 답변. 한 번에 맞았으면 빈 리스트다.
+    rejected_drafts: list[RejectedDraft]
 
 
 def send_status(step: Step) -> None:

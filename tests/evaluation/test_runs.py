@@ -50,24 +50,24 @@ def settings(tmp_path):
     return SimpleNamespace(config_file=config, data_dir=tmp_path / "data")
 
 
-def options(output=None, openai=False):
-    return SimpleNamespace(output=output, openai=openai)
+def options(output=None):
+    return SimpleNamespace(output=output)
 
 
 def test_result_dir_openai_uses_experiment_folder(settings):
     folder = settings.data_dir / "runs" / "02-top-k-9"
-    assert result_dir(options(openai=True), settings, NOW) == folder / "retrieval"
+    assert result_dir(options(), settings, NOW, True) == folder / "retrieval"
     assert (folder / "setting.toml").read_bytes() == settings.config_file.read_bytes()
 
 
 def test_result_dir_demo_stays_out_of_experiment_folder(settings):
-    output = result_dir(options(), settings, NOW)
+    output = result_dir(options(), settings, NOW, False)
     assert output.parent == settings.data_dir / "runs" / "_demo"
     assert not (settings.data_dir / "runs" / "02-top-k-9").exists()
 
 
 def test_result_dir_output_option_wins(settings, tmp_path):
-    assert result_dir(options(output=tmp_path / "mine", openai=True), settings, NOW) == tmp_path / "mine"
+    assert result_dir(options(output=tmp_path / "mine"), settings, NOW, True) == tmp_path / "mine"
     assert not (settings.data_dir / "runs").exists()
 
 
@@ -75,7 +75,7 @@ def test_result_dir_existing_result_is_left_to_caller(settings):
     # 이미 결과가 있으면 설정 비교 없이 경로만 돌려주고, 호출한 쪽이 덮어쓰기를 거부한다
     (settings.data_dir / "runs" / "02-top-k-9" / "retrieval").mkdir(parents=True)
     settings.config_file.write_text("[retrieval]\ntop_k = 5\n", encoding="utf-8")
-    assert result_dir(options(openai=True), settings, NOW).is_dir()
+    assert result_dir(options(), settings, NOW, True).is_dir()
 
 
 def test_result_dir_changed_setting_stops(settings):
@@ -83,4 +83,4 @@ def test_result_dir_changed_setting_stops(settings):
     folder.mkdir(parents=True)
     (folder / "setting.toml").write_text("[retrieval]\ntop_k = 4\n", encoding="utf-8")
     with pytest.raises(ValueError, match="새 번호"):
-        result_dir(options(openai=True), settings, NOW)
+        result_dir(options(), settings, NOW, True)

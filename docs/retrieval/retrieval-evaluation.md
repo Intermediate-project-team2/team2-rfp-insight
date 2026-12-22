@@ -19,6 +19,9 @@ python -m evaluation.retrieval.experiment
 
 # 실제 성능 측정 · OPENAI_API_KEY 필요, 유료 → {RFP_DATA_DIR}/runs/02-top-k-9/retrieval/
 RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
+
+# 설정 파일의 [embedding] provider(openai 또는 local)로 측정
+RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --configs-provider
 ```
 
 실험 이름은 `RFP_CONFIG_FILE`이 가리키는 실험설정 파일 이름이다. 같은 실험의 결과가 이미 있거나, 실험설정 파일이 처음 실행 때 복사해 둔 `setting.toml`과 다르면 시작하지 않는다. 결과 폴더 규칙은 [evaluation/README.md](../../evaluation/README.md), 이름 규칙은 [experiment-naming.md](../experiment-naming.md)를 따른다.

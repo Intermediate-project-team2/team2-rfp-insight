@@ -4,10 +4,10 @@ import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, StringConstraints
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
@@ -31,6 +31,7 @@ class RetrievalConfig(_FileSection):
 
 
 class EmbeddingConfig(_FileSection):
+    provider: Literal["openai", "local"]
     model: str = Field(pattern=r"\S")
 
 
@@ -45,7 +46,10 @@ class VectorStoreConfig(_FileSection):
 
 class LLMConfig(_FileSection):
     provider: Literal["openai", "local"]
-    model: str = Field(min_length=1)
+    model: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1),
+    ]
     timeout_seconds: int = Field(ge=1, strict=True)
     max_retries: int = Field(ge=0, strict=True)
 
@@ -86,6 +90,7 @@ class Settings:
     # repr=False: 화면에 출력해도 key가 보이지 않는다.
     openai_api_key: str | None = field(default=None, repr=False)
     local_llm_base_url: str | None = None
+    local_embedding_base_url: str | None = None
     # session cookie의 서명 key. 서버를 켤 때만 필요하다.
     session_secret: str | None = field(default=None, repr=False)
 
@@ -156,7 +161,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
     file_config = load_config_file(config_file)
 
     def read_or_none(name: str) -> str | None:
-        # 비어 있어도 여기서는 오류로 보지 않는다. LLM을 만들 때 create_llm이 확인한다.
+        # 비어 있어도 여기서는 오류로 보지 않는다. LLM과 임베딩을 만들 때 create_llm, create_embeddings가 확인한다.
         return (os.environ.get(name) or values.get(name) or "").strip() or None
 
     raw_length = read("RFP_MAX_QUESTION_LENGTH", str(DEFAULT_MAX_QUESTION_LENGTH))
@@ -185,6 +190,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         document_search=file_config.document_search,
         openai_api_key=read_or_none("OPENAI_API_KEY"),
         local_llm_base_url=read_or_none("RFP_LOCAL_LLM_BASE_URL"),
+        local_embedding_base_url=read_or_none("RFP_LOCAL_EMBEDDING_BASE_URL"),
         max_question_length=int(raw_length),
         database_url=database_url,
         session_secret=session_secret,

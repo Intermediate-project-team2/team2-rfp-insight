@@ -1,7 +1,7 @@
 """실험 결과 폴더의 위치. 실험설정 하나 = `{RFP_DATA_DIR}/runs/{실험 이름}/` 폴더 하나.
 
     runs/{실험 이름}/
-    ├── setting.toml    실험설정 파일 사본 (검색 평가가 처음 실행될 때 복사)
+    ├── setting.toml    실험설정 파일 사본 (검색 평가나 생성 베이스라인을 처음 실행할 때 복사)
     ├── retrieval/      검색 평가 결과
     └── generation/     생성 답변과 채점 결과
 
@@ -16,7 +16,7 @@ from pathlib import Path
 # 영어 소문자, 숫자, 하이픈만. "../" 같은 이름으로 runs/ 밖을 가리키는 것도 막는다
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,99}")
 SETTING_FILE = "setting.toml"
-# 점수에 의미가 없는 demo 임베딩 실행은 실험 폴더 대신 여기에 쓴다. 이름 규칙에 없는 _로 시작해 실험 이름과 겹치지 않는다
+# 흐름만 확인하는 실행(demo 임베딩 검색 평가, 생성 베이스라인 --limit)은 실험 폴더 대신 여기에 쓴다. 이름 규칙에 없는 _로 시작해 실험 이름과 겹치지 않는다
 DEMO_DIR = "_demo"
 
 
@@ -36,7 +36,7 @@ def experiment_dir(data_dir: Path, name: str) -> Path:
 
 
 def demo_dir(data_dir: Path, name: str, now: datetime | None = None) -> Path:
-    """demo 실행 결과 폴더. 같은 설정으로 여러 번 돌려도 겹치지 않게 시각을 붙인다."""
+    """흐름 확인용 실행의 결과 폴더. 같은 설정으로 여러 번 돌려도 겹치지 않게 시각을 붙인다."""
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%d-%H%M%S-%f")
     return runs_root(data_dir) / DEMO_DIR / f"{check_name(name)}-{stamp}"
 

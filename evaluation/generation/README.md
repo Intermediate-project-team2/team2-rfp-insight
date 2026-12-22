@@ -9,8 +9,8 @@ RAG가 만든 답변을 채점 모델(`gpt-6.1-terra`)로 채점하고, 지표�
 ```text
 data/evaluation/v1/v1_questions_50.json        질문셋 (확정)
 data/runs/{실험 이름}/generation/               실험 하나 = 폴더 하나 (예: runs/01-baseline/generation/)
-├── answers.jsonl      ← 생성 담당이 만듦: 답변과 모델에게 준 자료
-├── run_info.json      ← 생성 담당이 만듦: 실험 설정
+├── answers.jsonl      ← baseline.py가 만듦: 답변과 모델에게 준 자료
+├── run_info.json      ← baseline.py가 만듦: 실험 설정
 ├── overrides.jsonl    ← 사람이 고친 채점 (선택)
 ├── judgments.jsonl    → score가 만듦: 문항별 채점 결과
 ├── failures.md        → score가 만듦: 실패한 답변 모음

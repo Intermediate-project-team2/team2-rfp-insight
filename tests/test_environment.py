@@ -108,7 +108,7 @@ def test_embeddings_preserve_environment_and_settings(tmp_path, monkeypatch):
     assert settings.openai_api_key == "test-file-key"
     assert "test-file-key" not in repr(settings)
     before = dict(os.environ)
-    create_embeddings(settings.embedding, settings.openai_api_key)
+    create_embeddings(settings.embedding, settings.openai_api_key, settings.local_embedding_base_url)
     assert not any(before.get(k) != os.environ.get(k) for k in before.keys() | os.environ.keys())
     assert load_settings(selected).log_level == settings.log_level == "ERROR"
     monkeypatch.setenv("OPENAI_API_KEY", "test-process-key")

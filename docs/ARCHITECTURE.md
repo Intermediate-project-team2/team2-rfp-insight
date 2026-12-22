@@ -8,8 +8,10 @@
 |2026-12-19 | BACKLOG 4단계 구현. 공고 metadata 적재와 조회. `documents` 컬럼 이름을 데이터 파트의 CSV 열 이름으로 변경, summary endpoint는 mock 유지, 에이전트의 summary 도구는 두지 않음. 3장, 5.1, 6장, 7장, 8장 갱신 |
 |2026-12-20 | BACKLOG 5단계 구현. mock 그래프를 실제 LLM 그래프(`agent`, `tools`, `answer`)로 교체, LLM 연결과 도구 5개 추가, SSE의 `summary` step 삭제. 3장, 4장, 5.1, 7장, 8장 갱신 |
 |2026-12-21 | 임베딩·검색·평가 베이스라인 구현 및 Chroma 영구 저장 구성. 3장 폴더 구조, 4장 설정, 8장 결정 갱신 |
+|2026-12-21 | BACKLOG 9단계 앞 절반. 서버가 가상 공고 대신 Chroma 색인을 검색(`src/retrieval/factory.py`). 임베딩 제공자를 `[embedding] provider`(`openai`, `local`)와 `RFP_LOCAL_EMBEDDING_BASE_URL`로 고름. 색인 CLI에 `--configs-provider` 추가. 6단계보다 9단계의 베이스라인 측정을 먼저 함. 3장, 4장, 8장 갱신 |
 |2026-12-21 | 로컬 LLM 서버(vLLM) 실행 스크립트(`scripts/local_models/`)와 사용법(`docs/local-models.md`) 추가. 1장 LLM, 로컬 서빙 프레임워크, 임베딩 모델을 팀 노션의 기술 스택에 맞춤. 8장 LLM 연결 갱신(tool calling, Docker Compose에서 쓰는 주소), 미정 항목을 모델 비교 방식 결정으로 바꿈. `compose.yaml`에 `host.docker.internal` 추가 |
-|2026-12-22 | 청크 방법을 설정 `[chunking] method`로 옮김(4.1). 검색 평가 코드를 `evaluation/retrieval/`로 옮겨 평가 대상별로 폴더를 나눔. 실행 명령은 `python -m evaluation.retrieval.experiment`. 실험 이름 규칙(`docs/experiment-naming.md`)을 정하고, 실험설정을 `configs/{번호}-*.toml`로, 검색·생성 평가 결과를 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모음. 3장 폴더 구조, 4.1, 5.2 그림 갱신 |
+|2026-12-22 | 출처가 틀린 답변을 `answer`가 한 번 다시 쓰고, 버린 답변과 이유를 log와 checkpoint에 남김. 7.1 갱신 |
+|2026-12-22 | 청크 방법을 설정 `[chunking] method`로 옮김(4.1). 검색 평가 코드를 `evaluation/retrieval/`로 옮겨 평가 대상별로 폴더를 나눔. 실행 명령은 `python -m evaluation.retrieval.experiment`. 실험 이름 규칙(`docs/experiment-naming.md`)을 정하고, 실험설정을 `configs/{번호}-*.toml`로, 검색·생성 평가 결과를 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모음. 생성 베이스라인도 `evaluation/generation/baseline.py`로 옮겨 같은 폴더에 씀. 3장 폴더 구조, 4.1, 5.2 그림 갱신 |
 
 ## 1. 기술 스택
 
@@ -98,10 +100,10 @@ team2-rfp-insight/
 │   │   └── migrations/       # Alembic 실행 환경(env.py)과 revision(versions/)
 │   ├── parsers/              # 문서 파싱
 │   ├── chunking/             # 텍스트 분할
-│   │   └── embedding_input.py # 청크 JSONL 로딩 및 임베딩 입력 변환
+│   │   └── embedding_input.py # 청크 JSONL 로딩(read_chunks, 해시와 함께 읽는 read_structure) 및 임베딩 입력 변환
 │   ├── embeddings/           # 임베딩 모델 연동
 │   │   ├── demo_embeddings.py   # 로컬 테스트용 문자 기반 임베딩
-│   │   └── openai_embeddings.py # OpenAI 임베딩 모델 생성
+│   │   └── openai_embeddings.py # 설정에 따라 OpenAI API 또는 로컬 임베딩 서버(OpenAI 호환)에 연결
 │   ├── vectorstore/          # 벡터 데이터 저장 및 관리
 │   │   ├── chroma.py         # HTTP 연결, 색인 생성 및 재사용 검증
 │   │   ├── documents.py      # 구조 청크 검증 및 LangChain Document 변환, 중복 공고 ID 묶기
@@ -110,6 +112,7 @@ team2-rfp-insight/
 │   ├── retrieval/            # 관련 문서 검색
 │   │   ├── contract.py       # 검색 함수의 입출력 형식
 │   │   ├── chroma_retriever.py # Retriever 계약에 맞춘 비동기 Chroma 검색 및 결과 변환
+│   │   ├── factory.py        # 서버와 평가가 쓰는 Chroma 검색기를 만듦. 이미 만든 색인만 엶
 │   │   ├── sample_retriever.py # 가상 공고를 사용하는 키워드 검색
 │   │   ├── sample_chunks.jsonl # 샘플 검색용 가상 공고
 │   │   ├── filters.py        # 기관명·사업명으로 검색할 공고 범위 정하기
@@ -158,6 +161,7 @@ team2-rfp-insight/
 │   │   ├── analysis.py       # 실험 결과 비교표 및 실패 사례 분석
 │   │   └── metrics/          # 근거 검색, 문서 순위 및 지연 시간 지표
 │   ├── generation/           # 생성 평가: 채점 모델로 채점, 요약, 실행 비교
+│   │   └── baseline.py       # 생성 베이스라인: 검색 결과로 답변을 만들어 채점 입력을 남김
 │   └── v0/                   # V0 질문셋 검증: 기준 커밋의 코드를 임시 사본에서 실행
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
@@ -179,6 +183,7 @@ team2-rfp-insight/
 │   ├── BACKLOG.md            # 개발 순서, 단계별 완료 기준과 테스트케이스
 │   ├── development.md        # 개발환경 및 개인 커널 안내
 │   ├── experiment-naming.md  # 실험설정·청크 버전·색인·질문셋 이름 규칙
+│   ├── generation-baseline.md # 생성 베이스라인 실행 및 결과 안내
 │   ├── retrieval/            # 검색 베이스라인 가이드
 │   │   ├── embedding-indexing.md # 청크 임베딩 및 Chroma 색인
 │   │   ├── retrieval.md      # 검색 CLI 사용법 및 결과 형식
@@ -217,15 +222,15 @@ team2-rfp-insight/
 | --- | ------------------------------------------ | --- |
 | 담는 값 | 실행하는 PC, 서버마다 다른 값과 비밀 값                   | 팀이 함께 정하는 기능, 실험 값 |
 | Git | commit하지 않음. 새 key는 `.env.example`에 예시로 추가 | commit함. 값을 바꾸면 PR로 리뷰 |
-| 값이 없을 때 | 코드의 기본값을 사용. `RFP_DATABASE_URL`, `RFP_SESSION_SECRET`, `[llm]`의 `provider`에 맞는 LLM 연결 값은 서버 시작에 필수 | 서버가 시작하지 않음. 코드에 기본값을 두지 않음 |
+| 값이 없을 때 | 코드의 기본값을 사용. `RFP_DATABASE_URL`, `RFP_SESSION_SECRET`, `[llm]`의 `provider`에 맞는 LLM 연결 값은 서버 시작에 필수. `RFP_CHROMA_HOST`가 있으면 `[embedding]`의 `provider`에 맞는 임베딩 연결 값도 필수 | 서버가 시작하지 않음. 코드에 기본값을 두지 않음 |
 | 우선 순위 | 프로세스 환경변수 → `.env` → 코드의 기본값               | `.env`의 `RFP_CONFIG_FILE`이 가리키는 파일 하나. |
 
 - `RFP_CONFIG_FILE`은 어느 파일을 읽을지만 정합니다.
 - 평가처럼 값을 바꿔 실행할 때는 `configs/01-baseline.toml`을 같은 폴더에 [실험 이름 규칙](experiment-naming.md)에 맞는 이름으로 복사해 변경하고 싶은 설정을 수정한 후, `RFP_CONFIG_FILE`에 그 파일을 명시합니다. 파일 이름이 실험 이름이 되고, 결과는 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모입니다.
 
-검색 및 평가 CLI는 `retrieval.top_k`, `retrieval.metadata_similarity_threshold`(0~1), `embedding.model`을 모두 검증합니다. CLI가 임베딩 객체를 생성해 벡터 저장소에 넘기고, 기관명·사업명 비교에 사용할 유사도 기준을 검색 모듈에 전달합니다.
+검색 및 평가 CLI는 `retrieval.top_k`, `retrieval.metadata_similarity_threshold`(0~1), `embedding.provider`, `embedding.model`을 모두 검증합니다. CLI가 임베딩 객체를 생성해 벡터 저장소에 넘기고, 기관명·사업명 비교에 사용할 유사도 기준을 검색 모듈에 전달합니다.
 
-검색·평가 CLI는 `--openai`를 사용할 때만 `OPENAI_API_KEY`가 필요합니다. Compose는 이 값을 `api` 컨테이너에 전달합니다. `load_settings()`가 읽은 `Settings.openai_api_key`를 CLI가 임베딩 생성 함수에 전달하며, 임베딩 모듈은 프로세스 환경변수를 변경하지 않습니다.
+검색·평가 CLI는 옵션이 없으면 무료 `DemoEmbeddings`를 쓰고, `--configs-provider`를 주면 `[embedding]`의 `provider`로 실제 임베딩을 씁니다. `--openai`는 예전 명령을 그대로 쓰기 위한 옵션이라 `provider`가 `openai`일 때만 받습니다. 실제 임베딩은 `provider`가 `openai`면 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_EMBEDDING_BASE_URL`이 필요합니다. Compose는 두 값을 `api` 컨테이너에 전달합니다. `load_settings()`가 읽은 값을 CLI와 서버가 임베딩 생성 함수(`create_embeddings`)에 전달하며, 임베딩 모듈은 프로세스 환경변수를 변경하지 않습니다.
 
 `chunking.method`는 색인할 청크 파일의 `method` 값이다. 색인 생성, 검색, 평가가 청크 파일을 읽을 때 모든 행이 이 값인지 확인하고, Chroma 컬렉션 메타데이터의 `chunk_method`와도 대조한다. 다른 청크 방법을 쓰려면 이 값만 바꾸는 것으로는 부족하고, 머리말·본문을 나누는 코드(`vectorstore/documents.py`)도 그 형식을 지원해야 한다.
 
@@ -273,6 +278,7 @@ sequenceDiagram
 ### 4.3. 주의할 점
 
 - **LLM 연결 값은 `[llm]`의 `provider`에 따라 `.env`에 둡니다.** `openai`면 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_LLM_BASE_URL`이 필요하고, 없으면 서버가 시작하지 않습니다. 모델 이름과 시간 제한은 `[llm]`에서 바꿉니다.
+- **임베딩 연결 값도 같은 방식입니다.** `[embedding]`의 `provider`가 `openai`면 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_EMBEDDING_BASE_URL`이 필요합니다. `provider`나 `model`을 바꾸면 색인 이름도 바뀌므로, 같은 설정 파일로 색인 CLI를 먼저 실행해야 서버가 시작합니다.
 - **비밀 값은 `configs/`에 넣지 않습니다.** Public Repository라서 commit하면 그대로 공개됩니다. API key, password는 `.env`에 둡니다.
 - **소스코드에서 설정을 직접 읽지 않습니다.** `os.environ`, `.env`, `configs/`의 파일을 열거나 `src.config`에서 값을 import하지 않고, `Settings`의 값을 인자로 받습니다. 그래야 테스트에서 값을 바꾸기 쉽고, 설정을 읽는 곳이 `src/config.py` 하나로 유지됩니다.
 - **`top_k`처럼 검색 방식을 정하는 값은 LLM이 고르는 도구 인자로 열지 않습니다.** 검색 도구의 인자는 `query`, `doc_ids`뿐입니다.
@@ -417,7 +423,7 @@ flowchart TB
   subgraph IDX["② 임베딩 · 적재<br/>pipelines/rag/build_index.py"]
     I1["<b>vectorstore/index.py</b><br/>청크 파일과 해시를 읽고<br/>임베딩과<br/>Chroma 연결을 준비"]:::old
     I2["<b>vectorstore/documents.py</b><br/>청크를 검증해<br/>Document로 변환"]:::old
-    I3["<b>embeddings/</b><br/>demo 또는<br/>OpenAI 임베딩"]:::old
+    I3["<b>embeddings/</b><br/>demo, OpenAI 또는<br/>로컬 서버 임베딩"]:::old
     I4["<b>vectorstore/chroma.py</b><br/>색인을 만들고<br/>다시 쓸 때 검증"]:::old
   end
 
@@ -428,14 +434,15 @@ flowchart TB
   end
 
   subgraph GEN["④ 생성 · agents/ · llm/"]
-    G1["<b>main.py</b><br/>SampleRetriever →<br/>ChromaRetriever<br/>(BACKLOG 9단계)"]:::new
+    G1["<b>main.py</b><br/>factory.py가 만든<br/>검색기를 넣어 줌"]:::old
     G2["<b>tools/retrieve.py</b><br/>Retriever 계약으로<br/>본문을 검색"]:::old
     G3["<b>graph.py · nodes.py</b><br/>답변을 쓰고<br/>출처를 붙임"]:::old
   end
 
   subgraph EV["[평가] · evaluation/"]
     E1["<b>retrieval/</b><br/>검색 평가<br/>V1 50문항"]:::old
-    E2["<b>answers.jsonl</b><br/>50문항을 그래프로<br/>실행해 답변 기록<br/>(예정)"]:::new
+    E2["<b>generation/baseline.py</b><br/>그래프 없이 검색 결과로<br/>답변을 만들어<br/>answers.jsonl에 기록"]:::old
+    E4["<b>에이전트 답변 기록</b><br/>질문셋을 그래프로<br/>실행해 answers.jsonl에<br/>기록 (예정)"]:::new
     E3["<b>generation/</b><br/>채점 모델로<br/>답변을 채점"]:::old
   end
 
@@ -446,7 +453,8 @@ flowchart TB
   R2 --> G2 --> G3
   G1 -.-> G2
   R2 --> E1
-  G3 --> E2 --> E3
+  R3 --> E2 --> E3
+  G3 --> E4 --> E3
 
   classDef new fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
   classDef old fill:#F3F4F6,stroke:#9CA3AF,color:#374151
@@ -543,7 +551,7 @@ flowchart TD
 
 - **`agent`**: 대화 기록과 도구 목록을 LLM에 보내 다음에 부를 도구를 받습니다.
 - **`tools`**: 도구를 실행합니다. 도구는 LLM이 읽을 결과와 출처 목록을 함께 돌려주고, 출처는 state의 `sources`에 `source_id`별로 쌓입니다. 인자가 틀리면 오류를 LLM에 알려 다시 고르게 합니다.
-- **`answer`**: LLM이 답변 본문과, 근거 번호 `[n]`마다 `source_id`와 인용할 문장을 냅니다. 번호와 출처가 맞지 않으면 답변을 저장하지 않고 실패(`AGENT_FAILED`)로 끝냅니다.
+- **`answer`**: LLM이 답변 본문과, 근거 번호 `[n]`마다 `source_id`와 인용할 문장을 냅니다. 번호와 출처가 맞지 않으면 틀린 이유를 LLM에 알려 한 번 다시 쓰게 하고, 또 틀리면 답변을 저장하지 않고 실패(`AGENT_FAILED`)로 끝냅니다. 버린 답변과 틀린 이유는 checkpoint에(성공하면 state의 `rejected_drafts`, 실패하면 오류 문구), 틀린 이유와 `source_id`는 log에도 남깁니다.
 
 출처의 `source_id`는 세 종류입니다.
 
@@ -609,7 +617,7 @@ flowchart TD
 | 배포 | Docker Compose로 `api`, `db`, `chroma` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, 데이터 폴더(`RFP_DATA_DIR`, 기본값 `data/`)는 `api`의 `/app/data`에 읽기 전용으로 연결 |
 | DB | SQLAlchemy `AsyncSession` |
 | DB 드라이버 | psycopg 3 하나로 통일. `AsyncPostgresSaver`에 필요하고 SQLAlchemy도 지원 |
-| 벡터 DB | `api`는 시작 시 Chroma HTTP 연결만 확인한다. `pipelines/rag/build_index.py`가 별도로 색인하고 `chroma-data` 볼륨에 저장한다. 9단계 Agent 통합 시 PostgreSQL에서 고른 `doc_ids`로 검색 범위를 지정 |
+| 벡터 DB | `pipelines/rag/build_index.py`가 별도로 색인하고 `chroma-data` 볼륨에 저장한다. `api`는 `RFP_CHROMA_HOST`가 있으면 시작할 때 청크 파일(`RFP_DATA_DIR`의 `processed/structure_chunks.jsonl`)의 해시와 `[embedding]`으로 색인 이름을 정해 그 색인을 열고, 검색 도구에 `ChromaRetriever`를 넘긴다. 색인이 없거나 맞지 않으면 시작하지 않고, 문서를 임베딩하지 않는다. `RFP_CHROMA_HOST`가 없으면(테스트, Docker 없는 개발) 가상 공고 4건(`SampleRetriever`)으로 검색한다. 검색 범위는 PostgreSQL에서 고른 `doc_ids`로 지정 |
 | 체크포인터 | `AsyncPostgresSaver`. 앱 테이블과 같은 데이터베이스에 저장하고, 서버를 켤 때 `setup()`으로 테이블을 준비. SQLAlchemy를 쓰지 않으므로 psycopg 연결 pool을 따로 둠 |
 | 테이블 구조 버전 | Alembic. 서버를 켤 때 `upgrade head`를 자동으로 실행. 앱 테이블만 관리하고 checkpoint 테이블은 `setup()`에 맡김. 규칙은 [development.md](development.md#db-구조-버전) |
 | ID | DB는 `BIGINT` identity, API는 `c_7`처럼 앞에 글자를 붙인 문자열. conversation은 LangGraph `thread_id`도 `c_7` |
@@ -630,7 +638,7 @@ flowchart TD
 | 중복 공고 | 내용이 같은 공고(`R075` = `R006` 등)도 모두 저장하고 `duplicate_of`에 원래 공고를 적음. `doc_id`로 조회하면 자기 값을 반환 |
 | summary | 테이블을 두지 않음. `GET /documents/{doc_id}/summary`는 mock이고 만드는 방식은 BACKLOG 11단계에서 정함. 에이전트의 summary 도구는 만들지 않고 mock도 두지 않음. metadata에 없는 정보는 모두 `retrieve_with_query_and_doc_ids`로 찾음. 필요해지기 전에 만들지 않고(YAGNI) 그래프 로직을 단순하게 두기 위함이며, 일정이 남으면 11단계에서 추가 |
 | LLM 연결 | `langchain-openai`의 `ChatOpenAI` 하나로 OpenAI API와 로컬 모델(OpenAI 호환 서버)에 연결. `[llm]`의 `provider`가 `openai`면 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_LLM_BASE_URL`을 씀. 로컬 LLM 서버는 팀 VM의 vLLM(모델 이름 `qwen3.5-9b`, tool calling 켬). 서버는 Docker 다리 주소(`172.17.0.1:8010`, VM 안과 VM의 컨테이너에서만 닿음)에 열고, VM에서 Docker 없이 실행하면 `http://172.17.0.1:8010/v1`, Docker Compose로 실행하면 `http://host.docker.internal:8010/v1`로 부름. 켜고 끄는 법은 [local-models.md](local-models.md) |
-| LLM 시간 제한 | 요청 한 번에 `timeout_seconds`(120초), 실패하면 `max_retries`(2번)까지 다시 시도. 그래프 전체의 시간 제한은 두지 않음. 도구 호출 횟수 한도는 6단계에서 추가하고, 그 전에는 LangGraph의 기본 반복 한도(25)에서 실패로 끝남 |
+| LLM 시간 제한 | 요청 한 번에 `timeout_seconds`(120초), 실패하면 `max_retries`(2번)까지 다시 시도. 그래프 전체의 시간 제한은 두지 않음. 도구 호출 횟수 한도는 6단계에서 추가함. 그 전에는 LangGraph의 기본 반복 한도만 있는데, 설치된 `langgraph` 1.3.4의 기본값은 10007이라 사실상 한도가 없음 |
 | citation | 도구가 값마다 출처(`doc_id`, 사업명, page, 원문)를 붙이고 LLM은 `source_id`만 고름. `doc_id`, `title`, `page`는 코드가 채워 LLM이 지어낼 수 없게 함. metadata 값의 `quote`는 `documents`의 원문을 그대로 쓰고, chunk의 `quote`는 chunk에 있는 문장만 내보냄 |
 | 문서에 위치가 없는 값 | 나라장터에서 가져온 마감처럼 공고 문서에 위치가 없는 값은 본문을 검색해 근거를 찾고, 없으면 citation 없이 "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다"라고 답함. 사실에는 사용자가 문서에서 바로 확인할 수 있는 근거를 붙이는 것이 원칙이므로, 근거가 없다는 것도 숨기지 않음 |
 | 공고 찾기 | `crud.search_documents`. 기관명과 사업명은 PostgreSQL `pg_trgm`으로 비슷한 이름을 찾아 점수순으로 정렬하고, 예산, 사업기간, 마감은 범위로 거름. 범위 조건에 쓴 값이 비어 있는 공고는 빼고 그 건수를 알려 줌. 기준값 `min_name_similarity`(0.6)의 근거는 [development.md](development.md#비슷한-이름-찾기) |
@@ -639,6 +647,7 @@ flowchart TD
 | 테스트의 LLM | 자동 테스트는 정해진 응답을 내는 가짜 LLM(`tests/fake_llm.py`)을 `build_graph`에 넘김. `tests/conftest.py`가 `OPENAI_API_KEY`를 가짜 값으로 고정하므로 `.env`에 실제 key가 있어도 쓰이지 않음. 실제 LLM은 Postman E2E에서만 부름 |
 | SSE의 `summary` step | 삭제. 보낼 도구가 없음. `status`의 step은 6종류 |
 | 실패 log | 그래프가 실패하면 오류 종류와 실패한 위치만 남기고 오류 문구는 남기지 않음. LLM 제공자의 오류 문구에 API key 일부가 들어 있을 수 있음 |
-| 모델 비교 방식 | OpenAI Track(임베딩, LLM 모두 OpenAI API)으로 성능을 개선하고 결정함. Local Track(임베딩, LLM 모두 로컬 모델)은 마지막에 한 번 적용해 비교하고 결정에는 쓰지 않음(2026-12-19 회의). 로컬 임베딩 서버는 아직 없음 |
+| 모델 비교 방식 | OpenAI Track(임베딩, LLM 모두 OpenAI API)으로 성능을 개선하고 결정함. Local Track(임베딩, LLM 모두 로컬 모델)은 마지막에 한 번 적용해 비교하고 결정에는 쓰지 않음(2026-12-19 회의). 로컬 임베딩 서버는 아직 없지만, 생기면 `[embedding] provider = "local"`과 `RFP_LOCAL_EMBEDDING_BASE_URL`로 연결함 |
+| 개발 순서 | 6단계(grade, rewrite, verify, abstain)보다 9단계의 베이스라인 측정을 먼저 함. 5단계 그래프에 실제 검색을 붙여 50문항의 도구 호출 수, 비용, 검색·생성 성능을 재고, 측정 결과가 근거가 되는 장치만 추가함(2026-12-21) |
 
 ## 9. 논의 필요 사항

@@ -19,6 +19,7 @@ from src.db.database import check_connection, create_checkpointer_pool, create_e
 from src.db.migrate import upgrade_to_head
 from src.exceptions import register_exception_handlers
 from src.llm.client import create_llm
+from src.retrieval.contract import Retriever
 from src.retrieval.sample_retriever import SampleRetriever
 from src.services.chat_service import ChatService
 
@@ -27,23 +28,43 @@ logger = logging.getLogger(__name__)
 # cookie 서명을 추측할 수 없을 만큼 길어야 한다. secrets.token_urlsafe(32)는 43자.
 MIN_SESSION_SECRET_LENGTH = 32
 
+# compose.yaml의 api healthcheck가 부르는 주소. 10초마다 부르므로 성공한 기록은 접속 log에 남기지 않는다.
+DOCKER_HEALTHCHECK_PATH = "/api/health?source=docker-healthcheck"
 
-GraphBuilder = Callable[[BaseCheckpointSaver, async_sessionmaker[AsyncSession], Settings], CompiledStateGraph]
+
+class SkipDockerHealthCheck(logging.Filter):
+    """compose의 healthcheck가 성공한 기록만 뺀다. 직접 부른 /api/health와 실패한 healthcheck는 남긴다."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # uvicorn 접속 log의 args: (client 주소, method, query를 포함한 path, HTTP 버전, status code)
+        args = record.args
+        healthcheck = isinstance(args, tuple) and len(args) == 5 and args[2] == DOCKER_HEALTHCHECK_PATH
+        return not (healthcheck and args[4] == 200)
+
+
+# 같은 객체는 한 번만 붙으므로 lifespan이 여러 번 실행돼도 filter가 늘지 않는다.
+skip_docker_healthcheck = SkipDockerHealthCheck()
+
+
+GraphBuilder = Callable[[BaseCheckpointSaver, async_sessionmaker[AsyncSession], Settings, Retriever], CompiledStateGraph]
 
 
 def build_agent_graph(
     checkpointer: BaseCheckpointSaver,
     session_factory: async_sessionmaker[AsyncSession],
     settings: Settings,
+    retriever: Retriever,
     llm: BaseChatModel | None = None,
 ) -> CompiledStateGraph:
-    """질문에 답하는 그래프. llm을 주지 않으면 설정 파일의 [llm]에 따라 OpenAI API 또는 로컬 모델에 연결한다."""
+    """질문에 답하는 그래프. llm을 주지 않으면 설정 파일의 [llm]에 따라 OpenAI API 또는 로컬 모델에 연결한다.
+
+    retriever는 lifespan이 고른다(Chroma 색인 또는 가상 공고). 평가 실행기도 같은 함수에 검색기를 넘겨 서버와 같은 그래프를 만든다.
+    """
     if llm is None:
         llm = create_llm(settings.llm, settings.openai_api_key, settings.local_llm_base_url)
     tools = build_tools(
         session_factory,
-        # 실제 검색으로 바꾸는 것은 BACKLOG 9단계다.
-        SampleRetriever(),
+        retriever,
         top_k=settings.retrieval.top_k,
         min_name_similarity=settings.document_search.min_name_similarity,
     )
@@ -54,6 +75,8 @@ def build_agent_graph(
 async def lifespan(app: FastAPI, graph_builder: GraphBuilder) -> AsyncIterator[None]:
     settings = load_settings()
     logging.basicConfig(level=settings.log_level)
+    # 접속 log는 uvicorn이 따로 설정하므로 RFP_LOG_LEVEL이 적용되지 않는다.
+    logging.getLogger("uvicorn.access").addFilter(skip_docker_healthcheck)
     if settings.database_url is None:
         raise ConfigurationError("RFP_DATABASE_URL이 없습니다. .env.example을 참고해 설정하세요.")
     if not settings.data_dir.is_dir():
@@ -83,10 +106,17 @@ async def lifespan(app: FastAPI, graph_builder: GraphBuilder) -> AsyncIterator[N
         await upgrade_to_head(engine)
         # 설정은 여기서 한 번만 읽는다. 이후 코드는 app.state.settings에서 필요한 값만 인자로 받는다.
         app.state.settings = settings
-        # Compose에서는 chroma 호스트를 지정한다. 검색 색인은 서버 시작과 독립적이다.
+        # Compose에서는 chroma 호스트를 지정한다. 호스트가 있으면 이미 만든 색인으로 검색하고, 없으면 가상 공고로 검색한다.
+        retriever: Retriever
         if settings.chroma_host:
+            from src.retrieval.factory import create_retriever
             from src.vectorstore.chroma import create_client
             app.state.chroma_client = create_client(settings.chroma_host, settings.chroma_port)
+            # 색인이 없거나 청크 파일과 맞지 않으면 여기서 서버가 시작하지 않는다. 가상 공고로 바꿔 답하지 않는다.
+            retriever = create_retriever(settings, app.state.chroma_client)
+        else:
+            logger.warning("RFP_CHROMA_HOST가 없어 가상 공고(src/retrieval/sample_chunks.jsonl)로 검색합니다.")
+            retriever = SampleRetriever()
         session_factory = create_session_factory(engine)
         app.state.session_factory = session_factory
         async with create_checkpointer_pool(settings.database_url) as checkpointer_pool:
@@ -94,7 +124,7 @@ async def lifespan(app: FastAPI, graph_builder: GraphBuilder) -> AsyncIterator[N
             # checkpoint 테이블은 Alembic이 아니라 라이브러리가 만들고 버전을 관리한다.
             await checkpointer.setup()
             # 설정에 필요한 key나 주소가 없으면 여기서 ConfigurationError로 서버가 시작하지 않는다.
-            chat_service = ChatService(session_factory, graph_builder(checkpointer, session_factory, settings))
+            chat_service = ChatService(session_factory, graph_builder(checkpointer, session_factory, settings, retriever))
             app.state.chat_service = chat_service
             try:
                 yield

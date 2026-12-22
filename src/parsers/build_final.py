@@ -8,7 +8,6 @@
 - 나머지는 근거·검증 파일 사본
 """
 import csv
-import filecmp
 import hashlib
 import json
 import shutil
@@ -71,22 +70,11 @@ with open(root / "parsed/tables.jsonl", encoding="utf-8") as f, \
     for t in map(json.loads, f):
         w.write(json.dumps({**t, "table_id": "R" + t["table_id"]}, ensure_ascii=False) + "\n")
 
-for rel in ["parsed/pages_clean.jsonl", "parsed/검증보고서.md", "parsed/스키마검증.md",
+for rel in ["parsed/pages_clean.jsonl", "parsed/스키마검증.md",
             "parsed/OCR_적용쪽.csv", "parsed/OCR_그림쪽.csv", "parsed/정제_제거줄.csv"]:
     src = root / rel
     if src.exists():
         shutil.copy(src, out / src.name)   # 수정 시각은 옮기지 않는다 (최종본을 만든 시각이 남게)
-
-rv = out / "검수용_md_pdf"
-# 폴더를 지우지 않고 덮어쓴다 (VS Code 등에서 PDF를 열어 두면 삭제가 실패하므로). 내용이 같은 파일은 건너뛴다.
-for src in (root / "parsed/review").rglob("*"):
-    if src.is_dir():
-        continue
-    dst = rv / src.relative_to(root / "parsed/review")
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    if dst.exists() and filecmp.cmp(src, dst, shallow=False):
-        continue
-    shutil.copy2(src, dst)
 
 # restore_spacing.py 가 보정 전 글을 남겼으면 HWP 원본으로 보정한 결과다
 restored = (root / "parsed/pages_clean_pdf_only.jsonl").exists()
@@ -102,8 +90,7 @@ hwp_steps = " → hwp_reference → restore_spacing → split_rows" if restored 
 | `rfp_parsed_final.jsonl` | **메인.** 쪽 1개 = 1줄 ({n_page:,}쪽, 문서 {len(docs)}개). 필드: doc_id(R001 형식), duplicate_of(글이 똑같은 앞 문서 번호, 없으면 null), doc, page, text(정제+OCR), tables(그 쪽의 HTML 표, 모두 {n_tab:,}개) |
 | `pages_clean.jsonl` | 정제·OCR을 마친 쪽별 글 (메인의 text 원본) |
 | `tables.jsonl` | 병합 셀(rowspan/colspan)을 복원한 HTML 표 + 표 글자. 표 번호는 `R001_p001_t01`(문서_쪽_그 쪽의 순서)로 메인과 같다 |
-| `검증보고서.md`, `스키마검증.md` | 검증 결과와 한계 |
-| `검수용_md_pdf/` | **눈으로 검사용.** 문서마다 `NN_….pdf`(원본)와 `NN_….md`(파싱 결과) 한 쌍, `images/`에 그림 쪽 이미지 |
+| `스키마검증.md` | 형식 검사 결과 |
 | `OCR_적용쪽.csv`, `OCR_그림쪽.csv`, `정제_제거줄.csv` | OCR·정제로 바뀐 곳의 기록 |
 
 - 글이 똑같은 문서: {", ".join(f"{a}={b}" for b, a in sorted(duplicate_of.items())) or "없음"}. 검색·집계에서는 `duplicate_of`가 null인 문서({len(docs) - len(duplicate_of)}개)만 쓴다. 메타데이터(98건)와 같은 기준이다.
@@ -112,7 +99,7 @@ hwp_steps = " → hwp_reference → restore_spacing → split_rows" if restored 
 - 칸 안에 들어 있는 표는 그 칸에 `[표 안의 표]` 표시만 남기고, 바깥 표 바로 뒤에 따로 적는다(표 번호도 따로 있다). 일정표에서 색칠한 칸은 ■ 로 적는다.
 - PDF에 빈칸 글자가 없이 자리만 벌어진 곳은 글자 간격을 재서 빈칸을 넣었다.
 {hwp_note}
-- 코드: `src/parsers/` (extract_pdf → clean_pages → ocr_empty_pages → build_tables_html → ocr_figures{hwp_steps} → build_final). 한 번에 실행: `run_all.py`
+- 코드: `src/parsers/` (extract_pdf → clean_pages → ocr_empty_pages → build_tables_html → ocr_figures{hwp_steps} → build_final). 한 번에 실행: `src/pipelines/run_pipeline.py --reparse`
 
 """, encoding="utf-8")
 print(f"쪽 {n_page:,} / 문서 {len(docs)} / 표 {n_tab_out:,} -> {out}")

@@ -15,6 +15,9 @@ python -m src.pipelines.rag.search "제안서 제출 기한은?"
 
 # 실제 의미 검색 · OPENAI_API_KEY 필요, 유료
 python -m src.pipelines.rag.search --openai
+
+# 설정 파일의 [embedding] provider(openai 또는 local)로 검색
+python -m src.pipelines.rag.search --configs-provider
 ```
 
 질문을 생략하면 대화형으로 실행된다. 같은 색인에서 여러 질문을 검색할 수 있고 빈 줄을 입력하면 종료한다.

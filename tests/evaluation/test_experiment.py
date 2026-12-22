@@ -129,7 +129,7 @@ def test_search_config_and_override(indexed, monkeypatch, capsys, options, expec
     config_path = structure_path.parents[2] / "search.toml"
     config_path.write_text(
         '[retrieval]\ntop_k = 1\nmetadata_similarity_threshold = 0.8\n'
-        '[embedding]\nmodel = "test-model"\n'
+        '[embedding]\nprovider = "openai"\nmodel = "test-model"\n'
         '[chunking]\nmethod = "structure_v2"\n'
         '[vectorstore]\ncollection_name = "rfp-test"\n'
         '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds = 1\nmax_retries = 0\n'
@@ -179,3 +179,64 @@ def test_openai_requires_key_before_indexing(command, structure_path, monkeypatc
         (search if command == "search" else main)()
     assert error.value.code == 2
     assert "OPENAI_API_KEY" in capsys.readouterr().err
+
+
+@pytest.fixture
+def local_provider(structure_path):
+    """설정 파일의 [embedding] provider를 local로 바꾼다. [llm]의 provider는 그대로 둔다."""
+    config_path = structure_path.parents[2] / "configs/experiment.toml"
+    text = config_path.read_text(encoding="utf-8")
+    config_path.write_text(text.replace('[embedding]\nprovider = "openai"', '[embedding]\nprovider = "local"'),
+                           encoding="utf-8")
+    return structure_path
+
+
+@pytest.mark.parametrize("command", ["build_index", "search", "experiment"])
+def test_openai_option_is_refused_when_provider_is_local(command, local_provider, monkeypatch, capsys):
+    from src.pipelines.rag import build_index
+    from src.pipelines.rag.search import main as search
+
+    monkeypatch.setattr(sys, "argv", [command, "--openai"])
+    with pytest.raises(SystemExit) as error:
+        {"build_index": build_index.main, "search": search, "experiment": main}[command]()
+    assert error.value.code == 2
+    assert "--configs-provider" in capsys.readouterr().err
+
+
+def test_configs_provider_indexes_and_evaluates_with_the_local_server(local_provider, tmp_path, monkeypatch):
+    import chromadb
+    from src.embeddings import openai_embeddings
+    from src.embeddings.demo_embeddings import DemoEmbeddings
+    from src.pipelines.rag import build_index
+
+    calls = []
+
+    def fake_embeddings(**kwargs):
+        calls.append(kwargs)
+        return DemoEmbeddings()
+
+    monkeypatch.setenv("RFP_LOCAL_EMBEDDING_BASE_URL", "http://localhost:8001/v1")
+    monkeypatch.setattr(openai_embeddings, "OpenAIEmbeddings", fake_embeddings)
+    monkeypatch.setattr(build_index.chroma, "create_client",
+                        lambda *_: chromadb.PersistentClient(path=str(tmp_path / "chroma")))
+    monkeypatch.setattr(sys, "argv", ["build_index", "--configs-provider"])
+    build_index.main()
+    output = tmp_path / "results"
+    monkeypatch.setattr(sys, "argv", ["experiment", "--configs-provider", "--output", str(output)])
+    main()
+
+    config = json.loads((output / "config.json").read_text())
+    assert config["embedding_provider"] == "local"
+    assert "-local-" in config["collection"]
+    assert {call["base_url"] for call in calls} == {"http://localhost:8001/v1"}
+    assert all(call["api_key"] == "EMPTY" for call in calls)
+
+
+def test_openai_and_configs_provider_cannot_be_used_together(structure_path, monkeypatch, capsys):
+    from src.pipelines.rag import build_index
+
+    monkeypatch.setattr(sys, "argv", ["build_index", "--openai", "--configs-provider"])
+    with pytest.raises(SystemExit) as error:
+        build_index.main()
+    assert error.value.code == 2
+    assert "not allowed with argument" in capsys.readouterr().err
