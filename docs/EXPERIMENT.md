@@ -129,7 +129,7 @@
    ```bash
      docker compose stop chroma                         
    ```
-6. ssh 터널 열기 (이 터미널은 닫지 않음. 끝낼 때 Ctrl+C)
+6. ssh 터널 열기 (이 터미널은 닫지 마세요. 작업을 마쳤으면 Ctrl+C로 터널링을 종료한 후 터미널을 닫아주세요)
    ```bash
      # 넷 중 하나로 ssh 터널을 열 수 있습니다. 넷 중 하나만 실행하세요.
      gcloud compute ssh <VM 이름> --zone <zone> --ssh-flag="-N" --ssh-flag="-L 8000:127.0.0.1:18000"
@@ -139,7 +139,7 @@
      
      # 아무것도 출력되지 않고 멈춰 있으면 정상입니다
    ```
-7. 연결 확인 (새 터미널. 가상환경을 켠 상태)
+7. 연결 확인 (새 터미널에서 가상환경을 켠 상태에서 실행해주세요)
    ```bash
      curl http://localhost:8000/api/v2/heartbeat
      # Windows는 curl.exe http://localhost:8000/api/v2/heartbeat
