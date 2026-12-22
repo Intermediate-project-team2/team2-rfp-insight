@@ -553,7 +553,7 @@ sequenceDiagram
   end
 ```
 
-샘플 공고는 `src/db/sample_documents.csv`의 가상 공고(`R023`, `R031`, `R047`. 5단계에서 `R052`를 추가해 4건)이고, 실제 CSV는 commit하지 않고 `data/processed/`에 둡니다. 적재 방법은 [development.md](development.md#공고-적재)에 있습니다.
+샘플 공고는 `src/db/sample_documents.csv`의 가상 공고(`R023`, `R031`, `R047`. 5단계에서 `R052`를 추가해 4건)이고, 실제 CSV는 commit하지 않고 `data/processed/`에 둡니다. 적재 방법은 [development.md](development.md#공고-메타데이터-적재)에 있습니다.
 
 **테스트케이스**
 
