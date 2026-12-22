@@ -6,8 +6,8 @@ import sys
 
 import pytest
 
-from evaluation.analysis import classify
-from evaluation.experiment import digest, load_structure, main
+from evaluation.retrieval.analysis import classify
+from evaluation.retrieval.experiment import digest, load_structure, main
 
 
 def test_structure_input(tmp_path):

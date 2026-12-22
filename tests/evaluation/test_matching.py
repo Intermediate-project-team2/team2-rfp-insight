@@ -2,10 +2,10 @@
 
 import pytest
 
-from evaluation.chunk_lookup import ChunkLookup
-from evaluation.dataset import Case, Citation, Group, Label, SearchInput
-from evaluation.matching import match_results
-from evaluation.metrics import document_hit_at_k, evidence_recall_at_k, evidence_rr_at_k
+from evaluation.retrieval.chunk_lookup import ChunkLookup
+from evaluation.retrieval.dataset import Case, Citation, Group, Label, SearchInput
+from evaluation.retrieval.matching import match_results
+from evaluation.retrieval.metrics import document_hit_at_k, evidence_recall_at_k, evidence_rr_at_k
 from src.retrieval.contract import RetrievedChunk
 
 
@@ -92,7 +92,7 @@ def test_alternate_spans_and_ambiguous_quote():
 
 
 def test_first_complete_rank_with_repeated_header():
-    from evaluation.scoring import score_question
+    from evaluation.retrieval.scoring import score_question
 
     result = run(example(["헤더", "값"]), [
         chunk(0, "헤더"), chunk(1, "헤더"), chunk(2, "헤더 값"),

@@ -15,10 +15,10 @@ V1 50문항 중 단순 사실(F), 단일 문서(S), 복수 문서(M) 각 10문�
 
 ```bash
 # 로컬 임베딩으로 실행 흐름 확인
-python -m evaluation.experiment
+python -m evaluation.retrieval.experiment
 
 # 실제 성능 측정 · OPENAI_API_KEY 필요, 유료
-python -m evaluation.experiment --openai
+python -m evaluation.retrieval.experiment --openai
 ```
 
 서비스 K는 `RFP_CONFIG_FILE`로 선택한 TOML의 `retrieval.top_k`다. 기본 설정은 4다. 평가 K는 서비스 K를 따르며, `--k 4 5`를 추가하면 서비스 K 기록은 유지하고 같은 색인에서 4와 5를 비교한다.
@@ -58,16 +58,16 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
                                              지표 집계 → 결과 저장 및 실패 분석
 ```
 
-1. [dataset.py](../../evaluation/dataset.py)가 질문 해시와 라벨을 검사한다. [experiment.py](../../evaluation/experiment.py)가 기존 색인의 원본 해시, 모델과 저장 건수를 검증한다.
-2. [evaluate.py](../../evaluation/evaluate.py)와 [baseline.py](../../evaluation/baseline.py)가 전체 검색과 필터 검색을 구분한다. 근거 평가용 상위 4개와 문서 순위용 후보 50개를 별도로 검색한다.
-3. [chunk_lookup.py](../../evaluation/chunk_lookup.py)가 원본 청크를 찾고 [matching.py](../../evaluation/matching.py)가 문서·페이지·본문을 인용과 대조한다.
-4. [scoring.py](../../evaluation/scoring.py)가 문항별 점수를 계산하고 [analysis.py](../../evaluation/analysis.py)가 비교표와 실패 목록을 만든다.
+1. [dataset.py](../../evaluation/retrieval/dataset.py)가 질문 해시와 라벨을 검사한다. [experiment.py](../../evaluation/retrieval/experiment.py)가 기존 색인의 원본 해시, 모델과 저장 건수를 검증한다.
+2. [evaluate.py](../../evaluation/retrieval/evaluate.py)와 [baseline.py](../../evaluation/retrieval/baseline.py)가 전체 검색과 필터 검색을 구분한다. 근거 평가용 상위 4개와 문서 순위용 후보 50개를 별도로 검색한다.
+3. [chunk_lookup.py](../../evaluation/retrieval/chunk_lookup.py)가 원본 청크를 찾고 [matching.py](../../evaluation/retrieval/matching.py)가 문서·페이지·본문을 인용과 대조한다.
+4. [scoring.py](../../evaluation/retrieval/scoring.py)가 문항별 점수를 계산하고 [analysis.py](../../evaluation/retrieval/analysis.py)가 비교표와 실패 목록을 만든다.
 
 | 지표 모듈 | 담당 기능 |
 |---|---|
-| [metrics/evidence.py](../../evaluation/metrics/evidence.py) | 근거 Recall, Hit, 첫 근거 순위의 역수(RR)를 계산한다. 문항별 RR의 평균이 MRR이다. |
-| [metrics/document.py](../../evaluation/metrics/document.py) | 고유 문서 상위 K개에 정답 문서가 있는지 판정한다. |
-| [metrics/latency.py](../../evaluation/metrics/latency.py) | 검색 시간을 측정하고 평균, P50, P95를 집계한다. |
+| [metrics/evidence.py](../../evaluation/retrieval/metrics/evidence.py) | 근거 Recall, Hit, 첫 근거 순위의 역수(RR)를 계산한다. 문항별 RR의 평균이 MRR이다. |
+| [metrics/document.py](../../evaluation/retrieval/metrics/document.py) | 고유 문서 상위 K개에 정답 문서가 있는지 판정한다. |
+| [metrics/latency.py](../../evaluation/retrieval/metrics/latency.py) | 검색 시간을 측정하고 평균, P50, P95를 집계한다. |
 
 서비스 검색과 문서 후보 검색을 순차적으로 실행하며, 각 검색에서 [ChromaRetriever.retrieve()](../../src/retrieval/chroma_retriever.py)를 호출한다. 검색 소요 시간은 세 단계로 나누어 측정한다.
 

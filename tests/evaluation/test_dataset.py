@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from evaluation.dataset import load_v1
+from evaluation.retrieval.dataset import load_v1
 
 
 @pytest.fixture

@@ -9,6 +9,7 @@
 |2026-12-20 | BACKLOG 5단계 구현. mock 그래프를 실제 LLM 그래프(`agent`, `tools`, `answer`)로 교체, LLM 연결과 도구 5개 추가, SSE의 `summary` step 삭제. 3장, 4장, 5.1, 7장, 8장 갱신 |
 |2026-12-21 | 임베딩·검색·평가 베이스라인 구현 및 Chroma 영구 저장 구성. 3장 폴더 구조, 4장 설정, 8장 결정 갱신 |
 |2026-12-21 | 로컬 LLM 서버(vLLM) 실행 스크립트(`scripts/local_models/`)와 사용법(`docs/local-models.md`) 추가. 1장 LLM, 로컬 서빙 프레임워크, 임베딩 모델을 팀 노션의 기술 스택에 맞춤. 8장 LLM 연결 갱신(tool calling, Docker Compose에서 쓰는 주소), 미정 항목을 모델 비교 방식 결정으로 바꿈. `compose.yaml`에 `host.docker.internal` 추가 |
+|2026-12-22 | 청크 방법을 설정 `[chunking] method`로 옮김(4.1). 검색 평가 코드를 `evaluation/retrieval/`로 옮겨 평가 대상별로 폴더를 나눔. 실행 명령은 `python -m evaluation.retrieval.experiment`. 3장 폴더 구조, 5.2 그림 갱신, 실험 이름 규칙 초안(`docs/experiment-naming.md`) 추가 |
 
 ## 1. 기술 스택
 
@@ -141,20 +142,22 @@ team2-rfp-insight/
 │   ├── vectorstore/          # 벡터 인덱스
 │   └── evaluation/           # 평가용 데이터 세트
 │
-├── evaluation/               # 검색 성능 평가
-│   ├── experiment.py         # 평가 CLI, 색인 검증 및 실험 설정 기록
-│   ├── dataset.py            # V1 질문 파일 검증 및 검색 라벨 연결
-│   ├── baseline.py           # 평가용 검색 조건 변환 및 검색 시간 측정
-│   ├── evaluate.py           # 조건별 검색 실행, 문항별 기록 및 재채점
-│   ├── chunk_lookup.py       # 청크 ID로 원본 청크 조회
-│   ├── matching.py           # 검색 결과와 정답 인용 근거 대조
-│   ├── scoring.py            # 문항별 점수 계산 및 집계
-│   ├── analysis.py           # 실험 결과 비교표 및 실패 사례 분석
-│   └── metrics/              # 근거 검색, 문서 순위 및 지연 시간 지표
+├── evaluation/               # 평가 코드. 평가 대상별로 폴더를 나눔 (평가 데이터는 data/evaluation/)
+│   ├── README.md             # 폴더별 역할, 실행 명령, 결과 위치
+│   ├── retrieval/            # 검색 평가: V1 문항으로 근거 Recall, MRR, 문서 Hit, 지연 시간 측정
+│   │   ├── experiment.py     # 평가 CLI, 색인 검증 및 실험 설정 기록
+│   │   ├── dataset.py        # V1 질문 파일 검증 및 검색 라벨 연결
+│   │   ├── baseline.py       # 평가용 검색 조건 변환 및 검색 시간 측정
+│   │   ├── evaluate.py       # 조건별 검색 실행, 문항별 기록 및 재채점
+│   │   ├── chunk_lookup.py   # 청크 ID로 원본 청크 조회
+│   │   ├── matching.py       # 검색 결과와 정답 인용 근거 대조
+│   │   ├── scoring.py        # 문항별 점수 계산 및 집계
+│   │   ├── analysis.py       # 실험 결과 비교표 및 실패 사례 분석
+│   │   └── metrics/          # 근거 검색, 문서 순위 및 지연 시간 지표
+│   ├── generation/           # 생성 평가: 채점 모델로 채점, 요약, 실행 비교
+│   └── v0/                   # V0 질문셋 검증: 기준 커밋의 코드를 임시 사본에서 실행
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
-├── evaluation/               # 평가 코드 (평가 데이터는 data/evaluation/)
-│   └── generation/           # 생성 평가: 채점 모델로 채점, 요약, 실행 비교
 │
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
 │   ├── evaluation/           # 평가 데이터 로딩, 근거 매칭, 지표 및 실험 실행 테스트
@@ -199,7 +202,7 @@ team2-rfp-insight/
     - 문서 파싱 → 청킹 → 임베딩 → 적재 → 검색 → (평가) → 생성 → (평가) 시퀀스를  적절히 조립한 코드가 위치한다. 
 - 기능 코드:
   - `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/`에서 호출 가능한 모듈 형식으로 개발한다.
-- `evaluation/`: 평가 코드는 `src/`를 가져다 쓸 수 있지만, `src/`는 `evaluation/`을 가져다 쓰지 않는다. 사용법은 [evaluation/generation/README.md](../evaluation/generation/README.md)
+- `evaluation/`: 평가 코드는 `src/`를 가져다 쓸 수 있지만, `src/`는 `evaluation/`을 가져다 쓰지 않는다. 폴더별 역할과 실행 명령은 [evaluation/README.md](../evaluation/README.md)
 
 ## 4. 서버 및 모델/RAG 설정 적용
 
@@ -428,7 +431,7 @@ flowchart TB
   end
 
   subgraph EV["[평가] · evaluation/"]
-    E1["<b>experiment.py</b><br/>검색 평가<br/>V1 50문항"]:::old
+    E1["<b>retrieval/</b><br/>검색 평가<br/>V1 50문항"]:::old
     E2["<b>answers.jsonl</b><br/>50문항을 그래프로<br/>실행해 답변 기록<br/>(예정)"]:::new
     E3["<b>generation/</b><br/>채점 모델로<br/>답변을 채점"]:::old
   end

@@ -27,7 +27,7 @@ from .chunk_lookup import ChunkLookup
 from .dataset import load_v1
 from .evaluate import DOCUMENT_CANDIDATES, evaluate
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def digest(path):
@@ -109,8 +109,8 @@ async def _run():
                 threshold=settings.retrieval.metadata_similarity_threshold,
             )
             output.mkdir(parents=True)
-            sources = [*sorted((ROOT / "evaluation").glob("*.py")),
-                       *sorted((ROOT / "evaluation/metrics").glob("*.py")),
+            sources = [*sorted((ROOT / "evaluation/retrieval").glob("*.py")),
+                       *sorted((ROOT / "evaluation/retrieval/metrics").glob("*.py")),
                        *[ROOT / "src" / f for f in ("chunking/embedding_input.py", "config.py",
                           "vectorstore/chroma.py", "vectorstore/index.py", "pipelines/rag/build_index.py",
                           "embeddings/demo_embeddings.py", "embeddings/openai_embeddings.py",
@@ -119,7 +119,7 @@ async def _run():
             config = dict(
                 run_id=output.name, started_utc=now.isoformat(), git_commit=git_version(),
                 source_sha256={str(p.relative_to(ROOT)): digest(p) for p in sources},
-                command=shlex.join(["python", "-m", "evaluation.experiment", *sys.argv[1:]]),
+                command=shlex.join(["python", "-m", "evaluation.retrieval.experiment", *sys.argv[1:]]),
                 python=platform.python_version(), platform=platform.platform(),
                 packages={p: version(p) for p in ("chromadb", "langchain-chroma", "numpy")},
                 inputs_sha256=hashes, questions=len(cases), documents=len(docs), chunks=len(chunks),

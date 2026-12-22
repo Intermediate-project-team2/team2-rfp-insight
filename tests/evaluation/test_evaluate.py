@@ -7,10 +7,10 @@ from functools import partial
 
 import pytest
 
-from evaluation.baseline import search_chroma
-from evaluation.dataset import load_v1
-from evaluation.evaluate import evaluate, summarize_file
-from evaluation.experiment import digest, load_structure
+from evaluation.retrieval.baseline import search_chroma
+from evaluation.retrieval.dataset import load_v1
+from evaluation.retrieval.evaluate import evaluate, summarize_file
+from evaluation.retrieval.experiment import digest, load_structure
 from src.embeddings.demo_embeddings import DemoEmbeddings
 from src.retrieval.chroma_retriever import ChromaRetriever
 from src.retrieval.contract import RetrievedChunk
@@ -96,7 +96,7 @@ def test_unknown_chunk_aborts(sample, tmp_path):
 
 
 def test_evaluation_resolves_duplicate_doc_id(sample):
-    from evaluation.metrics.latency import RequestTiming
+    from evaluation.retrieval.metrics.latency import RequestTiming
     from src.vectorstore.memory import build_store
 
     _, chunks, _ = sample
