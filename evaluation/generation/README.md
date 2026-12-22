@@ -7,7 +7,7 @@ RAG가 만든 답변을 채점 모델(`gpt-6.1-terra`)로 채점하고, 지표�
 ## 1. 한눈에 보기
 
 ```text
-data/evaluation/v1/v1_questions_50.json        질문셋 (확정)
+data/evaluation/v0/v0_questions_50.json        질문셋 (V0. V1은 v1/v1_questions_50.json)
 data/runs/{실험 이름}/generation/               실험 하나 = 폴더 하나 (예: runs/01-baseline/generation/)
 ├── answers.jsonl      ← baseline.py가 만듦: 답변과 모델에게 준 자료
 ├── run_info.json      ← baseline.py가 만듦: 실험 설정
@@ -61,7 +61,7 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 |---|---|
 | `run_id` | 실험 이름과 같게. 실험 이름은 실험설정 파일 이름입니다([실험 이름 규칙](../../docs/experiment-naming.md)) |
 | `created_at` | 실험한 날짜·시각. 반드시 `2026-12-18T10:00:00` 형식(`YYYY-MM-DDTHH:MM:SS`, 시간대 없음)이어야 하고, 다른 형식이면 오류가 납니다. `compare`가 이 순서로 기준 실험을 정합니다. Python에서는 `datetime.now().isoformat(timespec="seconds")`로 만들 수 있습니다 |
-| `question_set` | `"V1"` |
+| `question_set` | `"V0"` 또는 `"V1"` |
 | `context_mode` | `"gold"`(정답 근거 방식) 또는 `"retrieved"`(검색까지 하는 전체 방식) |
 | `changed` | 이 실험에서 바꾼 것 한 줄. `compare` 표에 나옵니다 |
 

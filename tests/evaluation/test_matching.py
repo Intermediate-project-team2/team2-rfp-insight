@@ -1,5 +1,7 @@
 """가상 청크에서 문서 중복 제거, 인용 매칭, 근거 그룹 완성 순위를 검증한다."""
 
+from dataclasses import replace
+
 import pytest
 
 from evaluation.retrieval.chunk_lookup import ChunkLookup
@@ -152,3 +154,13 @@ def test_source_page_middle_dot_keeps_offsets():
     result = run(example(["개발・관리"]), [chunk(0, "개발·관리", 2)],
                  source_pages={"R006": {1: "앞 개발·관리"}})
     assert result.citation_ranks[0] == 1 and not result.review
+
+
+def test_pdf_quote_ignores_table_markup_only_for_v0():
+    """V0 인용은 PDF의 글자라서 청크의 표 구분선, <br>, HTML 문자를 무시하고 비교한다. 숫자와 쪽은 그대로 본다."""
+    row = chunk(0, "| 예산 | 1,000<br>천원 | R&amp;D |")
+    case = example(["예산 1,000 천원 R&D"], page=1)
+    assert run(case, [row]).missing_groups == ["G1"]
+    assert run(replace(case, pdf_quotes=True), [row]).citation_ranks == {0: 1}
+    for quotes, page in ((["예산 1000 천원"], 1), (["예산 1,000 천원"], 2)):
+        assert run(replace(example(quotes, page=page), pdf_quotes=True), [row]).missing_groups == ["G1"]

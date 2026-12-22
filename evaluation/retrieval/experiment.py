@@ -27,10 +27,16 @@ from evaluation import runs
 from .analysis import DOCUMENT_K, analyze
 from .baseline import search_chroma
 from .chunk_lookup import ChunkLookup
-from .dataset import load_v1
+from .dataset import load_v0, load_v1
 from .evaluate import DOCUMENT_CANDIDATES, evaluate
 
 ROOT = Path(__file__).resolve().parents[2]
+# 질문셋 → (data 폴더 안의 위치, 필요한 파일, 읽는 함수)
+QUESTION_SETS = {
+    "V0": ("evaluation/v0", ("v0_questions_50.json",), load_v0),
+    "V1": ("evaluation/v1", ("v1_questions_50.json", "v1_retrieval_labels.json",
+                             "v1_questions_50.sha256"), load_v1),
+}
 
 
 def digest(path):
@@ -77,6 +83,8 @@ async def _run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--structure", type=Path, help="구조 기반 청크 JSONL")
     add_embedding_options(parser)
+    parser.add_argument("--question-set", choices=QUESTION_SETS, default="V0",
+                        help="평가 질문셋 (기본 V0)")
     parser.add_argument("--tokens", action="store_true", help="cl100k_base로 전달 컨텍스트 측정")
     parser.add_argument("--comparable-qid", action="append", default=[],
                         help="필터 없이도 대상이 명확한 직접 비교 문항 ID (반복 가능)")
@@ -90,10 +98,11 @@ async def _run():
     except ConfigurationError as exc:
         parser.error(str(exc))
     structure_path = args.structure or settings.data_dir / "processed/structure_chunks.jsonl"
-    v1_dir = settings.data_dir / "evaluation/v1"
+    folder, files, load_cases = QUESTION_SETS[args.question_set]
+    questions_dir = settings.data_dir / folder
     service_k = settings.retrieval.top_k
     evaluation_ks = list(dict.fromkeys(args.k or [service_k]))
-    print(f"서비스 K={service_k}, 평가 K={evaluation_ks}", flush=True)
+    print(f"질문셋 {args.question_set}, 서비스 K={service_k}, 평가 K={evaluation_ks}", flush=True)
     now = datetime.now(timezone.utc)
     experiment = settings.config_file.stem
     try:
@@ -106,15 +115,14 @@ async def _run():
     # 실험 폴더에 쓸 때는 폴더 이름(retrieval)이 아니라 실험 이름이 실행 ID다
     run_id = experiment if output == runs.runs_root(settings.data_dir) / experiment / "retrieval" else output.name
     print(f"실험 {experiment} → {output}", flush=True)
-    paths = [structure_path, v1_dir / "v1_questions_50.json", v1_dir / "v1_retrieval_labels.json",
-             v1_dir / "v1_questions_50.sha256"]
+    paths = [structure_path, *(questions_dir / name for name in files)]
     missing_files = [str(path) for path in paths if not path.is_file()]
     if missing_files:
         parser.error("평가 입력 파일 누락: " + ", ".join(missing_files))
     hashes = {p.name: digest(p) for p in paths}
-    cases = load_v1(v1_dir).baseline
+    cases = load_cases(questions_dir).baseline
     if not cases:
-        parser.error("평가 가능한 V1 문항이 없습니다.")
+        parser.error(f"평가 가능한 {args.question_set} 문항이 없습니다.")
     if set(args.comparable_qid) - {c.qid for c in cases if c.search.filters}:
         parser.error("직접 비교 문항은 허용 필터가 있는 평가 문항이어야 합니다.")
     chunks, lookup = load_structure(structure_path, hashes[structure_path.name], settings.chunking.method)
@@ -154,7 +162,7 @@ async def _run():
                 command=shlex.join(["python", "-m", "evaluation.retrieval.experiment", *sys.argv[1:]]),
                 python=platform.python_version(), platform=platform.platform(),
                 packages={p: version(p) for p in ("chromadb", "langchain-chroma", "numpy")},
-                inputs_sha256=hashes, questions=len(cases), documents=len(docs), chunks=len(chunks),
+                inputs_sha256=hashes, question_set=args.question_set, questions=len(cases), documents=len(docs), chunks=len(chunks),
                 indexed_chunks=indexed_chunks,
                 collection=spec.name, distance="cosine", matching="body_text",
                 metadata_similarity_threshold=settings.retrieval.metadata_similarity_threshold,

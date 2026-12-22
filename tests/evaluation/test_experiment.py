@@ -7,6 +7,7 @@ import sys
 import pytest
 
 from evaluation.retrieval.analysis import classify
+from evaluation.retrieval.dataset import CATEGORIES
 from evaluation.retrieval.experiment import digest, load_structure, main
 
 
@@ -57,7 +58,7 @@ def indexed(structure_path, tmp_path, monkeypatch):
 def test_structure_experiment(tmp_path, monkeypatch, override, indexed):
     monkeypatch.chdir(tmp_path)
     output = tmp_path / "results"
-    monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
+    monkeypatch.setattr(sys, "argv", ["experiment", "--question-set", "V1", "--output", str(output)])
     if override:
         sys.argv.extend(["--k", *map(str, override)])
     main()
@@ -65,6 +66,7 @@ def test_structure_experiment(tmp_path, monkeypatch, override, indexed):
     expected = list(dict.fromkeys(override or [service_k]))
     config = json.loads((output / "config.json").read_text())
     assert config["service_k"] == service_k
+    assert config["question_set"] == "V1"
     assert config["evaluation_ks"] == expected
     # 실험 이름은 실험설정 파일 이름, 설정 파일 지문도 함께 남긴다
     assert config["experiment"] == "experiment"
@@ -94,11 +96,32 @@ def test_index_count_mismatch_stops_before_evaluation(tmp_path, monkeypatch, ind
     with chromadb.PersistentClient(path=str(tmp_path / "chroma")) as client:
         client.list_collections()[0].delete(ids=["A#0000"])
     output = tmp_path / "incomplete"
-    monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
+    monkeypatch.setattr(sys, "argv", ["experiment", "--question-set", "V1", "--output", str(output)])
     with pytest.raises(SystemExit):
         main()
     assert "Chroma 색인 개수 불일치" in capsys.readouterr().err
     assert not output.exists()
+
+
+def test_v0_is_the_default_question_set(tmp_path, monkeypatch, indexed):
+    """질문셋을 고르지 않으면 V0로 평가하고, 어떤 질문셋이었는지 config.json에 남긴다."""
+    monkeypatch.chdir(tmp_path)
+    questions = [
+        dict(qid=f"V0-{key}-{i:02}", category=category, question="사업 예산",
+             expected_behavior="no_answer" if key == "N" else "answer",
+             history=[{"role": "user", "content": "앞 질문"}] if key == "C" else [],
+             evidence=[] if key == "N" else [dict(doc_id="A", page=1, quote="사업 예산 100원")])
+        for key, category in CATEGORIES.items() for i in range(1, 11)
+    ]
+    folder = tmp_path / "inputs/evaluation/v0"
+    folder.mkdir(parents=True)
+    (folder / "v0_questions_50.json").write_text(json.dumps(questions), encoding="utf-8")
+    output = tmp_path / "v0"
+    monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
+    main()
+    config = json.loads((output / "config.json").read_text())
+    assert config["question_set"] == "V0" and config["questions"] == 30
+    assert set(config["inputs_sha256"]) == {"structure_chunks.jsonl", "v0_questions_50.json"}
 
 
 @pytest.mark.parametrize("invalid", ["0", "21"])
@@ -161,7 +184,7 @@ def test_configured_model_in_search_and_evaluation(indexed, tmp_path, monkeypatc
     monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--openai"])
     search()
     output = tmp_path / "results"
-    monkeypatch.setattr(sys, "argv", ["experiment", "--openai", "--output", str(output)])
+    monkeypatch.setattr(sys, "argv", ["experiment", "--question-set", "V1", "--openai", "--output", str(output)])
     main()
     config = json.loads((output / "config.json").read_text())
     assert models == ["test-model"] * 3
@@ -174,7 +197,8 @@ def test_openai_requires_key_before_indexing(command, structure_path, monkeypatc
     from src.pipelines.rag.search import main as search
 
     monkeypatch.setenv("OPENAI_API_KEY", "")
-    monkeypatch.setattr(sys, "argv", [command, "--openai"])
+    options = ["--question-set", "V1"] if command == "experiment" else []
+    monkeypatch.setattr(sys, "argv", [command, "--openai", *options])
     with pytest.raises(SystemExit) as error:
         (search if command == "search" else main)()
     assert error.value.code == 2
@@ -222,7 +246,7 @@ def test_configs_provider_indexes_and_evaluates_with_the_local_server(local_prov
     monkeypatch.setattr(sys, "argv", ["build_index", "--configs-provider"])
     build_index.main()
     output = tmp_path / "results"
-    monkeypatch.setattr(sys, "argv", ["experiment", "--configs-provider", "--output", str(output)])
+    monkeypatch.setattr(sys, "argv", ["experiment", "--question-set", "V1", "--configs-provider", "--output", str(output)])
     main()
 
     config = json.loads((output / "config.json").read_text())
