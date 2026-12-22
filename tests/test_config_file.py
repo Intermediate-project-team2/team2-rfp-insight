@@ -133,6 +133,7 @@ def test_llm_section_is_read(tmp_path):
     [
         ('provider = "anthropic"', "llm.provider"),
         ('model = ""', "llm.model"),
+        ('model = "   "', "llm.model"),
         ("timeout_seconds = 0", "llm.timeout_seconds"),
         ("max_retries = -1", "llm.max_retries"),
         ("temprature = 0", "llm.temprature"),
@@ -178,3 +179,21 @@ def test_wrong_name_similarity_is_rejected(tmp_path, value):
     config_file = config_file_with(tmp_path, valid_config(search=section))
     with pytest.raises(ConfigurationError, match="document_search.min_name_similarity"):
         load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
+
+
+def test_llm_model_whitespace_is_stripped(tmp_path):
+    llm_section = LLM_SECTION.replace(
+        'model = "test-model"',
+        'model = " test-model "',
+    )
+
+    config_file = config_file_with(
+        tmp_path,
+        valid_config(llm=llm_section),
+    )
+
+    settings = load_settings(
+        env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n")
+    )
+
+    assert settings.llm.model == "test-model"

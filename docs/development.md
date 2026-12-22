@@ -127,7 +127,7 @@ docker compose exec api python -m src load-documents --file /app/data/processed/
 - upsert 방식으로 동작합니다. 즉, 같은 데이터로 다시 실행하면 변하는 건 없습니다. 만약 특정 doc_id의 메타데이터 값이 달라졌다면, 그 doc_id의 메타데이터 값만 수정됩니다. CSV에서 빠진 공고는 지우지 않습니다.
 - 규격에 맞지 않는 값이 하나라도 있으면 `doc_id: 열 이름, 이유`를 모두 출력하고 아무것도 저장하지 않습니다. 만일의 불상사를 대비하기 위해서입니다. CSV를 고친 뒤 다시 실행합니다.
 - csv의 열 이름이 곧 db 컬럼 이름입니다. 저장하는 열은 `src/services/document_service.py`의 `CSV_COLUMNS`이고, 그 밖의 열(`verified`, `budget_check`, `g2b_budget_krw`, `other_notices`)은 읽지 않습니다.
-- 실제 데이터 없이 확인할 때는 가상 공고 4건을 넣습니다: 
+- 실제 데이터 없이 확인할 때는 가상 공고 4건을 넣습니다:
   - `docker compose exec api python -m src load-documents --file src/db/sample_documents.csv`
 - Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`에 적재합니다.
 

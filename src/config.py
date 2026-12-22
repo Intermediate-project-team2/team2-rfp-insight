@@ -4,10 +4,10 @@ import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, StringConstraints
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
@@ -40,7 +40,10 @@ class VectorStoreConfig(_FileSection):
 
 class LLMConfig(_FileSection):
     provider: Literal["openai", "local"]
-    model: str = Field(min_length=1)
+    model: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1),
+    ]
     timeout_seconds: int = Field(ge=1, strict=True)
     max_retries: int = Field(ge=0, strict=True)
 
