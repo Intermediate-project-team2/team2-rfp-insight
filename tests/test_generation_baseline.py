@@ -1,12 +1,22 @@
+import hashlib
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import httpx
+import openai
 import pytest
-from unittest.mock import Mock
 
 from evaluation.generation_baseline import (
     create_run_dir,
     select_questions,
     get_question_set_version,
     evaluate_question,
+    save_run_info,
 )
+from src.config import LLMConfig, RetrievalConfig
+from src.retrieval.contract import RetrievedChunk
+from src.vectorstore.chroma import IndexSpec
 
 
 # 1. 실험 경로 검증
@@ -60,7 +70,18 @@ def test_mixed_question_set_versions():
 
 def test_evaluate_question_success():
     retriever = Mock()
-    retriever.invoke.return_value = []
+    retriever.retrieve = AsyncMock(
+        return_value=[
+            RetrievedChunk(
+                chunk_id="CHUNK-01",
+                doc_id="R001",
+                text="테스트 근거 문서",
+                page_start=1,
+                page_end=1,
+                score=0.9,
+            )
+        ]
+    )
 
     llm = Mock()
     llm.invoke.return_value.text = "테스트 답변"
@@ -74,6 +95,7 @@ def test_evaluate_question_success():
         retriever,
         {"qid": "TEST-01", "question": "테스트 질문"},
         "test-model",
+        top_k=4,
     )
 
     assert result["qid"] == "TEST-01"
@@ -82,11 +104,24 @@ def test_evaluate_question_success():
     assert result["output_tokens"] == 20
     assert result["error"] is None
     assert result["latency_sec"] >= 0
+    assert result["contexts"] == [
+        {
+            "chunk_id": "CHUNK-01",
+            "doc_id": "R001",
+            "text": "테스트 근거 문서",
+        }
+    ]
+
+    retriever.retrieve.assert_awaited_once_with(
+        "테스트 질문", top_k=4
+    )
 
 
 def test_evaluate_question_error():
     retriever = Mock()
-    retriever.invoke.side_effect = ValueError("검색 오류")
+    retriever.retrieve = AsyncMock(
+        side_effect=ValueError("검색 오류")
+    )
 
     llm = Mock()
 
@@ -95,9 +130,116 @@ def test_evaluate_question_error():
         retriever,
         {"qid": "TEST-01", "question": "테스트 질문"},
         "test-model",
+        top_k=4,
     )
 
     assert result["answer"] is None
     assert result["error"] == "ValueError"
 
     llm.invoke.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("error_class", "status_code"),
+    [
+        (openai.AuthenticationError, 401),
+        (openai.PermissionDeniedError, 403),
+        (openai.RateLimitError, 429),
+    ],
+)
+def test_evaluate_question_fatal_api_error(error_class, status_code):
+    retriever = Mock()
+    retriever.retrieve = AsyncMock(return_value=[])
+
+    llm = Mock()
+    llm.invoke.side_effect = error_class(
+        "테스트 오류",
+        response=httpx.Response(
+            status_code,
+            request=httpx.Request("POST", "https://example.invalid"),
+        ),
+        body=None,
+    )
+
+    with pytest.raises(RuntimeError, match=error_class.__name__):
+        evaluate_question(
+            llm,
+            retriever,
+            {"qid": "TEST-01", "question": "테스트 질문"},
+            "test-model",
+            top_k=4,
+        )
+
+# 4. 실험 재현 정보 검증
+
+def test_save_run_info(tmp_path, monkeypatch):
+    question_path = tmp_path / "questions.json"
+    question_path.write_text("[]", encoding="utf-8")
+
+    chunk_path = tmp_path / "structure_chunks.jsonl"
+    chunk_path.write_text("{}", encoding="utf-8")
+
+    config_path = tmp_path / "experiment.toml"
+    config_path.write_text(
+        '[llm]\nmodel = "test-model"\n',
+        encoding="utf-8",
+    )
+
+    settings = SimpleNamespace(
+        config_file=config_path,
+        llm=LLMConfig(
+            provider="openai",
+            model="test-model",
+            timeout_seconds=120,
+            max_retries=2,
+        ),
+        retrieval=RetrievalConfig(
+            top_k=4,
+            metadata_similarity_threshold=1.0,
+        ),
+    )
+
+    spec = IndexSpec(
+        prefix="rfp-test",
+        model="test-embedding",
+        source_sha256=hashlib.sha256(
+            chunk_path.read_bytes()
+        ).hexdigest(),
+        chunk_count=1,
+        provider="openai",
+    )
+
+    monkeypatch.setattr(
+        "evaluation.generation_baseline.get_code_version",
+        lambda: {"commit_sha": "test-commit", "dirty": False},
+    )
+
+    run_dir = create_run_dir(tmp_path, "test-001")
+
+    save_run_info(
+        run_dir=run_dir,
+        settings=settings,
+        changed="테스트 실험",
+        question_set="V0",
+        question_set_path=question_path,
+        chunk_data_path=chunk_path,
+        questions=[{"qid": "TEST-01"}],
+        limit=1,
+        spec=spec,
+    )
+
+    info = json.loads(
+        (run_dir / "run_info.json").read_text(encoding="utf-8")
+    )
+
+    assert info["question_set"] == "V0"
+    assert info["question_data"]["count"] == 1
+    assert info["question_data"]["qids"] == ["TEST-01"]
+    assert info["chunk_data"]["sha256"] == spec.source_sha256
+    assert info["chunk_data"]["count"] == 1
+    assert info["embedding"]["model"] == spec.model
+    assert info["vectorstore"]["collection_name"] == spec.name
+    assert info["code"]["commit_sha"] == "test-commit"
+
+    assert (run_dir / "experiment.toml").is_file()
+    assert (run_dir / "prompt.txt").is_file()
