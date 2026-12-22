@@ -3,9 +3,10 @@
 conftest.py의 라벨에서 V1-F-01의 정답 근거는 A#0000, V1-F-02의 정답 근거는 B#0000이다.
 """
 
+import dataclasses
 import json
 
-from evaluation.agent_metrics import format_summary, summarize, write_summary
+from evaluation.agent_metrics import format_summary, searched_chunks, summarize, write_summary
 from evaluation.retrieval.chunk_lookup import ChunkLookup
 from evaluation.retrieval.dataset import load_v1
 from evaluation.generation.files import load_questions
@@ -28,8 +29,8 @@ def record(qid: str, category: str, *, searches=(), citations=(), tools=(), llm_
             {"node": "answer", "input_tokens": 300, "output_tokens": 40},
         ],
         "tool_calls": [{"name": name, "args": {}, "status": "ok"} for name in tools],
-        "searches": [{"query": "q", "doc_ids": None, "top_k": 4, "latency_sec": 0.1, "hits": list(hits)}
-                     for hits in searches],
+        "searches": [{"turn": turn, "query": "q", "doc_ids": None, "top_k": 4, "latency_sec": 0.1, "hits": list(hits)}
+                     for turn, hits in enumerate(searches, start=1)],
         "citations": list(citations),
         "rejected_drafts": [{"reason": "도구 결과에 없는 출처를 인용했습니다", "content": "버린 답변", "source_ids": ["X#0001"],
                              "kind": kind} for kind in rejected],
@@ -84,16 +85,59 @@ def test_summary_counts_efficiency_citations_and_retrieval(structure_path):
     assert citations["answers_with_citation"] == {"rate": 1.0, "count": 2, "of": 2}
     assert citations["citations_with_quote"]["rate"] == 0.5
     assert citations["citation_doc_in_evidence"] == {"rate": 0.5, "count": 1, "of": 2}
-    assert citations["citation_page_in_evidence"]["rate"] == 0.5
+    # 공고가 틀린 F-02의 출처는 쪽을 대조하지 않는다.
+    assert citations["citation_page_in_evidence"] == {"rate": 1.0, "count": 1, "of": 1}
     assert summary["by_category"]["not_in_document"]["citations"]["no_answer_citations"]["mean"] == 1
 
     retrieval = summary["by_category"]["simple_fact"]["retrieval"]
     assert retrieval["scored"] == 2
     assert retrieval["evidence_recall"] == {"mean": 0.5, "count": 2}
     assert retrieval["searched_chunks"]["max"] == 2
+    # F-01은 두 번째 검색에서야 근거를 찾았으므로 첫 검색만의 재현율은 0이다.
+    assert retrieval["first_search_recall"] == {"mean": 0.0, "count": 2}
+    assert retrieval["first_searched_chunks"]["max"] == 1
     # 실패한 두 문항 중 F-01은 근거를 찾고도 실패(생성 쪽), F-02는 근거를 못 찾고 실패(검색 쪽)했다.
     assert summary["by_category"]["simple_fact"]["failure_causes"] == {
         "failed": 2, "failed_with_evidence": 1, "failed_without_evidence": 1}
+
+
+def test_first_search_includes_every_search_called_together():
+    row = record("V1-F-01", "simple_fact", searches=[[hit("A#0000")], [hit("B#0000")], [hit("C#0000")]])
+    row["searches"][1]["turn"] = 1
+
+    assert [h["chunk_id"] for h in searched_chunks(row, first_only=True)] == ["A#0000", "B#0000"]
+    assert len(searched_chunks(row)) == 3
+    assert searched_chunks(record("V1-F-01", "simple_fact"), first_only=True) == []
+
+
+def test_page_is_checked_only_when_every_evidence_page_of_the_document_is_known(structure_path):
+    questions = load_questions(structure_path.parents[3] / "evaluation/v1/v1_questions_50.json")
+    [known] = questions["V1-F-01"].evidence
+    rows = [record("V1-F-01", "simple_fact", citations=[citation("A", 9)])]
+
+    def page_ratio(evidence: list[dict]) -> dict:
+        question = dataclasses.replace(questions["V1-F-01"], evidence=evidence)
+        return summarize(rows, {"V1-F-01": question})["overall"]["citations"]["citation_page_in_evidence"]
+
+    assert page_ratio([known]) == {"rate": 0.0, "count": 0, "of": 1}
+    assert page_ratio([{**known, "page": None}]) == {"rate": None, "count": 0, "of": 0}
+    assert page_ratio([known, {**known, "page": None}])["of"] == 0
+
+
+def test_questions_answered_without_search_are_counted_apart(structure_path):
+    v1_dir = structure_path.parents[3] / "evaluation/v1"
+    lookup = ChunkLookup(read_chunks(structure_path))
+    rows = [
+        record("V1-F-01", "simple_fact", tools=["select_rfp_with_metadata"]),
+        record("V1-F-02", "simple_fact", tools=["retrieve_with_query_and_doc_ids"], searches=[[hit("B#0000")]]),
+    ]
+    summary = summarize(rows, load_questions(v1_dir / "v1_questions_50.json"), dataset=load_v1(v1_dir), lookup=lookup,
+                        judgments={"V1-F-01": {"success": False}, "V1-F-02": {"success": False}})["overall"]
+
+    retrieval = summary["retrieval"]
+    assert (retrieval["scored"], retrieval["not_searched"]) == (1, 1)
+    assert retrieval["evidence_recall"] == retrieval["first_search_recall"] == {"mean": 1.0, "count": 1}
+    assert summary["failure_causes"] == {"failed": 2, "failed_without_search": 1, "failed_with_evidence": 1}
 
 
 def test_records_written_before_rewrites_were_recorded_count_as_not_rewritten(structure_path):

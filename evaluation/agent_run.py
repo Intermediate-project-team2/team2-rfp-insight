@@ -2,8 +2,8 @@
 
 실제 LLM과 실제 임베딩을 부르므로 비용이 든다. 저장소 루트에서 실행한다.
 
-    python -m evaluation.agent_run --run exp-001 --changed "5단계 그래프 베이스라인" --limit 5
-    python -m evaluation.generation score --run exp-001
+    RFP_CONFIG_FILE=configs/01-baseline.toml python -m evaluation.agent_run --changed "5단계 그래프 베이스라인" --limit 5
+    python -m evaluation.generation score --run 01-baseline --target agent
 
 서버 API를 거치지 않고 그래프를 직접 부르는 이유는 API로는 알 수 없는 값을 남기기 위해서다.
 - answer node의 LLM 호출 토큰(answer node는 응답을 message로 남기지 않는다)
@@ -12,7 +12,7 @@
 - 반복 한도. 서버에는 한도가 없다(langgraph 기본값 10007)
 그래프와 도구는 src/main.py의 build_agent_graph를 그대로 쓰고, 에이전트 코드는 고치지 않는다.
 
-실험 폴더({RFP_DATA_DIR}/runs/{실험 이름}/generation/)에 쓰는 파일
+실험 이름은 실험설정 파일 이름이다(docs/experiment-naming.md). {RFP_DATA_DIR}/runs/{실험 이름}/agent/에 쓰는 파일
 - answers.jsonl, run_info.json: evaluation/generation/README.md의 형식. 채점기가 읽는다
 - agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), 출처, 출처가 틀려 버린 답변. RFP 내용이 있으므로 공유하지 않는다
 - agent_summary.json: 숫자만 든 요약(evaluation/agent_metrics.py). 공유할 수 있다
@@ -39,6 +39,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.errors import GraphRecursionError
 from langgraph.graph.state import CompiledStateGraph
 
+from evaluation import runs
 from src.agents.nodes import AnswerFormatError
 from src.config import PROJECT_ROOT, ConfigurationError, Settings, load_settings
 from src.retrieval.contract import Retriever, RetrievedChunk
@@ -76,11 +77,14 @@ class RecordingRetriever:
     def __init__(self, inner: Retriever):
         self._inner = inner
         self._calls: list[dict] = []
+        self._turn: Callable[[], int] = lambda: 0
 
     async def retrieve(self, query: str, doc_ids: list[str] | None = None, top_k: int = 4) -> list[RetrievedChunk]:
+        turn = self._turn()
         started = perf_counter()
         hits = await self._inner.retrieve(query, doc_ids, top_k)
         self._calls.append({
+            "turn": turn,
             "query": query,
             "doc_ids": doc_ids,
             "top_k": top_k,
@@ -88,6 +92,10 @@ class RecordingRetriever:
             "hits": [hit.model_dump(exclude={"text"}) for hit in hits],
         })
         return hits
+
+    def start(self, turn: Callable[[], int]) -> None:
+        """문항을 시작할 때 부른다. turn은 그때까지 끝난 LLM 호출 수로, LLM이 한 번에 함께 부른 검색은 값이 같다."""
+        self._calls, self._turn = [], turn
 
     def take(self) -> list[dict]:
         """지금까지의 기록을 돌려주고 비운다. 문항마다 한 번 부른다."""
@@ -260,7 +268,7 @@ async def answer_question(
         "recursion_limit": recursion_limit,
         "callbacks": [usage],
     }
-    retriever.take()
+    retriever.start(lambda: len(usage.calls))
     failure: Exception | None = None
     error_kind = error_text = None
     started = perf_counter()
@@ -388,14 +396,14 @@ def build_run_info(run_id: str, changed: str, settings: Settings, *, index: dict
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m evaluation.agent_run", description=__doc__.split("\n\n")[0])
-    parser.add_argument("--run", required=True, help="실험 이름(영어 소문자, 숫자, 하이픈). {RFP_DATA_DIR}/runs/ 아래 폴더 이름이 된다")
+    parser.add_argument("--run", help="실험 이름. 기본은 RFP_CONFIG_FILE로 고른 실험설정 파일 이름이고, 실행할 때는 그 이름과 같아야 한다")
     parser.add_argument("--changed", default="5단계 그래프 베이스라인", help="이 실험에서 바꾼 것 한 줄(compare 표에 나옴)")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--limit", type=int, help="N문항만. 유형(F, S, M, N, C)을 돌아가며 고른다")
     selection.add_argument("--qid", action="append", help="이 문항만(반복 가능). 예: --qid V1-F-01")
     parser.add_argument("--recursion-limit", type=int, default=DEFAULT_RECURSION_LIMIT,
                         help=f"그래프 step 한도(기본 {DEFAULT_RECURSION_LIMIT})")
-    parser.add_argument("--resume", action="store_true", help="이미 있는 실험 폴더에서 끝내지 않은 문항만 이어서 실행")
+    parser.add_argument("--resume", action="store_true", help="이미 있는 agent/ 폴더에서 끝내지 않은 문항만 이어서 실행")
     parser.add_argument("--yes", action="store_true", help="비용 확인을 묻지 않고 진행")
     parser.add_argument("--summarize", action="store_true",
                         help="LLM을 부르지 않고 agent_records.jsonl로 agent_summary.json만 다시 만든다")
@@ -435,8 +443,9 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
     from src.main import build_agent_graph
 
     settings = load_settings()
+    name = args.run if args.run is not None else settings.config_file.stem
     try:
-        paths = run_paths(settings.data_dir, args.run)
+        paths = run_paths(settings.data_dir, name, runs.AGENT)
     except ValueError as error:
         raise EvalInputError(str(error)) from None
     if args.summarize:
@@ -444,6 +453,10 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
             raise EvalInputError(f"기록 파일이 없습니다: {paths.dir / RECORDS_FILE}")
         print(format_summary(write_summary(paths.dir, settings)))
         return 0
+    if name != settings.config_file.stem:
+        # 이름과 다른 설정으로 돌리면 그 이름의 폴더에 엉뚱한 설정의 결과가 남는다.
+        raise EvalInputError(f"--run {name}이(가) 실험설정 파일 {settings.config_file.name}과 다릅니다. "
+                             f"RFP_CONFIG_FILE=configs/{name}.toml로 실행하세요.")
     if settings.database_url is None:
         raise ConfigurationError("RFP_DATABASE_URL이 없습니다. Docker의 db에 연결하는 주소를 .env에 넣으세요.")
     if args.recursion_limit < 2:
@@ -454,7 +467,8 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
     chosen = _choose(questions, args)
     if paths.dir.exists() and any(paths.dir.iterdir()):
         if not args.resume:
-            raise EvalInputError(f"실험 폴더가 이미 있습니다: {paths.dir}. 이어서 하려면 --resume, 아니면 다른 --run을 쓰세요.")
+            raise EvalInputError(f"에이전트 결과가 이미 있습니다: {paths.dir}. 이어서 하려면 --resume, "
+                                 "바꾼 것이 있으면 새 번호로 실험설정 파일을 만드세요(docs/experiment-naming.md).")
         done = answered_qids(paths.dir / RECORDS_FILE)
         chosen = [q for q in chosen if q.qid not in done]
     if not chosen:
@@ -483,9 +497,14 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
         if not args.yes and input_fn("진행할까요? (y/N) ").strip().lower() != "y":
             print("취소했습니다.")
             return 0
+        try:
+            # 검색 평가, 생성 베이스라인과 같은 사본을 쓴다. 결과가 나온 뒤 설정을 고쳤으면 LLM을 부르기 전에 멈춘다.
+            runs.keep_setting(settings.config_file, paths.dir.parent)
+        except ValueError as error:
+            raise EvalInputError(str(error)) from None
         paths.dir.mkdir(parents=True, exist_ok=True)
         if not paths.run_info.is_file():
-            info = build_run_info(args.run, args.changed, settings, index=index, recursion_limit=args.recursion_limit)
+            info = build_run_info(name, args.changed, settings, index=index, recursion_limit=args.recursion_limit)
             paths.run_info.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
         await run_questions(graph, recorder, chosen, paths, model=settings.llm.model,
                             recursion_limit=args.recursion_limit)
@@ -495,7 +514,8 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
         await engine.dispose()
     summary = write_summary(paths.dir, settings)
     print(format_summary(summary))
-    print(f"{paths.dir} · {summary['overall']['questions']}문항 기록. 채점: python -m evaluation.generation score --run {args.run}")
+    print(f"{paths.dir} · {summary['overall']['questions']}문항 기록. "
+          f"채점: python -m evaluation.generation score --run {name} --target {runs.AGENT}")
     return 0
 
 

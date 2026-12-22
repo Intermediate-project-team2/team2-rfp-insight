@@ -40,7 +40,7 @@ OVERRIDE_REQUIRED = ("qid", "refused", "must_not_hit", "matched_key_facts", "fai
 
 @dataclass(frozen=True)
 class RunPaths:
-    """실험 하나의 생성 결과({RFP_DATA_DIR}/runs/{실험 이름}/generation/) 파일 위치."""
+    """실험 하나의 답변과 채점 결과({RFP_DATA_DIR}/runs/{실험 이름}/{generation 또는 agent}/) 파일 위치."""
 
     dir: Path
     answers: Path       # 답변 (홍식 님)
@@ -56,10 +56,12 @@ def runs_dir(data_dir: Path) -> Path:
     return runs.runs_root(data_dir)
 
 
-def run_paths(data_dir: Path, run_id: str) -> RunPaths:
-    """실험 이름으로 파일 위치를 정한다. 이름이 규칙에 맞지 않으면 ValueError."""
+def run_paths(data_dir: Path, run_id: str, target: str = runs.GENERATION) -> RunPaths:
+    """실험 이름과 대상(생성 베이스라인 또는 에이전트)으로 파일 위치를 정한다. 이름이나 대상이 규칙에 맞지 않으면 ValueError."""
+    if target not in runs.ANSWER_TARGETS:
+        raise ValueError(f"채점 대상은 {', '.join(runs.ANSWER_TARGETS)} 중 하나입니다: {target!r}")
     # Path의 / 는 폴더 경로를 이어 붙인다
-    folder = runs.experiment_dir(data_dir, run_id) / "generation"
+    folder = runs.experiment_dir(data_dir, run_id) / target
     return RunPaths(
         dir=folder,
         answers=folder / "answers.jsonl",

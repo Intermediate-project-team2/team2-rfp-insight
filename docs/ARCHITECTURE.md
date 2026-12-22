@@ -15,7 +15,7 @@
 |2026-12-22 | 기준 실험(`01-baseline`)을 단순 RAG와 V0 질문셋으로 정함. 검색 평가에 `--question-set`(기본 V0)을 추가하고 생성 답변 채점도 V0를 받음. 실험마다 복사해 쓰는 노트북 템플릿 `notebooks/experiment_template.ipynb` 추가. 3장, 5.2 그림 갱신 |
 |2026-12-22 | V0 평가는 전체 문서의 색인에서 V0 문서 10건만 골라 검색함(`evaluation/corpus.py`). V1과 서버는 전체 문서를 검색. 실험 노트북은 팀 공유 Chroma의 색인을 읽기만 함. 3장 갱신 |
 |2026-12-22 | 로컬 임베딩 서버(vLLM, `telepix/PIXIE-Rune-v1.5`) 실행·점검 스크립트와 사용법 추가. 1장 임베딩 모델, 8장 모델 비교 방식 갱신 |
-|2026-12-22 | BACKLOG 9단계 뒤 절반 준비. 서버와 같은 에이전트 그래프로 V1 50문항을 풀어 생성 평가 파일과 도구 호출·토큰·검색·출처 기록을 남기는 실행기(`evaluation/agent_run.py`, `evaluation/agent_metrics.py`) 추가. 사용법은 [agent-evaluation.md](agent-evaluation.md). 3장 갱신 |
+|2026-12-22 | BACKLOG 9단계 뒤 절반 준비. 서버와 같은 에이전트 그래프로 V1 50문항을 풀어 생성 평가 파일과 도구 호출·토큰·검색·출처 기록을 남기는 실행기(`evaluation/agent_run.py`, `evaluation/agent_metrics.py`) 추가. 결과는 `{RFP_DATA_DIR}/runs/{실험 이름}/agent/`에 두고, 채점은 `--target agent`로 함. 사용법은 [agent-evaluation.md](agent-evaluation.md). 3장 갱신 |
 |2026-12-23 | BACKLOG 10단계 구현. `GET /conversations`의 mock을 실제 조회로 교체. `title`과 `updated_at`은 `conversations`테이블에 별도 컬럼으로 저장하지 않고 `messages`에서 계산. 3장 갱신 |
 |2026-12-24 | BACKLOG 12단계 구현. 청크 파일을 설정 `[chunking] path`로 고름. 서버, 색인, 검색 확인, 검색 평가, 생성 평가가 같은 값을 읽고, CLI의 `--structure` 옵션은 삭제. 청크 파일 위치를 `processed/chunks/{청크 버전}/`으로 옮김. 3장, 4.1, 5.2 그림, 8장 갱신 |
 
@@ -153,7 +153,7 @@ team2-rfp-insight/
 │   │   └── chunks/           # 청크 파일. chunks/{청크 버전}/ 폴더 하나에 파일 하나 (docs/experiment-naming.md)
 │   ├── vectorstore/          # 벡터 인덱스
 │   ├── evaluation/           # 평가용 데이터 세트 (질문셋, 검색 라벨)
-│   └── runs/                 # 실험 결과. 실험 하나 = runs/{실험 이름}/ (retrieval/, generation/)
+│   └── runs/                 # 실험 결과. 실험 하나 = runs/{실험 이름}/ (retrieval/, generation/, agent/)
 │
 ├── evaluation/               # 평가 코드. 평가 대상별로 폴더를 나눔 (평가 데이터는 data/evaluation/)
 │   ├── README.md             # 폴더별 역할, 실행 명령, 결과 위치

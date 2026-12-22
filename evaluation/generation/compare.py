@@ -7,6 +7,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from evaluation import runs
+
 from .files import _read_text
 from .schema import CATEGORY_ORDER, EvalInputError
 
@@ -46,19 +48,24 @@ class CompareRow:
     judge_cost_usd: float
     verdict: str                         # "기준", "통과", "실패", "보류"
     failed_categories: tuple[str, ...]   # "실패"일 때 기준에 못 미친 유형
+    target: str = runs.GENERATION        # 생성 베이스라인(generation) 또는 에이전트(agent)
 
 
 def load_summaries(runs_dir: Path) -> list[dict]:
-    """runs_dir/*/generation/summary.json을 모두 읽는다. 폴더가 없으면 빈 목록. 요약이 없는 실험은 건너뛴다."""
+    """runs_dir/*/{generation,agent}/summary.json을 모두 읽고, 어느 폴더의 것인지 target에 적는다.
+
+    폴더가 없으면 빈 목록. 요약이 없는 실험은 건너뛴다.
+    """
     if not runs_dir.is_dir():
         return []
     summaries = []
-    for path in sorted(runs_dir.glob("*/generation/summary.json")):
+    for path in sorted(path for target in runs.ANSWER_TARGETS for path in runs_dir.glob(f"*/{target}/summary.json")):
+        target = path.parent.name
         try:
-            summaries.append(json.loads(_read_text(path)))
+            summaries.append({**json.loads(_read_text(path)), "target": target})
         except json.JSONDecodeError as e:
             raise EvalInputError(
-                f"{path.parent.parent.name}/generation/summary.json을 읽을 수 없습니다({e.msg}). "
+                f"{path.parent.parent.name}/{target}/summary.json을 읽을 수 없습니다({e.msg}). "
                 f"그 실행에서 score를 다시 실행하면 새로 만들어집니다.") from None
     return summaries
 
@@ -92,11 +99,14 @@ def judge_group(summaries: list[dict], margin: int) -> list[CompareRow]:
     - 그다음 실행 → 모든 유형에서 "성공 수 ≥ 앞선 실행들의 최고 기록 − margin"이면 "통과", 아니면 "실패"
     - 최고 기록은 "기준"과 "통과"한 실행에서만 올린다. 실패한 실행의 점수가 다음 실험의 기준이 되면 안 되기 때문이다.
       (실패한 실행의 점수는 표에 그대로 나오므로 참고는 할 수 있다)
+    - 기준과 최고 기록은 대상(생성 베이스라인, 에이전트)마다 따로 둔다. 에이전트의 점수가 생성 베이스라인의 판정을 바꾸지 않는다.
     """
     rows = []
-    best: dict[str, int] = {}  # 유형별 최고 기록
+    best_by_target: dict[str, dict[str, int]] = {}  # 대상 → 유형별 최고 기록
     for s in sorted(summaries, key=lambda s: s["created_at"]):
         success = _success_counts(s)
+        target = s.get("target", runs.GENERATION)
+        best = best_by_target.setdefault(target, {})
         failed: list[str] = []
         if not s["v1_ready"]:
             verdict = "보류"
@@ -114,7 +124,7 @@ def judge_group(summaries: list[dict], margin: int) -> list[CompareRow]:
         rows.append(CompareRow(
             run_id=s["run_id"], created_at=s["created_at"], changed=s.get("changed", ""),
             success=success, metrics=s.get("metrics", {}), judge_cost_usd=s["cost_usd"]["judge"],
-            verdict=verdict, failed_categories=tuple(failed)))
+            verdict=verdict, failed_categories=tuple(failed), target=target))
     return rows
 
 
@@ -144,6 +154,7 @@ def format_report(summaries: list[dict], margin: int) -> str:
         "유형: " + ", ".join(f"{_short(c)} {CATEGORY_LABELS[c]}" for c in CATEGORY_ORDER),
         f"판정: 모든 유형에서 성공 수 ≥ 앞선 실행들의 최고 기록 − {margin} 이면 통과. "
         "최고 기록은 기준과 통과한 실행에서만 올립니다. "
+        "에이전트(agent)와 생성 베이스라인은 기준과 최고 기록을 따로 둡니다. "
         "채점 못 한 문항이나 답변이 빠진 문항이 있으면 보류.",
         "",
     ]
@@ -168,7 +179,8 @@ def format_report(summaries: list[dict], margin: int) -> str:
             verdict = row.verdict
             if row.failed_categories:
                 verdict += " (" + ", ".join(_short(c) for c in row.failed_categories) + ")"
-            cells = [row.run_id, row.created_at[:16].replace("T", " "), row.changed,
+            name = row.run_id if row.target == runs.GENERATION else f"{row.run_id} ({row.target})"
+            cells = [name, row.created_at[:16].replace("T", " "), row.changed,
                      *[str(row.success.get(c, "-")) for c in categories],
                      *[_pct(row.metrics.get(name)) for name, _ in METRIC_COLUMNS],
                      f"${row.judge_cost_usd:.4f}", verdict]

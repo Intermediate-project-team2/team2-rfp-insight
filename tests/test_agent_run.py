@@ -16,8 +16,11 @@ from langchain_core.messages import AIMessage
 from evaluation.agent_run import RunStopped, _build_parser, run
 from evaluation.generation.files import load_answers, load_questions, load_run_info, run_paths
 from evaluation.generation.schema import EvalInputError
-from src.config import ConfigurationError
+from src.config import DEFAULT_CONFIG_FILE, PROJECT_ROOT, ConfigurationError
 from src.retrieval.sample_retriever import SampleRetriever
+
+# 실험 이름은 실험설정 파일 이름과 같아야 한다.
+RUN = "01-baseline"
 
 FACT = {
     "qid": "V1-F-01", "category": "simple_fact", "history": [], "question": "스마트 가로등 통합관제 보안 요구사항은?",
@@ -58,6 +61,9 @@ def data_dir(tmp_path, monkeypatch, sample_documents):
     questions.parent.mkdir(parents=True)
     questions.write_text(json.dumps([FACT, ABSENT, FOLLOW_UP], ensure_ascii=False), encoding="utf-8")
     monkeypatch.setenv("RFP_DATA_DIR", str(directory))
+    config_file = tmp_path / f"{RUN}.toml"
+    config_file.write_bytes((PROJECT_ROOT / DEFAULT_CONFIG_FILE).read_bytes())
+    monkeypatch.setenv("RFP_CONFIG_FILE", str(config_file))
     for name in ("LANGSMITH_TRACING", "LANGSMITH_TRACING_V2", "LANGCHAIN_TRACING", "LANGCHAIN_TRACING_V2"):
         monkeypatch.setenv(name, "false")
     return directory
@@ -65,7 +71,7 @@ def data_dir(tmp_path, monkeypatch, sample_documents):
 
 def execute(responses: list, *options: str) -> tuple[int, ScriptedChatModel]:
     llm = ScriptedChatModel(responses=responses)
-    args = _build_parser().parse_args(["--run", "exp-test", "--yes", *options])
+    args = _build_parser().parse_args(["--run", RUN, "--yes", *options])
     code = asyncio.run(run(args, llm=llm, retriever=SampleRetriever()))
     return code, llm
 
@@ -88,7 +94,7 @@ def test_writes_files_the_judge_reads(data_dir):
     ])
 
     assert code == 0
-    paths = run_paths(data_dir, "exp-test")
+    paths = run_paths(data_dir, RUN, "agent")
     questions = load_questions(data_dir / "evaluation/v1/v1_questions_50.json")
     answers, warnings = load_answers(paths.answers, questions)
     assert warnings == []
@@ -135,7 +141,7 @@ def test_recursion_limit_ends_the_question_and_keeps_what_was_found(data_dir):
     code, _ = execute(looping, "--qid", "V1-F-01", "--recursion-limit", "4")
 
     assert code == 0
-    paths = run_paths(data_dir, "exp-test")
+    paths = run_paths(data_dir, RUN, "agent")
     [row] = read_jsonl(paths.answers)
     assert row["answer"] is None
     assert row["error"] == "반복 한도(4 step)를 넘었습니다."
@@ -152,7 +158,7 @@ def test_answers_wrong_twice_are_recorded_as_answer_format_error_with_both_draft
         answer("번호가 틀린 둘째 답변 [3]", ("R923#0006", None)),
     ], "--qid", "V1-F-01")
 
-    paths = run_paths(data_dir, "exp-test")
+    paths = run_paths(data_dir, RUN, "agent")
     [record] = read_jsonl(paths.dir / "agent_records.jsonl")
     assert record["error_kind"] == "answer_format"
     assert [call["node"] for call in record["llm_calls"]] == ["agent", "answer", "answer"]
@@ -175,7 +181,7 @@ def test_answer_rewritten_once_is_saved_and_the_rejected_draft_is_recorded(data_
         answer("공고 문서에서 근거를 찾지 못했습니다."),
     ], "--qid", "V1-F-01")
 
-    paths = run_paths(data_dir, "exp-test")
+    paths = run_paths(data_dir, RUN, "agent")
     [record] = read_jsonl(paths.dir / "agent_records.jsonl")
     assert (record["error_kind"], record["result_type"]) == (None, "answer")
     assert [(d["source_ids"], d["kind"]) for d in record["rejected_drafts"]] == [(["R999#0001"], "unknown_source")]
@@ -187,7 +193,7 @@ def test_answer_rewritten_once_is_saved_and_the_rejected_draft_is_recorded(data_
 
 def test_resume_runs_only_the_remaining_questions(data_dir):
     execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
-    paths = run_paths(data_dir, "exp-test")
+    paths = run_paths(data_dir, RUN, "agent")
 
     with pytest.raises(Exception, match="이미 있습니다"):
         execute([], "--qid", "V1-F-01", "--qid", "V1-N-01")
@@ -205,7 +211,7 @@ def test_authentication_failure_stops_the_run_without_recording(data_dir):
         execute([error], "--qid", "V1-F-01")
 
     assert "sk-proj-secret" not in str(stopped.value)
-    assert not run_paths(data_dir, "exp-test").answers.exists()
+    assert not run_paths(data_dir, RUN, "agent").answers.exists()
 
 
 def test_tracing_must_be_off(data_dir, monkeypatch):
@@ -220,12 +226,51 @@ def test_run_name_must_follow_the_naming_rule(data_dir):
         execute([], "--run", "../Other")
 
 
+def test_run_name_must_match_the_setting_file(data_dir):
+    with pytest.raises(EvalInputError, match="RFP_CONFIG_FILE=configs/02-top-k-9.toml"):
+        execute([], "--run", "02-top-k-9")
+    assert not (data_dir / "runs").exists()
+
+
+def test_setting_copy_is_kept_and_a_changed_setting_stops_resume(data_dir, tmp_path):
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    config_file, copy = tmp_path / f"{RUN}.toml", data_dir / "runs" / RUN / "setting.toml"
+    assert copy.read_bytes() == config_file.read_bytes()
+
+    config_file.write_text(config_file.read_text(encoding="utf-8").replace("top_k = 4", "top_k = 9"), encoding="utf-8")
+    with pytest.raises(EvalInputError, match="새 번호"):
+        execute([], "--qid", "V1-N-01", "--resume")
+    assert len(read_jsonl(run_paths(data_dir, RUN, "agent").answers)) == 1
+
+
+def test_generation_result_of_the_same_experiment_is_left_alone(data_dir):
+    generation = run_paths(data_dir, RUN)
+    generation.dir.mkdir(parents=True)
+    generation.answers.write_text("생성 베이스라인", encoding="utf-8")
+
+    code, _ = execute([ready(), answer("에이전트 답변")], "--qid", "V1-F-01")
+
+    assert code == 0
+    assert generation.answers.read_text(encoding="utf-8") == "생성 베이스라인"
+
+
+def test_searches_called_together_share_a_turn(data_dir):
+    together = call("retrieve_with_query_and_doc_ids", query="보안", doc_ids=["R923"])
+    together.tool_calls.append({**together.tool_calls[0], "id": "second", "args": {"query": "인증", "doc_ids": ["R923"]}})
+    execute([together, call("retrieve_with_query_and_doc_ids", query="암호화", doc_ids=["R923"]), ready(),
+             answer("답변")], "--qid", "V1-F-01")
+
+    [record] = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
+    turns = {search["query"]: search["turn"] for search in record["searches"]}
+    assert turns == {"보안": 1, "인증": 1, "암호화": 2}
+
+
 def test_cancel_writes_nothing(data_dir):
     llm = ScriptedChatModel(responses=[])
-    args = _build_parser().parse_args(["--run", "exp-test", "--qid", "V1-F-01"])
+    args = _build_parser().parse_args(["--run", RUN, "--qid", "V1-F-01"])
 
     assert asyncio.run(run(args, input_fn=lambda _: "n", llm=llm, retriever=SampleRetriever())) == 0
-    assert not run_paths(data_dir, "exp-test").dir.exists()
+    assert not run_paths(data_dir, RUN, "agent").dir.exists()
     assert llm.calls == []
 
 

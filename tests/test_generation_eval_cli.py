@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -137,6 +138,28 @@ def test_cli_estimate_after_all_scored_says_nothing_to_call(run_dir, capsys):
     capsys.readouterr()  # 채점할 때 나온 글은 버린다
     assert main(["estimate", "--run", "exp-001"]) == 0
     assert "채점 모델을 부를 문항이 없습니다" in capsys.readouterr().out
+
+
+# --- 채점 대상 (--target) ---
+
+def test_cli_target_agent_scores_only_the_agent_folder(run_dir, capsys):
+    agent_dir = run_dir.parent / "agent"
+    shutil.copytree(run_dir, agent_dir)
+    factory = fake_factory([ok_result()] * 2)
+    assert main(["score", "--run", "exp-001", "--target", "agent", "--yes"], judge_factory=factory) == 0
+    assert (agent_dir / "summary.json").exists() and not (run_dir / "summary.json").exists()
+    capsys.readouterr()
+    assert main(["compare"]) == 0
+    assert "| exp-001 (agent) |" in capsys.readouterr().out
+
+
+def test_cli_target_agent_missing_folder(run_dir, capsys):
+    assert main(["estimate", "--run", "exp-001", "--target", "agent"]) == 1
+    assert "runs/exp-001/agent" in capsys.readouterr().err
+
+
+def test_cli_rejects_unknown_target(run_dir):
+    assert main(["estimate", "--run", "exp-001", "--target", "retrieval"]) == 2
 
 
 # --- score ---

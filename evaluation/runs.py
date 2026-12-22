@@ -1,9 +1,10 @@
 """실험 결과 폴더의 위치. 실험설정 하나 = `{RFP_DATA_DIR}/runs/{실험 이름}/` 폴더 하나.
 
     runs/{실험 이름}/
-    ├── setting.toml    실험설정 파일 사본 (검색 평가나 생성 베이스라인을 처음 실행할 때 복사)
+    ├── setting.toml    실험설정 파일 사본 (검색 평가, 생성 베이스라인, 에이전트 평가 중 처음 실행한 것이 복사)
     ├── retrieval/      검색 평가 결과
-    └── generation/     생성 답변과 채점 결과
+    ├── generation/     생성 베이스라인의 답변과 채점 결과
+    └── agent/          에이전트의 답변, 채점 결과, 도구 호출·검색 기록
 
 실험 이름은 실험설정 파일 이름과 같다(configs/02-top-k-9.toml → 02-top-k-9).
 이름 규칙은 docs/experiment-naming.md에 있다. 경로는 여기서만 만든다.
@@ -16,6 +17,10 @@ from pathlib import Path
 # 영어 소문자, 숫자, 하이픈만. "../" 같은 이름으로 runs/ 밖을 가리키는 것도 막는다
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,99}")
 SETTING_FILE = "setting.toml"
+# 답변을 만들어 채점하는 대상 = 실험 폴더 안의 폴더 이름. 채점기(evaluation.generation)의 --target 값이다
+GENERATION = "generation"
+AGENT = "agent"
+ANSWER_TARGETS = (GENERATION, AGENT)
 # 흐름만 확인하는 실행(demo 임베딩 검색 평가, 생성 베이스라인 --limit)은 실험 폴더 대신 여기에 쓴다. 이름 규칙에 없는 _로 시작해 실험 이름과 겹치지 않는다
 DEMO_DIR = "_demo"
 
