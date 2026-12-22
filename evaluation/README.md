@@ -41,7 +41,18 @@ python -m evaluation.generation compare
 - **결과가 나온 뒤 실험설정 파일을 고치면 멈춥니다.** `setting.toml`과 내용이 다르면 검색 평가를 시작하지 않습니다.
 - `--output 폴더`를 주면 위 규칙 없이 그 폴더에 씁니다.
 
+## 결과 공유
+
+결과 원본은 Git이 아니라 팀 Google Drive로 공유합니다.
+
+- 각자 로컬에서 만든 `runs/` 아래의 실험 폴더(`runs/{실험 이름}/`)를 팀 Google Drive의 `runs/` 폴더에 **그대로** 옮깁니다. 폴더 이름과 안의 구조(`setting.toml`, `retrieval/`, `generation/`)를 바꾸지 않습니다.
+- 다른 사람의 결과를 볼 때는 Drive의 실험 폴더를 자기 `{RFP_DATA_DIR}/runs/` 아래에 그대로 내려받습니다. 그러면 `python -m evaluation.generation compare`가 바로 함께 비교합니다.
+- `_demo/`는 점수에 의미가 없으므로 올리지 않습니다.
+- 새 실험 번호를 정하기 전에 Drive의 `runs/`에서 마지막 번호를 확인합니다. 팀 전체에서 같은 이름을 두 번 쓰지 않기 위해서입니다.
+- Drive에 이미 있는 실험 폴더는 덮어쓰지 않습니다. 생성 결과를 나중에 더할 때처럼 같은 실험에 파일을 추가할 때는 없던 하위 폴더(`generation/` 등)만 넣습니다.
+- 생성 답변과 채점 결과에는 RFP 내용이 들어 있으므로, Drive 폴더는 팀원에게만 공유하고 링크 공개로 바꾸지 않습니다.
+
 ## 지키는 것
 
 - 평가 코드는 `src/`를 가져다 쓰지만, `src/`는 `evaluation/`을 가져다 쓰지 않습니다.
-- 결과 원본은 Git에 올리지 않습니다. 생성 답변과 채점 결과(`answers.jsonl`, `judgments.jsonl`, `failures.md`)에는 RFP 내용이 들어 있습니다. 숫자만 든 요약(`comparison.csv`, `summary.json`)은 공유해도 됩니다.
+- 결과 원본은 Git에 올리지 않고 위의 Google Drive로 공유합니다. 생성 답변과 채점 결과(`answers.jsonl`, `judgments.jsonl`, `failures.md`)에는 RFP 내용이 들어 있습니다. 숫자만 든 요약(`comparison.csv`, `summary.json`)은 노션이나 보고서에 옮겨도 됩니다.
