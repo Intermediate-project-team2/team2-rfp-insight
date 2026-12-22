@@ -199,10 +199,14 @@ LLM 서버와 따로 켜고 끄며, 둘을 함께 켤 수 있습니다.
 | 주소 | `http://172.17.0.1:8011/v1` | LLM 서버와 같은 Docker 다리 주소이고 포트만 다릅니다(LLM 8010) |
 | 모델 이름 | `pixie-rune-v1.5` | 요청의 `model`에 쓰는 이름 |
 | 벡터 길이 | 1024 | `text-embedding-3-small`(1536)과 다릅니다. OpenAI로 만든 색인에는 쓸 수 없고 문서를 다시 색인해야 합니다 |
-| 최대 길이 | 글 하나에 6,144 토큰 | 모델이 정한 값입니다 |
-| GPU 메모리 | 전체의 10% | LLM 서버(80%)와 함께 켜도 여유가 남는 값입니다 |
+| 최대 길이 | 글 하나에 6,144 토큰 | 모델이 정한 값입니다. 넘으면 잘라 주지 않고 HTTP 400 오류를 돌려줍니다 |
+| GPU 메모리 | 전체의 10% | LLM 서버(80%)와 함께 켜도 약 3GB가 남습니다 |
 
-이 서버는 아직 팀 VM에서 켜 보지 않았습니다. 켜는 데 걸리는 시간과 실제 GPU 메모리는 확인한 뒤 적습니다.
+**2026-12-22 팀 VM에서 확인한 것**: 모델 다운로드 약 30초, 서버를 켜는 데 약 1분 30초. GPU 메모리는 약 1.7GB를 쓰고,
+LLM 서버와 함께 켜면 23GB 중 약 19.5GB를 씁니다. 두 서버에 동시에 요청해도 `check_llm.py`와 `check_embedding.py`가 모두 통과했습니다.
+지어낸 글 64개를 한 번에 보냈을 때 글 하나가 약 560토큰이면 0.7초, 약 4,200토큰이면 8.6초 걸렸습니다.
+Docker Compose의 컨테이너 안에서 부르는 것은 아직 확인하지 않았습니다.
+
 팀의 검색 코드(`src/embeddings/`)도 아직 이 서버에 연결하지 않았습니다. 지금 검색은 OpenAI 임베딩을 씁니다.
 
 ### 켜기와 끄기 (`scripts/local_models/serve_embedding.sh`)
@@ -231,7 +235,12 @@ python3 -I scripts/local_models/check_embedding.py
 docker compose exec -T api python - --base-url http://host.docker.internal:8011/v1 < scripts/local_models/check_embedding.py
 ```
 
-성공하면 `OK: pixie-rune-v1.5 응답 …초, 벡터 길이 1024`와 두 유사도가 나옵니다.
+성공하면 이렇게 나옵니다.
+
+```text
+OK: pixie-rune-v1.5 응답 0.0초, 벡터 길이 1024
+비슷한 문장 0.88 > 다른 문장 -0.02
+```
 
 ### 부르는 쪽이 지킬 것 2가지
 
