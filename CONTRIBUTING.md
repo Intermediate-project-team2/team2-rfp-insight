@@ -44,6 +44,7 @@ flowchart LR
 | docs | 문서 변경 | `docs: 협업 가이드 작성` |
 | refactor | 동작 변경 없는 구조 개선 | `refactor: LLM 모듈 분리` |
 | test | 테스트 추가 및 수정 | `test: 검색 기능 테스트 추가` |
+| exp | 실험 결과 추가 | `exp: 02-top-k-9 실험 결과 추가` |
 | chore | 환경 및 관리 작업 | `chore: requirements.txt 설정` |
 | style | 동작 변경 없는 코드 형식 수정 | `style: 들여쓰기 정리` |
 | perf | 성능 개선 | `perf: 임베딩 처리 속도 개선` |
@@ -52,7 +53,8 @@ flowchart LR
 
 - 기본: `type/task-name`
 - Issue 번호 선택 사용: `type/12-task-name`
-- Commit Type 8개를 동일하게 사용한다. 신규 기능은 `feat/`로 시작한다.
+- Commit Type 9개를 동일하게 사용한다. 신규 기능은 `feat/`로 시작한다.
+- 실험 결과는 항상 `exp/{실험 이름}`으로 한다. 예: `exp/02-top-k-9`
 - kebab-case로 작명한다. 
     - 예: `feat/pdf-parser`, `feat/agent-tools`, `fix/retrieval-error`, `docs/collaboration-guide`
     - 영어 소문자, 하이픈으로 단어 구분, 공백 금지
@@ -63,6 +65,7 @@ flowchart LR
 - 제목은 Commit Convention과 동일하게 작성한다.
 - 일반 작업 PR은 `base: develop`, `compare: 작업 Branch`로 설정되었는지 확인한다.
 - PR 양식의 모든 항목을 작성한다.
+- 실험 결과를 올리는 PR은 실험용 양식([experiment.md](.github/PULL_REQUEST_TEMPLATE/experiment.md))을 쓴다. PR 작성 화면의 주소 끝에 `?expand=1&template=experiment.md`를 붙이면 양식이 채워진다(주소에 이미 `?`가 있으면 `&template=experiment.md`만 붙인다).
 - 테스트하지 않았다면 미실행 사실과 이유를 명시한다. 해당 없는 항목은 해당 없음으로 표시한다.
 - **PR 작성자가 관련 팀원에게 직접 리뷰를 요청**하거나 팀 채팅을 통해 PR을 알린다.
 - `develop` 및 `main` 대상 PR은 PR 작성자 외 **팀원 최소 1명의 승인**이 필요하다. 보호 Ruleset의 필수 승인 인원은 1명으로 운영한다.

@@ -47,6 +47,12 @@ def test_v1_question_set_path(tmp_path):
     assert question_set_path(tmp_path, "V1") == tmp_path / "evaluation" / "v1" / "v1_questions_50.json"
 
 
+def test_v0_question_set_can_be_scored():
+    qs = load_questions(question_set_path(V1_PATH.parents[2], "V0"))
+    assert len(qs) == 50
+    assert all(qid.startswith("V0-") for qid in qs)
+
+
 def test_duplicate_qid_in_question_set_is_error(tmp_path):
     import json
 

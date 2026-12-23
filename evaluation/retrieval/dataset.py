@@ -1,18 +1,20 @@
-"""V1 평가 질문과 검색 라벨을 문항 ID(qid)로 연결하고 검증한다.
+"""평가 질문(V0, V1)과 검색 라벨을 문항 ID(qid)로 연결하고 검증한다.
 
-질문 파일의 해시와 라벨의 근거 참조를 검사하고, 검색 입력과 채점용 정답을
-분리한다. 초기 평가 대상(F·S·M)과 평가 제외 사유를 제공한다. 파싱 원문과의 대조는 별도로 진행한다.
+V1은 따로 만든 라벨 파일을 쓰고, V0는 라벨 파일이 없어 질문의 인용(evidence)으로 라벨을 만든다.
+라벨의 근거 참조를 검사하고, 검색 입력과 채점용 정답을 분리한다. 초기 평가 대상(F·S·M)과 평가 제외 사유를 제공한다. 파싱 원문과의 대조는 별도로 진행한다.
 """
 
 import hashlib
 import json
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+CATEGORIES = dict(F="simple_fact", S="single_document", M="multi_document",
+                  N="not_in_document", C="follow_up")
 BASELINE = {"simple_fact", "single_document", "multi_document"} # 초기 베이스라인에서는 세 타입의 문서 유형만 검증
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -74,6 +76,7 @@ class Case:
     evidence: list[Citation]
     label: Label
     exclusion: str | None = None
+    pdf_quotes: bool = False  # 인용을 PDF에서 옮겨 적은 질문셋(V0). 청크의 표 표현과 달라 느슨하게 비교한다
 
 
 @dataclass
@@ -151,9 +154,7 @@ def load_v1(directory: Path) -> Dataset:
 
     cases = []
     seen = set()
-    categories = dict(F="simple_fact", S="single_document", M="multi_document",
-                      N="not_in_document", C="follow_up")
-    expected = {f"V1-{key}-{i:02}": cat for key, cat in categories.items()
+    expected = {f"V1-{key}-{i:02}": cat for key, cat in CATEGORIES.items()
                 for i in range(1, 11)}
     for row in questions:
         q = Question.model_validate(row)
@@ -178,3 +179,39 @@ def load_v1(directory: Path) -> Dataset:
     if seen != set(by_id) or seen != set(expected):
         raise ValueError("V1 질문과 라벨의 qid 50개가 일치해야 합니다.")
     return Dataset(cases)
+
+
+def load_v0(directory: Path) -> Dataset:
+    """V0 질문의 인용마다 필수 근거 그룹을 하나씩 만들어 라벨로 쓴다."""
+    rows = json.loads((directory / "v0_questions_50.json").read_text(encoding="utf-8"))
+    if not isinstance(rows, list):
+        raise ValueError("V0 질문은 JSON 배열이어야 합니다.")
+    expected = {f"V0-{key}-{i:02}": cat for key, cat in CATEGORIES.items()
+                for i in range(1, 11)}
+    cases = {}
+    for row in rows:
+        q = Question.model_validate(row)
+        if q.qid in cases:
+            raise ValueError(f"질문 qid 중복 {q.qid}")
+        if expected.get(q.qid) != q.category:
+            raise ValueError(f"{q.qid} 유형 확인")
+        mode = {"multi_document": "multi_document", "follow_up": "conversational"}.get(
+            q.category, "standard")
+        if row.get("expected_behavior") == "no_answer":
+            mode = "no_answer"
+        if bool(q.evidence) == (mode == "no_answer"):
+            raise ValueError(f"{q.qid} 답변 가능 여부와 인용이 일치하지 않습니다.")
+        label = Label(
+            evaluation_mode=mode,
+            relevant_doc_ids=list(dict.fromkeys(e.doc_id for e in q.evidence)),
+            evidence_groups=[Group(group_id=f"G{i}", description="V0 인용", evidence_indices=[i],
+                                   match_type="all") for i in range(len(q.evidence))],
+            filters={}, filter_source=None, standalone_question=None, retrieval_tags=[],
+        )
+        try:
+            cases[q.qid] = replace(_combine(q, label), pdf_quotes=True)
+        except ValueError as exc:
+            raise ValueError(f"{q.qid}: {exc}") from exc
+    if set(cases) != set(expected):
+        raise ValueError("V0 질문은 유형별 10개씩 50개여야 합니다.")
+    return Dataset(list(cases.values()))

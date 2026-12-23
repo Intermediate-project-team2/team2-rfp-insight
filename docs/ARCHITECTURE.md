@@ -12,6 +12,8 @@
 |2026-12-21 | 로컬 LLM 서버(vLLM) 실행 스크립트(`scripts/local_models/`)와 사용법(`docs/local-models.md`) 추가. 1장 LLM, 로컬 서빙 프레임워크, 임베딩 모델을 팀 노션의 기술 스택에 맞춤. 8장 LLM 연결 갱신(tool calling, Docker Compose에서 쓰는 주소), 미정 항목을 모델 비교 방식 결정으로 바꿈. `compose.yaml`에 `host.docker.internal` 추가 |
 |2026-12-22 | 출처가 틀린 답변을 `answer`가 한 번 다시 쓰고, 버린 답변과 이유를 log와 checkpoint에 남김. 7.1 갱신 |
 |2026-12-22 | 청크 방법을 설정 `[chunking] method`로 옮김(4.1). 검색 평가 코드를 `evaluation/retrieval/`로 옮겨 평가 대상별로 폴더를 나눔. 실행 명령은 `python -m evaluation.retrieval.experiment`. 실험 이름 규칙(`docs/experiment-naming.md`)을 정하고, 실험설정을 `configs/{번호}-*.toml`로, 검색·생성 평가 결과를 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모음. 생성 베이스라인도 `evaluation/generation/baseline.py`로 옮겨 같은 폴더에 씀. 3장 폴더 구조, 4.1, 5.2 그림 갱신 |
+|2026-12-22 | 기준 실험(`01-baseline`)을 단순 RAG와 V0 질문셋으로 정함. 검색 평가에 `--question-set`(기본 V0)을 추가하고 생성 답변 채점도 V0를 받음. 실험마다 복사해 쓰는 노트북 템플릿 `notebooks/experiment_template.ipynb` 추가. 3장, 5.2 그림 갱신 |
+|2026-12-22 | V0 평가는 전체 문서의 색인에서 V0 문서 10건만 골라 검색함(`evaluation/corpus.py`). V1과 서버는 전체 문서를 검색. 실험 노트북은 팀 공유 Chroma의 색인을 읽기만 함. 3장 갱신 |
 |2026-12-22 | 로컬 임베딩 서버(vLLM, `telepix/PIXIE-Rune-v1.5`) 실행·점검 스크립트와 사용법 추가. 1장 임베딩 모델, 8장 모델 비교 방식 갱신 |
 
 ## 1. 기술 스택
@@ -69,7 +71,9 @@ flowchart LR
 ```text
 team2-rfp-insight/
 ├── .github/                  # GitHub 협업 설정
-│   ├── PULL_REQUEST_TEMPLATE.md
+│   ├── PULL_REQUEST_TEMPLATE.md   # 기본 PR 양식
+│   ├── PULL_REQUEST_TEMPLATE/
+│   │   └── experiment.md          # 실험 결과 PR 양식
 │   └── workflows/
 │       └── python-ci.yml      # PR 자동 점검
 │
@@ -150,13 +154,15 @@ team2-rfp-insight/
 │
 ├── evaluation/               # 평가 코드. 평가 대상별로 폴더를 나눔 (평가 데이터는 data/evaluation/)
 │   ├── README.md             # 폴더별 역할, 실행 명령, 결과 위치
+│   ├── corpus.py             # 질문셋별 검색 범위: V0는 문서 10건, V1은 전체
 │   ├── runs.py               # 실험 결과 폴더 위치({RFP_DATA_DIR}/runs/{실험 이름}/)와 실험 이름 검사
-│   ├── retrieval/            # 검색 평가: V1 문항으로 근거 Recall, MRR, 문서 Hit, 지연 시간 측정
+│   ├── retrieval/            # 검색 평가: V0(기본)·V1 문항으로 근거 Recall, MRR, 문서 Hit, 지연 시간 측정
 │   │   ├── experiment.py     # 평가 CLI, 색인 검증 및 실험 설정 기록
-│   │   ├── dataset.py        # V1 질문 파일 검증 및 검색 라벨 연결
+│   │   ├── dataset.py        # V0·V1 질문 파일 검증 및 검색 라벨 연결
 │   │   ├── baseline.py       # 평가용 검색 조건 변환 및 검색 시간 측정
 │   │   ├── evaluate.py       # 조건별 검색 실행, 문항별 기록 및 재채점
 │   │   ├── chunk_lookup.py   # 청크 ID로 원본 청크 조회
+│   │   ├── answer_evidence.py # 저장된 답변의 근거로 유형별 Recall 계산(후속 질문 포함)
 │   │   ├── matching.py       # 검색 결과와 정답 인용 근거 대조
 │   │   ├── scoring.py        # 문항별 점수 계산 및 집계
 │   │   ├── analysis.py       # 실험 결과 비교표 및 실패 사례 분석
@@ -166,6 +172,9 @@ team2-rfp-insight/
 │   └── v0/                   # V0 질문셋 검증: 기준 커밋의 코드를 임시 사본에서 실행
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
+│   ├── pipeline/             # 파싱·청킹 전체 흐름 확인
+│   ├── experiment_template.ipynb  # RAG 실험 템플릿: 색인, 검색 평가, 답변 생성, 채점, 실험 비교를 차례로 실행
+│   └── {실험 이름}.ipynb     # 템플릿을 복사한 실험별 노트북 (예: 01-baseline.ipynb)
 │
 ├── tests/                    # 구현된 기능의 정상 작동 여부를 검증
 │   ├── evaluation/           # 평가 데이터 로딩, 근거 매칭, 지표 및 실험 실행 테스트
@@ -176,6 +185,7 @@ team2-rfp-insight/
 │   ├── mock_graph.py         # 고정 응답을 주는 LangGraph. 되묻기와 재개 테스트에 사용
 │   └── postman/              # Postman에 import해 실행 중인 서버를 직접 확인하는 요청 모음
 ├── scripts/                  # 실행 및 자동화 스크립트
+│   ├── clean_notebook.py     # 실험 노트북을 커밋하기 전에 정리(점수 표의 출력만 남김)
 │   ├── measure_name_similarity.py # 실제 공고로 이름 유사도를 재서 기준값을 정함
 │   └── trace_conversation.py # conversation에서 에이전트가 밟은 node, 도구, 걸린 시간을 보여 줌
 ├── docs/                     # 기술 문서 및 개발 가이드
@@ -442,7 +452,7 @@ flowchart TB
   end
 
   subgraph EV["[평가] · evaluation/"]
-    E1["<b>retrieval/</b><br/>검색 평가<br/>V1 50문항"]:::old
+    E1["<b>retrieval/</b><br/>검색 평가<br/>V0 50문항"]:::old
     E2["<b>generation/baseline.py</b><br/>그래프 없이 검색 결과로<br/>답변을 만들어<br/>answers.jsonl에 기록"]:::old
     E4["<b>에이전트 답변 기록</b><br/>질문셋을 그래프로<br/>실행해 answers.jsonl에<br/>기록 (예정)"]:::new
     E3["<b>generation/</b><br/>채점 모델로<br/>답변을 채점"]:::old

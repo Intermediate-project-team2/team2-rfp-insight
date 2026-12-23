@@ -7,7 +7,7 @@ RAG가 만든 답변을 채점 모델(`gpt-6.1-terra`)로 채점하고, 지표�
 ## 1. 한눈에 보기
 
 ```text
-data/evaluation/v1/v1_questions_50.json        질문셋 (확정)
+data/evaluation/v0/v0_questions_50.json        질문셋 (V0. V1은 v1/v1_questions_50.json)
 data/runs/{실험 이름}/generation/               실험 하나 = 폴더 하나 (예: runs/01-baseline/generation/)
 ├── answers.jsonl      ← baseline.py가 만듦: 답변과 모델에게 준 자료
 ├── run_info.json      ← baseline.py가 만듦: 실험 설정
@@ -61,7 +61,7 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 |---|---|
 | `run_id` | 실험 이름과 같게. 실험 이름은 실험설정 파일 이름입니다([실험 이름 규칙](../../docs/experiment-naming.md)) |
 | `created_at` | 실험한 날짜·시각. 반드시 `2026-12-18T10:00:00` 형식(`YYYY-MM-DDTHH:MM:SS`, 시간대 없음)이어야 하고, 다른 형식이면 오류가 납니다. `compare`가 이 순서로 기준 실험을 정합니다. Python에서는 `datetime.now().isoformat(timespec="seconds")`로 만들 수 있습니다 |
-| `question_set` | `"V1"` |
+| `question_set` | `"V0"` 또는 `"V1"` |
 | `context_mode` | `"gold"`(정답 근거 방식) 또는 `"retrieved"`(검색까지 하는 전체 방식) |
 | `changed` | 이 실험에서 바꾼 것 한 줄. `compare` 표에 나옵니다 |
 
@@ -126,7 +126,7 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 ## 5. 비용 주의
 
 - 팀 전체 OpenAI 한도는 $20이고, 넘으면 키가 비활성화됩니다. 채점 전에 `estimate`로 비용을 확인하세요.
-- `configs/generation_judge.json`의 단가는 아직 **공식 가격표로 확인하지 않은 값**입니다(`prices_checked_at`이 `null`). 그동안 비용 옆에 `(단가 미확인)`이 붙습니다. 확인하면 단가와 날짜를 고쳐 주세요.
+- `configs/generation_judge.json`의 단가는 2026-12-22에 [OpenAI 가격표](https://developers.openai.com/api/docs/pricing)의 표준 요금으로 확인했습니다. 캐시 요금은 넣지 않아 실제 청구액과 조금 다를 수 있습니다. 모델을 바꾸면 단가와 확인한 날짜(`prices_checked_at`)를 함께 고칩니다. 날짜가 `null`이면 비용 옆에 `(단가 미확인)`이 붙습니다.
 - 예상 비용은 "출력이 한도(`max_output_tokens`)까지 나온다"고 보고 계산한 최대값입니다. 실제는 보통 더 적습니다.
 - 채점 모델의 추론 단계(`reasoning_effort`)는 가장 싼 `none`입니다. 올리면 추론 토큰도 출력 비용이 되고 출력 한도에 포함되므로, `max_output_tokens`도 함께 올려야 합니다.
 - 생성 비용은 `prices_per_1m_tokens`에 그 모델의 단가가 있을 때만 계산합니다.

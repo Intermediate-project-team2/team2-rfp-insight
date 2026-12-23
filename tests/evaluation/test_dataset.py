@@ -10,7 +10,8 @@ import json
 
 import pytest
 
-from evaluation.retrieval.dataset import load_v1
+from evaluation.retrieval.dataset import load_v0, load_v1
+from src import config
 
 
 @pytest.fixture
@@ -111,3 +112,39 @@ def test_local_v1_labels(v1_dir):
     assert not by_id["V1-N-06"].label.evidence_groups
     assert by_id["V1-N-10"].label.relevant_doc_ids == ["R091"]
     assert by_id["V1-C-09"].exclusion == "no_retrieval"
+
+
+@pytest.fixture
+def v0_rows():
+    return json.loads((config.PROJECT_ROOT / "data/evaluation/v0/v0_questions_50.json").read_bytes())
+
+
+def write_v0(directory, rows):
+    (directory / "v0_questions_50.json").write_text(json.dumps(rows), encoding="utf-8")
+
+
+def test_v0_labels_come_from_its_own_evidence(tmp_path, v0_rows):
+    write_v0(tmp_path, v0_rows)
+    dataset = load_v0(tmp_path)
+    assert [c.qid for c in dataset.cases] == [row["qid"] for row in v0_rows]
+    assert len(dataset.baseline) == 30
+    for case, row in zip(dataset.cases, v0_rows, strict=True):
+        # 인용 하나가 필수 근거 그룹 하나다
+        assert [g.evidence_indices for g in case.label.evidence_groups] == [[i] for i in range(len(row["evidence"]))]
+        assert case.label.relevant_doc_ids == list(dict.fromkeys(e["doc_id"] for e in row["evidence"]))
+        assert case.pdf_quotes and not case.search.filters
+
+
+@pytest.mark.parametrize("case", ["duplicate", "missing", "category", "no_evidence"])
+def test_invalid_v0(tmp_path, v0_rows, case):
+    if case == "duplicate":
+        v0_rows.append(v0_rows[0])
+    elif case == "missing":
+        v0_rows.pop()
+    elif case == "category":
+        v0_rows[0]["category"] = "follow_up"
+    else:
+        v0_rows[0]["evidence"] = []
+    write_v0(tmp_path, v0_rows)
+    with pytest.raises(ValueError):
+        load_v0(tmp_path)

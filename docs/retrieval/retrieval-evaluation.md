@@ -2,14 +2,14 @@
 
 [임베딩과 저장](embedding-indexing.md) · [검색 흐름](retrieval.md)
 
-V1 50문항 중 단순 사실(F), 단일 문서(S), 복수 문서(M) 각 10문항에서 **상위 4개 청크가 필수 근거를 얼마나 찾았는지** 측정한다. 정보 부재(N)와 대화형(C)은 이번 집계에서 제외한다.
+질문셋 50문항(기본 V0, `--question-set V1`로 변경) 중 단순 사실(F), 단일 문서(S), 복수 문서(M) 각 10문항에서 **상위 4개 청크가 필수 근거를 얼마나 찾았는지** 측정한다. 정보 부재(N)와 대화형(C)은 이번 집계에서 제외한다.
 
 ## 입력과 실행
 
-[구조 청크](embedding-indexing.md)와 함께 `data/evaluation/v1/`에 다음 파일을 준비한다.
+[구조 청크](embedding-indexing.md)와 함께 고른 질문셋의 파일을 준비한다.
 
-- [v1_questions_50.json](../../data/evaluation/v1/v1_questions_50.json)에는 질문과 인용 근거가 있다.
-- `v1_retrieval_labels.json`과 `v1_questions_50.sha256`은 같은 버전으로 별도 전달받는다. 각각 검색 라벨과 질문 파일 검증에 사용한다.
+- V0: [v0_questions_50.json](../../data/evaluation/v0/v0_questions_50.json) 하나만 있으면 된다. 라벨 파일이 없어 질문의 인용(`evidence`) 하나를 필수 근거 그룹 하나로 쓰고, 필터 검색은 하지 않는다.
+- V1: [v1_questions_50.json](../../data/evaluation/v1/v1_questions_50.json)과 같은 폴더의 `v1_retrieval_labels.json`, `v1_questions_50.sha256`이 필요하다. `v1_retrieval_labels.json`과 `v1_questions_50.sha256`은 같은 버전으로 별도 전달받는다. 각각 검색 라벨과 질문 파일 검증에 사용한다.
 
 프로젝트 루트에서 아래 명령 중 하나를 실행한다. 먼저 [색인 CLI](embedding-indexing.md)로 같은 모델과 구조 청크를 색인한다. 평가 실행기는 기존 색인을 HTTP로 열며 새로 만들지 않는다.
 
@@ -24,11 +24,13 @@ RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experimen
 RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --configs-provider
 ```
 
+기본 질문셋은 V0다. V1로 측정하려면 `--question-set V1`을 붙인다. 문항과 근거가 다르므로 **V0와 V1의 점수를 서로 비교하지 않는다.** 어떤 질문셋이었는지는 `config.json`의 `question_set`에 남는다. 실험 하나의 `retrieval/`에는 질문셋 하나의 결과만 있으므로, 다른 질문셋으로도 재려면 `--output`으로 폴더를 따로 준다.
+
 실험 이름은 `RFP_CONFIG_FILE`이 가리키는 실험설정 파일 이름이다. 같은 실험의 결과가 이미 있거나, 실험설정 파일이 처음 실행 때 복사해 둔 `setting.toml`과 다르면 시작하지 않는다. 결과 폴더 규칙은 [evaluation/README.md](../../evaluation/README.md), 이름 규칙은 [experiment-naming.md](../experiment-naming.md)를 따른다.
 
 서비스 K는 `RFP_CONFIG_FILE`로 선택한 TOML의 `retrieval.top_k`다. 기본 설정은 4다. 평가 K는 서비스 K를 따르며, `--k 4 5`를 추가하면 서비스 K 기록은 유지하고 같은 색인에서 4와 5를 비교한다.
 
-`RFP_DATA_DIR`을 지정하면 해당 폴더 아래의 `processed/structure_chunks.jsonl`과 `evaluation/v1/`을 읽는다. `--structure`는 청크 경로만 변경한다.
+`RFP_DATA_DIR`을 지정하면 해당 폴더 아래의 `processed/structure_chunks.jsonl`과 `evaluation/v0/`(또는 `v1/`)을 읽는다. 색인은 전체 문서로 만든 것을 쓰고, V0는 그중 문서 10건에서만 찾는다(`evaluation/corpus.py`). 검색한 범위는 `config.json`의 `search_doc_ids`에 남는다. `--structure`는 청크 경로만 변경한다.
 
 ## 메타데이터 필터 평가 기준
 
@@ -38,7 +40,7 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
 
 ## 검색 라벨 필드
 
-질문과 라벨을 `qid`로 연결한다. 아래 필드는 라벨의 `retrieval` 객체 안에 있다.
+V1은 질문과 라벨을 `qid`로 연결한다. V0는 같은 구조의 라벨을 질문의 인용으로 만든다. 아래 필드는 라벨의 `retrieval` 객체 안에 있다.
 
 | 필드 | 용도 |
 |---|---|
@@ -65,7 +67,7 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
 
 1. [dataset.py](../../evaluation/retrieval/dataset.py)가 질문 해시와 라벨을 검사한다. [experiment.py](../../evaluation/retrieval/experiment.py)가 기존 색인의 원본 해시, 모델과 저장 건수를 검증한다.
 2. [evaluate.py](../../evaluation/retrieval/evaluate.py)와 [baseline.py](../../evaluation/retrieval/baseline.py)가 전체 검색과 필터 검색을 구분한다. 근거 평가용 상위 4개와 문서 순위용 후보 50개를 별도로 검색한다.
-3. [chunk_lookup.py](../../evaluation/retrieval/chunk_lookup.py)가 원본 청크를 찾고 [matching.py](../../evaluation/retrieval/matching.py)가 문서·페이지·본문을 인용과 대조한다.
+3. [chunk_lookup.py](../../evaluation/retrieval/chunk_lookup.py)가 원본 청크를 찾고 [matching.py](../../evaluation/retrieval/matching.py)가 문서·페이지·본문을 인용과 대조한다. V0 인용은 PDF에서 옮겨 적은 글자라서, 청크의 표 구분선·`<br>`·HTML 문자 차이는 무시하고 비교한다.
 4. [scoring.py](../../evaluation/retrieval/scoring.py)가 문항별 점수를 계산하고 [analysis.py](../../evaluation/retrieval/analysis.py)가 비교표와 실패 목록을 만든다.
 
 | 지표 모듈 | 담당 기능 |
@@ -84,7 +86,7 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
 
 ## 결과 읽기
 
-`{RFP_DATA_DIR}/runs/{실험 이름}/retrieval/`에서 **`comparison.csv`** 를 먼저 확인한다. 아래는 2026-12-20 전체 검색 30문항의 기존 측정값이다.
+`{RFP_DATA_DIR}/runs/{실험 이름}/retrieval/`에서 **`comparison.csv`** 를 먼저 확인한다. 아래는 2026-12-20에 **V1** 전체 검색 30문항으로 잰 기존 측정값이다. V0 점수와 비교하지 않는다.
 
 | 지표 | 의미 | 결과 |
 |---|---|---:|

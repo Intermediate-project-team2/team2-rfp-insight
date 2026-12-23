@@ -361,6 +361,20 @@ GitHub의 기본 PR 체크아웃을 사용하므로 PR 변경 내용과 대상 �
 
 DB 테스트를 위해 PostgreSQL service 컨테이너를 함께 실행합니다.
 
+`pytest`는 커밋한 노트북도 검사합니다(`tests/test_notebook_outputs.py`). 점수처럼 숫자만 나오는 셀의 출력은 정리 명령을 거치면 남겨도 되지만,
+그 밖의 출력(RFP 내용이나 개인 PC의 경로가 남을 수 있음)이나 `ALLOW_MODEL_CALLS = True`, `RUN = True`, `REAL = True`가 있으면 실패합니다.
+정리한 뒤 출력을 남긴 셀의 코드를 고쳐도 실패하므로, 고쳤으면 다시 정리합니다.
+CI는 Push한 뒤에 실행되므로, 노트북은 커밋하기 전에 저장하고 직접 정리합니다.
+
+```bash
+.venv/bin/python scripts/clean_notebook.py notebooks/02-top-k-9.ipynb
+git add notebooks/02-top-k-9.ipynb
+.venv/bin/python -m pytest tests/test_notebook_outputs.py
+```
+
+출력을 남길 셀은 `scripts/clean_notebook.py`의 `KEEP_CELLS`에 있습니다. 실험 템플릿을 쓰지 않는 노트북의 출력을 남겨야 하면,
+RFP 내용이 없는지 리뷰에서 확인한 뒤 같은 파일의 `EXEMPT`에 경로를 추가합니다.
+
 동일 PR에 새 커밋이 올라오면 이전 실행을 취소하며, 작업 제한 시간은 15분입니다.
 pip 다운로드 캐시는 두 requirements 파일을 기준으로 갱신하고, 가상환경 자체는 재사용하지 않습니다.
 외부 Actions는 릴리스 커밋 SHA로 고정했으며 업데이트 시 릴리스와 SHA를 함께 확인합니다.

@@ -17,7 +17,10 @@ from evaluation import runs
 from .schema import Answer, Context, EvalInputError, Judgment, Question, RunInfo, Verdict
 
 # 질문셋 버전 → data 폴더 안의 위치. V2를 만들면 여기에 한 줄 추가한다.
-QUESTION_SET_FILES = {"V1": ("evaluation", "v1", "v1_questions_50.json")}
+QUESTION_SET_FILES = {
+    "V0": ("evaluation", "v0", "v0_questions_50.json"),
+    "V1": ("evaluation", "v1", "v1_questions_50.json"),
+}
 
 # answers.jsonl: 꼭 있어야 하는 필드와, 없으면 None으로 두는 필드
 ANSWER_REQUIRED = ("qid", "answer", "contexts", "error")

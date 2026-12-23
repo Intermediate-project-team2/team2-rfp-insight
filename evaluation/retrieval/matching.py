@@ -4,8 +4,11 @@
 인용 위치를 찾아 여러 청크의 원문 범위를 합산한다. 순위는 1부터 시작한다.
 """
 
+import re
+import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from html import unescape
 
 from src.retrieval.contract import RetrievedChunk
 
@@ -57,6 +60,18 @@ def _match_quote(quote: str, body: str) -> bool:
     return "|" in body and _match_table_quote(quote, body)
 
 
+def _visible_text(text: str) -> str:
+    """표 구분선, <br>, HTML 문자, 전각·반각 차이를 없앤다. 숫자의 구두점과 단위는 그대로 둔다."""
+    text = unescape(re.sub(r"<br\s*/?>", " ", text, flags=re.IGNORECASE))
+    return re.sub(r"[\s|]", "", unicodedata.normalize("NFKC", text))
+
+
+def _match_pdf_quote(quote: str, body: str) -> bool:
+    """PDF에서 옮겨 적은 인용(V0)을 청크 본문의 보이는 글자끼리 비교한다."""
+    visible = _visible_text(quote)
+    return bool(visible) and visible in _visible_text(body)
+
+
 def _page_segments(chunk: SourceChunk) -> list[tuple[int, str]] | None:
     """정규화 전 본문에서 같은 페이지의 연속 조각을 구분자와 함께 복원한다."""
     body = chunk.body
@@ -81,12 +96,13 @@ def _page_segments(chunk: SourceChunk) -> list[tuple[int, str]] | None:
     return segments
 
 
-def _text_rank(quote: str, page: int | None, candidates: list[tuple[int, SourceChunk]]):
+def _text_rank(quote: str, page: int | None, candidates: list[tuple[int, SourceChunk]],
+               match=_match_quote):
     pending = None
     for rank, chunk in candidates:
         if page is not None and page not in chunk.pages and page not in chunk.also_pages:
             continue
-        if not _match_quote(quote, chunk.body):
+        if not match(quote, chunk.body):
             continue
         if page is None or chunk.pages == [page] or chunk.also_pages == [page]:
             return rank, None
@@ -94,10 +110,10 @@ def _text_rank(quote: str, page: int | None, candidates: list[tuple[int, SourceC
         # also_spans에는 여러 중복 출처가 합쳐져 있어 본문 좌표를 그대로 쓸 수 없다.
         segments = _page_segments(chunk) if page in chunk.pages else None
         if segments is not None:
-            if any(p == page and _match_quote(quote, text) for p, text in segments):
+            if any(p == page and match(quote, text) for p, text in segments):
                 return rank, None
             if page not in chunk.also_pages and any(
-                _match_quote(quote, text) for _, text in segments
+                match(quote, text) for _, text in segments
             ):
                 continue  # 인용문이 다른 페이지에서만 확인됐다.
         # 페이지 경계에 걸친 인용이나 복원 실패는 이후 확실한 출처가 없을 때만 보류한다.
@@ -174,7 +190,8 @@ def match_results(
         doc = lookup.canonical(citation.doc_id)
         candidates = [(r, c) for r, c in enumerate(chunks, 1) if c.doc_id == doc]
         if source_pages is None:
-            rank, reason = _text_rank(citation.quote, citation.page, candidates)
+            rank, reason = _text_rank(citation.quote, citation.page, candidates,
+                                      _match_pdf_quote if case.pdf_quotes else _match_quote)
         else:
             rank, reason = _span_rank(
                 _normalize(citation.quote), citation.page, candidates, source_pages.get(doc, {})

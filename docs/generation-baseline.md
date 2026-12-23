@@ -15,9 +15,19 @@ Naive RAG 기반으로 검색된 청크를 LLM에 전달하여 답변을 생성�
 
 색인 구축 및 관리 방법은 [청크 임베딩과 Chroma 저장](retrieval/embedding-indexing.md)을 참고한다.
 
-생성 베이스라인은 기존 색인만 사용하며, 새로운 문서 임베딩을 생성하지 않는다. 단, 질문 임베딩 및 OpenAI 답변 생성 비용은 발생한다.
+V0 질문셋은 전체 문서의 색인에서 문서 10건만 골라 검색한다(`evaluation/corpus.py`). 생성 베이스라인은 기존 색인만 사용하며, 새로운 문서 임베딩을 생성하지 않는다. 단, 질문 임베딩 및 OpenAI 답변 생성 비용은 발생한다.
 
 ## 3. 실행 방법
+
+### 스모크 (모델 호출 없음)
+
+```bash
+RFP_CONFIG_FILE=configs/01-baseline.toml python -m evaluation.generation.baseline \
+  --demo --limit 5 --changed "스모크" \
+  --questions data/evaluation/v0/v0_questions_50.json
+```
+
+demo 색인으로 검색하고 정해진 답변을 쓴다. 비용이 없고 답변에는 의미가 없다. demo 색인이 없으면 `python -m src.pipelines.rag.build_index`를 먼저 실행한다.
 
 ### 소규모 검증 (5문항)
 
@@ -43,6 +53,7 @@ RFP_CONFIG_FILE=configs/01-baseline.toml python -m evaluation.generation.baselin
 | `--changed` | 실험 변경사항 | 필수 |
 | `--questions` | 평가 질문 파일 경로 | 필수 |
 | `--limit` | 평가 문항 수 제한. 흐름 확인용 | 선택 |
+| `--demo` | 스모크. 임베딩과 생성 모델을 부르지 않음 | 선택 |
 
 `--limit`을 지정하면 질문 유형별로 순환 선택한다. 생략하면 전체 문항을 평가한다.
 
@@ -53,7 +64,7 @@ RFP_CONFIG_FILE=configs/01-baseline.toml python -m evaluation.generation.baselin
 저장 경로
 
 - 전체 평가: `{RFP_DATA_DIR}/runs/{실험 이름}/generation/`. 검색 평가 결과와 같은 실험 폴더에 모인다.
-- `--limit` 실행: `{RFP_DATA_DIR}/runs/_demo/{실험 이름}-{시각}/`. 실험 결과로 치지 않으므로 채점과 비교 대상이 아니다.
+- `--limit`, `--demo` 실행: `{RFP_DATA_DIR}/runs/_demo/{실험 이름}-{시각}/`. 실험 결과로 치지 않으므로 채점과 비교 대상이 아니다.
 
 | 파일 | 내용 |
 |---|---|

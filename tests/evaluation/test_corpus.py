@@ -1,0 +1,31 @@
+"""질문셋별 검색 범위(evaluation/corpus.py)를 검사한다."""
+
+import asyncio
+import json
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from evaluation.corpus import V0_DOC_IDS, ScopedRetriever
+from evaluation.generation.files import QUESTION_SET_FILES
+from src.config import PROJECT_ROOT
+
+
+@pytest.mark.parametrize(("question_set", "doc_ids", "expected"), [
+    ("V0", None, list(V0_DOC_IDS)),
+    ("V0", ["R013", "R002"], ["R013"]),
+    ("V0", ["R002"], []),   # 빈 목록은 "일치 없음"이다. None(전체)이 되면 안 된다
+    ("V1", None, None),
+    ("V1", ["R002"], ["R002"]),
+])
+def test_search_stays_in_the_question_set_documents(question_set, doc_ids, expected):
+    inner = Mock(retrieve=AsyncMock(return_value=[]))
+    asyncio.run(ScopedRetriever(inner, question_set).retrieve("질문", doc_ids=doc_ids, top_k=3))
+    inner.retrieve.assert_awaited_once_with("질문", doc_ids=expected, top_k=3)
+
+
+def test_v0_questions_only_need_v0_documents():
+    questions = json.loads(PROJECT_ROOT.joinpath("data", *QUESTION_SET_FILES["V0"]).read_text(encoding="utf-8"))
+    used = {e["doc_id"] for q in questions for e in q["evidence"]}
+    used |= {d for q in questions if q["absence_check"] for d in q["absence_check"]["doc_ids"]}
+    assert used == set(V0_DOC_IDS)
