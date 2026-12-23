@@ -14,6 +14,7 @@
 |2026-12-22 | 청크 방법을 설정 `[chunking] method`로 옮김(4.1). 검색 평가 코드를 `evaluation/retrieval/`로 옮겨 평가 대상별로 폴더를 나눔. 실행 명령은 `python -m evaluation.retrieval.experiment`. 실험 이름 규칙(`docs/experiment-naming.md`)을 정하고, 실험설정을 `configs/{번호}-*.toml`로, 검색·생성 평가 결과를 `{RFP_DATA_DIR}/runs/{실험 이름}/`에 모음. 생성 베이스라인도 `evaluation/generation/baseline.py`로 옮겨 같은 폴더에 씀. 3장 폴더 구조, 4.1, 5.2 그림 갱신 |
 |2026-12-22 | 기준 실험(`01-baseline`)을 단순 RAG와 V0 질문셋으로 정함. 검색 평가에 `--question-set`(기본 V0)을 추가하고 생성 답변 채점도 V0를 받음. 실험마다 복사해 쓰는 노트북 템플릿 `notebooks/experiment_template.ipynb` 추가. 3장, 5.2 그림 갱신 |
 |2026-12-22 | V0 평가는 전체 문서의 색인에서 V0 문서 10건만 골라 검색함(`evaluation/corpus.py`). V1과 서버는 전체 문서를 검색. 실험 노트북은 팀 공유 Chroma의 색인을 읽기만 함. 3장 갱신 |
+|2026-12-22 | 로컬 임베딩 서버(vLLM, `telepix/PIXIE-Rune-v1.5`) 실행·점검 스크립트와 사용법 추가. 1장 임베딩 모델, 8장 모델 비교 방식 갱신 |
 
 ## 1. 기술 스택
 
@@ -29,7 +30,7 @@
 | **AI** | LLM | OpenAI API(`gpt-6-luna`). 로컬은 Qwen3.5-9B |
 | | LLM 호출 규격 | `ChatOpenAI` |
 | | 로컬 서빙 프레임워크 | vLLM 0.35.0 (팀 VM, `RedHatAI/Qwen3.5-9B-FP8-dynamic`. [local-models.md](local-models.md)) |
-| | 임베딩 모델 | OpenAI API(`text-embedding-3-small`). 로컬은 [`telepix/PIXIE-Rune-v1.5`](https://huggingface.co/telepix/PIXIE-Rune-v1.5) |
+| | 임베딩 모델 | OpenAI API(`text-embedding-3-small`). 로컬은 [`telepix/PIXIE-Rune-v1.5`](https://huggingface.co/telepix/PIXIE-Rune-v1.5) (팀 VM의 vLLM. [local-models.md](local-models.md#8-임베딩-서버)) |
 | | 벡터 DB | Chroma (별도 컨테이너) |
 | | 실행 기록 관리 | Langfuse Cloud |
 
@@ -658,7 +659,7 @@ flowchart TD
 | 테스트의 LLM | 자동 테스트는 정해진 응답을 내는 가짜 LLM(`tests/fake_llm.py`)을 `build_graph`에 넘김. `tests/conftest.py`가 `OPENAI_API_KEY`를 가짜 값으로 고정하므로 `.env`에 실제 key가 있어도 쓰이지 않음. 실제 LLM은 Postman E2E에서만 부름 |
 | SSE의 `summary` step | 삭제. 보낼 도구가 없음. `status`의 step은 6종류 |
 | 실패 log | 그래프가 실패하면 오류 종류와 실패한 위치만 남기고 오류 문구는 남기지 않음. LLM 제공자의 오류 문구에 API key 일부가 들어 있을 수 있음 |
-| 모델 비교 방식 | OpenAI Track(임베딩, LLM 모두 OpenAI API)으로 성능을 개선하고 결정함. Local Track(임베딩, LLM 모두 로컬 모델)은 마지막에 한 번 적용해 비교하고 결정에는 쓰지 않음(2026-12-19 회의). 로컬 임베딩 서버는 아직 없지만, 생기면 `[embedding] provider = "local"`과 `RFP_LOCAL_EMBEDDING_BASE_URL`로 연결함 |
+| 모델 비교 방식 | OpenAI Track(임베딩, LLM 모두 OpenAI API)으로 성능을 개선하고 결정함. Local Track(임베딩, LLM 모두 로컬 모델)은 마지막에 한 번 적용해 비교하고 결정에는 쓰지 않음(2026-12-19 회의). 로컬 임베딩 서버는 `[embedding] provider = "local"`과 `RFP_LOCAL_EMBEDDING_BASE_URL`로 연결함(켜기와 점검은 [local-models.md](local-models.md#8-임베딩-서버)). PIXIE가 요구하는 질문 앞의 `query: `는 검색 코드에 아직 없어 비교 전에 추가해야 함 |
 | 개발 순서 | 6단계(grade, rewrite, verify, abstain)보다 9단계의 베이스라인 측정을 먼저 함. 5단계 그래프에 실제 검색을 붙여 50문항의 도구 호출 수, 비용, 검색·생성 성능을 재고, 측정 결과가 근거가 되는 장치만 추가함(2026-12-21) |
 
 ## 9. 논의 필요 사항
