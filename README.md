@@ -94,4 +94,4 @@ python -m pytest
 - [개발환경 운영](docs/development.md): 의존성, PR 자동 점검, 설정, JupyterHub 개인 커널
 - [서버 정보 수집](docs/environment-inspection.md): GCP VM·JupyterHub 점검 스크립트 사용법
 - [로컬 모델 서버](docs/local-models.md): 팀 VM에 vLLM으로 LLM(Qwen3.5-9B)과 임베딩 모델(PIXIE-Rune-v1.5) 띄우기, 점검, 팀 코드에서 부르기
-- [실험 가이드](docs/EXPERIMENT.md): gcloud, ssh 터널링, VM chroma 접근 가이드
+- [실험 가이드](docs/EXPERIMENT.md): VM Chroma 접속(gcloud, SSH 터널링), 실험 순서, 결과 비교와 원인 분석 방법
