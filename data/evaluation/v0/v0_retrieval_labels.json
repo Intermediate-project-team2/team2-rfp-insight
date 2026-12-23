@@ -1,0 +1,1597 @@
+[
+  {
+    "qid": "V0-F-01",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R013"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "연차별 지급 비율",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-F-02",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R036"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "구축 기간과 기산일",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-F-03",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R087"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "용역 예산과 부가세·보험공제료 포함 여부",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-F-04",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R008"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "구축 기한",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-F-05",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R001"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "소요예산과 부가세 조건",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-F-06",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R064"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "수행기간과 기산일",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-F-07",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R068"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "입찰보증금율",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-F-08",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R018"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "ISP 수행기간과 기산일",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-F-09",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R026"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "계약 이행 기간",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-F-10",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R092"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "제안서 사본의 사명·로고 금지",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "semantic_match"
+      ]
+    }
+  },
+  {
+    "qid": "V0-S-01",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R013"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "업무별 정보화 분산 문제",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "포털 접근성·유용성 문제",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "통합 로그인·검색",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G4",
+          "description": "주요 기능 직접 접근",
+          "evidence_indices": [
+            3
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G5",
+          "description": "학생 데이터 통합",
+          "evidence_indices": [
+            4
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G6",
+          "description": "학사행정 기능 범위",
+          "evidence_indices": [
+            5
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G7",
+          "description": "학사 전반 통합관리",
+          "evidence_indices": [
+            6
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "semantic_match",
+        "table",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-S-02",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R036"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "기술·가격 평가 비중",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "정량·정성 배점",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "협상적격 기술점수",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-S-03",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R087"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "기술제안서 제출기한",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "기술제안서 제출 장소",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "기술제안서 방문 제출 조건",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G4",
+          "description": "가격입찰 기간",
+          "evidence_indices": [
+            3
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G5",
+          "description": "가격입찰 장소",
+          "evidence_indices": [
+            4
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-S-04",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R008"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "동시 로그인 인원",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "건별 처리시간",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "배치 작업 예외와 로직 분산",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G4",
+          "description": "시스템 결함 재가동 시한",
+          "evidence_indices": [
+            3
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-S-05",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R001"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "공동수급표준협정서 제출",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "복수 공동수급 참여 금지",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "낙찰 후 구성원 변경 금지",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "semantic_match",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-S-06",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R064"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "실적 규모 구간과 점수",
+          "evidence_indices": [
+            0,
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "일반·창업기업 실적 집계 기간",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-S-07",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R068"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "등록 업종코드",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "직접생산확인증명서 서비스 코드",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "exact_match",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-S-08",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R018"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "디지털트윈 사업 실적 요건",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "대표사 요건과 수급비율",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "semantic_match",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-S-09",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R026"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "운전 인력 편성과 주간 감독자",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-S-10",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R092"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "바인더 형태와 부수",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "본문 분량",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "요약본 분량",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-M-01",
+    "retrieval": {
+      "evaluation_mode": "multi_document",
+      "relevant_doc_ids": [
+        "R013",
+        "R036"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "고려대 평가 비중",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "보험개발원 평가 비중",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "multi_evidence",
+        "comparison"
+      ]
+    }
+  },
+  {
+    "qid": "V0-M-02",
+    "retrieval": {
+      "evaluation_mode": "multi_document",
+      "relevant_doc_ids": [
+        "R013",
+        "R087"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "고려대 제안서·USB 수량",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "마푸토 기술제안서 부수",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "마푸토 USB 수량",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table",
+        "multi_evidence",
+        "comparison"
+      ]
+    }
+  },
+  {
+    "qid": "V0-M-03",
+    "retrieval": {
+      "evaluation_mode": "multi_document",
+      "relevant_doc_ids": [
+        "R008",
+        "R001"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "안양 동시 로그인 인원",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "벤처 동시 사용자 수",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "벤처 로그인 사용자 기준",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table",
+        "multi_evidence",
+        "comparison"
+      ]
+    }
+  },
+  {
+    "qid": "V0-M-04",
+    "retrieval": {
+      "evaluation_mode": "multi_document",
+      "relevant_doc_ids": [
+        "R064",
+        "R068"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "축산물이력 예산과 VAT 조건",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "아이돌봄 예산",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "multi_evidence",
+        "comparison"
+      ]
+    }
+  },
+  {
+    "qid": "V0-M-05",
+    "retrieval": {
+      "evaluation_mode": "multi_document",
+      "relevant_doc_ids": [
+        "R018",
+        "R092"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "철도공단 구성 업체 수",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "철도공단 최소 지분율",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "e나라도움 구성 업체 수와 최소 지분율",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "multi_evidence",
+        "cross_page",
+        "comparison"
+      ]
+    }
+  },
+  {
+    "qid": "V0-M-06",
+    "retrieval": {
+      "evaluation_mode": "multi_document",
+      "relevant_doc_ids": [
+        "R064",
+        "R001"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "비교할 개선 사업 확인",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "축산물이력 개선 범위",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "벤처확인 고도화 범위",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "semantic_match",
+        "multi_evidence",
+        "comparison",
+        "similar_document"
+      ]
+    }
+  },
+  {
+    "qid": "V0-M-07",
+    "retrieval": {
+      "evaluation_mode": "multi_document",
+      "relevant_doc_ids": [
+        "R036",
+        "R008"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "보험개발원 화면 표시 시간",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "보험개발원 성능 협의 대상",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "안양 건별 처리시간",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G4",
+          "description": "안양 배치 작업 예외",
+          "evidence_indices": [
+            3
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table",
+        "multi_evidence",
+        "comparison"
+      ]
+    }
+  },
+  {
+    "qid": "V0-M-08",
+    "retrieval": {
+      "evaluation_mode": "multi_document",
+      "relevant_doc_ids": [
+        "R008",
+        "R068"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "안양 서비스 코드",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "아이돌봄 서비스 코드",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "exact_match",
+        "multi_evidence",
+        "comparison"
+      ]
+    }
+  },
+  {
+    "qid": "V0-M-09",
+    "retrieval": {
+      "evaluation_mode": "multi_document",
+      "relevant_doc_ids": [
+        "R001",
+        "R092"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "벤처 착수계 제출기한",
+          "evidence_indices": [
+            0,
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "e나라도움 착수계 제출기한",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table",
+        "multi_evidence",
+        "comparison"
+      ]
+    }
+  },
+  {
+    "qid": "V0-M-10",
+    "retrieval": {
+      "evaluation_mode": "multi_document",
+      "relevant_doc_ids": [
+        "R064",
+        "R013"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "축산물이력 무상 하자보수 기간과 기산일",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "고려대 사업개요 무상유지보수 기간과 기산일",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table",
+        "multi_evidence",
+        "comparison"
+      ]
+    }
+  },
+  {
+    "qid": "V0-N-01",
+    "retrieval": {
+      "evaluation_mode": "no_answer",
+      "relevant_doc_ids": [],
+      "evidence_groups": [],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-N-02",
+    "retrieval": {
+      "evaluation_mode": "no_answer",
+      "relevant_doc_ids": [],
+      "evidence_groups": [],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-N-03",
+    "retrieval": {
+      "evaluation_mode": "no_answer",
+      "relevant_doc_ids": [],
+      "evidence_groups": [],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-N-04",
+    "retrieval": {
+      "evaluation_mode": "no_answer",
+      "relevant_doc_ids": [],
+      "evidence_groups": [],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-N-05",
+    "retrieval": {
+      "evaluation_mode": "no_answer",
+      "relevant_doc_ids": [],
+      "evidence_groups": [],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": []
+    }
+  },
+  {
+    "qid": "V0-N-06",
+    "retrieval": {
+      "evaluation_mode": "no_answer",
+      "relevant_doc_ids": [],
+      "evidence_groups": [],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-N-07",
+    "retrieval": {
+      "evaluation_mode": "no_answer",
+      "relevant_doc_ids": [],
+      "evidence_groups": [],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-N-08",
+    "retrieval": {
+      "evaluation_mode": "no_answer",
+      "relevant_doc_ids": [],
+      "evidence_groups": [],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-N-09",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R018"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "지분율 가중 점수 산식",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-N-10",
+    "retrieval": {
+      "evaluation_mode": "standard",
+      "relevant_doc_ids": [
+        "R087"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "추가 항공료 부담 주체",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "항공료 산출 서식",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-C-01",
+    "retrieval": {
+      "evaluation_mode": "conversational",
+      "relevant_doc_ids": [
+        "R013"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "협상적격 기술점수",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-C-02",
+    "retrieval": {
+      "evaluation_mode": "conversational",
+      "relevant_doc_ids": [
+        "R036"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "제안서·요약서·USB 수량",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric"
+      ]
+    }
+  },
+  {
+    "qid": "V0-C-03",
+    "retrieval": {
+      "evaluation_mode": "conversational",
+      "relevant_doc_ids": [
+        "R087"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "총 출장일수",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "현지 상주일수",
+          "evidence_indices": [
+            0,
+            1
+          ],
+          "match_type": "any"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-C-04",
+    "retrieval": {
+      "evaluation_mode": "conversational",
+      "relevant_doc_ids": [
+        "R008"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "산출세부내역 포함과 밀봉·별도 제출",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "가격제안서·산출내역서 서식 번호",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "semantic_match",
+        "table",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-C-05",
+    "retrieval": {
+      "evaluation_mode": "conversational",
+      "relevant_doc_ids": [
+        "R001"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "일반 웹페이지 완료시간",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "복합·목록형 등록 완료시간",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-C-06",
+    "retrieval": {
+      "evaluation_mode": "conversational",
+      "relevant_doc_ids": [
+        "R064"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "협정서 등록처",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "semantic_match"
+      ]
+    }
+  },
+  {
+    "qid": "V0-C-07",
+    "retrieval": {
+      "evaluation_mode": "conversational",
+      "relevant_doc_ids": [
+        "R068"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "장애 조치 착수 시한",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "서비스 중단 처리 시한",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "백업·복구 방안",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-C-08",
+    "retrieval": {
+      "evaluation_mode": "conversational",
+      "relevant_doc_ids": [
+        "R018"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "제안서 부수",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G2",
+          "description": "요약본 부수",
+          "evidence_indices": [
+            1
+          ],
+          "match_type": "all"
+        },
+        {
+          "group_id": "G3",
+          "description": "USB 수량",
+          "evidence_indices": [
+            2
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "multi_evidence"
+      ]
+    }
+  },
+  {
+    "qid": "V0-C-09",
+    "retrieval": {
+      "evaluation_mode": "conversational",
+      "relevant_doc_ids": [
+        "R026"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "주간근무표 제출 시점과 형식",
+          "evidence_indices": [
+            0,
+            1
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table"
+      ]
+    }
+  },
+  {
+    "qid": "V0-C-10",
+    "retrieval": {
+      "evaluation_mode": "conversational",
+      "relevant_doc_ids": [
+        "R092"
+      ],
+      "evidence_groups": [
+        {
+          "group_id": "G1",
+          "description": "착수계 재작성 제출기한",
+          "evidence_indices": [
+            0
+          ],
+          "match_type": "all"
+        }
+      ],
+      "filters": {},
+      "filter_source": null,
+      "standalone_question": null,
+      "retrieval_tags": [
+        "numeric",
+        "table"
+      ]
+    }
+  }
+]
