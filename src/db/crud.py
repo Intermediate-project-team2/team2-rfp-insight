@@ -3,7 +3,7 @@
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from functools import reduce
 from operator import add
 from typing import Literal
@@ -11,6 +11,7 @@ from typing import Literal
 from sqlalchemy import ColumnElement, Float, Integer, case, func, literal, null, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from src.db.models import Consultant, Conversation, Document, Message
 
@@ -42,6 +43,38 @@ async def get_conversation(session: AsyncSession, conversation_id: int, consulta
     return await session.scalar(
         select(Conversation).where(Conversation.id == conversation_id, Conversation.consultant_id == consultant_id)
     )
+
+
+@dataclass(frozen=True)
+class ConversationOverview:
+    id: int
+    title: str  # 첫 질문 전체. 자르거나 고치지 않는다.
+    updated_at: datetime  # 마지막 message 시각
+
+
+async def list_conversations(session: AsyncSession, consultant_id: int, *, limit: int) -> list[ConversationOverview]:
+    """message가 있는 conversation을 마지막 message가 최신인 것부터 limit건. 첫 message는 항상 질문이다."""
+    ends = (
+        select(
+            Message.conversation_id,
+            func.min(Message.id).label("first_id"),
+            func.max(Message.id).label("last_id"),
+        )
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .where(Conversation.consultant_id == consultant_id)
+        .group_by(Message.conversation_id)
+        .order_by(func.max(Message.id).desc())
+        .limit(limit)
+        .subquery()
+    )
+    first, last = aliased(Message), aliased(Message)
+    rows = await session.execute(
+        select(ends.c.conversation_id, first.content, last.created_at)
+        .join(first, first.id == ends.c.first_id)
+        .join(last, last.id == ends.c.last_id)
+        .order_by(ends.c.last_id.desc())
+    )
+    return [ConversationOverview(*row) for row in rows]
 
 
 async def add_message(
