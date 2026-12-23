@@ -37,6 +37,21 @@ docker compose up --build -d --wait
 curl http://localhost:8080/api/health    # {"status":"ok"}
 ```
 
+### Chroma 색인 없이 실행
+
+PDF나 metadata 조회처럼 실제 검색이 필요 없는 기능만 간단하게 확인할 때는 색인을 만들지 않고 실행할 수 있습니다.
+
+```bash
+docker compose -f compose.yaml -f compose.no-chroma.yaml up --build -d --wait
+```
+
+- 실제 색인이 없기 때문에 본문 검색은 실제 공고가 아니라 가상 공고 4건(`src/retrieval/sample_chunks.jsonl`)에서 합니다. 실제 공고에 대한 답변이나 평가에는 쓰지 마세요.
+- `chroma` 컨테이너도 함께 뜨지만 `api`에 연결되지는 않습니다. 
+- `.env`의 `OPENAI_API_KEY`는 비워 둘 수 없습니다. 질문을 보내지 않는다면 아무 값이나 넣어서 테스트해보세요.
+- `-f` 없이 `docker compose up`을 실행하면 `api`가 색인을 필요로 하므로, 시작되지 않습니다. 
+
+### 명령과 설정
+
 
 | 명령                                                                          | 용도                                      |
 | --------------------------------------------------------------------------- | --------------------------------------- |
@@ -177,6 +192,21 @@ docker compose exec api python -m src add-consultant --email consultant1@example
 - csv의 열 이름이 곧 `documents`의 컬럼 이름입니다. 저장하는 열은 `src/services/document_service.py`의 `CSV_COLUMNS`이고, 그 밖의 열(`verified`, `budget_check`, `g2b_budget_krw`, `other_notices`)은 읽거나 저장하지 않습니다.
 - Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`이 가리키는 DB에 적재합니다.
 
+## 공고 PDF 준비
+
+`GET /documents/{doc_id}/raw`가 반환할 PDF를 두는 방법입니다. Frontend에서 PDF 화면을 확인할 때도 필요합니다. PDF 100건이 모두 없어도 되고, **확인할 공고의 PDF 하나만 있으면 됩니다.**
+
+1. 데이터 파트가 변환한 PDF를 `RFP_DATA_DIR`(기본값 `data/`)의 `raw/PDF/`에 둡니다. 파일명은 바꾸지 마세요.
+2. 서버를 실행합니다. Chroma 색인이 없으면 [Chroma 색인 없이 실행](#chroma-색인-없이-실행)합니다.
+3. [공고 메타데이터 적재](#공고-메타데이터-적재)대로 실제 CSV를 적재합니다. PDF가 없는 공고는 `WARN`으로 모두 표시되며, 적재는 정상으로 끝납니다.
+4. 브라우저에서 login한 뒤 `http://localhost:8080/api/documents/R013/raw#page=12`처럼 엽니다.
+
+**주의사항**
+- hwp를 다른 도구로 직접 변환하지 마세요. page가 달라져 citation이 엉뚱한 곳을 가리킬 수 있습니다. 꼭 데이터 파싱 담당자가 변환한 PDF를 그대로 받아서 적재하세요.
+- 폴더 이름은 대문자 `PDF`입니다. Linux는 대소문자를 구분하므로, 소문자로 두면 파일을 찾지 못하고 `.gitignore`에도 걸리지 않습니다.
+- PDF는 commit하지 않으므로 VM에는 따로 복사합니다. Docker로 실행하면 이 폴더가 컨테이너의 `/app/data/raw/PDF/`로 연결됩니다.
+- 샘플 공고의 PDF는 없습니다. 조회하면 404 `PDF 파일을 찾을 수 없습니다.`를 반환합니다.
+
 ## 비슷한 이름 찾기
 
 "강릉어선안전국 상황관제 구축"처럼 사용자가 공고의 이름을 조금 다르게 말해도 찾을 수 있게, `src/db/crud.py`의 `search_documents`는 기관명과 사업명을 점수(0.0 ~ 1.0)로 비교합니다. PostgreSQL의 `pg_trgm` 확장(revision `0004`)을 씁니다.
@@ -234,7 +264,7 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
 
 ## Postman으로 확인
 
-`tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message 조회, 공고 metadata 조회, 에이전트 답변까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
+`tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message 조회, 공고 metadata와 PDF 조회, 에이전트 답변까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
 
 - message를 보내는 요청은 실제 LLM을 호출합니다. [실제 LLM으로 확인](#실제-llm으로-확인)의 준비가 필요합니다.
 - `6. 답변 실패와 재시도` 폴더는 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다. Collection Runner에서는 뺍니다.

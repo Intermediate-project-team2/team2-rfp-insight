@@ -13,11 +13,11 @@ from pathlib import Path
 
 from sqlalchemy.exc import OperationalError
 
-from .config import ConfigurationError, load_settings
+from .config import ConfigurationError, Settings, load_settings
 from .db.database import create_engine, create_session_factory
 from .db.migrate import upgrade_to_head
 from .services.auth_service import AuthService, DuplicateEmailError, InvalidPasswordError
-from .services.document_service import DocumentCsvError, DocumentService, read_documents_csv
+from .services.document_service import DocumentCsvError, DocumentService, find_pdf, pdf_name, read_documents_csv
 
 
 def check(env_file: Path | None) -> int:
@@ -35,7 +35,7 @@ def check(env_file: Path | None) -> int:
     return 0
 
 
-def read_database_url(env_file: Path | None) -> str | None:
+def read_database_settings(env_file: Path | None) -> Settings | None:
     """DB에 쓰는 명령이 함께 쓴다. 설정이 틀리면 이유를 출력하고 None."""
     try:
         settings = load_settings(env_file)
@@ -44,7 +44,8 @@ def read_database_url(env_file: Path | None) -> str | None:
         return None
     if settings.database_url is None:
         print("FAIL: RFP_DATABASE_URL이 없습니다. .env.example을 참고해 설정하세요.", file=sys.stderr)
-    return settings.database_url
+        return None
+    return settings
 
 
 def read_password() -> str | None:
@@ -75,11 +76,11 @@ def add_consultant(email: str, name: str, env_file: Path | None) -> int:
     if password is None:
         print("FAIL: 두 비밀번호가 다릅니다.", file=sys.stderr)
         return 1
-    database_url = read_database_url(env_file)
-    if database_url is None:
+    settings = read_database_settings(env_file)
+    if settings is None:
         return 1
     try:
-        consultant_id, saved_email = asyncio.run(register(database_url, email, name, password))
+        consultant_id, saved_email = asyncio.run(register(settings.database_url, email, name, password))
     except (DuplicateEmailError, InvalidPasswordError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
@@ -102,7 +103,7 @@ async def store_documents(database_url: str, rows: list[dict]) -> tuple[int, int
 
 
 def load_documents(file: Path, env_file: Path | None) -> int:
-    """CSV에 틀린 곳이 하나라도 있으면 모두 출력하고 아무것도 저장하지 않는다."""
+    """CSV에 틀린 곳이 하나라도 있으면 모두 출력하고 아무것도 저장하지 않는다. PDF가 없는 공고는 저장하고 경고만 한다."""
     try:
         rows = read_documents_csv(file)
     except DocumentCsvError as error:
@@ -113,15 +114,20 @@ def load_documents(file: Path, env_file: Path | None) -> int:
     except (OSError, UnicodeDecodeError, csv.Error):
         print("FAIL: CSV 파일을 읽을 수 없습니다 (경로와 UTF-8 encoding 확인).", file=sys.stderr)
         return 1
-    database_url = read_database_url(env_file)
-    if database_url is None:
+    settings = read_database_settings(env_file)
+    if settings is None:
         return 1
     try:
-        added, updated = asyncio.run(store_documents(database_url, rows))
+        added, updated = asyncio.run(store_documents(settings.database_url, rows))
     except (OperationalError, OSError):
         print("FAIL: DB에 연결할 수 없습니다 (RFP_DATABASE_URL 확인).", file=sys.stderr)
         return 1
     print(f"OK: 공고 {len(rows)}건 적재 (새로 {added}, 갱신 {updated})")
+    without_pdf = [row for row in rows if find_pdf(settings.data_dir, row["file_name"]) is None]
+    if without_pdf:
+        print(f"WARN: PDF가 없는 공고 {len(without_pdf)}건. RFP_DATA_DIR의 raw/PDF/에 아래 파일을 두세요.", file=sys.stderr)
+        for row in without_pdf:
+            print(f"  {row['doc_id']}: {pdf_name(row['file_name'])}", file=sys.stderr)
     return 0
 
 

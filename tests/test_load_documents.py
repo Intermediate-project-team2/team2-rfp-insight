@@ -297,3 +297,25 @@ def test_missing_file_fails(database_url, load_documents, tmp_path, capsys):
     assert load_documents(tmp_path / "none.csv") == 1
 
     assert "FAIL" in capsys.readouterr().err
+
+
+def test_documents_without_pdf_are_stored_and_all_listed(pdf_dir, database_url, load_documents, tmp_path, capsys):
+    # TC-PDF-06
+    (pdf_dir / "R001.pdf").write_bytes(b"%PDF-1.7")
+
+    assert load_documents(write_csv(tmp_path / "documents.csv", [row("R001"), row("R002"), row("R003")])) == 0
+
+    error = capsys.readouterr().err
+    assert "2건" in error
+    assert "R002: R002.pdf" in error
+    assert "R003: R003.pdf" in error
+    assert "R001" not in error
+    assert list(stored(database_url)) == ["R001", "R002", "R003"]
+
+
+def test_nothing_is_warned_when_every_pdf_exists(pdf_dir, database_url, load_documents, tmp_path, capsys):
+    (pdf_dir / "R001.pdf").write_bytes(b"%PDF-1.7")
+
+    assert load_documents(write_csv(tmp_path / "documents.csv", [row("R001")])) == 0
+
+    assert capsys.readouterr().err == ""

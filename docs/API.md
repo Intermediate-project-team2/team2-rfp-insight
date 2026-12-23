@@ -1077,6 +1077,15 @@ Content-Disposition: inline
 }
 ```
 
+**Case 3: 공고는 있지만 PDF 파일 없음 (404 Not Found)**
+
+```json
+{
+  "code": "NOT_FOUND",
+  "message": "PDF 파일을 찾을 수 없습니다."
+}
+```
+
 ### Sequence Diagram
 
 ```mermaid
@@ -1090,16 +1099,25 @@ sequenceDiagram
   actor User
   participant Web
   participant API as FastAPI
+  participant PostgreSQL@{ "type": "database" }
   participant Disk@{ "type": "database" }
   User->>Web: citation [1] 클릭
   Web->>API: GET /documents/R023/raw
-  API->>Disk: R023의 PDF 읽기
-  Disk-->>API: PDF
-  API-->>Web: 200 application/pdf
-  alt page가 12
-    Web-->>User: PDF 12 page 표시
-  else page가 null
-    Web-->>User: PDF 첫 page 표시
+  API->>PostgreSQL: R023의 file_name 조회
+  alt PDF 있음
+    API->>Disk: R023의 PDF 읽기
+    Disk-->>API: PDF
+    API-->>Web: 200 application/pdf
+    alt page가 12
+      Web-->>User: PDF 12 page 표시
+    else page가 null
+      Web-->>User: PDF 첫 page 표시
+    end
+  else 공고 없음
+    API-->>Web: 404 NOT_FOUND (문서를 찾을 수 없습니다.)
+  else 공고는 있지만 PDF 파일 없음
+    API->>Disk: R023의 PDF 찾기 실패
+    API-->>Web: 404 NOT_FOUND (PDF 파일을 찾을 수 없습니다.)
   end
 ```
 

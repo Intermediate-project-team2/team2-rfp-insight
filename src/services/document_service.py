@@ -1,4 +1,4 @@
-"""공고 metadata의 조회와 적재. CSV는 데이터 파트가 만든 파일이며 열 이름을 그대로 컬럼 이름으로 쓴다."""
+"""공고 metadata의 조회와 적재, 공고 PDF 찾기. CSV는 데이터 파트가 만든 파일이며 열 이름을 그대로 컬럼 이름으로 쓴다."""
 
 import csv
 import re
@@ -155,6 +155,23 @@ def read_documents_csv(path: Path) -> list[dict]:
     if errors:
         raise DocumentCsvError(errors)
     return rows
+
+
+def pdf_name(file_name: str) -> str:
+    """원본이 hwp여도 화면에는 변환한 PDF를 표시한다. 이름은 같고 확장자만 다르다."""
+    return f"{Path(file_name).stem}.pdf"
+
+
+def find_pdf(data_dir: Path, file_name: str) -> Path | None:
+    """공고의 PDF 경로. 없으면 None.
+
+    DB의 file_name은 NFC지만 macOS에서 복사한 파일은 이름이 NFD일 수 있고, Linux는 둘을 다른 이름으로 본다.
+    """
+    for form in ("NFC", "NFD"):
+        path = data_dir / "raw" / "PDF" / unicodedata.normalize(form, pdf_name(file_name))
+        if path.is_file():
+            return path
+    return None
 
 
 class DocumentService:

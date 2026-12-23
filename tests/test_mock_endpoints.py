@@ -30,11 +30,3 @@ def test_mock_matches_documented_example(client, documented_example, number, cas
     response = client.request(method, path, json=body)
     assert response.status_code == status
     assert response.json() == json.loads(documented_example(number, case, "json"))
-
-
-def test_raw_document_is_inline_pdf(client):
-    response = client.get("/api/documents/R023/raw")
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "application/pdf"
-    assert response.headers["content-disposition"] == "inline"
-    assert response.content.startswith(b"%PDF-")

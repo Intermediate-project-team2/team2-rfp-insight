@@ -98,6 +98,16 @@ def database_url(test_database_url, monkeypatch) -> Iterator[str]:
 
 
 @pytest.fixture
+def pdf_dir(tmp_path, monkeypatch) -> Path:
+    """비어 있는 임시 PDF 폴더. 서버를 켜거나 명령을 실행하기 전에 RFP_DATA_DIR을 바꿔야 하므로 app_client보다 앞에 적는다."""
+    data_dir = tmp_path / "data"
+    folder = data_dir / "raw" / "PDF"
+    folder.mkdir(parents=True)
+    monkeypatch.setenv("RFP_DATA_DIR", str(data_dir))
+    return folder
+
+
+@pytest.fixture
 def mock_app_factory() -> Callable[[], FastAPI]:
     """LLM 없이 고정 응답을 주는 그래프(tests/mock_graph.py)로 만든 앱."""
     def create_mock_app() -> FastAPI:
