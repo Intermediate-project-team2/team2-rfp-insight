@@ -214,7 +214,7 @@ flowchart LR
 | TC-RUN-06 | 정상    | 앱 실행 중                                                                                 | 1. `POST /auth/login`<br/>2. `GET /auth/me`<br/>3. `POST /auth/logout`                                  | 1. 200 김입찰, `session` cookie 발급<br/>2. 200 김입찰<br/>3. 204, cookie 삭제                                  | Pass |
 | TC-RUN-07 | 정상    | 앱 실행 중                                                                                 | 1. `POST /conversations`<br/>2. `c_7`에 질문: "스마트 가로등 사업 예산 얼마야?"                                         | 1. 201 `c_7`<br/>2. `accepted` → `status` 7개 → `result`가 0.3초 간격으로 도착                                 | Pass |
 | TC-RUN-08 | 정상    | 앱 실행 중                                                                                 | 1. `GET /conversations`<br/>2. `GET /conversations/c_7/messages`                                        | 1. 200 `c_7`, `c_5`<br/>2. 200 `m_101`, `m_102`, `has_more: false`                                    | Pass |
-| TC-RUN-09 | 정상    | 앱 실행 중                                                                                 | 1. `GET /documents/R023/raw`<br/>2. `GET /documents/R023/metadata`<br/>3. `GET /documents/R023/summary` | 1. 200 `application/pdf`, 화면에 표시(`inline`)<br/>2. 200 metadata<br/>3. 200 항목 7개                       | Pass |
+| TC-RUN-09 | 정상    | 앱 실행 중                                                                                 | 1. `GET /documents/R923/raw`<br/>2. `GET /documents/R923/metadata`<br/>3. `GET /documents/R923/summary` | 1. 200 `application/pdf`, 화면에 표시(`inline`)<br/>2. 200 metadata<br/>3. 200 항목 7개                       | Pass |
 | TC-RUN-10 | 정상    | `.env`에 `POSTGRES_*`, `RFP_LOG_LEVEL=DEBUG`, `RFP_DATA_DIR`을 기본값과 다르게 입력, DB volume 없음 | 1. `docker compose up -d --wait`<br/>2. `api` log 확인<br/>3. `api` 컨테이너에서 `/app/data` 조회, 파일 쓰기          | 1. 입력한 계정과 DB 이름으로 연결되어 healthy<br/>2. `log_level=DEBUG`가 표시되고 password는 없음<br/>3. 지정한 폴더가 보이고 쓰기는 실패 | Pass |
 | TC-RUN-11 | 예외    | 이미지 build 완료                                                                           | 1. `RFP_LOG_LEVEL=LOUD`로 시작<br/>2. `RFP_DATA_DIR`에 없는 폴더를 넣고 시작                                         | 1. 시작 실패, 쓸 수 있는 값 안내<br/>2. 시작 실패, 폴더를 새로 만들지 않음                                                     | Pass |
 
@@ -425,9 +425,9 @@ sequenceDiagram
 | --------- | ----- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---- |
 | TC-DB-03  | 정상    | DB volume 없음                         | 1. `docker compose up --build -d --wait`<br/>2. `db`에서 테이블 목록과 `alembic_version` 조회                                                | 1. 두 컨테이너 모두 healthy<br/>2. `messages`와 `checkpoints`, `checkpoint_blobs`, `checkpoint_writes`, `checkpoint_migrations`가 추가됨. 버전 `0002` | Pass |
 | TC-MSG-01 | 정상    | login 상태, 새 conversation             | 1. 질문: "스마트 가로등 사업 예산 얼마야?"<br/>2. `GET /conversations/{conversation_id}/messages`                                                 | 1. `accepted` → `status` 7번 → `result`(answer, Case 3)<br/>2. 질문, 답변 순서로 2건, `is_answering: false`                                      | Pass |
-| TC-MSG-03 | 정상    | login 상태, 새 conversation             | 1. 질문: "가로등 사업 마감 언제야?"<br/>2. option 전송: "R023: 스마트 가로등 통합관제"                                                                     | 1. `result`(clarification, Case 9), `options` 2개<br/>2. `result`(answer) 도착                                                             | Pass |
+| TC-MSG-03 | 정상    | login 상태, 새 conversation             | 1. 질문: "가로등 사업 마감 언제야?"<br/>2. option 전송: "R923: 스마트 가로등 통합관제"                                                                     | 1. `result`(clarification, Case 9), `options` 2개<br/>2. `result`(answer) 도착                                                             | Pass |
 | TC-MSG-04 | 예외    | login 상태, 마지막 message가 clarification | 다른 질문 전송: "클라우드 공고 있어?"                                                                                                            | 새 질문이 아니라 clarification의 답으로 처리(resume)하고 `result` 1회                                                                                   | Pass |
-| TC-MSG-05 | 정상    | login 상태, 마지막 message가 clarification | 1. `api` 컨테이너 재시작<br/>2. option 전송: "R023: 스마트 가로등 통합관제"                                                                           | 1. 정상 시작<br/>2. 이어서 `result`(answer)                                                                                                    | Pass |
+| TC-MSG-05 | 정상    | login 상태, 마지막 message가 clarification | 1. `api` 컨테이너 재시작<br/>2. option 전송: "R923: 스마트 가로등 통합관제"                                                                           | 1. 정상 시작<br/>2. 이어서 `result`(answer)                                                                                                    | Pass |
 | TC-MSG-06 | 예외    | login 상태, 답변 중인 conversation         | 같은 conversation에 새 질문 전송                                                                                                           | 409 `CONVERSATION_BUSY`, 앞 질문의 답변은 정상 완료                                                                                                | Pass |
 | TC-MSG-08 | 예외    | login 상태, 답변 중인 conversation         | 1. `api` 컨테이너를 강제 종료(`docker compose kill api`)하고 다시 시작<br/>2. `GET /conversations/{conversation_id}/messages`<br/>3. 같은 질문을 다시 전송 | 1. 정상 시작<br/>2. 마지막이 질문, `is_answering: false`<br/>3. 409가 아니라 `accepted`부터 다시 시작, `message_id`는 처음과 같고 `result`(answer) 도착             | Pass |
 | TC-MSG-09 | 예외    | login 상태, 새 conversation             | 1. 질문을 보내고 `accepted`를 받은 뒤 연결 끊기<br/>2. 답변이 끝날 시간 뒤 `GET /conversations/{conversation_id}/messages`                               | 1. -<br/>2. 마지막이 답변, `is_answering: false`                                                                                              | Pass |
@@ -552,11 +552,11 @@ sequenceDiagram
   participant API as FastAPI
   participant PostgreSQL@{ "type": "database" }
   alt TC-DOC-02: 공고 있음
-    Web->>API: GET /documents/R023/metadata
+    Web->>API: GET /documents/R923/metadata
     API->>PostgreSQL: documents 조회
     API-->>Web: 200 metadata
   else TC-DOC-03: 일부 값 없음
-    Web->>API: GET /documents/R047/metadata
+    Web->>API: GET /documents/R947/metadata
     API-->>Web: 200 (없는 값은 null)
   else TC-DOC-09: 중복 공고
     Web->>API: GET /documents/R075/metadata
@@ -565,12 +565,12 @@ sequenceDiagram
     Web->>API: GET /documents/R999/metadata
     API-->>Web: 404 NOT_FOUND
   else TC-DOC-07: cookie 없음
-    Web->>API: GET /documents/R023/metadata
+    Web->>API: GET /documents/R923/metadata
     API-->>Web: 401 NOT_AUTHENTICATED
   end
 ```
 
-샘플 공고는 `src/db/sample_documents.csv`의 가상 공고(`R023`, `R031`, `R047`. 5단계에서 `R052`를 추가해 4건)이고, 실제 CSV는 commit하지 않고 `data/processed/`에 둡니다. 적재 방법은 [development.md](development.md#공고-메타데이터-적재)에 있습니다.
+샘플 공고는 `src/db/sample_documents.csv`의 가상 공고(`R923`, `R931`, `R947`. 5단계에서 `R952`를 추가해 4건)이고, 실제 CSV는 commit하지 않고 `data/processed/`에 둡니다. 적재 방법은 [development.md](development.md#공고-메타데이터-적재)에 있습니다.
 
 **테스트케이스**
 
@@ -580,11 +580,11 @@ sequenceDiagram
 | TC-DB-04  | 정상    | DB volume 없음                                         | 1. `docker compose up --build -d --wait`<br/>2. `db`에서 테이블 목록과 `alembic_version` 조회                                                   | 1. 두 컨테이너 모두 healthy<br/>2. `documents`가 추가됨. 버전 `0003`                         | Pass |
 | TC-DOC-01 | 정상    | 앱 실행 중, 실제 CSV를 `data/processed/metadata_100.csv`에 둠 | 1. `python -m src load-documents --file /app/data/processed/metadata_100.csv`<br/>2. 같은 명령을 다시 실행<br/>3. `db`에서 `documents` 건수 조회     | 1. `OK: 공고 100건 적재`<br/>2. `OK`, 새로 0, 갱신 100<br/>3. 100건                       | Pass |
 | TC-DOC-08 | 예외    | 실제 CSV 적재                                            | 1. 한 행의 `budget_krw`를 `2.43억`, 다른 행의 `bid_deadline`을 `2024/09/06`으로 바꾸고, 올바른 행 `R001`의 예산도 바꾼 CSV를 적재<br/>2. `db`에서 건수와 `R001`의 예산 조회 | 1. `FAIL`, 틀린 두 행의 `doc_id`, 열 이름, 이유를 표시. 종료 코드 1<br/>2. 100건, `R001`의 예산은 그대로 | Pass |
-| TC-DOC-02 | 정상    | login 상태, 샘플 공고 적재                                   | `GET /documents/R023/metadata`                                                                                                        | 200, 적재한 값과 같음(Case 1). 마감은 `2027-01-05`, `17:00:00`, `2027-01-05T17:00`        | Pass |
-| TC-DOC-03 | 경계/공백 | login 상태, 샘플 공고 적재                                   | 일부 값이 없는 공고: `GET /documents/R047/metadata`                                                                                           | 200, 없는 값은 `null`, `tech_tags`는 `[]`(Case 2)                                    | Pass |
+| TC-DOC-02 | 정상    | login 상태, 샘플 공고 적재                                   | `GET /documents/R923/metadata`                                                                                                        | 200, 적재한 값과 같음(Case 1). 마감은 `2027-01-05`, `17:00:00`, `2027-01-05T17:00`        | Pass |
+| TC-DOC-03 | 경계/공백 | login 상태, 샘플 공고 적재                                   | 일부 값이 없는 공고: `GET /documents/R947/metadata`                                                                                           | 200, 없는 값은 `null`, `tech_tags`는 `[]`(Case 2)                                    | Pass |
 | TC-DOC-09 | 정상    | login 상태, 실제 CSV 적재                                  | 중복 공고: `GET /documents/R075/metadata`                                                                                                 | 200, `doc_id`는 `R075`, `file_name`은 R075의 파일, `duplicate_of`는 `R006`            | Pass |
 | TC-DOC-06 | 예외    | login 상태, 샘플 공고 적재                                   | 없는 공고: `GET /documents/R999/metadata`                                                                                                 | 404 `NOT_FOUND`                                                                 | Pass |
-| TC-DOC-07 | 예외    | logout 상태, 샘플 공고 적재                                  | `GET /documents/R023/metadata`                                                                                                        | 401 `NOT_AUTHENTICATED`                                                         | Pass |
+| TC-DOC-07 | 예외    | logout 상태, 샘플 공고 적재                                  | `GET /documents/R923/metadata`                                                                                                        | 401 `NOT_AUTHENTICATED`                                                         | Pass |
 
 
 날짜만 있는 마감은 실제 CSV에 없어 `tests/test_load_documents.py`의 자동 테스트로만 확인했습니다. TC-DOC-04, 05(summary)는 [11단계](#11-공고-summary)로 옮겼습니다.
@@ -660,22 +660,22 @@ flowchart LR
 
 문장은 실행할 때마다 달라질 수 있으므로 값과 citation으로 판단합니다.
 
-샘플 공고는 `src/db/sample_documents.csv`의 가상 공고 4건입니다. `R052`(공공도서관 통합예약시스템 구축)는 마감이 나라장터 기준이라 공고 문서에 위치가 없습니다. 실제 LLM을 부르므로 `.env`에 `OPENAI_API_KEY`가 있어야 합니다. 실행 방법은 [development.md](development.md#실제-llm으로-확인)에 있습니다.
+샘플 공고는 `src/db/sample_documents.csv`의 가상 공고 4건입니다. `R952`(공공도서관 통합예약시스템 구축)는 마감이 나라장터 기준이라 공고 문서에 위치가 없습니다. 실제 LLM을 부르므로 `.env`에 `OPENAI_API_KEY`가 있어야 합니다. 실행 방법은 [development.md](development.md#실제-llm으로-확인)에 있습니다.
 
 **테스트케이스**
 
 
 | TC ID     | 구분    | 사전 조건                                    | 테스트 스텝 및 입력 값                                                              | 기대 결과                                                                           | 결과   |
 | --------- | ----- | ---------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---- |
-| TC-AGT-01 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 보안 요구사항 정리해줘"                                            | 암호화 저장과 2단계 인증을 답함. citation은 `R023`의 31, 32쪽이고 `quote`가 있음                     | Pass |
-| TC-AGT-02 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 예산 얼마야?"                                                 | 3억 5천만 원. citation은 `R023`의 12쪽이고 `quote`는 `사업예산: 350,000,000원 (VAT 포함)`        | Pass |
-| TC-AGT-03 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제와 유지보수 예산 비교해줘"                                           | 유지보수가 1억 3천만 원 더 많음. citation은 `R023`의 12쪽, `R031`의 8쪽이고 `quote`가 있음            | Pass |
-| TC-AGT-04 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "1월 10일까지 마감하는 가로등 공고 보여줘"                                             | `R023`, `R031` 2건. citation은 `R023`의 3쪽, `R031`의 4쪽이고 `quote`가 있음               | Pass |
+| TC-AGT-01 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 보안 요구사항 정리해줘"                                            | 암호화 저장과 2단계 인증을 답함. citation은 `R923`의 31, 32쪽이고 `quote`가 있음                     | Pass |
+| TC-AGT-02 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 예산 얼마야?"                                                 | 3억 5천만 원. citation은 `R923`의 12쪽이고 `quote`는 `사업예산: 350,000,000원 (VAT 포함)`        | Pass |
+| TC-AGT-03 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제와 유지보수 예산 비교해줘"                                           | 유지보수가 1억 3천만 원 더 많음. citation은 `R923`의 12쪽, `R931`의 8쪽이고 `quote`가 있음            | Pass |
+| TC-AGT-04 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "1월 10일까지 마감하는 가로등 공고 보여줘"                                             | `R923`, `R931` 2건. citation은 `R923`의 3쪽, `R931`의 4쪽이고 `quote`가 있음               | Pass |
 | TC-AGT-05 | 경계/공백 | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "예산 100억 넘는 가로등 공고 있어?"                                                | 조건에 맞는 공고가 없다고 답함. citation 없음                                                  | Pass |
-| TC-AGT-06 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 마감까지 며칠 남았어?"                                            | 2027년 1월 5일까지 남은 일수가 오늘 날짜 기준으로 맞음. citation은 `R023`의 3쪽이고 `quote`가 있음          | Pass |
-| TC-AGT-07 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 위치 컬럼이 없는 값: "스마트 가로등 통합관제 공고번호 알려줘"                                       | 20261201234. `search` status가 오고, citation은 `R023`의 1쪽이며 `quote`에 공고번호가 있음      | Pass |
+| TC-AGT-06 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 마감까지 며칠 남았어?"                                            | 2027년 1월 5일까지 남은 일수가 오늘 날짜 기준으로 맞음. citation은 `R923`의 3쪽이고 `quote`가 있음          | Pass |
+| TC-AGT-07 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 위치 컬럼이 없는 값: "스마트 가로등 통합관제 공고번호 알려줘"                                       | 20261201234. `search` status가 오고, citation은 `R923`의 1쪽이며 `quote`에 공고번호가 있음      | Pass |
 | TC-AGT-08 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "안녕"                                                                   | 인사로 답함. citation 없음                                                             | Pass |
-| TC-AGT-09 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 1. 질문: "스마트 가로등 통합관제 예산 얼마야?"<br/>2. 같은 conversation에 질문: "그 사업 보안 요구사항은?" | 1. 3억 5천만 원<br/>2. 사업명을 말하지 않아도 `R023`의 보안 요구사항을 답함                             | Pass |
+| TC-AGT-09 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 1. 질문: "스마트 가로등 통합관제 예산 얼마야?"<br/>2. 같은 conversation에 질문: "그 사업 보안 요구사항은?" | 1. 3억 5천만 원<br/>2. 사업명을 말하지 않아도 `R923`의 보안 요구사항을 답함                             | Pass |
 | TC-AGT-11 | 경계/공백 | login 상태, 샘플 공고 4건, 새 conversation       | 문서에 위치가 없는 값: "공공도서관 통합예약시스템 마감 언제야?"                                      | 2027년 1월 20일 10시. "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다"라고 적음. citation 없음(Case 3-1) | Pass |
 | TC-AGT-10 | 예외    | 잘못된 `OPENAI_API_KEY`로 `api` 실행, login 상태 | 질문: "안녕"                                                                   | `error`(`AGENT_FAILED`). 응답과 log에 key 없음. log에는 오류 종류만 있음                       | Pass |
 | TC-HIS-04 | 예외    | TC-AGT-10에 이어서                           | `GET /conversations/{conversation_id}/messages`                            | 200, 마지막이 질문, `is_answering: false`                                             | Pass |
@@ -727,7 +727,7 @@ TC-ABS-03 \~ 05는 실제 LLM으로 항상 같은 상황을 만들 수 없어, �
 
 | TC ID     | 구분  | 사전 조건                              | 테스트 스텝 및 입력 값                                   | 기대 결과                                                           | 결과  |
 | --------- | --- | ---------------------------------- | ----------------------------------------------- | --------------------------------------------------------------- | --- |
-| TC-ABS-01 | 정상  | login 상태, 샘플 공고 4건                 | 본문과 다른 표현으로 질문: "스마트 가로등 통합관제 해킹 대비는 어떻게 해야 해?" | `search` status가 2번 이상 온 뒤 answer. citation은 `R023`의 31쪽 또는 32쪽 | -   |
+| TC-ABS-01 | 정상  | login 상태, 샘플 공고 4건                 | 본문과 다른 표현으로 질문: "스마트 가로등 통합관제 해킹 대비는 어떻게 해야 해?" | `search` status가 2번 이상 온 뒤 answer. citation은 `R923`의 31쪽 또는 32쪽 | -   |
 | TC-ABS-02 | 예외  | login 상태, 샘플 공고 4건                 | 질문: "스마트 가로등 통합관제 작년 낙찰자 누구야?"                  | abstain(Case 11 문구), citation 없음                                | -   |
 | TC-ABS-03 | 예외  | 가짜 LLM이 도구 호출만 반복, login 상태        | 질문: "스마트 가로등 통합관제 예산 얼마야?"                      | 도구를 6번 호출한 뒤 abstain(Case 12 문구)                                | -   |
 | TC-ABS-04 | 예외  | 가짜 LLM이 첫 답변에만 틀린 출처를 넣음, login 상태 | 질문: "스마트 가로등 통합관제 예산 얼마야?"                      | `answer`, `verify` status가 2번씩 온 뒤 answer                       | -   |
@@ -768,11 +768,11 @@ flowchart LR
 
 | TC ID     | 구분    | 사전 조건                              | 테스트 스텝 및 입력 값                     | 기대 결과                                                              | 결과  |
 | --------- | ----- | ---------------------------------- | --------------------------------- | ------------------------------------------------------------------ | --- |
-| TC-ASK-01 | 정상    | login 상태, 샘플 공고 4건, 새 conversation | 후보가 1건인 질문: "학사정보시스템 보안 요구사항 알려줘" | 되묻지 않고 answer. citation은 `R047`의 9쪽                                | -   |
-| TC-ASK-02 | 정상    | login 상태, 샘플 공고 4건, 새 conversation | 후보가 2건인 질문: "가로등 사업 마감 언제야?"      | clarification(Case 9), `options`에 `R023`, `R031`                   | -   |
+| TC-ASK-01 | 정상    | login 상태, 샘플 공고 4건, 새 conversation | 후보가 1건인 질문: "학사정보시스템 보안 요구사항 알려줘" | 되묻지 않고 answer. citation은 `R947`의 9쪽                                | -   |
+| TC-ASK-02 | 정상    | login 상태, 샘플 공고 4건, 새 conversation | 후보가 2건인 질문: "가로등 사업 마감 언제야?"      | clarification(Case 9), `options`에 `R923`, `R931`                   | -   |
 | TC-ASK-03 | 정상    | login 상태, 샘플 공고 4건, 새 conversation | 대상을 알 수 없는 질문: "그 공고 요약해줘"        | clarification(Case 10), `options: []`                              | -   |
-| TC-ASK-04 | 정상    | TC-ASK-02의 clarification을 받은 상태    | option 전송: "R023: 스마트 가로등 통합관제"   | 2027년 1월 5일 17시. citation은 `R023`                                  | -   |
-| TC-ASK-05 | 정상    | TC-ASK-02의 clarification을 받은 상태    | 직접 입력: "유지보수 쪽이요"                 | 2027년 1월 7일 15시. citation은 `R031`                                  | -   |
+| TC-ASK-04 | 정상    | TC-ASK-02의 clarification을 받은 상태    | option 전송: "R923: 스마트 가로등 통합관제"   | 2027년 1월 5일 17시. citation은 `R923`                                  | -   |
+| TC-ASK-05 | 정상    | TC-ASK-02의 clarification을 받은 상태    | 직접 입력: "유지보수 쪽이요"                 | 2027년 1월 7일 15시. citation은 `R931`                                  | -   |
 | TC-ASK-06 | 예외    | TC-ASK-02의 clarification을 받은 상태    | 다른 질문 전송: "클라우드 공고 있어?"           | 공고를 임의로 골라 마감일을 답하지 않음. 새 질문에 답하거나 다시 되물음                          | -   |
 | TC-ASK-07 | 경계/공백 | login 상태, 이름이 비슷한 공고를 5건, 6건씩 적재   | 1. 후보가 5건인 질문<br/>2. 후보가 6건인 질문   | 1. clarification, `options` 5개<br/>2. clarification, `options: []` | -   |
 
@@ -792,6 +792,7 @@ flowchart LR
 >
 > - PDF만 없을 때도 404 `NOT_FOUND`이고, message로 공고가 없는 경우와 구분합니다.
 > - 가상 공고의 PDF는 만들지 않습니다. 실제 CSV와 PDF 하나만 있으면 확인할 수 있습니다. 준비 방법은 [development.md](development.md#공고-pdf-준비)에 있습니다.
+> - 가상 공고의 `doc_id`를 실제 공고와 겹치지 않게 900번대로 바꿨습니다(`R023` → `R923` 등, 2026-12-23). 앞 단계의 테스트 결과는 바꾸기 전 번호로 실행한 것입니다.
 > - 지금은 원본이 PDF인 4건(`R013`, `R026`, `R040`, `R042`)으로만 확인합니다. hwp를 변환한 96건은 아직 확인하지 않았습니다.
 
 ```mermaid
@@ -953,11 +954,11 @@ sequenceDiagram
   participant API as FastAPI
   participant PostgreSQL@{ "type": "database" }
   alt TC-DOC-04: summary 있음
-    Web->>API: GET /documents/R023/summary
+    Web->>API: GET /documents/R923/summary
     API->>PostgreSQL: summary 조회
     API-->>Web: 200 items
   else TC-DOC-05: summary만 없음
-    Web->>API: GET /documents/R047/summary
+    Web->>API: GET /documents/R947/summary
     API-->>Web: 404 SUMMARY_NOT_FOUND
   else TC-DOC-10: 공고 없음
     Web->>API: GET /documents/R999/summary
@@ -970,6 +971,6 @@ sequenceDiagram
 
 | TC ID     | 구분  | 사전 조건                | 테스트 스텝 및 입력 값                                 | 기대 결과                                         | 결과  |
 | --------- | --- | -------------------- | --------------------------------------------- | --------------------------------------------- | --- |
-| TC-DOC-04 | 정상  | login 상태, 테스트용 공고 적재 | `GET /documents/R023/summary`                 | 200, 항목이 정해진 순서로 표시되고 문서에 없는 항목은 `values: []` | -   |
-| TC-DOC-05 | 예외  | login 상태, 테스트용 공고 적재 | summary가 없는 공고: `GET /documents/R047/summary` | 404 `SUMMARY_NOT_FOUND`                       | -   |
+| TC-DOC-04 | 정상  | login 상태, 테스트용 공고 적재 | `GET /documents/R923/summary`                 | 200, 항목이 정해진 순서로 표시되고 문서에 없는 항목은 `values: []` | -   |
+| TC-DOC-05 | 예외  | login 상태, 테스트용 공고 적재 | summary가 없는 공고: `GET /documents/R947/summary` | 404 `SUMMARY_NOT_FOUND`                       | -   |
 | TC-DOC-10 | 예외  | login 상태, 테스트용 공고 적재 | 없는 공고: `GET /documents/R999/summary`          | 404 `NOT_FOUND`                               | -   |

@@ -70,9 +70,9 @@ def test_sample_documents_are_stored_with_typed_values(database_url, load_docume
 
     assert "OK: 공고 4건 적재 (새로 4, 갱신 0)" in capsys.readouterr().out
     documents = stored(database_url)
-    assert sorted(documents) == ["R023", "R031", "R047", "R052"]
-    assert documents["R023"] == {
-        "doc_id": "R023",
+    assert sorted(documents) == ["R923", "R931", "R947", "R952"]
+    assert documents["R923"] == {
+        "doc_id": "R923",
         "duplicate_of": None,
         "file_name": "가온시청_스마트 가로등 통합관제.hwp",
         "agency": "가온시청",
@@ -104,7 +104,7 @@ def test_sample_documents_are_stored_with_typed_values(database_url, load_docume
 def test_blank_values_are_stored_as_null_and_blank_tags_as_empty_list(database_url, load_documents):
     assert load_documents(SAMPLE) == 0
 
-    document = stored(database_url)["R047"]
+    document = stored(database_url)["R947"]
     assert document["tech_tags"] == []
     assert document["domain"] == ["교육"]
     empty = [name for name, value in document.items() if value is None]

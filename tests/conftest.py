@@ -215,7 +215,7 @@ def wait_until() -> Callable[[Callable[[], bool]], None]:
 
 @pytest.fixture
 def sample_documents(app_client, load_documents) -> None:
-    """가상 공고 4건(R023, R031, R047, R052)을 적재한다."""
+    """가상 공고 4건(R923, R931, R947, R952)을 적재한다."""
     assert load_documents(SAMPLE_DOCUMENTS) == 0
 
 

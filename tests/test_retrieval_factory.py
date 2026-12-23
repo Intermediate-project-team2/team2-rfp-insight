@@ -28,7 +28,7 @@ ROWS = [
     dict(chunk_id="R006#0000", doc_id="R006", duplicate_doc_ids=["R075"], org="가온시청", biz="스마트 가로등 통합관제",
          method="structure_v2", text="[가온시청 | 스마트 가로등 통합관제]\n사업 예산은 3억 5천만 원이다.",
          pages=[12, 13], page_start=12, page_end=13),
-    dict(chunk_id="R047#0000", doc_id="R047", org="나래대학교", biz="학사정보시스템 고도화",
+    dict(chunk_id="R947#0000", doc_id="R947", org="나래대학교", biz="학사정보시스템 고도화",
          method="structure_v2", text="[나래대학교 | 학사정보시스템 고도화]\n관리자 계정은 2단계 인증을 적용한다.",
          pages=[31], page_start=31, page_end=31),
 ]
@@ -81,8 +81,8 @@ def test_server_opens_the_index_made_by_the_cli(settings, indexed, embedded_mode
     retriever = create_retriever(settings, indexed)
 
     assert isinstance(retriever, ChromaRetriever)
-    hits = asyncio.run(retriever.retrieve("2단계 인증", doc_ids=["R047"], top_k=1))
-    assert [(hit.chunk_id, hit.page_start, hit.page_end) for hit in hits] == [("R047#0000", 31, 31)]
+    hits = asyncio.run(retriever.retrieve("2단계 인증", doc_ids=["R947"], top_k=1))
+    assert [(hit.chunk_id, hit.page_start, hit.page_end) for hit in hits] == [("R947#0000", 31, 31)]
     # 머리말은 빼고 본문만 돌려준다.
     assert hits[0].text == "관리자 계정은 2단계 인증을 적용한다."
     # 색인할 때와 서버가 열 때 모두 설정 파일의 모델을 쓴다.

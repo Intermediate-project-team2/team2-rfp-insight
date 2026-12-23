@@ -191,6 +191,7 @@ docker compose exec api python -m src add-consultant --email consultant1@example
 - 규격에 맞지 않는 값이 하나라도 있으면 `doc_id: 열 이름, 이유`를 모두 출력하고 아무것도 저장하지 않습니다. 만일의 불상사를 대비하기 위해서입니다. 이 오류가 떴다면 CSV를 고친 뒤 다시 실행하세요. 
 - csv의 열 이름이 곧 `documents`의 컬럼 이름입니다. 저장하는 열은 `src/services/document_service.py`의 `CSV_COLUMNS`이고, 그 밖의 열(`verified`, `budget_check`, `g2b_budget_krw`, `other_notices`)은 읽거나 저장하지 않습니다.
 - Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`이 가리키는 DB에 적재합니다.
+- 샘플 공고(`src/db/sample_documents.csv`)의 `doc_id`는 실제 공고(`R001` ~ `R100`)와 겹치지 않는 900번대입니다. 2026-12-23 전에 샘플을 적재한 DB는 `R023`, `R031`, `R047`, `R052`가 가상 값이므로, 실제 CSV를 다시 적재해 실제 값으로 되돌리세요.
 
 ## 공고 PDF 준비
 
@@ -295,14 +296,14 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
      00:00:40  start    0.00초  질문: 스마트 가로등 통합관제 예산 얼마야?
      00:00:42  agent    1.91초  → select_rfp_with_metadata({"project_name": "스마트 가로등 통합관제", "limit": 10, "sort": "relevance"})
                                (입력 1912 token 중 cache 0, 출력 39)
-     00:00:42  tools    0.05초  ← select_rfp_with_metadata: {"total": 2, "missing_value_count": 0, "documents": [{"doc_id": "R023", …
+     00:00:42  tools    0.05초  ← select_rfp_with_metadata: {"total": 2, "missing_value_count": 0, "documents": [{"doc_id": "R923", …
                                출처 8개 (+8)
-     00:00:44  agent    1.78초  → select_metadata_with_doc_ids({"doc_ids": ["R023"]})
+     00:00:44  agent    1.78초  → select_metadata_with_doc_ids({"doc_ids": ["R923"]})
                                (입력 2550 token 중 cache 1909, 출력 24)
-     00:00:44  tools    0.01초  ← select_metadata_with_doc_ids: {"documents": [{"doc_id": "R023", …
+     00:00:44  tools    0.01초  ← select_metadata_with_doc_ids: {"documents": [{"doc_id": "R923", …
      00:00:46  agent    2.31초  도구 없이 끝냄: 준비됨 (입력 2877 token 중 cache 2547, 출력 36)
      00:00:49  answer   2.58초  answer: **스마트 가로등 통합관제** 사업예산은 **3억 5천만 원**이며, 부가가치세 포함입니다.[1]
-                                 [1] R023 12쪽 “사업예산: 350,000,000원 (VAT 포함)”
+                                 [1] R923 12쪽 “사업예산: 350,000,000원 (VAT 포함)”
      합계: 8.6초, LLM 호출 4번, 도구 실행 2번, agent의 token 입력 7339 / 출력 99
    ```
 3. 도구 결과와 답변은 200자까지만 나옵니다. 모두 보려면 `--full`을 붙입니다.
@@ -322,7 +323,7 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
 | `← 도구: 결과`         | `tools`가 LLM에 돌려준 결과. 인자가 틀려 실패하면 도구 이름 뒤에 `[error]`                                                                                |
 | `출처 n개 (+m)`       | 인용할 수 있는 출처(`sources`)의 수. `(+m)`이 없는 `tools` 줄은 새 근거를 찾지 못한 호출                                                                     |
 | `도구 없이 끝냄`         | `agent`가 근거를 다 모았다고 판단함. 다음이 `answer`                                                                                               |
-| `[n] R023 12쪽 “…”` | 답변에 붙은 citation                                                                                                                     |
+| `[n] R923 12쪽 “…”` | 답변에 붙은 citation                                                                                                                     |
 | `출처가 틀려 다시 씀`      | 답변의 번호나 `source_id`가 틀려 `answer`가 다시 씀. 틀린 이유와 버린 답변을 함께 표시                                                                         |
 | `실패: 오류 종류`        | 그 node가 오류로 끝남. 오류 문구는 API key 일부가 들어 있을 수 있어 종류만 표시. `AnswerFormatError`는 틀린 이유와 버린 답변도 표시. 실패한 위치는 `docker compose logs api`에서 확인 |
 | `재시도로 성공`          | 실패한 질문을 다시 보내, 실패한 node부터 이어서 실행함. 이 줄의 걸린 시간에는 다시 보낼 때까지 기다린 시간이 들어 있음                                                             |

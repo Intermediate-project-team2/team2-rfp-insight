@@ -774,13 +774,13 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/documents/R023/metadata",
+              "raw": "{{base_url}}/documents/R923/metadata",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "documents",
-                "R023",
+                "R923",
                 "metadata"
               ]
             },
@@ -793,9 +793,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "const body = pm.response.json();",
-                  "pm.test(\"200, 가상 공고 R023\", () => {",
+                  "pm.test(\"200, 가상 공고 R923\", () => {",
                   "    pm.response.to.have.status(200);",
-                  "    pm.expect(body.doc_id).to.eql(\"R023\");",
+                  "    pm.expect(body.doc_id).to.eql(\"R923\");",
                   "    pm.expect(body.project_name).to.eql(\"스마트 가로등 통합관제\");",
                   "    pm.expect(body.budget_krw).to.eql(350000000);",
                   "});",
@@ -815,13 +815,13 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/documents/R047/metadata",
+              "raw": "{{base_url}}/documents/R947/metadata",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "documents",
-                "R047",
+                "R947",
                 "metadata"
               ]
             },
@@ -951,13 +951,13 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/documents/R023/raw",
+              "raw": "{{base_url}}/documents/R923/raw",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "documents",
-                "R023",
+                "R923",
                 "raw"
               ]
             },
@@ -1041,7 +1041,7 @@
                 "messages"
               ]
             },
-            "description": "암호화 저장과 2단계 인증을 답합니다. citation은 `R023`의 31, 32쪽입니다.",
+            "description": "암호화 저장과 2단계 인증을 답합니다. citation은 `R923`의 31, 32쪽입니다.",
             "body": {
               "mode": "raw",
               "raw": "{\"content\": \"스마트 가로등 통합관제 보안 요구사항 정리해줘\"}",
@@ -1077,10 +1077,10 @@
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
                   "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
-                  "pm.test(\"citation은 R023의 31, 32쪽\", () => {",
+                  "pm.test(\"citation은 R923의 31, 32쪽\", () => {",
                   "    pm.expect(result.citations).to.not.be.empty;",
                   "    result.citations.forEach((c) => {",
-                  "        pm.expect(c.doc_id).to.eql(\"R023\");",
+                  "        pm.expect(c.doc_id).to.eql(\"R923\");",
                   "        pm.expect(c.page).to.be.oneOf([31, 32]);",
                   "    });",
                   "});",
@@ -1149,7 +1149,7 @@
                 "messages"
               ]
             },
-            "description": "3억 5천만 원. citation은 `R023`의 12쪽이고 `quote`는 `documents`의 `budget_quote`입니다.",
+            "description": "3억 5천만 원. citation은 `R923`의 12쪽이고 `quote`는 `documents`의 `budget_quote`입니다.",
             "body": {
               "mode": "raw",
               "raw": "{\"content\": \"스마트 가로등 통합관제 예산 얼마야?\"}",
@@ -1185,9 +1185,9 @@
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
                   "pm.test(\"find status가 온다\", () => pm.expect(steps).to.include(\"find\"));",
-                  "pm.test(\"citation은 R023의 12쪽, quote는 예산 원문\", () => {",
-                  "    const citation = result.citations.find((c) => c.doc_id === \"R023\" && c.page === 12);",
-                  "    pm.expect(citation, \"R023 12쪽\").to.exist;",
+                  "pm.test(\"citation은 R923의 12쪽, quote는 예산 원문\", () => {",
+                  "    const citation = result.citations.find((c) => c.doc_id === \"R923\" && c.page === 12);",
+                  "    pm.expect(citation, \"R923 12쪽\").to.exist;",
                   "    pm.expect(citation.quote).to.eql(\"사업예산: 350,000,000원 (VAT 포함)\");",
                   "});"
                 ]
@@ -1252,7 +1252,7 @@
                 "messages"
               ]
             },
-            "description": "유지보수가 1억 3천만 원 더 많습니다. citation은 `R023`의 12쪽, `R031`의 8쪽입니다.",
+            "description": "유지보수가 1억 3천만 원 더 많습니다. citation은 `R923`의 12쪽, `R931`의 8쪽입니다.",
             "body": {
               "mode": "raw",
               "raw": "{\"content\": \"스마트 가로등 통합관제와 유지보수 예산 비교해줘\"}",
@@ -1287,9 +1287,9 @@
                   "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
-                  "pm.test(\"citation은 R023의 12쪽, R031의 8쪽\", () => {",
-                  "    pm.expect(has(\"R023\", 12), \"R023 12쪽\").to.eql(true);",
-                  "    pm.expect(has(\"R031\", 8), \"R031 8쪽\").to.eql(true);",
+                  "pm.test(\"citation은 R923의 12쪽, R931의 8쪽\", () => {",
+                  "    pm.expect(has(\"R923\", 12), \"R923 12쪽\").to.eql(true);",
+                  "    pm.expect(has(\"R931\", 8), \"R931 8쪽\").to.eql(true);",
                   "});",
                   "pm.test(\"citation마다 quote가 있다\", () => {",
                   "    result.citations.forEach((c) => pm.expect(c.quote).to.be.a(\"string\").and.not.empty);",
@@ -1356,7 +1356,7 @@
                 "messages"
               ]
             },
-            "description": "`R023`, `R031` 2건. citation은 `R023`의 3쪽, `R031`의 4쪽입니다.",
+            "description": "`R923`, `R931` 2건. citation은 `R923`의 3쪽, `R931`의 4쪽입니다.",
             "body": {
               "mode": "raw",
               "raw": "{\"content\": \"1월 10일까지 마감하는 가로등 공고 보여줘\"}",
@@ -1391,9 +1391,9 @@
                   "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
-                  "pm.test(\"citation은 R023의 3쪽, R031의 4쪽\", () => {",
-                  "    pm.expect(has(\"R023\", 3), \"R023 3쪽\").to.eql(true);",
-                  "    pm.expect(has(\"R031\", 4), \"R031 4쪽\").to.eql(true);",
+                  "pm.test(\"citation은 R923의 3쪽, R931의 4쪽\", () => {",
+                  "    pm.expect(has(\"R923\", 3), \"R923 3쪽\").to.eql(true);",
+                  "    pm.expect(has(\"R931\", 4), \"R931 4쪽\").to.eql(true);",
                   "});",
                   "pm.test(\"citation마다 quote가 있다\", () => {",
                   "    result.citations.forEach((c) => pm.expect(c.quote).to.be.a(\"string\").and.not.empty);",
@@ -1558,7 +1558,7 @@
                 "messages"
               ]
             },
-            "description": "2027년 1월 5일까지 남은 일수를 오늘(KST) 기준으로 답합니다. citation은 `R023`의 3쪽입니다.",
+            "description": "2027년 1월 5일까지 남은 일수를 오늘(KST) 기준으로 답합니다. citation은 `R923`의 3쪽입니다.",
             "body": {
               "mode": "raw",
               "raw": "{\"content\": \"스마트 가로등 통합관제 마감까지 며칠 남았어?\"}",
@@ -1599,7 +1599,7 @@
                   "    const days = Math.round((Date.parse(\"2027-01-05\") - Date.parse(today)) / 86400000);",
                   "    pm.expect(result.content).to.include(String(days));",
                   "});",
-                  "pm.test(\"citation은 R023의 3쪽\", () => pm.expect(has(\"R023\", 3)).to.eql(true));",
+                  "pm.test(\"citation은 R923의 3쪽\", () => pm.expect(has(\"R923\", 3)).to.eql(true));",
                   "pm.test(\"citation마다 quote가 있다\", () => {",
                   "    result.citations.forEach((c) => pm.expect(c.quote).to.be.a(\"string\").and.not.empty);",
                   "});"
@@ -1665,7 +1665,7 @@
                 "messages"
               ]
             },
-            "description": "20261201234. `documents`에 위치가 없는 값이라 본문을 검색해 근거를 찾습니다. citation은 `R023`의 1쪽입니다.",
+            "description": "20261201234. `documents`에 위치가 없는 값이라 본문을 검색해 근거를 찾습니다. citation은 `R923`의 1쪽입니다.",
             "body": {
               "mode": "raw",
               "raw": "{\"content\": \"스마트 가로등 통합관제 공고번호 알려줘\"}",
@@ -1702,9 +1702,9 @@
                   "});",
                   "pm.test(\"공고번호를 답한다\", () => pm.expect(result.content).to.include(\"20261201234\"));",
                   "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
-                  "pm.test(\"citation은 R023의 1쪽, quote에 공고번호\", () => {",
-                  "    const citation = result.citations.find((c) => c.doc_id === \"R023\" && c.page === 1);",
-                  "    pm.expect(citation, \"R023 1쪽\").to.exist;",
+                  "pm.test(\"citation은 R923의 1쪽, quote에 공고번호\", () => {",
+                  "    const citation = result.citations.find((c) => c.doc_id === \"R923\" && c.page === 1);",
+                  "    pm.expect(citation, \"R923 1쪽\").to.exist;",
                   "    pm.expect(citation.quote).to.include(\"20261201234\");",
                   "});"
                 ]
@@ -1902,7 +1902,7 @@
                   "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
-                  "pm.test(\"citation은 R023의 12쪽\", () => pm.expect(has(\"R023\", 12)).to.eql(true));"
+                  "pm.test(\"citation은 R923의 12쪽\", () => pm.expect(has(\"R923\", 12)).to.eql(true));"
                 ]
               }
             }
@@ -1933,7 +1933,7 @@
                 "messages"
               ]
             },
-            "description": "사업명을 말하지 않아도 앞 질문의 `R023`으로 답합니다.",
+            "description": "사업명을 말하지 않아도 앞 질문의 `R923`으로 답합니다.",
             "body": {
               "mode": "raw",
               "raw": "{\"content\": \"그 사업 보안 요구사항은?\"}",
@@ -1968,10 +1968,10 @@
                   "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
-                  "pm.test(\"citation은 R023의 31, 32쪽\", () => {",
+                  "pm.test(\"citation은 R923의 31, 32쪽\", () => {",
                   "    pm.expect(result.citations).to.not.be.empty;",
                   "    result.citations.forEach((c) => {",
-                  "        pm.expect(c.doc_id).to.eql(\"R023\");",
+                  "        pm.expect(c.doc_id).to.eql(\"R923\");",
                   "        pm.expect(c.page).to.be.oneOf([31, 32]);",
                   "    });",
                   "});"
@@ -2407,13 +2407,13 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/documents/R023/metadata",
+              "raw": "{{base_url}}/documents/R923/metadata",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "documents",
-                "R023",
+                "R923",
                 "metadata"
               ]
             },

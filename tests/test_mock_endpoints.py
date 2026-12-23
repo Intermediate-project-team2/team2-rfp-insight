@@ -23,7 +23,7 @@ def client():
     ("number", "case", "method", "path", "body", "status"),
     [
         (8, "**Case 1", "GET", "/api/conversations", None, 200),
-        (11, "**Case 1", "GET", "/api/documents/R023/summary", None, 200),
+        (11, "**Case 1", "GET", "/api/documents/R923/summary", None, 200),
     ],
 )
 def test_mock_matches_documented_example(client, documented_example, number, case, method, path, body, status):

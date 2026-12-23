@@ -477,7 +477,7 @@ sequenceDiagram
 
 ```json
 {
-  "content": "R023: 스마트 가로등 통합관제"
+  "content": "R923: 스마트 가로등 통합관제"
 }
 ```
 
@@ -529,7 +529,7 @@ graph가 반복되므로 순서는 정해져 있지 않고, 같은 `step`이 다
 | content | 본문. Markdown | String | ❌ | 예산은 3억 5천만 원입니다. [1] |
 | citations | 출처 목록. 없으면 빈 리스트 `[]` | Array | ❌ | Case 2 참고 |
 | citations[].number | `content`의 `[1]`과 대응하는 번호 | Integer | ❌ | 1 |
-| citations[].doc_id | 공고 식별자 | String | ❌ | R023 |
+| citations[].doc_id | 공고 식별자 | String | ❌ | R923 |
 | citations[].title | 사업명 | String | ❌ | 스마트 가로등 통합관제 |
 | citations[].page | PDF page 번호. 1부터 시작. 공고 자체를 가리키는 citation은 null이고 첫 page를 표시 | Integer | ⭕ | 12 |
 | citations[].quote | 근거 원문. 500자 이내. `page`가 null이면 null | String | ⭕ | 사업예산: 350,000,000원 (VAT 포함) |
@@ -570,7 +570,7 @@ event: status
 data: {"step": "verify", "message": "출처를 확인하는 중입니다"}
 
 event: result
-data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": "예산은 3억 5천만 원입니다. [1]", "citations": [{"number": 1, "doc_id": "R023", "title": "스마트 가로등 통합관제", "page": 12, "quote": "사업예산: 350,000,000원 (VAT 포함)"}], "options": [], "created_at": "2026-12-19T10:00:05+09:00"}
+data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": "예산은 3억 5천만 원입니다. [1]", "citations": [{"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": 12, "quote": "사업예산: 350,000,000원 (VAT 포함)"}], "options": [], "created_at": "2026-12-19T10:00:05+09:00"}
 
 ```
 
@@ -605,14 +605,14 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
   "citations": [
     {
       "number": 1,
-      "doc_id": "R023",
+      "doc_id": "R923",
       "title": "스마트 가로등 통합관제",
       "page": 31,
       "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."
     },
     {
       "number": 2,
-      "doc_id": "R023",
+      "doc_id": "R923",
       "title": "스마트 가로등 통합관제",
       "page": 32,
       "quote": "관리자 계정은 2단계 인증을 적용하여야 한다."
@@ -634,7 +634,7 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
   "citations": [
     {
       "number": 1,
-      "doc_id": "R023",
+      "doc_id": "R923",
       "title": "스마트 가로등 통합관제",
       "page": 12,
       "quote": "사업예산: 350,000,000원 (VAT 포함)"
@@ -672,14 +672,14 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
   "citations": [
     {
       "number": 1,
-      "doc_id": "R023",
+      "doc_id": "R923",
       "title": "스마트 가로등 통합관제",
       "page": 12,
       "quote": "사업예산: 350,000,000원 (VAT 포함)"
     },
     {
       "number": 2,
-      "doc_id": "R031",
+      "doc_id": "R931",
       "title": "스마트 가로등 유지보수",
       "page": 8,
       "quote": "사업예산: 480,000,000원 (VAT 포함)"
@@ -701,14 +701,14 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
   "citations": [
     {
       "number": 1,
-      "doc_id": "R023",
+      "doc_id": "R923",
       "title": "스마트 가로등 통합관제",
       "page": 3,
       "quote": "제출마감: 2027년 1월 5일 17시"
     },
     {
       "number": 2,
-      "doc_id": "R031",
+      "doc_id": "R931",
       "title": "스마트 가로등 유지보수",
       "page": 4,
       "quote": "제출마감: 2027년 1월 7일 15시"
@@ -744,7 +744,7 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
   "citations": [
     {
       "number": 1,
-      "doc_id": "R023",
+      "doc_id": "R923",
       "title": "스마트 가로등 통합관제",
       "page": 3,
       "quote": "제출마감: 2027년 1월 5일 17시"
@@ -781,8 +781,8 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
   "content": "어느 공고를 말씀하시는 건가요?",
   "citations": [],
   "options": [
-    "R023: 스마트 가로등 통합관제",
-    "R031: 스마트 가로등 유지보수"
+    "R923: 스마트 가로등 통합관제",
+    "R931: 스마트 가로등 유지보수"
   ],
   "created_at": "2026-12-19T10:09:00+09:00"
 }
@@ -1019,7 +1019,7 @@ sequenceDiagram
   API-->>Web: event: result (clarification)
   Web-->>User: options button 표시
   alt option 선택
-    User->>Web: "R023: 스마트 가로등 통합관제" 클릭
+    User->>Web: "R923: 스마트 가로등 통합관제" 클릭
   else 직접 입력
     User->>Web: "통합관제 쪽이요" 입력
   else 다른 질문 입력
@@ -1102,10 +1102,10 @@ sequenceDiagram
   participant PostgreSQL@{ "type": "database" }
   participant Disk@{ "type": "database" }
   User->>Web: citation [1] 클릭
-  Web->>API: GET /documents/R023/raw
-  API->>PostgreSQL: R023의 file_name 조회
+  Web->>API: GET /documents/R923/raw
+  API->>PostgreSQL: R923의 file_name 조회
   alt PDF 있음
-    API->>Disk: R023의 PDF 읽기
+    API->>Disk: R923의 PDF 읽기
     Disk-->>API: PDF
     API-->>Web: 200 application/pdf
     alt page가 12
@@ -1116,7 +1116,7 @@ sequenceDiagram
   else 공고 없음
     API-->>Web: 404 NOT_FOUND (문서를 찾을 수 없습니다.)
   else 공고는 있지만 PDF 파일 없음
-    API->>Disk: R023의 PDF 찾기 실패
+    API->>Disk: R923의 PDF 찾기 실패
     API-->>Web: 404 NOT_FOUND (PDF 파일을 찾을 수 없습니다.)
   end
 ```
@@ -1248,14 +1248,14 @@ conversation의 message를 최신 page부터 cursor pagination으로 조회합�
       "citations": [
         {
           "number": 1,
-          "doc_id": "R023",
+          "doc_id": "R923",
           "title": "스마트 가로등 통합관제",
           "page": 31,
           "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."
         },
         {
           "number": 2,
-          "doc_id": "R023",
+          "doc_id": "R923",
           "title": "스마트 가로등 통합관제",
           "page": 32,
           "quote": "관리자 계정은 2단계 인증을 적용하여야 한다."
@@ -1292,7 +1292,7 @@ conversation의 message를 최신 page부터 cursor pagination으로 조회합�
       "citations": [
         {
           "number": 1,
-          "doc_id": "R023",
+          "doc_id": "R923",
           "title": "스마트 가로등 통합관제",
           "page": 12,
           "quote": "사업예산: 350,000,000원 (VAT 포함)"
@@ -1328,8 +1328,8 @@ conversation의 message를 최신 page부터 cursor pagination으로 조회합�
       "content": "어느 공고를 말씀하시는 건가요?",
       "citations": [],
       "options": [
-        "R023: 스마트 가로등 통합관제",
-        "R031: 스마트 가로등 유지보수"
+        "R923: 스마트 가로등 통합관제",
+        "R931: 스마트 가로등 유지보수"
       ],
       "created_at": "2026-12-19T10:09:00+09:00"
     }
@@ -1492,7 +1492,7 @@ sequenceDiagram
 
 | key | 설명 및 제약조건 | value 타입 | Nullable | 예시 |
 | --- | --- | --- | --- | --- |
-| doc_id | 공고 식별자 | String | ❌ | R023 |
+| doc_id | 공고 식별자 | String | ❌ | R923 |
 | duplicate_of | 내용이 같은 다른 공고의 `doc_id`. 중복이 아니면 null | String | ⭕ | R006 |
 | file_name | 원본 파일 이름 | String | ❌ | 가온시청_스마트 가로등 통합관제.hwp |
 | agency | 발주기관 | String | ❌ | 가온시청 |
@@ -1523,7 +1523,7 @@ sequenceDiagram
 
 ```json
 {
-  "doc_id": "R023",
+  "doc_id": "R923",
   "duplicate_of": null,
   "file_name": "가온시청_스마트 가로등 통합관제.hwp",
   "agency": "가온시청",
@@ -1556,7 +1556,7 @@ sequenceDiagram
 
 ```json
 {
-  "doc_id": "R047",
+  "doc_id": "R947",
   "duplicate_of": null,
   "file_name": "나래대학교_학사정보시스템 고도화.hwp",
   "agency": "나래대학교",
@@ -1609,7 +1609,7 @@ sequenceDiagram
   participant API as FastAPI
   participant PostgreSQL@{ "type": "database" }
   User->>Web: 공고 화면 열기
-  Web->>API: GET /documents/R023/metadata
+  Web->>API: GET /documents/R923/metadata
   API->>PostgreSQL: metadata 조회
   PostgreSQL-->>API: metadata
   API-->>Web: 200 OK
@@ -1723,10 +1723,10 @@ sequenceDiagram
   participant PostgreSQL@{ "type": "database" }
   User->>Web: 공고 화면 열기
   par metadata
-    Web->>API: GET /documents/R023/metadata
+    Web->>API: GET /documents/R923/metadata
     API-->>Web: 200 OK
   and summary
-    Web->>API: GET /documents/R023/summary
+    Web->>API: GET /documents/R923/summary
     API->>PostgreSQL: summary 조회
     alt summary 있음
       PostgreSQL-->>API: items

@@ -15,7 +15,7 @@ RAW = 7  # API.md의 `## 7. GET /documents/{doc_id}/raw`
 METADATA = 10  # API.md의 `## 10. GET /documents/{doc_id}/metadata`
 
 
-@pytest.mark.parametrize(("doc_id", "case"), [("R023", "**Case 1"), ("R047", "**Case 2")])
+@pytest.mark.parametrize(("doc_id", "case"), [("R923", "**Case 1"), ("R947", "**Case 2")])
 def test_metadata_matches_documented_example(logged_in_client, sample_documents, documented_example, doc_id, case):
     # TC-DOC-02, TC-DOC-03
     response = logged_in_client.get(f"/api/documents/{doc_id}/metadata")
@@ -25,7 +25,7 @@ def test_metadata_matches_documented_example(logged_in_client, sample_documents,
 
 
 def test_metadata_is_the_requested_document(logged_in_client, sample_documents):
-    response = logged_in_client.get("/api/documents/R031/metadata")
+    response = logged_in_client.get("/api/documents/R931/metadata")
 
     assert response.status_code == 200
     body = response.json()
@@ -45,8 +45,8 @@ def test_unknown_document_is_not_found(logged_in_client, sample_documents, docum
 def test_duplicate_document_returns_its_own_values(logged_in_client, load_documents, tmp_path):
     # TC-DOC-09. R075는 R006과 내용이 같지만 자기 파일 이름으로 조회된다.
     lines = SAMPLE.read_text(encoding="utf-8").splitlines()
-    original = lines[1].replace("R023", "R006", 1)
-    duplicate = lines[1].replace("R023,,가온시청_스마트 가로등 통합관제.hwp", "R075,R006,다른 이름.hwp", 1)
+    original = lines[1].replace("R923", "R006", 1)
+    duplicate = lines[1].replace("R923,,가온시청_스마트 가로등 통합관제.hwp", "R075,R006,다른 이름.hwp", 1)
     path = tmp_path / "documents.csv"
     path.write_text("\n".join([lines[0], original, duplicate]) + "\n", encoding="utf-8")
     assert load_documents(path) == 0
@@ -69,12 +69,12 @@ def test_get_documents_returns_existing_ones_in_doc_id_order(app_client, load_do
         engine = create_engine(database_url)
         try:
             async with create_session_factory(engine)() as session:
-                documents = await crud.get_documents(session, ["R047", "R999", "R023"])
+                documents = await crud.get_documents(session, ["R947", "R999", "R923"])
                 return [document.doc_id for document in documents]
         finally:
             await engine.dispose()
 
-    assert asyncio.run(run()) == ["R023", "R047"]
+    assert asyncio.run(run()) == ["R923", "R947"]
 
 
 def test_raw_returns_the_pdf_of_the_requested_document(pdf_dir, logged_in_client, sample_documents):
@@ -82,7 +82,7 @@ def test_raw_returns_the_pdf_of_the_requested_document(pdf_dir, logged_in_client
     (pdf_dir / "가온시청_스마트 가로등 통합관제.pdf").write_bytes(b"%PDF-1.7 control")
     (pdf_dir / "가온시청_스마트 가로등 유지보수.pdf").write_bytes(b"%PDF-1.7 maintenance")
 
-    response = logged_in_client.get("/api/documents/R031/raw")
+    response = logged_in_client.get("/api/documents/R931/raw")
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
@@ -95,7 +95,7 @@ def test_raw_finds_pdf_whose_name_is_stored_as_nfd(pdf_dir, logged_in_client, sa
     name = unicodedata.normalize("NFD", "가온시청_스마트 가로등 통합관제.pdf")
     (pdf_dir / name).write_bytes(b"%PDF-1.7 control")
 
-    response = logged_in_client.get("/api/documents/R023/raw")
+    response = logged_in_client.get("/api/documents/R923/raw")
 
     assert response.status_code == 200
     assert response.content == b"%PDF-1.7 control"
@@ -113,18 +113,18 @@ def test_raw_without_pdf_file_is_not_found_and_logged(
     pdf_dir, logged_in_client, sample_documents, documented_example, caplog
 ):
     # TC-PDF-03
-    response = logged_in_client.get("/api/documents/R023/raw")
+    response = logged_in_client.get("/api/documents/R923/raw")
 
     assert response.status_code == 404
     assert response.json() == json.loads(documented_example(RAW, "**Case 3", "json"))
-    assert any(record.levelname == "WARNING" and "R023" in record.getMessage() for record in caplog.records)
+    assert any(record.levelname == "WARNING" and "R923" in record.getMessage() for record in caplog.records)
 
 
 def test_raw_without_login_is_rejected(pdf_dir, app_client, sample_documents):
     # TC-PDF-05
     (pdf_dir / "가온시청_스마트 가로등 통합관제.pdf").write_bytes(b"%PDF-1.7 control")
 
-    response = app_client.get("/api/documents/R023/raw")
+    response = app_client.get("/api/documents/R923/raw")
 
     assert response.status_code == 401
     assert response.json()["code"] == "NOT_AUTHENTICATED"

@@ -56,7 +56,7 @@ def test_user_message_is_saved_with_defaults(conversation_id, database_url):
 
 
 def test_assistant_message_keeps_citations_and_options(conversation_id, database_url):
-    citation = {"number": 1, "doc_id": "R023", "title": "스마트 가로등 통합관제", "page": 12, "quote": None}
+    citation = {"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": 12, "quote": None}
 
     async def work(session):
         answer = await crud.add_message(
