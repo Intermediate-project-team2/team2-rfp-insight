@@ -1,4 +1,4 @@
-"""conversation과 message. 형식은 docs/API.md 5, 6, 8, 9번. conversation 목록은 아직 mock이다."""
+"""conversation과 message. 형식은 docs/API.md 5, 6, 8, 9번."""
 
 from collections.abc import AsyncIterator
 from typing import Annotated
@@ -6,12 +6,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
-from src.api import mock_responses
 from src.api.deps import ChatServiceDep, CurrentConsultantId, MaxQuestionLength, current_consultant_id
 from src.exceptions import INVALID_INPUT_MESSAGE, AppError
 from src.schemas.chat import (
     ConversationCreated,
     ConversationList,
+    ConversationSummary,
     Message,
     MessageList,
     MessageRequest,
@@ -58,8 +58,18 @@ async def create_conversation(consultant_id: CurrentConsultantId, chat: ChatServ
 
 
 @router.get("")
-async def list_conversations() -> ConversationList:
-    return mock_responses.CONVERSATIONS
+async def list_conversations(consultant_id: CurrentConsultantId, chat: ChatServiceDep) -> ConversationList:
+    conversations = await chat.list_conversations(consultant_id)
+    return ConversationList(
+        conversations=[
+            ConversationSummary(
+                conversation_id=format_conversation_id(conversation.id),
+                title=conversation.title,
+                updated_at=conversation.updated_at,
+            )
+            for conversation in conversations
+        ]
+    )
 
 
 async def start_message(

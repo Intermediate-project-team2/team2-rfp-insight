@@ -4,6 +4,7 @@ RFP_DATABASE_URL이 있을 때만 실행한다.
 """
 
 import re
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine as create_sync_engine
@@ -126,3 +127,36 @@ def test_list_returns_the_latest_50(consultant_id, save_conversation, list_conve
     ids = [save_conversation(consultant_id, f"질문 {number}") for number in range(51)]
 
     assert [c.id for c in list_conversations(consultant_id)] == ids[:0:-1]
+
+
+def test_endpoint_lists_answered_and_unanswered_conversations(
+    logged_in_client, consultant_id, new_conversation, ask, save_conversation
+):
+    answered = new_conversation(logged_in_client)
+    ask(logged_in_client, answered, "스마트 가로등 사업 예산 얼마야?")
+    unanswered = save_conversation(consultant_id, "답변에 실패한 질문")
+
+    response = logged_in_client.get("/api/conversations")
+
+    assert response.status_code == 200
+    assert [(c["conversation_id"], c["title"]) for c in response.json()["conversations"]] == [
+        (f"c_{unanswered}", "답변에 실패한 질문"),
+        (answered, "스마트 가로등 사업 예산 얼마야?"),
+    ]
+
+
+def test_endpoint_returns_an_empty_list_without_conversations(logged_in_client):
+    response = logged_in_client.get("/api/conversations")
+
+    assert (response.status_code, response.json()) == (200, {"conversations": []})
+
+
+def test_endpoint_returns_updated_at_in_kst_seconds(
+    logged_in_client, consultant_id, save_conversation, save_answer
+):
+    answer = save_answer(save_conversation(consultant_id, "예산 얼마야?"), "3억 5천만 원")
+
+    updated_at = logged_in_client.get("/api/conversations").json()["conversations"][0]["updated_at"]
+
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+09:00", updated_at)
+    assert timedelta(0) <= answer.created_at - datetime.fromisoformat(updated_at) < timedelta(seconds=1)
