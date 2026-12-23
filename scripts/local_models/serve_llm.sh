@@ -29,24 +29,8 @@ LLM_SERVED_NAME="${LLM_SERVED_NAME:-qwen3.5-9b}"   # 팀 설정 [llm] model에 �
 LLM_PORT="${LLM_PORT:-8010}"                       # 8000은 JupyterHub, 8001은 JupyterHub 내부에서 쓴다
 # 서버를 열 주소. 기본 172.17.0.1(Docker 다리)은 VM 안과 VM의 컨테이너에서만 닿는다
 LLM_HOST="${LLM_HOST-172.17.0.1}"
-case "$LLM_HOST" in
-    ""|0.0.0.0|::|"*")
-        # 모든 주소로 열면 VM 방화벽 설정에 따라 인터넷에서 닿을 수 있다. key 없이 쓰는 서버라 누구나 GPU를 쓰게 된다
-        echo "오류: LLM_HOST='$LLM_HOST'는 모든 주소로 서버를 엽니다. 기본값(172.17.0.1)을 쓰세요." >&2
-        exit 1
-        ;;
-esac
-# 그 주소가 지금 이 VM에 있는지 확인한다. 172.17.0.1은 Docker가 켜져 있어야 생기는 주소라서,
-# Docker가 꺼져 있으면 vLLM이 모델을 다 읽은 뒤 알아보기 어려운 오류로 멈춘다. 그 전에 알린다
-VM_ADDRESSES="$(ip -4 -o addr show 2>/dev/null || true)"
-if [[ "$VM_ADDRESSES" != *"inet $LLM_HOST/"* ]]; then
-    if [ "$LLM_HOST" = "172.17.0.1" ]; then
-        echo "오류: 이 VM에 Docker 다리 주소(172.17.0.1)가 없습니다. Docker 연결이 끊겨 있습니다." >&2
-    else
-        echo "오류: 이 VM에 LLM_HOST 주소($LLM_HOST)가 없습니다." >&2
-    fi
-    exit 1
-fi
+# 모든 주소로 여는 값(0.0.0.0 등)이거나 이 VM에 없는 주소면(예: Docker가 꺼짐) 안내하고 멈춘다(require_vm.sh)
+require_vm_address LLM_HOST "$LLM_HOST"
 # GPU(L4 24GB) 메모리 중 이 서버가 쓸 비율. 나머지는 임베딩 서버와 다른 작업 몫으로 남긴다
 LLM_GPU_MEMORY="${LLM_GPU_MEMORY:-0.80}"
 # 한 번에 다룰 수 있는 토큰 수(질문 + 자료 + 답). 길수록 GPU 메모리를 더 쓴다
