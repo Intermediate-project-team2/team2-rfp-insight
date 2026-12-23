@@ -265,7 +265,7 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
 
 ## Postman으로 확인
 
-`tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message 조회, 공고 metadata와 PDF 조회, 에이전트 답변까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
+`tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message와 대화 목록 조회, 공고 metadata와 PDF 조회, 에이전트 답변까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
 
 - message를 보내는 요청은 실제 LLM을 호출합니다. [실제 LLM으로 확인](#실제-llm으로-확인)의 준비가 필요합니다.
 - `6. 답변 실패와 재시도` 폴더는 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다. Collection Runner에서는 뺍니다.

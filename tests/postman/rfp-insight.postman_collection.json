@@ -478,7 +478,7 @@
       ]
     },
     {
-      "name": "3. 지난 message 조회",
+      "name": "3. 지난 message, 대화 목록 조회",
       "item": [
         {
           "name": "최신 page",
@@ -757,6 +757,42 @@
                   "    pm.response.to.have.status(404);",
                   "    pm.expect(pm.response.json().code).to.eql(\"NOT_FOUND\");",
                   "    pm.expect(pm.response.json().message).to.eql(\"대화를 찾을 수 없습니다.\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "대화 목록 (TC-LIST-01)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "폴더 2에서 질문한 conversation이 맨 앞에 나옵니다. `title`은 첫 질문 전체입니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { conversations } = pm.response.json();",
+                  "pm.test(\"200, 목록 형식\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(conversations.length).to.be.within(1, 50);",
+                  "    conversations.forEach((c) => pm.expect(c).to.have.all.keys(\"conversation_id\", \"title\", \"updated_at\"));",
+                  "});",
+                  "pm.test(\"방금 질문한 conversation이 맨 앞\", () => {",
+                  "    pm.expect(conversations[0].conversation_id).to.eql(pm.collectionVariables.get(\"conversation_id\"));",
                   "});"
                 ]
               }
@@ -2382,6 +2418,37 @@
                 "conversations",
                 "{{conversation_id}}",
                 "messages"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 NOT_AUTHENTICATED\", () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"NOT_AUTHENTICATED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "login 없이 대화 목록 조회",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
               ]
             },
             "description": ""
