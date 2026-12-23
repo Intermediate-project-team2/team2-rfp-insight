@@ -15,7 +15,7 @@
 |2026-12-22 | 기준 실험(`01-baseline`)을 단순 RAG와 V0 질문셋으로 정함. 검색 평가에 `--question-set`(기본 V0)을 추가하고 생성 답변 채점도 V0를 받음. 실험마다 복사해 쓰는 노트북 템플릿 `notebooks/experiment_template.ipynb` 추가. 3장, 5.2 그림 갱신 |
 |2026-12-22 | V0 평가는 전체 문서의 색인에서 V0 문서 10건만 골라 검색함(`evaluation/corpus.py`). V1과 서버는 전체 문서를 검색. 실험 노트북은 팀 공유 Chroma의 색인을 읽기만 함. 3장 갱신 |
 |2026-12-22 | 로컬 임베딩 서버(vLLM, `telepix/PIXIE-Rune-v1.5`) 실행·점검 스크립트와 사용법 추가. 1장 임베딩 모델, 8장 모델 비교 방식 갱신 |
-|2026-12-23 | BACKLOG 10단계 구현. `GET /conversations`의 mock을 실제 조회로 교체. `title`과 `updated_at`은 저장하지 않고 `messages`에서 계산. 3장 갱신 |
+|2026-12-23 | BACKLOG 10단계 구현. `GET /conversations`의 mock을 실제 조회로 교체. `title`과 `updated_at`은 `conversations`테이블에 별도 컬럼으로 저장하지 않고 `messages`에서 계산. 3장 갱신 |
 
 ## 1. 기술 스택
 
