@@ -61,7 +61,7 @@ flowchart TB
 | [7. 되묻기](#7-되묻기)                                | `POST /conversations/{conversation_id}/messages`                                                     | M2        | 보류. 9단계 검색/생성 측정 결과로 필요한 것만 진행.                                         | 모호한 질문 처리                              |
 | [8. PDF 조회](#8-pdf-조회)                          | `GET /documents/{doc_id}/raw`                                                                        | M2        | 구현 완료, 변환 PDF 96건 확인 전 | citation에서 원문 확인                       |
 | [9. 실제 검색으로 교체, 평가](#9-실제-검색으로-교체-평가)           |                                                                                                      |           | 검색 교체 구현 완료, 평가 준비 중                        | 50문항 평가                                |
-| [10. 대화 목록 조회](#10-대화-목록-조회)                    | `GET /conversations`                                                                                 | M3        | 예정                                          | 사이드바에서 지난 대화 열기                        |
+| [10. 대화 목록 조회](#10-대화-목록-조회)                    | `GET /conversations`                                                                                 | M3        | 구현 완료                                      | 사이드바에서 지난 대화 열기                        |
 | [11. 공고 summary](#11-공고-summary)                | `GET /documents/{doc_id}/summary`                                                                    |           | 일정이 남으면 진행.<br/>그때까지 endpoint는 mock, 도구는 없음 | 공고의 핵심 항목 조회                           |
 
 
@@ -889,7 +889,14 @@ flowchart LR
 
 **완료 기준**
 
-- [ ] `GET /conversations`는 message가 있는 conversation만 최근 활동순으로 최대 50개 반환한다.
+- [x] `GET /conversations`는 message가 있는 conversation만 최근 활동순으로 최대 50개 반환한다.
+
+> 정한 것
+>
+> - `title`은 첫 질문 전체를 그대로 보냅니다. 공백 정리와 자르기는 Web이 화면에 맞게 처리합니다(2026-12-23, 30자 제한에서 변경).
+> - `title`과 `updated_at`은 저장하지 않고 조회할 때 `messages`에서 계산합니다.
+> - 답변을 만드는 중이거나 답변에 실패한 conversation도 목록에 나옵니다.
+> - 아래 테스트의 conversation과 message는 LLM을 호출하지 않고 SQL로 넣었습니다.
 
 ```mermaid
 ---
@@ -915,8 +922,8 @@ sequenceDiagram
 
 | TC ID      | 구분    | 사전 조건                                            | 테스트 스텝 및 입력 값                                                                       | 기대 결과                                          | 결과  |
 | ---------- | ----- | ------------------------------------------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------- | --- |
-| TC-LIST-01 | 정상    | login 상태, 질문한 conversation 2개와 빈 conversation 1개 | `GET /conversations`                                                                | 200, 질문한 2개만 최근 활동순으로 표시, `title`은 첫 질문의 앞 30자 | -   |
-| TC-LIST-02 | 경계/공백 | conversation이 없는 계정, 질문한 conversation이 51개인 계정   | 1. conversation이 없는 계정으로 `GET /conversations`<br/>2. 51개인 계정으로 `GET /conversations` | 1. 200 `conversations: []`<br/>2. 200, 최근 50개  | -   |
+| TC-LIST-01 | 정상    | login 상태, 질문한 conversation 2개와 빈 conversation 1개 | `GET /conversations`                                                                | 200, 질문한 2개만 최근 활동순으로 표시, `title`은 첫 질문 전체 | Pass |
+| TC-LIST-02 | 경계/공백 | conversation이 없는 계정, 질문한 conversation이 51개인 계정   | 1. conversation이 없는 계정으로 `GET /conversations`<br/>2. 51개인 계정으로 `GET /conversations` | 1. 200 `conversations: []`<br/>2. 200, 최근 50개  | Pass |
 
 
 ### 11. 공고 summary

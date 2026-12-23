@@ -15,6 +15,7 @@
 |2026-12-22 | 기준 실험(`01-baseline`)을 단순 RAG와 V0 질문셋으로 정함. 검색 평가에 `--question-set`(기본 V0)을 추가하고 생성 답변 채점도 V0를 받음. 실험마다 복사해 쓰는 노트북 템플릿 `notebooks/experiment_template.ipynb` 추가. 3장, 5.2 그림 갱신 |
 |2026-12-22 | V0 평가는 전체 문서의 색인에서 V0 문서 10건만 골라 검색함(`evaluation/corpus.py`). V1과 서버는 전체 문서를 검색. 실험 노트북은 팀 공유 Chroma의 색인을 읽기만 함. 3장 갱신 |
 |2026-12-22 | 로컬 임베딩 서버(vLLM, `telepix/PIXIE-Rune-v1.5`) 실행·점검 스크립트와 사용법 추가. 1장 임베딩 모델, 8장 모델 비교 방식 갱신 |
+|2026-12-23 | BACKLOG 10단계 구현. `GET /conversations`의 mock을 실제 조회로 교체. `title`과 `updated_at`은 저장하지 않고 `messages`에서 계산. 3장 갱신 |
 
 ## 1. 기술 스택
 
@@ -87,13 +88,13 @@ team2-rfp-insight/
 │   │   ├── deps.py           # login 확인, DB session, service 주입
 │   │   ├── endpoints/        # 구현하지 않은 endpoint는 고정된 예시 응답(mock)을 반환
 │   │   │   ├── auth.py       # login, logout, 내 정보
-│   │   │   ├── chat.py       # conversation, message (SSE). conversation 목록은 아직 mock
+│   │   │   ├── chat.py       # conversation, message (SSE)
 │   │   │   └── documents.py  # 공고 metadata, PDF. summary는 아직 mock
 │   │   └── mock_responses.py # mock 응답 값. 실제 구현으로 모두 바꾸면 삭제
 │   ├── schemas/              # 요청 및 응답 스키마 (auth, chat, documents)
 │   ├── services/             # endpoint가 호출하는 기능
 │   │   ├── auth_service.py   # 비밀번호 확인, session cookie 값 서명과 검증
-│   │   ├── chat_service.py   # conversation 생성, 질문 저장과 그래프 실행, 지난 message 조회
+│   │   ├── chat_service.py   # conversation 생성과 목록 조회, 질문 저장과 그래프 실행, 지난 message 조회
 │   │   └── document_service.py # 공고 metadata 조회, metadata CSV 검증과 적재
 │   ├── db/                   # PostgreSQL
 │   │   ├── database.py       # DB 연결. SQLAlchemy engine과 checkpointer용 psycopg pool
