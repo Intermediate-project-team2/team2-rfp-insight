@@ -9,9 +9,21 @@
     for batch in batches(records, 100):
         texts = [r["text"] for r in batch]        # 임베딩 모델에 넣을 글
         metas = [r["metadata"] for r in batch]    # 벡터와 함께 저장할 값
+
+특수기호 후처리(run_pipeline.py 의 마지막 단계):
+    python -X utf8 src/chunking/embedding_input.py <데이터 폴더>
+structure_chunks.jsonl 을 읽어 embedding_text 를 더한 structure_chunks_cleaned.jsonl 을 만든다.
+원문(text)과 나머지 칸은 바꾸지 않는다. 적용 규칙은 셋이다.
+  1. 문장 중간 줄바꿈 -> 빈칸  (이어지는 표현으로 끝난 줄만)
+  2. 같은 줄·칸 양끝에서 짝이 맞는 강조 별표 삭제
+  3. 따로 떨어진 구분선(---, ===) 삭제
+<br> 은 남긴다: 바꿔 보면 검색 점수가 오르지 않았다.
 """
 import hashlib
 import json
+import os
+import re
+import sys
 from pathlib import Path
 from typing import Iterator
 
@@ -112,3 +124,71 @@ def parent_group(chunks: list[dict]) -> dict[str, list[dict]]:
     for g in groups.values():
         g.sort(key=lambda x: x.get("part") or 0)
     return groups
+
+
+# ---------- 특수기호 후처리 ----------
+
+# 한글 문장 내부의 명시적인 연결 표현에서만 줄을 잇는다.
+CONTINUATION = re.compile(r"(?:[,，]|\s(?:및|또는|관련|대한|위한|따라|등의))\s*$")
+STRUCTURAL_LINE = re.compile(
+    r"^\s*(?:[|#>*◦○●□■※▶·\-–—]|[0-9]+[.)]|[가-힣][.)]|"
+    r"제\s*[0-9]+\s*(?:장|절|조|항|호)|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+[.\s]|"
+    r"(?:IV|V?I{1,3}|VI{1,3}|IX|X)[.\s]|\[|[`~]{3})"
+)
+EMPHASIS = re.compile(
+    r"(^|\||<br>)([ \t]*)(\*{1,2})([가-힣][^*|<\n]{0,100}[가-힣0-9])\3"
+    r"(?=[ \t]*(?:\||<br>|$))", re.MULTILINE,
+)
+LAYOUT_LINE = re.compile(r"^[ \t]*(?:-{8,}|={8,})[ \t]*$", re.MULTILINE)
+CODE_FENCE = re.compile(r"^[ \t]*[`~]{3}", re.MULTILINE)
+
+
+def soft_wraps(text: str) -> str:
+    lines = text.split("\n")
+    out = [lines[0]]
+    for previous, line in zip(lines, lines[1:]):
+        join = (
+            bool(re.match(r"^[가-힣]", line))
+            and not STRUCTURAL_LINE.match(previous)
+            and not STRUCTURAL_LINE.match(line)
+            and not re.search(r"[|`]", previous + line)
+            and CONTINUATION.search(previous)
+        )
+        out.extend((" " if join else "\n", line))
+    return "".join(out)
+
+
+def tidy_text(text: str) -> str:
+    """특수기호 후처리: 맨 앞 출처 머리말은 두고 본문에만 규칙을 적용한다."""
+    header, separate, body = text.partition("\n")
+    if not (separate and header.startswith("[") and header.endswith("]")):
+        body, header, separate = text, "", ""
+    if CODE_FENCE.search(body):
+        return text
+    body = EMPHASIS.sub(r"\1\2\4", body)
+    body = LAYOUT_LINE.sub("", body)
+    return header + separate + soft_wraps(body)
+
+
+def write_cleaned(root) -> None:
+    """<root>/data/processed 의 구조 청크에 embedding_text 를 더해 새 파일로 쓴다."""
+    out = Path(root) / "data" / "processed"
+    rows = [json.loads(x) for x in open(out / "structure_chunks.jsonl", encoding="utf-8")]
+    changed, lines = 0, []
+    for row in rows:
+        new = tidy_text(row["text"])
+        if not new.strip() or new.partition("\n")[0] != row["text"].partition("\n")[0]:
+            sys.exit(f"머리말 또는 본문이 깨짐: {row['chunk_id']}")
+        if new.count("|") != row["text"].count("|"):
+            sys.exit(f"표의 칸 경계가 바뀜: {row['chunk_id']}")
+        changed += new != row["text"]
+        lines.append(json.dumps({**row, "embedding_text": new}, ensure_ascii=False, sort_keys=True,
+                                separators=(",", ":")) + "\n")
+    tmp = out / "structure_chunks_cleaned.jsonl.tmp"
+    tmp.write_bytes("".join(lines).encode("utf-8"))
+    os.replace(tmp, out / "structure_chunks_cleaned.jsonl")
+    print(f"후처리: 청크 {len(rows):,} · 바뀐 청크 {changed:,}")
+
+
+if __name__ == "__main__":
+    write_cleaned(sys.argv[1])

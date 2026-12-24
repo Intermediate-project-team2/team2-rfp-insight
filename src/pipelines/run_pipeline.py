@@ -3,7 +3,7 @@
 왜 쓰는가: 단계 순서를 손으로 맞추지 않고 명령 하나로 같은 청크를 다시 만들기 위해. 윈도우와 리눅스에서 같은 명령을 쓴다.
 
 사용(저장소 루트에서):
-  python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더>             # 저장된 파싱 최종본 -> 청킹 -> 검사
+  python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더>             # 저장된 파싱 최종본 -> 청킹 -> 검사 -> 특수기호 후처리
   python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse   # 원본 HWP·PDF 부터 전부 다시(약 1시간)
   --ocr-lib <폴더>  rapidocr 패키지가 들어 있는 폴더. 생략하면 지금 파이썬에 설치된 것을 쓴다
 
@@ -57,7 +57,7 @@ def parse(root: Path, lib: str) -> None:
 
 def chunk(root: Path) -> None:
     """파싱_최종본/ + 메타데이터 -> data/processed/ 의 청크 2종과 검사 결과."""
-    for script in ("chunk_baseline", "chunk_structure", "check_chunks"):
+    for script in ("chunk_baseline", "chunk_structure", "check_chunks", "embedding_input"):
         run(root, CHUNKING / f"{script}.py")
     for name in ("baseline_1000_200.jsonl", "structure_chunks.jsonl"):
         data = (root / "data" / "processed" / name).read_bytes()
