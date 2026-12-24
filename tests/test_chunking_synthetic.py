@@ -95,6 +95,23 @@ def test_override_applies_only_when_input_hash_matches():
     assert len(table_units(pages, rules)) == 2 and rules.log[0]["source"].startswith("재검수 필요")
 
 
+def test_check_counts_table_units_with_the_rules_used_for_chunking():
+    """검사는 넘겨받은 판정(청킹에 쓴 것)으로 표 단위를 센다. 판정이 다르면 표 단위 수도 달라진다."""
+    import check_chunks as CK
+    pages = pages_of(HEAD + "\n| 가1 | 나1 | 다1 |", HEAD + "\n| 가2 | 나2 | 다2 |")
+    tbl = CS.collect(pages_of(HEAD + "\n| 가1 | 나1 | 다1 |"), "T001")[0]
+    join = {("T001", 2): {"doc_id": "T001", "next_page": "2", "decision": "join", "input_sha256": CS.boundary_hash(pages, tbl, HEAD), "reason": "시험"}}
+    for overrides, units in ((join, 1), ({}, 2)):
+        chunks = CS.chunk_doc(INFO, pages, rules=no_overrides(overrides))
+        assert CK.check([(INFO, pages)], chunks, CS.limit_of, no_overrides(overrides))["표 단위(이은 표 전체)"] == units
+
+
+def test_length_limit_per_chunk_kind():
+    assert CS.limit_of({"chunk_type": "requirement"}) == CS.MAX_REQ == 1800
+    assert CS.limit_of({"chunk_type": "table", "long_row": True}) == 1500
+    assert CS.limit_of({"chunk_type": "section"}) == CS.MAX == 1000
+
+
 # ---------- 판정 파일 위치 ----------
 
 def _write(path: Path, body: str):
