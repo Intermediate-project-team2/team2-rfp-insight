@@ -17,6 +17,7 @@ import json
 import re
 import sys
 from collections import Counter
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -37,7 +38,6 @@ NOT_TITLE = re.compile(r"^\d{1,2}\s*(?:년|월|일|명|개|건|원|점|회|인|�
 
 
 # 서식 표시 줄: [별지 제1호 서식], [Ⅰ-13] …
-CURRENT_FORM = None
 FORM_MARK = re.compile(r"^\s*[\[【<〔]\s*(?:별\s*지|별\s*첨|별\s*표|첨\s*부|붙\s*임|서\s*식|양\s*식|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\s*[-–]\s*\d+|제?\s*\d+\s*호)[^\]】>〕]{0,20}[\]】>〕]")
 # 소괄호 표기는 '(별지 제2호 서식)'처럼 별지·서식 + 번호 하나로 시작할 때만 인정 ('(서식 17, 서식 18)' 같은 나열은 제외)
 PAREN_MARK = re.compile(r"^\s*\(\s*(?:별\s*지|서\s*식)\s*(?:제\s*)?\d[^),，]{0,20}\)")
@@ -197,9 +197,9 @@ def codes_in(line: str) -> list[str]:
     return list(dict.fromkeys(found)) if ALT_ROW.search(line) else []        # 병합 칸이라 같은 번호가 여러 번 적힌 줄은 한 번만
 
 
-def unit(kind: str, rows: list, path: list, codes: list = ()) -> dict:
-    """rows = [(쪽, 시작, 끝, [표 ID])]. section 은 문단, 나머지는 표의 행. form 은 속한 서식의 시작 위치."""
-    return {"type": kind, "rows": rows, "path": list(path), "codes": list(codes), "form": CURRENT_FORM, "of": None, "title": False}
+def unit(kind: str, rows: list, path: list, codes: list = (), form: tuple | None = None) -> dict:
+    """rows = [(쪽, 시작, 끝, [표 ID])]. section 은 문단, 나머지는 표의 행. form 은 속한 서식의 시작 위치(쪽, 자리)."""
+    return {"type": kind, "rows": rows, "path": list(path), "codes": list(codes), "form": form, "of": None, "title": False}
 
 
 NESTED = "[표 안의 표]"                                  # 파싱이 바깥 표의 칸에 남긴 자리 표시. 안쪽 표는 바로 뒤에 따로 나온다
@@ -219,7 +219,7 @@ def is_inside(inner: list, outer: list, part: float = 0.8) -> bool:
 
 def belongs(kind: str, rows: list, host: dict) -> dict:
     """요구사항 host 에 딸린 덩어리(칸 안의 표, 쪽을 넘어온 나머지). 번호와 제목 경로를 host 에서 물려받는다."""
-    return {**unit(kind, rows, host["path"], host["codes"]), "form": host["form"], "of": host}
+    return {**unit(kind, rows, host["path"], host["codes"], host["form"]), "of": host}
 
 
 def is_cell_rest(text: str, lines: list) -> bool:
@@ -323,7 +323,6 @@ def last_row(pages: dict, u: dict) -> str:
     return pages[p]["text"][s:e]
 
 
-BOUNDARY_LOG: list[dict] = []          # 쪽을 넘는 일반 표 경계마다 판정(이음·분리)과 이유를 쌓는다. 실행기가 파일로 쓴다
 OVERRIDE_FILE = Path(__file__).resolve().parents[2] / "docs" / "chunking" / "boundary_overrides.csv"
 
 
@@ -339,15 +338,12 @@ def find_override_file(explicit: Path | None = None) -> Path | None:
     return OVERRIDE_FILE if OVERRIDE_FILE.is_file() else None
 
 
-def load_overrides(path: Path = OVERRIDE_FILE) -> dict:
-    """검수로 확정한 경계 판정. 열: doc_id, next_page, decision(join|split), input_sha256, reason. 파일이 없으면 비어 있다(기본)."""
+def load_overrides(path: Path) -> dict:
+    """검수로 확정한 경계 판정. 열: doc_id, next_page, decision(join|split), input_sha256, reason. 파일이 없으면 비어 있다."""
     if not path.exists():
         return {}
     with open(path, encoding="utf-8-sig", newline="") as f:
         return {(r["doc_id"], int(r["next_page"])): r for r in csv.DictReader(f)}
-
-
-OVERRIDES = load_overrides()
 
 
 def boundary_hash(pages: dict, tbl: dict, first: str) -> str:
@@ -355,8 +351,8 @@ def boundary_hash(pages: dict, tbl: dict, first: str) -> str:
     return hashlib.sha256((last_row(pages, tbl) + "\n" + first).encode("utf-8")).hexdigest()[:16]
 
 
-def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, page: int, doc_id: str) -> str:
-    """쪽을 넘는 표 경계의 판정: 'join'(이음) 또는 'split'(분리). 근거는 BOUNDARY_LOG 에 남긴다.
+def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, page: int, doc_id: str, rules: "Rules") -> str:
+    """쪽을 넘는 표 경계의 판정: 'join'(이음) 또는 'split'(분리). 근거는 rules.log 에 남긴다.
     ① 검수 판정(boundary_overrides.csv)이 있고 입력 해시가 같으면 그대로 따른다 ② 해시가 다르면 무시하고 재검수 대상으로 적는다
     ③ 없으면 자동 규칙: 칸 수가 다르면 분리, 새 표 시작 신호가 있으면 분리, 아니면 이음."""
     same_cols = first.count("|") == last_row(pages, tbl).count("|")
@@ -365,14 +361,14 @@ def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, p
     why = auto_why = "칸 수 다름" if not same_cols else (reason or "새 표 신호 없음")      # auto_why = 규칙이 판정한 이유(검수 판정이 덮어써도 남는다)
     digest = boundary_hash(pages, tbl, first)
     decision, source = auto, "자동"
-    ov = OVERRIDES.get((doc_id, page))
+    ov = rules.overrides.get((doc_id, page))
     if ov:
         if ov["input_sha256"] == digest:
             decision, source, why = ov["decision"], "검수", ov.get("reason", "")
         else:
             source = "재검수 필요(입력 바뀜)"
-    BOUNDARY_LOG.append({"doc_id": doc_id, "next_page": page, "auto": auto, "decision": decision,
-                         "source": source, "reason": why, "auto_reason": auto_why, "input_sha256": digest})
+    rules.log.append({"doc_id": doc_id, "next_page": page, "auto": auto, "decision": decision,
+                      "source": source, "reason": why, "auto_reason": auto_why, "input_sha256": digest})
     return decision
 
 
@@ -394,7 +390,31 @@ def load_not_titles(path: Path = NOT_TITLES_FILE) -> set:
         return {r["title_sha256"] for r in csv.DictReader(f)}
 
 
-NOT_TITLES = load_not_titles()
+@dataclass
+class Rules:
+    """사람이 확정한 판정과, 청킹하면서 쌓는 표 경계 판정 기록. 청킹과 검사가 같은 것을 쓴다."""
+    overrides: dict = field(default_factory=dict)       # (doc_id, 다음 쪽) -> 검수 판정 행 (boundary_overrides.csv)
+    not_titles: set = field(default_factory=set)        # 제목이 아니라고 판정한 줄의 해시 (not_titles.csv)
+    override_file: Path | None = None                   # overrides 를 읽은 파일
+    log: list = field(default_factory=list)             # 쪽을 넘는 일반 표 경계마다 판정(이음·분리)과 이유. main 이 파일로 쓴다
+
+
+def load_rules(override_file: Path | None = None, require_overrides: bool = False) -> Rules:
+    """판정 파일들을 읽는다. override_file 을 주지 않으면 저장소의 docs/chunking/ 파일을 쓴다.
+    require_overrides 이면 판정 파일을 못 찾을 때 FileNotFoundError(판정 없이 다른 청크가 조용히 만들어지는 것을 막는다)."""
+    found = find_override_file(override_file)
+    if found is None and require_overrides:
+        raise FileNotFoundError("boundary_overrides.csv 를 찾지 못함: docs/chunking/ 확인(다른 파일을 쓰려면 RFP_OVERRIDE_FILE)")
+    return Rules(load_overrides(found) if found else {}, load_not_titles(), found)
+
+
+def configured_override_file() -> Path | None:
+    """RFP_OVERRIDE_FILE(환경변수·.env)로 지정한 판정 파일. 설정은 진입점(__main__)에서만 읽는다."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from src.config import load_override_file  # noqa: E402
+
+    return load_override_file()
+
 ROMAN_VALUE = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10}
 
 
@@ -460,24 +480,23 @@ def _off_chain(tops: list, total: int) -> set:
     return {t[2] for i, t in enumerate(tops) if i not in keep}
 
 
-def collect(pages: dict, doc_id: str = "") -> list[dict]:
-    """큰 번호 줄을 먼저 모아 장 제목이 아닌 것을 가린 뒤 덩어리를 만든다."""
-    logged, tops = len(BOUNDARY_LOG), []
-    walk(pages, doc_id, set(), tops)
-    del BOUNDARY_LOG[logged:]
+def collect(pages: dict, doc_id: str = "", rules: Rules | None = None) -> list[dict]:
+    """큰 번호 줄을 먼저 모아 장 제목이 아닌 것을 가린 뒤 덩어리를 만든다. rules 를 주지 않으면 저장소의 판정 파일을 읽는다."""
+    if rules is None:
+        rules = load_rules()
+    tops = []
+    walk(pages, doc_id, set(), tops, replace(rules, log=[]))      # 첫 훑기의 판정 기록은 버린다
     start, total = {}, 0
     for p, page in pages.items():
         start[p] = total
         total += len(page["text"])
     skip = outline_lines([(start[p] + at, no, (p, at)) for p, at, no in tops], total)
-    return walk(pages, doc_id, skip, [])
+    return walk(pages, doc_id, skip, [], rules)
 
 
-def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
+def walk(pages: dict, doc_id: str, skip: set, tops: list, rules: Rules) -> list[dict]:
     """문서를 읽는 순서대로 덩어리(문단 묶음, 표, 요구사항)로 만든다."""
-    global CURRENT_FORM
-    CURRENT_FORM = None
-    form_head = None
+    form, form_head = None, None         # 지금 속한 서식의 시작 위치(쪽, 자리)와 그 서식 이름
     toc_before = False
     units, path, section = [], [], []
     req, open_page = None, None          # 쪽 끝까지 이어진 요구사항 표와 그 쪽
@@ -486,7 +505,7 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
     seen_first = set()                   # 지금까지 나온 표의 첫 행(공백 뺀 글자): 머리 행이 다시 나오는지 보려고
     def flush():
         if section:
-            units.append(unit("section", list(section), path))
+            units.append(unit("section", list(section), path, form=form))
             section.clear()
 
     def add_rest(rows):
@@ -505,8 +524,8 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
         toc_before = toc
         if toc:                          # 목차 쪽은 제목을 '목차'로 두고, 여기의 번호 줄은 제목으로 삼지 않음
             flush()
-            kept_path, kept_form = list(path), CURRENT_FORM
-            path[:], CURRENT_FORM = ["목차"], None
+            kept_path, kept_form = list(path), form
+            path[:], form = ["목차"], None
 
         def number_of(j, line=0):
             if not (0 <= j < len(blocks) and blocks[j][0] == "text" and line < len(blocks[j][1])):
@@ -529,7 +548,7 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                         add_rest(head)
                     waits = [req] * sum(text[a:b].count(NESTED) for _, a, b, _ in head)
                     for part, codes in parts:
-                        req = unit("requirement", part, path, codes)
+                        req = unit("requirement", part, path, codes, form)
                         units.append(req)
                         waits += [req] * sum(text[a:b].count(NESTED) for _, a, b, _ in part)
                     inner = [(host, boxes_of(page, ids.get(i, []))) for host in waits]
@@ -543,11 +562,11 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                     inner += [(host, boxes_of(page, ids.get(i, []))) for _, a, b, _ in rows for _ in range(text[a:b].count(NESTED))]
                     tbl = None
                 elif (tbl is not None and i == 0 and tbl_page == p - 1
-                      and decide_table_boundary(pages, tbl, first, seen_first, p, doc_id) == "join"):
+                      and decide_table_boundary(pages, tbl, first, seen_first, p, doc_id, rules) == "join"):
                     tbl["rows"] += rows                     # 쪽을 넘어간 일반 표: 칸 수가 같고 새 표의 시작처럼 보이지 않으면 같은 표로 본다
                 else:
                     flush()
-                    tbl = unit("table", ([lead] if lead else []) + rows, path)
+                    tbl = unit("table", ([lead] if lead else []) + rows, path, form=form)
                     tbl["lead"] = bool(lead)
                     units.append(tbl)
                     req = None
@@ -579,7 +598,7 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                 if FORM_NO.match(head) and i + 1 < len(blocks) and blocks[i + 1][0] == "text":       # '참고 3' 다음 줄의 이름까지 제목으로
                     name = text[blocks[i + 1][1][0][0]:blocks[i + 1][1][0][1]].strip()
                     head += " " + name if len(name) <= 30 and not SENTENCE.search(name) else ""
-                CURRENT_FORM = (p, lines[0][0])
+                form = (p, lines[0][0])
                 form_head = head
                 path[:] = [x for x in path[:1] if is_top(x)] + [head]
                 if (len(lines) == 1 and i + 1 < len(blocks) and blocks[i + 1][0] == "table"
@@ -602,7 +621,7 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                 (len(lines) > 1 and number_of(i, 1) == no + 1)
                 or (len(lines) == 1 and run_length(no) >= 3))
             if (not toc and not in_list and not (not top and (CLAUSE.search(head) or GUIDE.search(head))) and not PLACEHOLDER.search(head)
-                    and title_key(head) not in NOT_TITLES
+                    and title_key(head) not in rules.not_titles
                     and len(head) < 50 and "…" not in head and (top or sub) and not is_form_field(head) and not SENTENCE.search(head)
                     and (top or not INSTRUCTION.search(head) or NO_VALUE.search(head))):
                 if not top and number_of(i) == 1 and section and len(section) > 1:       # '3) 별첨' 다음에 '1.'부터 새로 시작: 앞 끝의 제목은 뒤 목록의 것
@@ -612,19 +631,17 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                     if kind_ in ("paren", "letter") and title_mark(before) != kind_:
                         moved = section.pop()
                         flush()
-                        units.append({**unit("section", [moved], path), "title": True})
+                        units.append({**unit("section", [moved], path, form=form), "title": True})
                 flush()
                 if letter:
                     letter = (letter[0], True) if not top else None      # (순번, 경로를 바꿔도 되는지)
-                if top:
-                    CURRENT_FORM = None
-                if DOTTED.match(head):
-                    CURRENT_FORM = None
+                if top or DOTTED.match(head):
+                    form = None
                 if top:
                     path[:] = [head]
                     if chapter_no(head) is not None and not toc:
                         tops.append((p, lines[0][0], chapter_no(head)))
-                elif CURRENT_FORM is not None and form_head in path:      # 서식 안의 번호 줄은 서식 이름 아래에 둠
+                elif form is not None and form_head in path:      # 서식 안의 번호 줄은 서식 이름 아래에 둠
                     path[:] = path[:path.index(form_head) + 1] + [head]
                 else:                                                     # 큰 제목이 없는 문서는 앞 번호 제목을 상위로 남기지 않음
                     path[:] = [x for x in path[:1] if is_top(x)] + [head]
@@ -636,7 +653,7 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                 if not lines:
                     continue
             # '바.' 아래 '1.~13.'이 나온 뒤의 '사.': 번호 제목이 끝나고 상위 순서로 돌아온 것이므로 경로를 바꾼다
-            if not toc and len(lines) == 1 and CURRENT_FORM is None and title_mark(last) == "letter":
+            if not toc and len(lines) == 1 and form is None and title_mark(last) == "letter":
                 k = LETTERS.index(last[0])
                 if letter and letter[1] and (k == letter[0] + 1 or k > letter[0] and path and title_mark(path[-1]) == "letter"):
                     flush()
@@ -647,12 +664,12 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                 if len(lines) > 1:
                     section.append((p, lines[0][0], lines[-2][1], []))
                 flush()
-                units.append({**unit("section", [(p, lines[-1][0], lines[-1][1], [])], path), "title": True})
+                units.append({**unit("section", [(p, lines[-1][0], lines[-1][1], [])], path, form=form), "title": True})
                 continue
             section.append((p, lines[0][0], lines[-1][1], []))
         if toc:
             flush()
-            path[:], CURRENT_FORM = kept_path, kept_form
+            path[:], form = kept_path, kept_form
     flush()
     return units
 
@@ -867,10 +884,10 @@ def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 20
     return out
 
 
-def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> list:
+def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800, rules: Rules | None = None) -> list:
     pieces = []
     number = Counter()
-    for u in collect(pages, info["doc_id"]):
+    for u in collect(pages, info["doc_id"], rules):
         host = u["of"]
         req = u["type"] == "requirement" or host is not None
         limit = (mx_req if req else mx) - len(header(info, u["path"], u["codes"])) - 1
@@ -972,22 +989,17 @@ def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool
     """기본은 판정 파일이 필수: 못 찾으면 FileNotFoundError(판정 없이 다른 청크가 조용히 만들어지는 것을 막는다). 판정 없는 실험 실행은 require_overrides=False 를 명시할 때만."""
     path = root / "data" / "processed" / "structure_chunks.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    BOUNDARY_LOG.clear()
-    OVERRIDES.clear()
-    found = find_override_file(override_file)
-    if found is None and require_overrides:
-        raise FileNotFoundError("boundary_overrides.csv 를 찾지 못함: docs/chunking/ 확인(다른 파일을 쓰려면 RFP_OVERRIDE_FILE)")
-    OVERRIDES.update(load_overrides(found) if found else {})
-    print("검수 판정 파일:", found.name if found else "없음", "| 판정", len(OVERRIDES), "건")
+    rules = load_rules(override_file, require_overrides)
+    print("검수 판정 파일:", rules.override_file.name if rules.override_file else "없음", "| 판정", len(rules.overrides), "건")
     docs = C.load(root)
     C.REMOVED.clear()
-    chunks = [c for info, pages in docs for c in chunk_doc(info, pages, mx, mx_req)]
+    chunks = [c for info, pages in docs for c in chunk_doc(info, pages, mx, mx_req, rules)]
     print(C.write(path, chunks), "| 유형", dict(Counter(c["chunk_type"] for c in chunks)))
     log = root / "data" / "processed" / "chunk_table_boundary_log.csv"
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=["doc_id", "next_page", "auto", "decision", "source", "reason", "auto_reason", "input_sha256"])
     w.writeheader()
-    w.writerows(BOUNDARY_LOG)
+    w.writerows(rules.log)
     C.replace_file(log, buf.getvalue(), encoding="utf-8-sig", newline="")
     record = {
         "입력_sha256": {n: hashlib.sha256((root / n).read_bytes()).hexdigest()[:16] for n in (C.INPUT, C.META)},
@@ -999,13 +1011,10 @@ def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool
         "출력_sha256": hashlib.sha256(path.read_bytes()).hexdigest()[:16],
     }                                                  # 시각을 넣지 않아 다시 돌려도 같은 파일이 된다
     C.replace_file(path.with_name("run_log.json"), json.dumps(record, ensure_ascii=False, indent=1))
-    print("표 경계 판정", len(BOUNDARY_LOG), dict(Counter((r["decision"], r["source"]) for r in BOUNDARY_LOG)))
+    print("표 경계 판정", len(rules.log), dict(Counter((r["decision"], r["source"]) for r in rules.log)))
     return path
 
 
 if __name__ == "__main__":
     a = sys.argv
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from src.config import load_override_file  # noqa: E402  (설정은 진입점에서만 읽는다)
-
-    main(Path(a[1]), *map(int, a[2:4]), override_file=load_override_file())
+    main(Path(a[1]), *map(int, a[2:4]), override_file=configured_override_file())
