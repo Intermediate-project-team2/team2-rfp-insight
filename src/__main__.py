@@ -123,7 +123,9 @@ def load_documents(file: Path, env_file: Path | None) -> int:
         print("FAIL: DB에 연결할 수 없습니다 (RFP_DATABASE_URL 확인).", file=sys.stderr)
         return 1
     print(f"OK: 공고 {len(rows)}건 적재 (새로 {added}, 갱신 {updated})")
-    without_pdf = [row for row in rows if find_pdf(settings.data_dir, row["file_name"]) is None]
+    # 중복 공고는 대표 공고의 PDF를 보여 주므로 확인하지 않는다.
+    originals = [row for row in rows if row["duplicate_of"] is None]
+    without_pdf = [row for row in originals if find_pdf(settings.data_dir, row["file_name"]) is None]
     if without_pdf:
         print(f"WARN: PDF가 없는 공고 {len(without_pdf)}건. RFP_DATA_DIR의 raw/PDF/에 아래 파일을 두세요.", file=sys.stderr)
         for row in without_pdf:

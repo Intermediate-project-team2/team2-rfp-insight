@@ -1040,7 +1040,7 @@ sequenceDiagram
 
 ### Description
 
-공고 문서를 PDF로 반환합니다. 원본이 hwp, hwpx이면 변환된 PDF를 반환합니다.
+공고 문서를 PDF로 반환합니다. 원본이 hwp, hwpx이면 변환된 PDF를 반환합니다. 중복 공고(`duplicate_of`가 있는 공고)는 내용이 같은 대표 공고의 PDF를 반환합니다.
 
 ### Request Header
 
@@ -1103,7 +1103,7 @@ sequenceDiagram
   participant Disk@{ "type": "database" }
   User->>Web: citation [1] 클릭
   Web->>API: GET /documents/R923/raw
-  API->>PostgreSQL: R923의 file_name 조회
+  API->>PostgreSQL: R923의 file_name 조회 (중복 공고면 대표 공고의 file_name)
   alt PDF 있음
     API->>Disk: R923의 PDF 읽기
     Disk-->>API: PDF

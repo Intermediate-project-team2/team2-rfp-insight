@@ -4,7 +4,7 @@ FastAPI와 LangGraph 개발 순서입니다. 응답 형식은 [API.md](API.md), 
 
 ## 1. 단계 표와 바로가기
 
-화살표 글자가 순서의 근거입니다. 파란색은 핵심 기능(`POST /conversations/{conversation_id}/messages`), 회색은 다른 파트의 결과물입니다.
+화살표 글자가 순서의 근거입니다. 파란색은 완료 기준을 모두 채운 단계, 회색은 다른 파트의 결과물입니다.
 
 ```mermaid
 ---
@@ -14,17 +14,19 @@ config:
 ---
 flowchart TB
   S0["<b>0. 검색 계약 협의</b>"]
-  S1["<b>1. container 생성 </b><br/><b>api mock</b>"]
-  S2["<b>2. 사용자 인증</b><br/><b>conversation 생성</b>"]
-  S3["<b>3. message 전송, 조회</b><br/><b>mock 그래프로 고정된 메시지만 전송</b>"]:::core
-  S4["<b>4. 공고 테이블 직접 조회 기능</b><br/>"]
-  S5["<b>5. 에이전트</b><br/><b>기본 답변만 가능</b>"]:::core
-  S6["<b>6. 에이전트</b><br/><b>출처 검증 기능</b><br/><b>abstain 기능</b>"]:::core
-  S7["<b>7. 에이전트</b><br/><b>되묻기 기능</b><br/>"]:::core
-  S8["<b>8. PDF 문서 조회</b>"]
+  S1["<b>1. container 생성 </b><br/><b>api mock</b>"]:::done
+  S2["<b>2. 사용자 인증</b><br/><b>conversation 생성</b>"]:::done
+  S3["<b>3. message 전송, 조회</b><br/><b>mock 그래프로 고정된 메시지만 전송</b>"]:::done
+  S4["<b>4. 공고 테이블 직접 조회 기능</b><br/>"]:::done
+  S5["<b>5. 에이전트</b><br/><b>기본 답변만 가능</b>"]:::done
+  S6["<b>6. 에이전트</b><br/><b>출처 검증 기능</b><br/><b>abstain 기능</b>"]
+  S7["<b>7. 에이전트</b><br/><b>되묻기 기능</b><br/>"]
+  S8["<b>8. PDF 문서 조회</b>"]:::done
   S9["<b>9. 실제 벡터 검색</b><br/><b>50문항 평가</b>"]
   S10["<b>10. 대화 목록 조회</b><br/>"]
   S11["<b>11. 공고 summary</b><br/><b>일정이 남으면 진행</b>"]
+  S12["<b>12. 청크 파일을</b><br/><b>설정에서 선택</b>"]
+  S13["<b>13. citation에</b><br/><b>인용문의 실제 page</b>"]
   DATA[("데이터 파트<br/>metadata")]:::ext
   RAG[("검색 파트<br/>벡터 검색")]:::ext
 
@@ -43,8 +45,10 @@ flowchart TB
   S5 -- "평가할 에이전트가 준비됨" --> S9
   S9 -. "측정 결과가 근거" .-> S6
   RAG -. "검색 함수가 계약대로 구현됨" .-> S9
+  S9 -- "실제 청크 파일로 검색" --> S12
+  S12 -- "선택한 청크 파일의 spans를 읽음" --> S13
 
-  classDef core fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
+  classDef done fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
   classDef ext fill:#F3F4F6,stroke:#9CA3AF,color:#374151
 ```
 
@@ -59,10 +63,12 @@ flowchart TB
 | [5. 에이전트 기본 답변](#5-에이전트-기본-답변)                  | `POST /conversations/{conversation_id}/messages`                                                     | M2        | 구현 완료                                       | **핵심 기능 시연**                           |
 | [6. 출처 검증, abstain](#6-출처-검증-abstain)           | `POST /conversations/{conversation_id}/messages`                                                     | M2        | 보류. 9단계 검색/생성 측정 결과로 필요한 것만 진행                    | 근거 없는 답변 차단                            |
 | [7. 되묻기](#7-되묻기)                                | `POST /conversations/{conversation_id}/messages`                                                     | M2        | 보류. 9단계 검색/생성 측정 결과로 필요한 것만 진행.                                         | 모호한 질문 처리                              |
-| [8. PDF 조회](#8-pdf-조회)                          | `GET /documents/{doc_id}/raw`                                                                        | M2        | 구현 완료, 변환 PDF 96건 확인 전 | citation에서 원문 확인                       |
+| [8. PDF 조회](#8-pdf-조회)                          | `GET /documents/{doc_id}/raw`                                                                        | M2        | 완료 | citation에서 원문 확인                       |
 | [9. 실제 검색으로 교체, 평가](#9-실제-검색으로-교체-평가)           |                                                                                                      |           | 검색 교체 구현 완료, 평가 준비 중                        | 50문항 평가                                |
 | [10. 대화 목록 조회](#10-대화-목록-조회)                    | `GET /conversations`                                                                                 | M3        | 구현 완료                                      | 사이드바에서 지난 대화 열기                        |
 | [11. 공고 summary](#11-공고-summary)                | `GET /documents/{doc_id}/summary`                                                                    |           | 일정이 남으면 진행.<br/>그때까지 endpoint는 mock, 도구는 없음 | 공고의 핵심 항목 조회                           |
+| [12. 청크 파일을 설정에서 선택](#12-청크-파일을-설정에서-선택) |  |  | 예정 | 실험마다 다른 청크 파일로 검색, 평가 |
+| [13. 인용문의 실제 page](#13-인용문의-실제-page) | `POST /conversations/{conversation_id}/messages` |  | 예정. 12단계 다음에 진행 | citation을 클릭하면 인용문이 있는 page가 열림 |
 
 
 ## 2. 단계별 상세
@@ -786,14 +792,16 @@ flowchart LR
 - [x] 브라우저에서 `#page=12`로 해당 page가 열린다.
 - [x] `data/raw/PDF/`를 `api` 컨테이너에 읽기 전용으로 연결한다. 1단계에서 `RFP_DATA_DIR` 폴더 전체를 연결했다.
 - [x] `load-documents`가 PDF가 없는 공고를 모두 알려 준다.
-- [ ] 데이터 파트가 변환한 PDF 100건을 받아, 누락 경고가 0건이고 citation의 page가 맞는지 확인한다.
+- [x] 데이터 파트가 변환한 PDF 98건(중복 공고 2건 제외)을 받아, 누락 경고가 0건이고 청크의 page가 PDF와 맞는지 확인한다.
 
 > 정한 것
 >
 > - PDF만 없을 때도 404 `NOT_FOUND`이고, message로 공고가 없는 경우와 구분합니다.
 > - 가상 공고의 PDF는 만들지 않습니다. 실제 CSV와 PDF 하나만 있으면 확인할 수 있습니다. 준비 방법은 [development.md](development.md#공고-pdf-준비)에 있습니다.
 > - 가상 공고의 `doc_id`를 실제 공고와 겹치지 않게 900번대로 바꿨습니다(`R023` → `R923` 등, 2026-12-23). 앞 단계의 테스트 결과는 바꾸기 전 번호로 실행한 것입니다.
-> - 지금은 원본이 PDF인 4건(`R013`, `R026`, `R040`, `R042`)으로만 확인합니다. hwp를 변환한 96건은 아직 확인하지 않았습니다.
+> - PDF 파일명은 metadata의 `file_name`에서 확장자만 바꾼 이름입니다. `doc_id`는 내부에서만 쓰므로 파일명에 넣지 않습니다.
+> - 중복 공고(`R075`, `R098`)는 대표 공고(`R006`, `R017`)의 PDF를 보여 줍니다.
+> - page 확인 결과(2026-12-24): 98건 모두 PDF의 총 쪽수와 청크의 마지막 page가 같습니다. 청크가 있는 9,274쪽 중 8,933쪽은 글을 비교해 같은 page임을 확인했습니다. 나머지 341쪽은 그림이거나 글자가 적어 자동으로 확정하지 못했고, 그중 8쪽을 눈으로 보니 모두 맞았습니다.
 
 ```mermaid
 ---
@@ -811,6 +819,10 @@ sequenceDiagram
   API->>PostgreSQL: file_name 조회
   alt TC-PDF-01: PDF 있음 (한글 파일명 포함)
     API->>Disk: PDF 읽기
+    API-->>Web: 200 application/pdf, inline
+  else TC-PDF-07: 중복 공고
+    API->>PostgreSQL: 대표 공고의 file_name 조회
+    API->>Disk: 대표 공고의 PDF 읽기
     API-->>Web: 200 application/pdf, inline
   else TC-PDF-02: 공고 없음
     API-->>Web: 404 NOT_FOUND (문서를 찾을 수 없습니다.)
@@ -830,7 +842,8 @@ sequenceDiagram
 | TC-PDF-03 | 예외 | login 상태, 실제 CSV 적재, `R001`의 PDF 파일이 없음 | `GET /documents/R001/raw` | 404 `NOT_FOUND`, "PDF 파일을 찾을 수 없습니다." 서버 log에 `R001` 경고 | Pass |
 | TC-PDF-04 | 정상 | 브라우저에서 login한 상태, TC-PDF-01과 같은 데이터 | 주소창에 `/api/documents/R013/raw#page=12` 입력 | download하지 않고 PDF 12쪽을 표시 | Pass |
 | TC-PDF-05 | 예외 | logout 상태 | `GET /documents/R013/raw` | 401 `NOT_AUTHENTICATED` | Pass |
-| TC-PDF-06 | 예외 | 실제 CSV 100건 중 4건만 PDF가 있음 | `python -m src load-documents --file /app/data/processed/metadata_100.csv` | `OK: 공고 100건 적재`, 종료 코드 0. `WARN`에 PDF가 없는 96건의 `doc_id`와 파일명을 모두 표시 | Pass |
+| TC-PDF-06 | 예외 | 실제 CSV 100건 중 4건만 PDF가 있음 | `python -m src load-documents --file /app/data/processed/metadata_100.csv` | `OK: 공고 100건 적재`, 종료 코드 0. `WARN`에 PDF가 없는 94건(중복 공고 2건 제외)의 `doc_id`와 파일명을 모두 표시 | Pass |
+| TC-PDF-07 | 정상 | login 상태, 실제 CSV 적재, 대표 공고 `R006`의 PDF는 있고 `R075`의 PDF는 없음 | 중복 공고: `GET /documents/R075/raw` | 200. `R006`의 PDF와 내용이 같음. 적재할 때 `R075`는 `WARN`에 나오지 않음 | Pass |
 
 
 ### 9. 실제 검색으로 교체, 평가
@@ -981,3 +994,121 @@ sequenceDiagram
 | TC-DOC-04 | 정상  | login 상태, 테스트용 공고 적재 | `GET /documents/R923/summary`                 | 200, 항목이 정해진 순서로 표시되고 문서에 없는 항목은 `values: []` | -   |
 | TC-DOC-05 | 예외  | login 상태, 테스트용 공고 적재 | summary가 없는 공고: `GET /documents/R947/summary` | 404 `SUMMARY_NOT_FOUND`                       | -   |
 | TC-DOC-10 | 예외  | login 상태, 테스트용 공고 적재 | 없는 공고: `GET /documents/R999/summary`          | 404 `NOT_FOUND`                               | -   |
+
+
+### 12. 청크 파일을 설정에서 선택
+
+**목표**: 실험설정 TOML에 적은 청크 파일을 서버, 색인, 평가가 함께 씁니다. 지금은 `processed/structure_chunks.jsonl` 경로가 `src/retrieval/factory.py` 등 여러 코드에 고정되어 있어, 파일을 바꾸려면 덮어써야 합니다.
+
+**완료 기준**
+
+- [ ] 청크 파일을 `data/processed/chunks/` 아래에 둔다.
+- [ ] `configs/*.toml`의 `[chunking]`에 쓸 청크 파일을 적고, `src/config.py`가 읽는다.
+- [ ] `src/retrieval/factory.py`의 고정 경로(`STRUCTURE_FILE`)를 없애고 설정값을 쓴다.
+- [ ] 색인(`build_index.py`), 검색 확인(`search.py`), 검색 평가(`experiment.py`), 생성 평가(`baseline.py`)도 같은 설정값을 쓴다.
+- [ ] 청크 파일의 내용이 같으면 색인을 다시 만들지 않는다.
+- [ ] 새 위치와 설정 방법을 `development.md`, `EXPERIMENT.md`, `ARCHITECTURE.md`, `experiment-naming.md`, `retrieval/embedding-indexing.md`에 반영한다.
+
+> 정한 것
+>
+> - 경로는 `RFP_DATA_DIR` 기준으로 적습니다. PC와 컨테이너의 폴더 위치가 달라도 같은 설정을 쓸 수 있습니다.
+> - `chunking.method`는 그대로 둡니다. 경로는 **어느 파일**인지, `method`는 **어떤 형식**인지를 뜻합니다. 형식이 다른 청크는 경로만 바꿔서는 쓸 수 없습니다.
+> - 색인 이름에는 파일 경로가 아니라 내용의 해시가 들어갑니다. 그래서 파일을 옮기기만 하면 기존 색인을 그대로 씁니다.
+
+> 시작 전에 정할 것
+>
+> - **폴더 모양**: [experiment-naming.md](experiment-naming.md)의 규칙은 `processed/chunks/{청크 버전}/`에 청크 파일과 `version.json`을 두는 것입니다. 청킹 담당과 확인합니다.
+> - **이미 결과가 있는 실험설정**: 결과가 나온 뒤 TOML을 고치면 `evaluation/runs.py`가 평가를 멈춥니다. 그런데 지금은 TOML의 모든 key가 필수라서, 새 key를 필수로 추가하면 `01-baseline.toml`과 `02-top-k-9.toml`도 고쳐야 합니다. 새 key에 기본값을 둘지, 새 번호의 실험설정을 만들지 정합니다.
+
+```mermaid
+---
+config:
+  theme: redux-color
+  look: classic
+---
+flowchart LR
+  TOML["configs/*.toml<br/>[chunking]"] --> CONFIG["src/config.py"]
+  FILE[("data/processed/chunks/")] --> READ
+  CONFIG -- "청크 파일 경로" --> READ["청크 파일 읽기<br/><b>TC-CHK-03</b>: 파일 없음"]
+  READ --> INDEX["색인 생성<br/><b>TC-CHK-02</b>"]
+  READ --> API["api 시작<br/><b>TC-CHK-01</b>"]
+  READ --> EVAL["검색 평가, 생성 평가"]
+```
+
+**테스트케이스**
+
+
+| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
+| --- | --- | --- | --- | --- | --- |
+| TC-CHK-01 | 정상 | 지금 쓰는 청크 파일을 `data/processed/chunks/` 아래로 옮기고 설정에 적음. 옮기기 전에 만든 색인이 있음 | 1. `docker compose up -d --build`<br/>2. login 후 실제 공고의 본문 내용을 질문 | 1. 색인을 다시 만들지 않아도 `api` 정상 시작. log의 색인 이름이 옮기기 전과 같음<br/>2. `result`의 citation이 실제 공고를 가리킴 | - |
+| TC-CHK-02 | 정상 | 내용이 다른 청크 파일과, 그 파일을 적은 실험설정을 준비 | 1. `RFP_CONFIG_FILE`을 바꿔 색인 생성<br/>2. 같은 설정으로 `api` 시작 | 코드를 고치지 않고 `api` 정상 시작. log의 색인 이름이 TC-CHK-01과 다름 | - |
+| TC-CHK-03 | 예외 | 설정에 적은 청크 파일이 없음 | `docker compose up -d --build` | `api`가 시작하지 않음. log에 찾은 경로를 표시 | - |
+
+
+### 13. 인용문의 실제 page
+
+**목표**: 본문 검색 답변의 citation `page`에 청크의 시작 page가 아니라 인용문(`quote`)이 실제로 있는 page를 넣습니다. 12단계를 마친 뒤 진행합니다.
+
+지금은 청크의 `page_start`를 그대로 씁니다. `R001#0003`은 5 \~ 6쪽에 걸친 청크라서, 6쪽 문장을 인용해도 citation은 5쪽입니다. 청크 14,563개 중 4,451개(약 31%)가 두 쪽 이상에 걸쳐 있습니다.
+
+**완료 기준**
+
+- [ ] 검색 결과(`RetrievedChunk`)와 `Source`에 청크의 `spans`를 담는다. 12단계에서 고른 청크 파일에서 `chunk_id`로 찾는다.
+- [ ] `answer` node의 `build_citations`가 `quote`가 시작하는 span의 page를 citation `page`에 넣는다.
+- [ ] `quote`나 `spans`가 없거나 위치를 찾지 못하면 지금처럼 `page_start`를 쓴다.
+- [ ] metadata 답변(예산, 사업기간, 마감)의 page는 바뀌지 않는다.
+- [ ] LLM에 보내는 검색 결과와 API 응답 형식은 바뀌지 않는다.
+
+**page를 찾는 방법**
+
+`spans`는 청크를 이루는 조각의 목록이고, 조각 하나는 `[앞 조각과의 구분자, page, 시작, 끝]`입니다. `시작`과 `끝`은 청크가 아니라 **원문 그 page의 글자 위치**이므로 `quote`의 위치와 바로 비교할 수 없습니다.
+
+1. 조각의 길이(`끝 - 시작`)와 구분자의 길이를 앞에서부터 더해, 각 조각이 청크 본문(머리말 제외)의 몇 번째 글자인지 계산합니다. 첫 조각의 구분자는 세지 않습니다.
+2. 청크 본문에서 `quote`가 처음 나오는 위치를 찾습니다. `quote`는 줄바꿈이 빈칸으로 바뀌어 있으므로 양쪽의 공백을 똑같이 맞춥니다.
+3. 그 위치가 든 조각의 page(두 번째 값)를 씁니다.
+
+예: `R001#0003`에서 "벤처확인종합관리시스템 기능 고도화 수행"은 청크 본문의 633번째 글자이고, 이 위치의 조각은 `["\n\n", 6, 83, 104]`이므로 6쪽입니다.
+
+> 정한 것
+>
+> - `tools` node는 지금처럼 `page_start`를 `Source.page`에 기본값으로 넣습니다. 그때는 아직 `quote`가 없으므로 최종 page는 `answer` node에서 정합니다.
+> - metadata 출처와 본문 출처는 이미 있는 `Source.quote_is_text`로 구분합니다. metadata는 `True`, 본문은 `False`입니다.
+> - 같은 문구가 청크 안에 여러 번 나오면 처음 나온 page를, `quote`가 두 page에 걸치면 시작하는 page를 씁니다.
+> - Chroma 색인은 고치지 않습니다. 서버가 시작할 때 읽는 청크 파일에 `spans`가 있으므로 임베딩을 다시 하지 않습니다.
+> - 미리 시험한 결과(2026-12-24): 여러 쪽에 걸친 청크에서 10자 이상인 조각 51,622개를 `quote`로 넣었더니 50,925개(98.6%)는 맞는 page 하나로 정해졌고, 697개는 같은 문구가 여러 page에 있었습니다. 틀린 page를 찾은 경우는 없었습니다. LLM이 실제로 쓴 `quote`로 잰 값은 아닙니다.
+
+```mermaid
+---
+config:
+  theme: redux-color
+  look: classic
+---
+sequenceDiagram
+  autonumber
+  participant Tools as tools node
+  participant Retriever
+  participant State as sources
+  participant Answer as answer node
+  participant LLM
+  Tools->>Retriever: 검색
+  Retriever-->>Tools: 청크 본문, page_start, spans
+  Tools->>State: page(기본값 page_start), text, spans
+  Answer->>LLM: 대화, 검색 결과 (spans 제외)
+  LLM-->>Answer: 답변, source_id, quote
+  Answer->>State: source_id로 출처 찾기
+  alt TC-CITE-01: 본문 출처, quote 있음
+    Answer->>Answer: quote가 시작하는 span의 page
+  else TC-CITE-02: metadata 출처
+    Answer->>Answer: metadata의 page 그대로
+  else quote나 spans가 없음
+    Answer->>Answer: 기본값 page_start
+  end
+```
+
+**테스트케이스**
+
+
+| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
+| --- | --- | --- | --- | --- | --- |
+| TC-CITE-01 | 정상 | login 상태, 실제 공고와 검색 연결, `R001`의 PDF가 있음 | 1. `R001`의 추진체계에서 사업 수행업체의 역할을 질문<br/>2. citation의 `page`로 PDF 열기 | 1. `R001#0003`의 6쪽 문장을 인용하면 citation `page`는 5가 아니라 6<br/>2. 열린 page에 `quote`가 있음 | - |
+| TC-CITE-02 | 정상 | login 상태, 실제 CSV 적재 | `R001`의 예산을 질문 | metadata로 답하면 citation `page`는 `budget_page`와 같은 4 | - |

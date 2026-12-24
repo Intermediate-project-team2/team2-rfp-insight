@@ -1,6 +1,7 @@
 """공고 metadata와 PDF 조회(docs/BACKLOG.md 4, 8단계). 기대값은 docs/API.md의 예시를 읽어 쓴다. RFP_DATABASE_URL이 있을 때만 실행한다."""
 
 import asyncio
+import csv
 import json
 import unicodedata
 from pathlib import Path
@@ -99,6 +100,41 @@ def test_raw_finds_pdf_whose_name_is_stored_as_nfd(pdf_dir, logged_in_client, sa
 
     assert response.status_code == 200
     assert response.content == b"%PDF-1.7 control"
+
+
+def load_duplicate(load_documents, tmp_path) -> None:
+    """가상 공고 4건에 R923과 중복인 R931을 만들어 적재한다."""
+    with SAMPLE.open(encoding="utf-8-sig", newline="") as file:
+        rows = list(csv.DictReader(file))
+    rows[1]["duplicate_of"] = "R923"
+    path = tmp_path / "duplicate.csv"
+    with path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    assert load_documents(path) == 0
+
+
+def test_raw_of_duplicate_returns_the_pdf_of_its_original(pdf_dir, logged_in_client, load_documents, tmp_path):
+    # TC-PDF-07. 데이터 파트는 중복 공고의 PDF를 주지 않는다.
+    load_duplicate(load_documents, tmp_path)
+    (pdf_dir / "가온시청_스마트 가로등 통합관제.pdf").write_bytes(b"%PDF-1.7 control")
+
+    response = logged_in_client.get("/api/documents/R931/raw")
+
+    assert response.status_code == 200
+    assert response.content == b"%PDF-1.7 control"
+
+
+def test_raw_of_duplicate_is_not_found_when_the_original_has_no_pdf(
+    pdf_dir, logged_in_client, load_documents, tmp_path, documented_example
+):
+    load_duplicate(load_documents, tmp_path)
+
+    response = logged_in_client.get("/api/documents/R931/raw")
+
+    assert response.status_code == 404
+    assert response.json() == json.loads(documented_example(RAW, "**Case 3", "json"))
 
 
 def test_raw_of_unknown_document_is_not_found(pdf_dir, logged_in_client, sample_documents, documented_example):

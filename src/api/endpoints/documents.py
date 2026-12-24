@@ -26,7 +26,8 @@ async def get_raw(doc_id: str, documents: DocumentServiceDep, data_dir: DataDir)
     document = await documents.get_metadata(doc_id)
     if document is None:
         raise AppError(404, "NOT_FOUND", "문서를 찾을 수 없습니다.")
-    path = find_pdf(data_dir, document.file_name)
+    original = await documents.get_original(document)
+    path = find_pdf(data_dir, original.file_name)
     if path is None:
         logger.warning("PDF 파일 없음: doc_id=%s", document.doc_id)
         raise AppError(404, "NOT_FOUND", "PDF 파일을 찾을 수 없습니다.")

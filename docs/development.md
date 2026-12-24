@@ -197,13 +197,14 @@ docker compose exec api python -m src add-consultant --email consultant1@example
 
 `GET /documents/{doc_id}/raw`가 반환할 PDF를 두는 방법입니다. Frontend에서 PDF 화면을 확인할 때도 필요합니다. PDF 100건이 모두 없어도 되고, **확인할 공고의 PDF 하나만 있으면 됩니다.**
 
-1. 데이터 파트가 변환한 PDF를 `RFP_DATA_DIR`(기본값 `data/`)의 `raw/PDF/`에 둡니다. 파일명은 바꾸지 마세요.
+1. 데이터 파트가 변환한 PDF를 `RFP_DATA_DIR`(기본값 `data/`)의 `raw/PDF/`에 둡니다. 파일명은 metadata CSV의 `file_name`에서 확장자만 `.pdf`로 바꾼 이름이어야 합니다. 받은 파일명 앞에 `R001_`처럼 `doc_id`가 붙어 있으면 지우세요.
 2. 서버를 실행합니다. Chroma 색인이 없으면 [Chroma 색인 없이 실행](#chroma-색인-없이-실행)합니다.
 3. [공고 메타데이터 적재](#공고-메타데이터-적재)대로 실제 CSV를 적재합니다. PDF가 없는 공고는 `WARN`으로 모두 표시되며, 적재는 정상으로 끝납니다.
 4. 브라우저에서 login한 뒤 `http://localhost:8080/api/documents/R013/raw#page=12`처럼 엽니다.
 
 **주의사항**
 - hwp를 다른 도구로 직접 변환하지 마세요. page가 달라져 citation이 엉뚱한 곳을 가리킬 수 있습니다. 꼭 데이터 파싱 담당자가 변환한 PDF를 그대로 받아서 적재하세요.
+- 중복 공고(`R075`, `R098`)의 PDF는 필요 없습니다. 대표 공고(`R006`, `R017`)의 PDF를 보여 줍니다.
 - 폴더 이름은 대문자 `PDF`입니다. Linux는 대소문자를 구분하므로, 소문자로 두면 파일을 찾지 못하고 `.gitignore`에도 걸리지 않습니다.
 - PDF는 commit하지 않으므로 VM에는 따로 복사합니다. Docker로 실행하면 이 폴더가 컨테이너의 `/app/data/raw/PDF/`로 연결됩니다.
 - 샘플 공고의 PDF는 없습니다. 조회하면 404 `PDF 파일을 찾을 수 없습니다.`를 반환합니다.
