@@ -137,13 +137,10 @@ def test_invalid_k_before_indexing(monkeypatch, invalid):
     assert error.value.code == 2
 
 
-def test_interactive_search_uses_structure_input(indexed, monkeypatch, capsys):
-    structure_path = indexed
+def test_search_reads_the_configured_chunk_file(indexed, monkeypatch, capsys):
     from src.pipelines.rag.search import main as search
 
-    monkeypatch.chdir(structure_path.parent)
-    monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--structure", str(structure_path),
-                                      "--agency", "나시청"])
+    monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--agency", "나시청"])
     search()
     result = capsys.readouterr().out
     assert "200원" in result and "100원" not in result
@@ -154,11 +151,11 @@ def test_search_config_and_override(indexed, monkeypatch, capsys, options, expec
     structure_path = indexed
     from src.pipelines.rag.search import main as search
 
-    config_path = structure_path.parents[2] / "search.toml"
+    config_path = structure_path.parents[4] / "search.toml"
     config_path.write_text(
         '[retrieval]\ntop_k = 1\nmetadata_similarity_threshold = 0.8\n'
         '[embedding]\nprovider = "openai"\nmodel = "test-model"\n'
-        '[chunking]\nmethod = "structure_v2"\n'
+        '[chunking]\nmethod = "structure_v2"\npath = "processed/chunks/test-v1/structure_chunks.jsonl"\n'
         '[vectorstore]\ncollection_name = "rfp-test"\n'
         '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds = 1\nmax_retries = 0\n'
         '[document_search]\nmin_name_similarity = 0.6\n'
@@ -197,6 +194,33 @@ def test_configured_model_in_search_and_evaluation(indexed, tmp_path, monkeypatc
     assert config["metadata_similarity_threshold"] == 0.8
 
 
+@pytest.mark.parametrize("command", ["build_index", "search", "experiment"])
+def test_chunk_file_cannot_be_chosen_on_the_command_line(command, structure_path, monkeypatch, capsys):
+    # 청크 파일은 설정 파일의 [chunking] path만 정한다. 실험 폴더의 setting.toml과 실제로 쓴 파일이 달라지지 않는다.
+    from src.pipelines.rag import build_index
+    from src.pipelines.rag.search import main as search
+
+    monkeypatch.setattr(sys, "argv", [command, "--structure", str(structure_path)])
+    with pytest.raises(SystemExit) as error:
+        {"build_index": build_index.main, "search": search, "experiment": main}[command]()
+    assert error.value.code == 2
+    assert "--structure" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["build_index", "search", "experiment"])
+def test_missing_chunk_file_shows_the_path(command, structure_path, monkeypatch, capsys):
+    from src.pipelines.rag import build_index
+    from src.pipelines.rag.search import main as search
+
+    structure_path.unlink()
+    options = ["--question-set", "V1"] if command == "experiment" else ["사업 예산"] if command == "search" else []
+    monkeypatch.setattr(sys, "argv", [command, *options])
+    with pytest.raises(SystemExit) as error:
+        {"build_index": build_index.main, "search": search, "experiment": main}[command]()
+    assert error.value.code == 2
+    assert "processed/chunks/test-v1/structure_chunks.jsonl" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("command", ["search", "experiment"])
 def test_openai_requires_key_before_indexing(command, structure_path, monkeypatch, capsys):
     from src.pipelines.rag.search import main as search
@@ -213,7 +237,7 @@ def test_openai_requires_key_before_indexing(command, structure_path, monkeypatc
 @pytest.fixture
 def local_provider(structure_path):
     """설정 파일의 [embedding] provider를 local로 바꾼다. [llm]의 provider는 그대로 둔다."""
-    config_path = structure_path.parents[2] / "configs/experiment.toml"
+    config_path = structure_path.parents[4] / "configs/experiment.toml"
     text = config_path.read_text(encoding="utf-8")
     config_path.write_text(text.replace('[embedding]\nprovider = "openai"', '[embedding]\nprovider = "local"'),
                            encoding="utf-8")
