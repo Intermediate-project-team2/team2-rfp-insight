@@ -11,13 +11,20 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chunk_baseline as CB  # noqa: E402
 import chunk_common as C  # noqa: E402
-from chunk_structure import codes_in  # noqa: E402
 import chunk_structure as CS  # noqa: E402
+from chunk_common import squeeze  # noqa: E402
+from chunk_structure import codes_in  # noqa: E402
 
-METHODS = {"기준(1000/200)": ("baseline_1000_200.jsonl", lambda c: 1000),
-           "구조 기반": ("structure_chunks.jsonl", lambda c: 1800 if c["chunk_type"] == "requirement" else 1500 if c.get("long_row") else 1000)}
-squeeze = lambda s: "".join(s.split())
+
+def baseline_limit(chunk: dict) -> int:
+    return CB.SIZE
+
+
+# 검사할 청크 파일과, 청크 하나가 지켜야 하는 길이 상한. 이름은 chunk_check.json 의 열쇠이고 실행기(run_pipeline.py)가 읽는다
+METHODS = {"기준(1000/200)": (CB.file_name(), baseline_limit),
+           "구조 기반": (CS.FILE, CS.limit_of)}
 
 
 def tail_table(text: str) -> tuple:
@@ -106,7 +113,7 @@ def check(docs, chunks, limit, rules=None):
                 for a, b in lines:
                     for code in codes_in(text[a:b]):
                         r["요구사항 번호 행"] += 1
-                        r["청크에 없는 요구사항 번호"] += not any(code in "".join(mine[n]["text"].split()) for n in near)
+                        r["청크에 없는 요구사항 번호"] += not any(code in squeeze(mine[n]["text"]) for n in near)
 
         # 표 단위(쪽을 이어 붙인 표 전체, 요구사항 표는 번호마다)로 본 잘림: 쪽마다 따로 세는 위 지표와 달리 이어 붙인 표를 한 덩어리로 본다.
         # 두 방식 모두 같은 단위(구조 기반 규칙이 정한 표 덩어리)로 센다.
@@ -114,10 +121,8 @@ def check(docs, chunks, limit, rules=None):
             if u["type"] not in ("table", "requirement"):
                 continue
             rows = u["rows"]
-            touch = lambda p, s0, e0: {n for n, a, b in where[p] if a < e0 and s0 < b}
-            whole_in = lambda p, s0, e0: {n for n, a, b in where[p] if a <= s0 and e0 <= b}
-            pieces = set().union(*(touch(p, s0, e0) for p, s0, e0, _ in rows))
-            together = set.intersection(*(whole_in(p, s0, e0) for p, s0, e0, _ in rows))
+            pieces = set().union(*({n for n, a, b in where[p] if a < e0 and s0 < b} for p, s0, e0, _ in rows))            # 이 표에 닿은 청크
+            together = set.intersection(*({n for n, a, b in where[p] if a <= s0 and e0 <= b} for p, s0, e0, _ in rows))   # 모든 행을 통째로 담은 청크
             r["표 단위(이은 표 전체)"] += 1
             r["표 단위 중 한 청크에 든 것"] += bool(together)
             length = sum(e0 - s0 for _, s0, e0, _ in rows)
@@ -139,7 +144,10 @@ def check(docs, chunks, limit, rules=None):
                 r["번호 없는 요구사항 조각"] += not any(code in squeeze(c["text"]) for code in c["req_codes"])
 
     size = sorted(c["n_chars"] for c in chunks)
-    q = lambda f: size[int((len(size) - 1) * f)]
+
+    def q(f: float) -> int:
+        return size[int((len(size) - 1) * f)]
+
     bodies = [len(c["text"].split("\n", 1)[1]) if c["method"].startswith("structure") else c["n_chars"] for c in chunks]
     out = {"청크": len(chunks), "문서": len(by_doc),
            "길이 평균": round(statistics.mean(size)), "길이 중앙값": q(.5), "길이 10%": q(.1), "길이 90%": q(.9),
@@ -156,10 +164,10 @@ def main(root: Path, override_file: Path | None = None) -> dict:
     rules = CS.load_rules(override_file)
     result = {}
     for name, (file, limit) in METHODS.items():
-        with open(root / "data" / "processed" / file, encoding="utf-8") as f:
+        with open(root / C.OUT / file, encoding="utf-8") as f:
             chunks = [json.loads(line) for line in f]
             result[name] = check(docs, chunks, limit, rules)
-    (root / "data" / "processed" / "chunk_check.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    (root / C.OUT / "chunk_check.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     keys = list(dict.fromkeys(k for v in result.values() for k in v))
     print("항목 |", " | ".join(result))
     for k in keys:

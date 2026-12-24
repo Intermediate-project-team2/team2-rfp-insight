@@ -16,6 +16,8 @@ from pathlib import Path
 
 INPUT = "파싱_최종본/rfp_parsed_final.jsonl"
 META = "공유자료/최종/메타데이터_98건.csv"
+OUT = Path("data") / "processed"          # 청크와 검사 결과를 쓰는 곳(프로젝트 루트 기준)
+SMALL = 200                               # 본문이 이보다 짧은 조각은 따로 두지 않는다(길이를 다시 맞추거나 이웃 조각에 붙인다)
 
 
 def load(root: Path):
@@ -58,6 +60,11 @@ def blocks_of(text: str):
     if cur:
         out.append((kind, cur))
     return out
+
+
+def squeeze(s: str) -> str:
+    """공백을 모두 뺀 글 (줄바꿈·띄어쓰기 차이를 무시하고 비교할 때)."""
+    return "".join(s.split())
 
 
 def bare(s: str) -> Counter:
@@ -132,7 +139,7 @@ def recursive_cut(text: str, s: int, e: int, limit: int) -> list[tuple[int, int]
     return out
 
 
-def cut_span(text: str, s: int, e: int, limit: int, even: bool = False, small: int = 200,
+def cut_span(text: str, s: int, e: int, limit: int, even: bool = False, small: int = SMALL,
              recursive: bool = False) -> list[tuple[int, int]]:
     """[s, e) 를 limit 이하 조각으로 나눈다. 줄바꿈 > <br> > 빈칸 > 글자 수 순으로 자를 곳을 고른다.
     even=True 이면 앞에서 채우는 방식의 마지막 조각이 small 보다 짧을 때, 같은 조각 수 안에서 한도를 낮춰 마지막 조각이 짧지 않도록 다시 자른다."""
@@ -194,7 +201,7 @@ def dedup(chunks: list) -> list:
     본문이 같아도 제목 경로나 요구사항 번호가 다르면 합치지 않는다(맥락이 사라지지 않게). chunks = [(본문, 기록)]"""
     seen: dict[tuple, dict] = {}
     for body, c in chunks:
-        key = ("".join(body.split()), tuple(c.get("heading_path", ())), tuple(c.get("req_codes", ())),
+        key = (squeeze(body), tuple(c.get("heading_path", ())), tuple(c.get("req_codes", ())),
                c.get("parent_id"), c.get("part"), c.get("n_parts"))        # 나뉜 조각은 합치지 않아 조각 번호가 끊기지 않는다
         first = seen.get(key)
         if first is None:

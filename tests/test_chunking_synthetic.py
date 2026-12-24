@@ -21,9 +21,9 @@ def pages_of(*texts):
     return {i + 1: {"doc": "t.pdf", "page": i + 1, "text": t, "tables": []} for i, t in enumerate(texts)}
 
 
-def no_overrides(**overrides):
+def no_overrides(overrides=None):
     """검수 판정이 없는(또는 준 것만 있는) 규칙. 판정 기록(log)은 이 객체에 쌓인다."""
-    return CS.Rules(overrides=overrides.get("overrides", {}), not_titles=CS.load_not_titles())
+    return CS.Rules(overrides=overrides or {}, not_titles=CS.load_not_titles())
 
 
 def table_units(pages, rules=None):
@@ -89,9 +89,9 @@ def test_override_applies_only_when_input_hash_matches():
     pages = pages_of(HEAD + "\n| 가1 | 나1 | 다1 |", HEAD + "\n| 가2 | 나2 | 다2 |")
     tbl = CS.collect(pages_of(HEAD + "\n| 가1 | 나1 | 다1 |"), "T001")[0]
     digest = CS.boundary_hash(pages, tbl, HEAD)
-    rules = no_overrides(overrides={("T001", 2): {"doc_id": "T001", "next_page": "2", "decision": "join", "input_sha256": digest, "reason": "시험"}})
+    rules = no_overrides({("T001", 2): {"doc_id": "T001", "next_page": "2", "decision": "join", "input_sha256": digest, "reason": "시험"}})
     assert len(table_units(pages, rules)) == 1 and rules.log[0]["source"] == "검수"
-    rules = no_overrides(overrides={("T001", 2): {"doc_id": "T001", "next_page": "2", "decision": "join", "input_sha256": "0" * 16, "reason": "시험"}})
+    rules = no_overrides({("T001", 2): {"doc_id": "T001", "next_page": "2", "decision": "join", "input_sha256": "0" * 16, "reason": "시험"}})
     assert len(table_units(pages, rules)) == 2 and rules.log[0]["source"].startswith("재검수 필요")
 
 

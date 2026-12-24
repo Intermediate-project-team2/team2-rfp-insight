@@ -23,6 +23,23 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chunk_common as C  # noqa: E402
 
+FILE = "structure_chunks.jsonl"
+METHOD = "structure_v2"                 # 청크마다 적는 방식 이름. configs/*.toml 의 [chunking] method 와 같아야 색인·평가가 읽는다
+MAX, MAX_REQ = 1000, 1800               # 청크 길이 상한(머리 포함): 일반 청크, 요구사항 청크
+
+
+def long_row_limit(mx: int = MAX, mx_req: int = MAX_REQ) -> int:
+    """표의 긴 행을 자르지 않고 통째로 둘 때와, 짧은 조각을 이웃에 붙일 때 허용하는 상한."""
+    return min(mx_req, mx * 3 // 2)
+
+
+def limit_of(chunk: dict, mx: int = MAX, mx_req: int = MAX_REQ) -> int:
+    """만들어진 청크 한 개가 지켜야 하는 길이 상한 (검사에서 쓴다)."""
+    if chunk["chunk_type"] == "requirement":
+        return mx_req
+    return long_row_limit(mx, mx_req) if chunk.get("long_row") else mx
+
+
 CODE_ROW = re.compile(r"요구\s*사항\s*(고유\s*)?번호|고유\s*번호|요구\s*사항\s*ID")
 # SFR-001, ECR - 009, SFR-포털-004, SFR-P03 …  (하이픈이 있는 것과 SFR001 꼴)
 CODE = re.compile(r"(?<![A-Za-z])(?:[A-Z]{2,5}(?:\s?[-_]\s?[가-힣A-Z]{1,12})?\s?[-_]\s?[A-Z]?\d{1,4}|[A-Z]{3}\d{3})(?!\d)")
@@ -254,9 +271,18 @@ def split_requirements(pages: dict, rows: list, continued: bool = False) -> tupl
     return head, [(rows[a:b], c) for a, b, c in zip(starts, starts[1:] + [len(rows)], codes)]
 
 
+def cells_of(line: str) -> list[str]:
+    """표 한 행의 칸 글(앞뒤 공백 뺌). 빈 칸도 자리를 지킨다."""
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
 def first_cell(line: str) -> str:
-    cells = [c.strip() for c in line.strip().strip("|").split("|")]
-    return cells[0] if cells else ""
+    return cells_of(line)[0]
+
+
+def row_key(line: str) -> str:
+    """표 한 행에서 공백을 모두 뺀 글: 같은 머리 행이 다시 나오는지 볼 때 쓴다."""
+    return "|".join(C.squeeze(c) for c in cells_of(line))
 
 
 RUNNING_HEAD = re.compile(r"페\s*이\s*지\s*:?\s*\d+\s*/\s*\d+")                 # 쪽마다 반복되는 머리글 표(문서번호·쪽 n/m)
@@ -286,15 +312,15 @@ def new_table_reason(pages: dict, tbl: dict, first: str, seen_first: set) -> str
     lp, ls, le, _ = tbl["rows"][-1]
     last = pages[lp]["text"][ls:le]
     cell, cell0 = first_cell(first), first_cell(row0)
-    cells = [c.strip() for c in first.strip().strip("|").split("|") if c.strip()]
-    squeeze = lambda t: "".join(t.split())
+    cells = [c for c in cells_of(first) if c]
+    squeeze = C.squeeze
     if next_code(last, first):
         return ""                                                    # 번호가 하나 이어서 늘어남: 같은 표
     if RUNNING_HEAD.search(first) or FORM_TITLE.match(cell):
         return "쪽 머리글·서식 제목"                                  # 앞 쪽 표의 이어진 행이 아니다
     if len(cells) >= 2 and all(squeeze(c) in HEADER_WORDS for c in cells):
         return "낱말만 있는 머리 행"                                  # 새 표의 머리 행
-    if "|".join(squeeze(c) for c in first.strip().strip("|").split("|")) in seen_first:
+    if row_key(first) in seen_first:
         return "머리 행 되풀이"
     if len(squeeze(cell)) >= 2 and squeeze(cell) == squeeze(first_cell(last)):
         # 한 행짜리 표(이름 칸+내용 칸)가 쪽마다 같은 이름 칸으로 시작하면 이어진 행이 아니라 새 표
@@ -302,8 +328,7 @@ def new_table_reason(pages: dict, tbl: dict, first: str, seen_first: set) -> str
     heads = {c for f in seen_first for c in f.split("|") if c}
     earlier = {squeeze(first_cell(pages[q]["text"][a:b])) for q, a, b, _ in rows[1:]}
     key = squeeze(cell)
-    last_roman = any(ROMAN.match(c.strip()) or LATIN.match(c.strip()) or ROMAN_ONLY.match(c.strip())
-                     for c in last.strip().strip("|").split("|") if c.strip())
+    last_roman = any(ROMAN.match(c) or LATIN.match(c) or ROMAN_ONLY.match(c) for c in cells_of(last) if c)
     codes = [c for c in cells if CODE.fullmatch(c)]
     checks = [
         ("머리 행 글 칸 겹침", len(cells) >= 2 and (hit := sum(squeeze(c) in heads for c in cells)) >= 2 and hit * 2 >= len(cells)),
@@ -379,7 +404,7 @@ NOT_TITLES_FILE = Path(__file__).resolve().parents[2] / "docs" / "chunking" / "n
 
 
 def title_key(head: str) -> str:
-    return hashlib.sha256("".join(head.split()).encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(C.squeeze(head).encode("utf-8")).hexdigest()[:16]
 
 
 def load_not_titles(path: Path = NOT_TITLES_FILE) -> set:
@@ -570,7 +595,7 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list, rules: Rules) -> list[
                     tbl["lead"] = bool(lead)
                     units.append(tbl)
                     req = None
-                seen_first.add("|".join("".join(c.split()) for c in first.strip().strip("|").split("|")))
+                seen_first.add(row_key(first))
                 if i == len(blocks) - 1:
                     open_page = tbl_page = p
                 continue
@@ -812,7 +837,7 @@ def header(info: dict, path: list, codes: list) -> str:
     return head.replace("\n", " ") + "]"
 
 
-def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 200, pages: dict | None = None) -> list:
+def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = C.SMALL, pages: dict | None = None) -> list:
     """제목·도입 문장처럼 본문이 짧은 조각은 뒤(안 되면 앞) 청크에 붙인다. 붙인 뒤에도 상한을 지킨다."""
     def is_tail(x: dict) -> bool:               # 앞 요구사항 표 뒤에 이어지는 글머리표 문장
         t = C.render(pages, x["segs"]).strip() if pages else ""
@@ -827,7 +852,7 @@ def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 20
             return None
         cap = mx_req if host["type"] == "requirement" else mx
         if min(C.size(first["segs"]), C.size(second["segs"])) < small:     # 200자 미만 조각을 붙일 때만 긴 행과 같은 상한까지 허용
-            cap = max(cap, min(mx_req, mx * 3 // 2))
+            cap = max(cap, long_row_limit(mx, mx_req))
         length = len(header(info, host["path"], host["codes"])) + 1 + C.size(first["segs"]) + 2 + C.size(second["segs"])
         if length > cap or (first["path"] == ["목차"]) != (second["path"] == ["목차"]) or (first["form"] != second["form"] and min(C.size(first["segs"]), C.size(second["segs"])) >= small):
             return None
@@ -884,7 +909,7 @@ def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 20
     return out
 
 
-def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800, rules: Rules | None = None) -> list:
+def chunk_doc(info: dict, pages: dict, mx: int = MAX, mx_req: int = MAX_REQ, rules: Rules | None = None) -> list:
     pieces = []
     number = Counter()
     for u in collect(pages, info["doc_id"], rules):
@@ -908,7 +933,7 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800, rules
                     keep += [i for i, t in enumerate(texts[:6]) if re.search(r"명\s*칭|요구사항\s*명", t) and i not in keep][:1]
                     keep.sort()
                 parts = split_table(pages, rows, limit, keep,
-                                    min(mx_req, mx * 3 // 2) - len(header(info, u["path"], u["codes"])) - 1)
+                                    long_row_limit(mx, mx_req) - len(header(info, u["path"], u["codes"])) - 1)
         parent = None
         if host is not None:
             parent = host["parent"]
@@ -978,16 +1003,16 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800, rules
         out.append((body, C.record(info, pages, x["segs"], {**extra,
             "chunk_type": x["type"], "heading_path": x["path"], "req_codes": x["codes"], "parent_id": x["parent"],
             "part": x["part"], "n_parts": x["n_parts"], "table_ids": x["tids"],
-            "text": text, "n_chars": len(text), "method": "structure_v2"})))
+            "text": text, "n_chars": len(text), "method": METHOD})))
     chunks = C.dedup(out)
     for i, c in enumerate(chunks):
         c["chunk_id"] = f"{info['doc_id']}#{i:04d}"
     return chunks
 
 
-def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool = True, override_file: Path | None = None) -> Path:
+def main(root: Path, mx: int = MAX, mx_req: int = MAX_REQ, require_overrides: bool = True, override_file: Path | None = None) -> Path:
     """기본은 판정 파일이 필수: 못 찾으면 FileNotFoundError(판정 없이 다른 청크가 조용히 만들어지는 것을 막는다). 판정 없는 실험 실행은 require_overrides=False 를 명시할 때만."""
-    path = root / "data" / "processed" / "structure_chunks.jsonl"
+    path = root / C.OUT / FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     rules = load_rules(override_file, require_overrides)
     print("검수 판정 파일:", rules.override_file.name if rules.override_file else "없음", "| 판정", len(rules.overrides), "건")
@@ -995,7 +1020,7 @@ def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool
     C.REMOVED.clear()
     chunks = [c for info, pages in docs for c in chunk_doc(info, pages, mx, mx_req, rules)]
     print(C.write(path, chunks), "| 유형", dict(Counter(c["chunk_type"] for c in chunks)))
-    log = root / "data" / "processed" / "chunk_table_boundary_log.csv"
+    log = root / C.OUT / "chunk_table_boundary_log.csv"
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=["doc_id", "next_page", "auto", "decision", "source", "reason", "auto_reason", "input_sha256"])
     w.writeheader()
