@@ -521,182 +521,275 @@ def collect(pages: dict, doc_id: str = "", rules: Rules | None = None) -> list[d
 
 def walk(pages: dict, doc_id: str, skip: set, tops: list, rules: Rules) -> list[dict]:
     """문서를 읽는 순서대로 덩어리(문단 묶음, 표, 요구사항)로 만든다."""
-    form, form_head = None, None         # 지금 속한 서식의 시작 위치(쪽, 자리)와 그 서식 이름
-    toc_before = False
-    units, path, section = [], [], []
-    req, open_page = None, None          # 쪽 끝까지 이어진 요구사항 표와 그 쪽
-    tbl, tbl_page = None, None           # 쪽 끝까지 이어진 일반 표와 그 쪽
-    letter = None                        # 마지막으로 나온 '가.' 제목의 순번과, 그 뒤에 '1.' 제목이 나왔는지
-    seen_first = set()                   # 지금까지 나온 표의 첫 행(공백 뺀 글자): 머리 행이 다시 나오는지 보려고
-    def flush():
-        if section:
-            units.append(unit("section", list(section), path, form=form))
-            section.clear()
+    return Walker(pages, doc_id, skip, tops, rules).run()
 
-    def add_rest(rows):
-        """쪽을 넘어온 표의 나머지 행. 사이에 안쪽 표나 글이 끼었으면 순서를 지키려고 따로 둔다."""
-        if units and units[-1] is req:
-            req["rows"] += rows
-        else:
-            units.append(belongs("table", rows, req))
 
-    for p, page in pages.items():
-        text = page["text"]
-        blocks = C.blocks_of(text)
-        blocks = split_forms(text, blocks)
-        ids = C.table_ids(page, blocks)
-        toc = is_toc(p, text, len(pages)) or (toc_before and p <= 10 and len(TOC_LEADER.findall(text)) >= 2)
-        toc_before = toc
-        if toc:                          # 목차 쪽은 제목을 '목차'로 두고, 여기의 번호 줄은 제목으로 삼지 않음
-            flush()
-            kept_path, kept_form = list(path), form
-            path[:], form = ["목차"], None
+def is_heading_text(head: str, top: bool, sub: bool) -> bool:
+    """글만 보고 제목 줄인가: 큰 번호(top)나 번호(sub)로 시작하는 짧은 줄이고, 문장·안내문·빈칸 서식이 아니다."""
+    if not (top or sub) or len(head) >= 50 or "…" in head:
+        return False
+    if PLACEHOLDER.search(head) or is_form_field(head) or SENTENCE.search(head):
+        return False
+    if top:
+        return True
+    return not (CLAUSE.search(head) or GUIDE.search(head)) and bool(not INSTRUCTION.search(head) or NO_VALUE.search(head))
 
-        def number_of(j, line=0):
-            if not (0 <= j < len(blocks) and blocks[j][0] == "text" and line < len(blocks[j][1])):
-                return None
-            m = LIST_NO.match(text[blocks[j][1][line][0]:blocks[j][1][line][1]].strip())
-            return int(m.group(1)) if m else None
-        inner = []                       # 이 쪽에서 안쪽 표를 기다리는 자리: [(요구사항, 바깥 표 좌표 목록)]
-        note = None                      # 표 바로 위에 따로 적힌 짧은 '(단위: …)'·'VAT 포함' 줄: 그 표와 같은 덩어리에 넣는다
-        for i, (kind, lines) in enumerate(blocks):
-            if kind == "table":
-                rows = [(p, s, e, ids.get(i, [])) for s, e in lines]
-                first = text[lines[0][0]:lines[0][1]]
-                lead, note = note, None
-                # 앞 쪽 끝까지 이어진 요구사항 표의 나머지인가. 병합 칸 때문에 쪽마다 칸 수가 달라서 칸 수는 보지 않는다
-                continued = req is not None and i == 0 and open_page == p - 1 and "요구사항 분류" not in first
-                if any(codes_in(text[s:e]) for s, e in lines):
-                    flush()
-                    head, parts = split_requirements(pages, rows, continued)
-                    if head:
-                        add_rest(head)
-                    waits = [req] * sum(text[a:b].count(NESTED) for _, a, b, _ in head)
-                    for part, codes in parts:
-                        req = unit("requirement", part, path, codes, form)
-                        units.append(req)
-                        waits += [req] * sum(text[a:b].count(NESTED) for _, a, b, _ in part)
-                    inner = [(host, boxes_of(page, ids.get(i, []))) for host in waits]
-                    tbl = None
-                elif continued:
-                    add_rest(rows)                          # 쪽을 넘어간 요구사항 표의 나머지
-                    inner = [(req, boxes_of(page, ids.get(i, []))) for _, a, b, _ in rows for _ in range(text[a:b].count(NESTED))]
-                elif (at := next((k for k, (_, outer) in enumerate(inner) if any(is_inside(x, y) for x in boxes_of(page, ids.get(i, [])) for y in outer)), None)) is not None:
-                    host = inner.pop(at)[0]                 # 요구사항 칸 안에 있던 표: 그 요구사항에 붙인다
-                    units.append(belongs("table", rows, host))
-                    inner += [(host, boxes_of(page, ids.get(i, []))) for _, a, b, _ in rows for _ in range(text[a:b].count(NESTED))]
-                    tbl = None
-                elif (tbl is not None and i == 0 and tbl_page == p - 1
-                      and decide_table_boundary(pages, tbl, first, seen_first, p, doc_id, rules) == "join"):
-                    tbl["rows"] += rows                     # 쪽을 넘어간 일반 표: 칸 수가 같고 새 표의 시작처럼 보이지 않으면 같은 표로 본다
+
+class Walker:
+    """문서를 쪽·덩어리 순서로 한 번 훑으며 units 를 쌓는다. 쪽을 넘어 이어지는 것(요구사항 표, 일반 표, 서식, 제목 경로)을 기억한다.
+
+    skip = 장 제목이 아니라고 가려낸 큰 번호 줄의 (쪽, 자리). tops = 훑으면서 만난 큰 번호 줄 [(쪽, 자리, 번호)] (collect 가 읽는다)."""
+
+    def __init__(self, pages: dict, doc_id: str, skip: set, tops: list, rules: Rules):
+        self.pages, self.doc_id, self.skip, self.tops, self.rules = pages, doc_id, skip, tops, rules
+        self.units, self.path, self.section = [], [], []       # 만든 덩어리, 지금의 제목 경로, 아직 덩어리로 묶지 않은 문단
+        self.form, self.form_head = None, None                 # 지금 속한 서식의 시작 위치(쪽, 자리)와 그 서식 이름
+        self.req, self.open_page = None, None                  # 쪽 끝까지 이어진 요구사항 표와 그 쪽
+        self.tbl, self.tbl_page = None, None                   # 쪽 끝까지 이어진 일반 표와 그 쪽
+        self.letter = None                                     # 마지막으로 나온 '가.' 제목의 (순번, 경로를 바꿔도 되는지)
+        self.seen_first = set()                                # 지금까지 나온 표의 첫 행(공백 뺀 글자): 머리 행이 다시 나오는지 보려고
+        # 쪽마다 새로 채운다
+        self.p, self.page, self.text, self.blocks, self.ids = 0, {}, "", [], {}
+        self.toc = False                                       # 목차 쪽인가
+        self.inner = []                                        # 이 쪽에서 안쪽 표를 기다리는 자리: [(요구사항, 바깥 표 좌표 목록)]
+        self.note = None                                       # 표 바로 위에 따로 적힌 짧은 줄('(단위: …)', 서식 이름): 그 표와 같은 덩어리에 넣는다
+
+    def run(self) -> list[dict]:
+        toc_before = False
+        for p, page in self.pages.items():
+            self.p, self.page, self.text = p, page, page["text"]
+            self.blocks = split_forms(self.text, C.blocks_of(self.text))
+            self.ids = C.table_ids(page, self.blocks)
+            self.toc = toc_before = (is_toc(p, self.text, len(self.pages))
+                                     or (toc_before and p <= 10 and len(TOC_LEADER.findall(self.text)) >= 2))
+            if self.toc:                         # 목차 쪽은 제목을 '목차'로 두고, 여기의 번호 줄은 제목으로 삼지 않음
+                self.flush()
+                kept = self.path, self.form
+                self.path, self.form = ["목차"], None
+            self.inner, self.note = [], None
+            for i, (kind, lines) in enumerate(self.blocks):
+                if kind == "table":
+                    self.table(i, lines)
                 else:
-                    flush()
-                    tbl = unit("table", ([lead] if lead else []) + rows, path, form=form)
-                    tbl["lead"] = bool(lead)
-                    units.append(tbl)
-                    req = None
-                seen_first.add(row_key(first))
-                if i == len(blocks) - 1:
-                    open_page = tbl_page = p
-                continue
-            if i == 0 and req is not None and open_page == p - 1 and is_cell_rest(text, lines):
-                units.append(belongs("section", [(p, lines[0][0], lines[-1][1], [])], req))     # 앞 쪽 요구사항 칸에서 넘어온 글
-                tbl, inner = None, []
-                if len(blocks) == 1:
-                    open_page = p
-                continue
-            req = tbl = None
-            note, inner = None, []
-            head = text[lines[0][0]:lines[0][1]].strip()
-            if head == "[OCR]" and len(lines) > 1 and ROMAN.match(text[lines[1][0]:lines[1][1]].strip()):
-                head = text[lines[1][0]:lines[1][1]].strip()
-            top = ROMAN.match(head) or LATIN.match(head)
-            if top and (p, lines[0][0]) in skip:          # 장 제목이 아닌 큰 번호 줄
-                top = None
-            sub = NUM.match(head) or (len(head) < 30 and NUM_NODOT.match(head) and not NOT_TITLE.match(head))
-            def mark_only(j):
-                return 0 <= j < len(blocks) and blocks[j][0] == "text" and len(blocks[j][1]) == 1 and is_form_head(text[blocks[j][1][0][0]:blocks[j][1][0][1]])
-            listed = ((len(lines) > 1 and is_form_head(text[lines[1][0]:lines[1][1]]))
-                      or (len(lines) == 1 and (mark_only(i - 1) or mark_only(i + 1))))
-            if is_form_head(head) and not listed and not (p <= TOC_PAGES and len(pages) > 10):
-                flush()
-                if FORM_NO.match(head) and i + 1 < len(blocks) and blocks[i + 1][0] == "text":       # '참고 3' 다음 줄의 이름까지 제목으로
-                    name = text[blocks[i + 1][1][0][0]:blocks[i + 1][1][0][1]].strip()
-                    head += " " + name if len(name) <= 30 and not SENTENCE.search(name) else ""
-                form = (p, lines[0][0])
-                form_head = head
-                path[:] = [x for x in path[:1] if is_top(x)] + [head]
-                if (len(lines) == 1 and i + 1 < len(blocks) and blocks[i + 1][0] == "table"
-                        and not any(codes_in(text[a:b]) for a, b in blocks[i + 1][1])):
-                    note = (p, lines[0][0], lines[0][1], [])      # 서식 이름 한 줄은 바로 뒤 표에 붙임
-                    continue
-            def single(j):
-                return 0 <= j < len(blocks) and len(blocks[j][1]) == 1
+                    self.paragraph(i, lines)
+            if self.toc:
+                self.flush()
+                self.path, self.form = kept
+        self.flush()
+        return self.units
 
-            def run_length(no):              # 앞뒤로 번호가 이어지는 한 줄짜리 문단 수(자신 포함)
-                count = 1
-                for step in (-1, 1):
-                    k = 1
-                    while single(i + step * k) and number_of(i + step * k) == no + step * k:
-                        count, k = count + 1, k + 1
-                return count
+    # ---------- 덩어리 쌓기 ----------
 
-            no = number_of(i)
-            in_list = no is not None and not top and (
-                (len(lines) > 1 and number_of(i, 1) == no + 1)
-                or (len(lines) == 1 and run_length(no) >= 3))
-            if (not toc and not in_list and not (not top and (CLAUSE.search(head) or GUIDE.search(head))) and not PLACEHOLDER.search(head)
-                    and title_key(head) not in rules.not_titles
-                    and len(head) < 50 and "…" not in head and (top or sub) and not is_form_field(head) and not SENTENCE.search(head)
-                    and (top or not INSTRUCTION.search(head) or NO_VALUE.search(head))):
-                if not top and number_of(i) == 1 and section and len(section) > 1:       # '3) 별첨' 다음에 '1.'부터 새로 시작: 앞 끝의 제목은 뒤 목록의 것
-                    tp, ts, te, _ = section[-1]
-                    before = pages[section[-2][0]]["text"][section[-2][1]:section[-2][2]].strip().split("\n")[-1]
-                    kind_ = title_mark(pages[tp]["text"][ts:te]) if "\n" not in pages[tp]["text"][ts:te] else None
-                    if kind_ in ("paren", "letter") and title_mark(before) != kind_:
-                        moved = section.pop()
-                        flush()
-                        units.append({**unit("section", [moved], path, form=form), "title": True})
-                flush()
-                if letter:
-                    letter = (letter[0], True) if not top else None      # (순번, 경로를 바꿔도 되는지)
-                if top or DOTTED.match(head):
-                    form = None
-                if top:
-                    path[:] = [head]
-                    if chapter_no(head) is not None and not toc:
-                        tops.append((p, lines[0][0], chapter_no(head)))
-                elif form is not None and form_head in path:      # 서식 안의 번호 줄은 서식 이름 아래에 둠
-                    path[:] = path[:path.index(form_head) + 1] + [head]
-                else:                                                     # 큰 제목이 없는 문서는 앞 번호 제목을 상위로 남기지 않음
-                    path[:] = [x for x in path[:1] if is_top(x)] + [head]
-            last = text[lines[-1][0]:lines[-1][1]].strip()
-            if (i + 1 < len(blocks) and blocks[i + 1][0] == "table" and len(last) <= 60 and UNIT_NOTE.search(last)
-                    and not any(codes_in(text[a:b]) for a, b in blocks[i + 1][1])):
-                note = (p, lines[-1][0], lines[-1][1], [])
-                lines = lines[:-1]
-                if not lines:
-                    continue
-            # '바.' 아래 '1.~13.'이 나온 뒤의 '사.': 번호 제목이 끝나고 상위 순서로 돌아온 것이므로 경로를 바꾼다
-            if not toc and len(lines) == 1 and form is None and title_mark(last) == "letter":
-                k = LETTERS.index(last[0])
-                if letter and letter[1] and (k == letter[0] + 1 or k > letter[0] and path and title_mark(path[-1]) == "letter"):
-                    flush()
-                    path[:] = [x for x in path[:1] if is_top(x)] + [last]
-                letter = (k, path[-1:] == [last])
-            last = text[lines[-1][0]:lines[-1][1]].strip()
-            if not toc and i + 1 < len(blocks) and blocks[i + 1][0] == "table" and title_mark(last):       # 표 바로 위의 제목 줄은 표와 함께 움직인다
-                if len(lines) > 1:
-                    section.append((p, lines[0][0], lines[-2][1], []))
-                flush()
-                units.append({**unit("section", [(p, lines[-1][0], lines[-1][1], [])], path, form=form), "title": True})
-                continue
-            section.append((p, lines[0][0], lines[-1][1], []))
-        if toc:
-            flush()
-            path[:], form = kept_path, kept_form
-    flush()
-    return units
+    def flush(self) -> None:
+        if self.section:
+            self.units.append(unit("section", list(self.section), self.path, form=self.form))
+            self.section.clear()
+
+    def add_title(self, row: tuple) -> None:
+        """제목 줄 하나를 따로 둔다(뒤 내용에 붙일 수 있게 표시)."""
+        self.units.append({**unit("section", [row], self.path, form=self.form), "title": True})
+
+    def add_rest(self, rows: list) -> None:
+        """쪽을 넘어온 표의 나머지 행. 사이에 안쪽 표나 글이 끼었으면 순서를 지키려고 따로 둔다."""
+        if self.units and self.units[-1] is self.req:
+            self.req["rows"] += rows
+        else:
+            self.units.append(belongs("table", rows, self.req))
+
+    def under_chapter(self, title: str) -> list:
+        """큰 제목(장)이 있으면 그 아래에, 없으면 홀로 두는 제목 경로. 앞 번호 제목은 상위로 남기지 않는다."""
+        return [x for x in self.path[:1] if is_top(x)] + [title]
+
+    # ---------- 이 쪽의 덩어리 보기 ----------
+
+    def of(self, span: tuple) -> str:
+        return self.text[span[0]:span[1]]
+
+    def line(self, j: int, k: int = 0) -> str:
+        return self.of(self.blocks[j][1][k])
+
+    def is_text(self, j: int) -> bool:
+        return 0 <= j < len(self.blocks) and self.blocks[j][0] == "text"
+
+    def single(self, j: int) -> bool:
+        return 0 <= j < len(self.blocks) and len(self.blocks[j][1]) == 1
+
+    def table_follows(self, i: int) -> bool:
+        return i + 1 < len(self.blocks) and self.blocks[i + 1][0] == "table"
+
+    def plain_table_follows(self, i: int) -> bool:
+        """바로 뒤가 요구사항 번호가 없는 표인가."""
+        return self.table_follows(i) and not any(codes_in(self.of(span)) for span in self.blocks[i + 1][1])
+
+    def number_of(self, j: int, k: int = 0) -> int | None:
+        """j 번째 문단의 k 번째 줄이 '3. …' 꼴이면 그 번호."""
+        if not (self.is_text(j) and k < len(self.blocks[j][1])):
+            return None
+        m = LIST_NO.match(self.line(j, k).strip())
+        return int(m.group(1)) if m else None
+
+    def run_length(self, i: int, no: int) -> int:
+        """앞뒤로 번호가 이어지는 한 줄짜리 문단 수(자신 포함)."""
+        count = 1
+        for step in (-1, 1):
+            k = 1
+            while self.single(i + step * k) and self.number_of(i + step * k) == no + step * k:
+                count, k = count + 1, k + 1
+        return count
+
+    def in_numbered_list(self, i: int, lines: list) -> bool:
+        """이어지는 번호 목록('10. …' 다음이 '11. …')의 한 항목인가: 제목이 아니라 본문이다."""
+        no = self.number_of(i)
+        if no is None:
+            return False
+        return self.number_of(i, 1) == no + 1 if len(lines) > 1 else self.run_length(i, no) >= 3
+
+    def mark_only(self, j: int) -> bool:
+        return self.is_text(j) and len(self.blocks[j][1]) == 1 and is_form_head(self.line(j))
+
+    # ---------- 표 ----------
+
+    def table(self, i: int, lines: list) -> None:
+        p, text = self.p, self.text
+        ids = self.ids.get(i, [])
+        rows = [(p, s, e, ids) for s, e in lines]
+        boxes = boxes_of(self.page, ids)
+        first = self.of(lines[0])
+        lead, self.note = self.note, None
+
+        def nested(part: list) -> int:           # 이 행들에 남은 '[표 안의 표]' 자리 수
+            return sum(text[a:b].count(NESTED) for _, a, b, _ in part)
+
+        # 앞 쪽 끝까지 이어진 요구사항 표의 나머지인가. 병합 칸 때문에 쪽마다 칸 수가 달라서 칸 수는 보지 않는다
+        continued = self.req is not None and i == 0 and self.open_page == p - 1 and "요구사항 분류" not in first
+        if any(codes_in(self.of(span)) for span in lines):
+            self.flush()
+            head, parts = split_requirements(self.pages, rows, continued)
+            if head:
+                self.add_rest(head)
+            waits = [self.req] * nested(head)
+            for part, codes in parts:
+                self.req = unit("requirement", part, self.path, codes, self.form)
+                self.units.append(self.req)
+                waits += [self.req] * nested(part)
+            self.inner = [(host, boxes) for host in waits]
+            self.tbl = None
+        elif continued:
+            self.add_rest(rows)                          # 쪽을 넘어간 요구사항 표의 나머지
+            self.inner = [(self.req, boxes)] * nested(rows)
+        elif (at := next((k for k, (_, outer) in enumerate(self.inner) if any(is_inside(x, y) for x in boxes for y in outer)), None)) is not None:
+            host = self.inner.pop(at)[0]                 # 요구사항 칸 안에 있던 표: 그 요구사항에 붙인다
+            self.units.append(belongs("table", rows, host))
+            self.inner += [(host, boxes)] * nested(rows)
+            self.tbl = None
+        elif (self.tbl is not None and i == 0 and self.tbl_page == p - 1
+              and decide_table_boundary(self.pages, self.tbl, first, self.seen_first, p, self.doc_id, self.rules) == "join"):
+            self.tbl["rows"] += rows                     # 쪽을 넘어간 일반 표: 칸 수가 같고 새 표의 시작처럼 보이지 않으면 같은 표로 본다
+        else:
+            self.flush()
+            self.tbl = unit("table", ([lead] if lead else []) + rows, self.path, form=self.form)
+            self.tbl["lead"] = bool(lead)
+            self.units.append(self.tbl)
+            self.req = None
+        self.seen_first.add(row_key(first))
+        if i == len(self.blocks) - 1:
+            self.open_page = self.tbl_page = p
+
+    # ---------- 문단 ----------
+
+    def paragraph(self, i: int, lines: list) -> None:
+        p = self.p
+        if i == 0 and self.req is not None and self.open_page == p - 1 and is_cell_rest(self.text, lines):
+            self.units.append(belongs("section", [(p, lines[0][0], lines[-1][1], [])], self.req))     # 앞 쪽 요구사항 칸에서 넘어온 글
+            self.tbl, self.inner = None, []
+            if len(self.blocks) == 1:
+                self.open_page = p
+            return
+        self.req = self.tbl = None
+        self.note, self.inner = None, []
+
+        head = self.of(lines[0]).strip()
+        if head == "[OCR]" and len(lines) > 1 and ROMAN.match(self.of(lines[1]).strip()):
+            head = self.of(lines[1]).strip()
+        top = bool(ROMAN.match(head) or LATIN.match(head)) and (p, lines[0][0]) not in self.skip      # skip = 장 제목이 아닌 큰 번호 줄
+        sub = bool(NUM.match(head) or (len(head) < 30 and NUM_NODOT.match(head) and not NOT_TITLE.match(head)))
+        if self.starts_form(i, lines, head):
+            head = self.open_form(i, lines, head)
+            if len(lines) == 1 and self.plain_table_follows(i):
+                self.note = (p, lines[0][0], lines[0][1], [])      # 서식 이름 한 줄은 바로 뒤 표에 붙임
+                return
+        in_list = not top and self.in_numbered_list(i, lines)
+        if not self.toc and not in_list and title_key(head) not in self.rules.not_titles and is_heading_text(head, top, sub):
+            self.open_heading(i, lines, head, top)
+
+        last = self.of(lines[-1]).strip()
+        if self.plain_table_follows(i) and len(last) <= 60 and UNIT_NOTE.search(last):
+            self.note = (p, lines[-1][0], lines[-1][1], [])        # 표 바로 위의 '(단위: …)' 줄은 그 표에 붙임
+            lines = lines[:-1]
+            if not lines:
+                return
+        if not self.toc and len(lines) == 1 and self.form is None and title_mark(last) == "letter":
+            self.letter_title(last)
+        last = self.of(lines[-1]).strip()
+        if not self.toc and self.table_follows(i) and title_mark(last):       # 표 바로 위의 제목 줄은 표와 함께 움직인다
+            if len(lines) > 1:
+                self.section.append((p, lines[0][0], lines[-2][1], []))
+            self.flush()
+            self.add_title((p, lines[-1][0], lines[-1][1], []))
+            return
+        self.section.append((p, lines[0][0], lines[-1][1], []))
+
+    def starts_form(self, i: int, lines: list, head: str) -> bool:
+        """이 문단의 첫 줄이 서식의 시작인가. 서식 표시 줄이 잇달아 나오는 목록과, 긴 문서 앞쪽(목차)의 것은 아니다."""
+        if not is_form_head(head) or (self.p <= TOC_PAGES and len(self.pages) > 10):
+            return False
+        if len(lines) > 1:
+            return not is_form_head(self.of(lines[1]))
+        return not (self.mark_only(i - 1) or self.mark_only(i + 1))
+
+    def open_form(self, i: int, lines: list, head: str) -> str:
+        """서식이 시작됨: 제목 경로를 서식 이름으로 바꾸고 그 이름을 돌려준다."""
+        self.flush()
+        if FORM_NO.match(head) and self.is_text(i + 1):       # '참고 3' 다음 줄의 이름까지 제목으로
+            name = self.line(i + 1).strip()
+            head += " " + name if len(name) <= 30 and not SENTENCE.search(name) else ""
+        self.form, self.form_head = (self.p, lines[0][0]), head
+        self.path = self.under_chapter(head)
+        return head
+
+    def open_heading(self, i: int, lines: list, head: str, top: bool) -> None:
+        """제목 줄을 만남: 쌓인 문단을 덩어리로 묶고 제목 경로를 바꾼다."""
+        if not top and self.number_of(i) == 1 and len(self.section) > 1:       # '3) 별첨' 다음에 '1.'부터 새로 시작: 앞 끝의 제목은 뒤 목록의 것
+            tp, ts, te, _ = self.section[-1]
+            bp, bs, be, _ = self.section[-2]
+            before = self.pages[bp]["text"][bs:be].strip().split("\n")[-1]
+            tail = self.pages[tp]["text"][ts:te]
+            kind = title_mark(tail) if "\n" not in tail else None
+            if kind in ("paren", "letter") and title_mark(before) != kind:
+                moved = self.section.pop()
+                self.flush()
+                self.add_title(moved)
+        self.flush()
+        if self.letter:
+            self.letter = (self.letter[0], True) if not top else None
+        if top or DOTTED.match(head):
+            self.form = None
+        if top:
+            self.path = [head]
+            if chapter_no(head) is not None:
+                self.tops.append((self.p, lines[0][0], chapter_no(head)))
+        elif self.form is not None and self.form_head in self.path:       # 서식 안의 번호 줄은 서식 이름 아래에 둠
+            self.path = self.path[:self.path.index(self.form_head) + 1] + [head]
+        else:                                                             # 큰 제목이 없는 문서는 앞 번호 제목을 상위로 남기지 않음
+            self.path = self.under_chapter(head)
+
+    def letter_title(self, last: str) -> None:
+        """'바.' 아래 '1.~13.'이 나온 뒤의 '사.': 번호 제목이 끝나고 상위 순서로 돌아온 것이므로 경로를 바꾼다."""
+        k = LETTERS.index(last[0])
+        if self.letter and self.letter[1] and (k == self.letter[0] + 1 or k > self.letter[0] and self.path and title_mark(self.path[-1]) == "letter"):
+            self.flush()
+            self.path = self.under_chapter(last)
+        self.letter = (k, self.path[-1:] == [last])
 
 
 def balanced(weights: list, cap: int, groups: int) -> list:
