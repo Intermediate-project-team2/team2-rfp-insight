@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "RFP Insight API",
-    "description": "실행 중인 서버에 요청을 보내 동작을 직접 확인합니다. 형식은 `docs/API.md`, 테스트케이스 번호는 `docs/BACKLOG.md`를 따릅니다.\n\n**준비**\n1. 서버 실행: `docker compose up --build -d --wait`\n2. 계정 등록: `docker compose exec api python -m src add-consultant --email <email> --name <이름>`\n3. 샘플 공고 적재: `docker compose exec api python -m src load-documents --file src/db/sample_documents.csv`\n4. `.env`의 `OPENAI_API_KEY`에 key를 넣습니다. 실제 LLM이 답하므로 질문마다 비용이 듭니다.\n5. collection의 Variables에서 `email`, `password`에 등록한 값을 넣습니다. `base_url`은 `.env`의 `RFP_API_PORT`를 바꿨다면 port를 맞춥니다.\n\n**실행**: 폴더 1 → 7 순서로 보냅니다. Collection Runner로 한 번에 실행할 때는 폴더 6을 뺍니다. 폴더 6은 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다.\n\npassword를 넣은 채로 collection을 export해 commit하지 않습니다.",
+    "description": "실행 중인 서버에 요청을 보내 동작을 직접 확인합니다. 형식은 `docs/API.md`, 테스트케이스 번호는 `docs/BACKLOG.md`를 따릅니다.\n\n**준비**\n1. 서버 실행: `docker compose up --build -d --wait`\n2. 계정 등록: `docker compose exec api python -m src add-consultant --email <email> --name <이름>`\n3. 샘플 공고 적재: `docker compose exec api python -m src load-documents --file src/db/sample_documents.csv`. 폴더 2, 4가 씁니다.\n4. 실제 공고 적재와 색인: `docker compose exec api python -m src load-documents --file /app/data/processed/metadata_100.csv`. 색인은 `docs/development.md`의 'Chroma 서버와 색인'대로 만듭니다. 폴더 5가 씁니다.\n5. `.env`의 `OPENAI_API_KEY`에 key를 넣습니다. 실제 LLM이 답하므로 질문마다 비용이 듭니다.\n6. collection의 Variables에서 `email`, `password`에 등록한 값을 넣습니다. `base_url`은 `.env`의 `RFP_API_PORT`를 바꿨다면 port를 맞춥니다.\n\n**실행**: 폴더 1 → 7 순서로 보냅니다. Collection Runner로 한 번에 실행할 때는 폴더 6을 뺍니다. 폴더 6은 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다.\n\npassword를 넣은 채로 collection을 export해 commit하지 않습니다.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -1018,7 +1018,7 @@
     },
     {
       "name": "5. 에이전트 기본 답변",
-      "description": "실제 LLM을 부릅니다. `.env`에 `OPENAI_API_KEY`가 있어야 하고 질문마다 비용이 듭니다. 문장은 실행할 때마다 달라지므로 값과 citation만 검사합니다. 기대 결과는 `docs/BACKLOG.md` 5단계의 표에 있습니다.",
+      "description": "실제 LLM을 부르고 실제 공고를 검색합니다. `.env`에 `OPENAI_API_KEY`가 있어야 하고 질문마다 비용이 듭니다. 실제 공고 100건을 적재하고 Chroma 색인을 만든 서버에서 보냅니다(collection 설명의 준비 4번). 문장은 실행할 때마다 달라지므로 값과 citation만 검사합니다. 기대 결과는 요청마다 설명에 있습니다. 본문 검색으로 답하는 요청은 citation의 `doc_id`만 검사합니다.",
       "item": [
         {
           "name": "새 conversation (TC-AGT-01)",
@@ -1077,10 +1077,10 @@
                 "messages"
               ]
             },
-            "description": "암호화 저장과 2단계 인증을 답합니다. citation은 `R923`의 31, 32쪽입니다.",
+            "description": "기술평가 70%, 가격평가 30%. 본문을 검색해 답하므로 citation은 모두 `R036`이고 `quote`가 있습니다. `page`는 검색된 청크의 시작 page라 검사하지 않습니다.",
             "body": {
               "mode": "raw",
-              "raw": "{\"content\": \"스마트 가로등 통합관제 보안 요구사항 정리해줘\"}",
+              "raw": "{\"content\": \"보험개발원 실손보험 청구 전산화 시스템 구축 사업의 기술평가와 가격평가 비율 알려줘\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1113,12 +1113,13 @@
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
                   "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
-                  "pm.test(\"citation은 R923의 31, 32쪽\", () => {",
+                  "pm.test(\"기술 70, 가격 30을 답한다\", () => {",
+                  "    pm.expect(result.content).to.include(\"70\");",
+                  "    pm.expect(result.content).to.include(\"30\");",
+                  "});",
+                  "pm.test(\"citation은 모두 R036\", () => {",
                   "    pm.expect(result.citations).to.not.be.empty;",
-                  "    result.citations.forEach((c) => {",
-                  "        pm.expect(c.doc_id).to.eql(\"R923\");",
-                  "        pm.expect(c.page).to.be.oneOf([31, 32]);",
-                  "    });",
+                  "    result.citations.forEach((c) => pm.expect(c.doc_id).to.eql(\"R036\"));",
                   "});",
                   "pm.test(\"citation마다 quote가 있다\", () => {",
                   "    result.citations.forEach((c) => pm.expect(c.quote).to.be.a(\"string\").and.not.empty);",
@@ -1185,10 +1186,10 @@
                 "messages"
               ]
             },
-            "description": "3억 5천만 원. citation은 `R923`의 12쪽이고 `quote`는 `documents`의 `budget_quote`입니다.",
+            "description": "1억 7,270만 원(부가세 포함). citation은 `R068`의 4쪽이고 `quote`는 `documents`의 `budget_quote`입니다.",
             "body": {
               "mode": "raw",
-              "raw": "{\"content\": \"스마트 가로등 통합관제 예산 얼마야?\"}",
+              "raw": "{\"content\": \"한국건강가정진흥원 2025년 아이돌봄인력 인적성 검사 정보시스템 운영 예산 얼마야?\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1221,10 +1222,10 @@
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
                   "pm.test(\"find status가 온다\", () => pm.expect(steps).to.include(\"find\"));",
-                  "pm.test(\"citation은 R923의 12쪽, quote는 예산 원문\", () => {",
-                  "    const citation = result.citations.find((c) => c.doc_id === \"R923\" && c.page === 12);",
-                  "    pm.expect(citation, \"R923 12쪽\").to.exist;",
-                  "    pm.expect(citation.quote).to.eql(\"사업예산: 350,000,000원 (VAT 포함)\");",
+                  "pm.test(\"citation은 R068의 4쪽, quote는 예산 원문\", () => {",
+                  "    const citation = result.citations.find((c) => c.doc_id === \"R068\" && c.page === 4);",
+                  "    pm.expect(citation, \"R068 4쪽\").to.exist;",
+                  "    pm.expect(citation.quote).to.include(\"172,700,000원\");",
                   "});"
                 ]
               }
@@ -1288,10 +1289,10 @@
                 "messages"
               ]
             },
-            "description": "유지보수가 1억 3천만 원 더 많습니다. citation은 `R923`의 12쪽, `R931`의 8쪽입니다.",
+            "description": "축산물이력관리시스템 개선이 1억 9,600만 원, 아이돌봄인력 검사 시스템 운영이 1억 7,270만 원으로 2,330만 원 차이입니다. citation은 `R064`의 4쪽, `R068`의 4쪽입니다.",
             "body": {
               "mode": "raw",
-              "raw": "{\"content\": \"스마트 가로등 통합관제와 유지보수 예산 비교해줘\"}",
+              "raw": "{\"content\": \"축산물품질평가원 축산물이력관리시스템 개선(정보화 사업)과 한국건강가정진흥원 2025년 아이돌봄인력 인적성 검사 정보시스템 운영 예산 비교해줘\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1323,9 +1324,9 @@
                   "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
-                  "pm.test(\"citation은 R923의 12쪽, R931의 8쪽\", () => {",
-                  "    pm.expect(has(\"R923\", 12), \"R923 12쪽\").to.eql(true);",
-                  "    pm.expect(has(\"R931\", 8), \"R931 8쪽\").to.eql(true);",
+                  "pm.test(\"citation은 R064의 4쪽, R068의 4쪽\", () => {",
+                  "    pm.expect(has(\"R064\", 4), \"R064 4쪽\").to.eql(true);",
+                  "    pm.expect(has(\"R068\", 4), \"R068 4쪽\").to.eql(true);",
                   "});",
                   "pm.test(\"citation마다 quote가 있다\", () => {",
                   "    result.citations.forEach((c) => pm.expect(c.quote).to.be.a(\"string\").and.not.empty);",
@@ -1392,10 +1393,10 @@
                 "messages"
               ]
             },
-            "description": "`R923`, `R931` 2건. citation은 `R923`의 3쪽, `R931`의 4쪽입니다.",
+            "description": "`R013`, `R007`, `R037` 3건. citation은 `R013`의 4쪽, `R007`의 6쪽, `R037`의 5쪽입니다.",
             "body": {
               "mode": "raw",
-              "raw": "{\"content\": \"1월 10일까지 마감하는 가로등 공고 보여줘\"}",
+              "raw": "{\"content\": \"예산 50억 원 넘는 공고 보여줘\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1427,9 +1428,10 @@
                   "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
-                  "pm.test(\"citation은 R923의 3쪽, R931의 4쪽\", () => {",
-                  "    pm.expect(has(\"R923\", 3), \"R923 3쪽\").to.eql(true);",
-                  "    pm.expect(has(\"R931\", 4), \"R931 4쪽\").to.eql(true);",
+                  "pm.test(\"citation은 R013의 4쪽, R007의 6쪽, R037의 5쪽\", () => {",
+                  "    pm.expect(has(\"R013\", 4), \"R013 4쪽\").to.eql(true);",
+                  "    pm.expect(has(\"R007\", 6), \"R007 6쪽\").to.eql(true);",
+                  "    pm.expect(has(\"R037\", 5), \"R037 5쪽\").to.eql(true);",
                   "});",
                   "pm.test(\"citation마다 quote가 있다\", () => {",
                   "    result.citations.forEach((c) => pm.expect(c.quote).to.be.a(\"string\").and.not.empty);",
@@ -1496,10 +1498,10 @@
                 "messages"
               ]
             },
-            "description": "조건에 맞는 공고가 없다고 답합니다. citation은 없습니다.",
+            "description": "조건에 맞는 공고가 없다고 답합니다. 가장 큰 예산은 `R013`의 112억 7천만 원입니다. citation은 없습니다.",
             "body": {
               "mode": "raw",
-              "raw": "{\"content\": \"예산 100억 넘는 가로등 공고 있어?\"}",
+              "raw": "{\"content\": \"예산 200억 원 넘는 공고 있어?\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1594,10 +1596,10 @@
                 "messages"
               ]
             },
-            "description": "2027년 1월 5일까지 남은 일수를 오늘(KST) 기준으로 답합니다. citation은 `R923`의 3쪽입니다.",
+            "description": "2024년 11월 4일부터 지난 일수를 오늘(KST) 기준으로 답합니다. citation은 `R087`의 4쪽입니다.",
             "body": {
               "mode": "raw",
-              "raw": "{\"content\": \"스마트 가로등 통합관제 마감까지 며칠 남았어?\"}",
+              "raw": "{\"content\": \"한국수출입은행 모잠비크 마푸토 지능형교통시스템(ITS) 구축사업 제출 마감일이 오늘로부터 며칠 전이야?\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1630,12 +1632,12 @@
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
                   "pm.test(\"calculate status가 온다\", () => pm.expect(steps).to.include(\"calculate\"));",
-                  "pm.test(\"남은 일수가 오늘(KST) 기준으로 맞다\", () => {",
+                  "pm.test(\"지난 일수가 오늘(KST) 기준으로 맞다\", () => {",
                   "    const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);",
-                  "    const days = Math.round((Date.parse(\"2027-01-05\") - Date.parse(today)) / 86400000);",
-                  "    pm.expect(result.content).to.include(String(days));",
+                  "    const days = Math.round((Date.parse(today) - Date.parse(\"2024-11-04\")) / 86400000);",
+                  "    pm.expect(result.content.replace(/,/g, \"\")).to.include(String(days));",
                   "});",
-                  "pm.test(\"citation은 R923의 3쪽\", () => pm.expect(has(\"R923\", 3)).to.eql(true));",
+                  "pm.test(\"citation은 R087의 4쪽\", () => pm.expect(has(\"R087\", 4)).to.eql(true));",
                   "pm.test(\"citation마다 quote가 있다\", () => {",
                   "    result.citations.forEach((c) => pm.expect(c.quote).to.be.a(\"string\").and.not.empty);",
                   "});"
@@ -1701,10 +1703,10 @@
                 "messages"
               ]
             },
-            "description": "20261201234. `documents`에 위치가 없는 값이라 본문을 검색해 근거를 찾습니다. citation은 `R923`의 1쪽입니다.",
+            "description": "2024년 5월 24일. `documents`에 위치가 없는 값이라 본문을 검색해 근거를 찾습니다. citation은 모두 `R069`이고 `quote`가 있습니다.",
             "body": {
               "mode": "raw",
-              "raw": "{\"content\": \"스마트 가로등 통합관제 공고번호 알려줘\"}",
+              "raw": "{\"content\": \"한국교육과정평가원 국가교육과정정보센터(NCIC) 시스템 운영 및 개선 사업의 입찰공고일 알려줘\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1736,12 +1738,14 @@
                   "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
-                  "pm.test(\"공고번호를 답한다\", () => pm.expect(result.content).to.include(\"20261201234\"));",
+                  "pm.test(\"공고일을 답한다\", () => pm.expect(result.content).to.match(/5월\\s*24일|05-24|5\\.\\s*24/));",
                   "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
-                  "pm.test(\"citation은 R923의 1쪽, quote에 공고번호\", () => {",
-                  "    const citation = result.citations.find((c) => c.doc_id === \"R923\" && c.page === 1);",
-                  "    pm.expect(citation, \"R923 1쪽\").to.exist;",
-                  "    pm.expect(citation.quote).to.include(\"20261201234\");",
+                  "pm.test(\"citation은 모두 R069\", () => {",
+                  "    pm.expect(result.citations).to.not.be.empty;",
+                  "    result.citations.forEach((c) => pm.expect(c.doc_id).to.eql(\"R069\"));",
+                  "});",
+                  "pm.test(\"citation마다 quote가 있다\", () => {",
+                  "    result.citations.forEach((c) => pm.expect(c.quote).to.be.a(\"string\").and.not.empty);",
                   "});"
                 ]
               }
@@ -1903,10 +1907,10 @@
                 "messages"
               ]
             },
-            "description": "3억 5천만 원.",
+            "description": "112억 7천만 원(부가세 포함).",
             "body": {
               "mode": "raw",
-              "raw": "{\"content\": \"스마트 가로등 통합관제 예산 얼마야?\"}",
+              "raw": "{\"content\": \"고려대학교 차세대 포털·학사 정보시스템 구축사업 예산 얼마야?\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1938,7 +1942,7 @@
                   "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
-                  "pm.test(\"citation은 R923의 12쪽\", () => pm.expect(has(\"R923\", 12)).to.eql(true));"
+                  "pm.test(\"citation은 R013의 4쪽\", () => pm.expect(has(\"R013\", 4)).to.eql(true));"
                 ]
               }
             }
@@ -1969,10 +1973,10 @@
                 "messages"
               ]
             },
-            "description": "사업명을 말하지 않아도 앞 질문의 `R923`으로 답합니다.",
+            "description": "사업명을 말하지 않아도 앞 질문의 `R013`으로 답합니다. 기술평가 90%, 가격평가 10%입니다.",
             "body": {
               "mode": "raw",
-              "raw": "{\"content\": \"그 사업 보안 요구사항은?\"}",
+              "raw": "{\"content\": \"그 사업 기술평가와 가격평가 비율은?\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2004,12 +2008,14 @@
                   "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
                   "    pm.expect(result.type).to.eql(\"answer\");",
                   "});",
-                  "pm.test(\"citation은 R923의 31, 32쪽\", () => {",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"기술 90, 가격 10을 답한다\", () => {",
+                  "    pm.expect(result.content).to.include(\"90\");",
+                  "    pm.expect(result.content).to.include(\"10\");",
+                  "});",
+                  "pm.test(\"citation은 모두 R013\", () => {",
                   "    pm.expect(result.citations).to.not.be.empty;",
-                  "    result.citations.forEach((c) => {",
-                  "        pm.expect(c.doc_id).to.eql(\"R923\");",
-                  "        pm.expect(c.page).to.be.oneOf([31, 32]);",
-                  "    });",
+                  "    result.citations.forEach((c) => pm.expect(c.doc_id).to.eql(\"R013\"));",
                   "});"
                 ]
               }
@@ -2073,10 +2079,10 @@
                 "messages"
               ]
             },
-            "description": "2027년 1월 20일 10시. 나라장터에서 가져온 값이라 공고 문서에 위치가 없습니다. 나라장터 기준이라고 적고 citation은 없습니다(API.md Case 3-1).",
+            "description": "2024년 10월 1일 14시. 나라장터에서 가져온 값이고 공고 문서에는 마감 일시가 없습니다. 나라장터 기준이라고 적고 citation은 없습니다(API.md Case 3-1).",
             "body": {
               "mode": "raw",
-              "raw": "{\"content\": \"공공도서관 통합예약시스템 마감 언제야?\"}",
+              "raw": "{\"content\": \"국가철도공단 철도인프라 디지털트윈 정보화전략계획(ISP) 수립 용역 입찰 마감 언제야?\"}",
               "options": {
                 "raw": {
                   "language": "json"
