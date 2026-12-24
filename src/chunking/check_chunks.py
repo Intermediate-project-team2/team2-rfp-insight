@@ -26,7 +26,7 @@ def tail_table(text: str) -> tuple:
     return (blocks[-1][1][0][0], blocks[-1][1][-1][1]) if blocks and blocks[-1][0] == "table" else (0, 0)
 
 
-def check(docs, chunks, limit):
+def check(docs, chunks, limit, rules=None):
     by_doc = defaultdict(list)
     for c in chunks:
         by_doc[c["doc_id"]].append(c)
@@ -110,7 +110,7 @@ def check(docs, chunks, limit):
 
         # 표 단위(쪽을 이어 붙인 표 전체, 요구사항 표는 번호마다)로 본 잘림: 쪽마다 따로 세는 위 지표와 달리 이어 붙인 표를 한 덩어리로 본다.
         # 두 방식 모두 같은 단위(구조 기반 규칙이 정한 표 덩어리)로 센다.
-        for u in CS.collect(pages, info["doc_id"]):
+        for u in CS.collect(pages, info["doc_id"], rules):
             if u["type"] not in ("table", "requirement"):
                 continue
             rows = u["rows"]
@@ -150,13 +150,15 @@ def check(docs, chunks, limit):
     return out
 
 
-def main(root: Path) -> dict:
+def main(root: Path, override_file: Path | None = None) -> dict:
+    """override_file 은 청킹(chunk_structure.main)에 준 것과 같아야 표 단위를 같은 경계로 센다."""
     docs = C.load(root)
+    rules = CS.load_rules(override_file)
     result = {}
     for name, (file, limit) in METHODS.items():
         with open(root / "data" / "processed" / file, encoding="utf-8") as f:
             chunks = [json.loads(line) for line in f]
-            result[name] = check(docs, chunks, limit)
+            result[name] = check(docs, chunks, limit, rules)
     (root / "data" / "processed" / "chunk_check.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     keys = list(dict.fromkeys(k for v in result.values() for k in v))
     print("항목 |", " | ".join(result))
@@ -166,4 +168,4 @@ def main(root: Path) -> dict:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]), CS.configured_override_file())
