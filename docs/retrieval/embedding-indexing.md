@@ -15,7 +15,7 @@
 | 3 | [01-baseline.toml](../../configs/01-baseline.toml) · [openai_embeddings.py](../../src/embeddings/openai_embeddings.py) | `--openai` 또는 `--configs-provider`를 지정하면 `create_embeddings()`가 선택한 TOML의 `embedding.provider`와 `embedding.model`(기본 설정은 `openai`, `text-embedding-3-small`)로 임베딩을 준비한다. 기본 실행은 [demo_embeddings.py](../../src/embeddings/demo_embeddings.py)의 로컬 임베딩을 쓴다. |
 | 4 | [chroma.py](../../src/vectorstore/chroma.py) · `index_documents()` | Chroma 컬렉션을 만들고 256개씩 `add_documents()`를 호출한다. 이때 본문을 벡터로 변환하고 벡터·텍스트·메타데이터를 함께 저장한다. |
 
-원본 `chunk_id`가 저장 ID다. 검색용 메타데이터에는 `chunk_id`, `doc_id`, `agency`, `title`, `page`, `page_end`를 남긴다. 평가에 필요한 `spans` 등은 원본 JSONL에서 ID로 조회한다.
+원본 `chunk_id`가 저장 ID다. 검색용 메타데이터에는 `chunk_id`, `doc_id`, `agency`, `title`, `page`, `page_end`를 남긴다. `spans`는 색인에 넣지 않는다. 평가와 서버(citation의 페이지)는 원본 JSONL에서 ID로 조회한다.
 
 임베딩에는 머리말과 본문을 모두 사용한다. 검색 결과의 `RetrievedChunk.text`에는 첫 줄 머리말을 제외한 본문만 담는다. 본문이 없으면 색인 전에 오류를 반환한다.
 

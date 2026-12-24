@@ -26,7 +26,7 @@ flowchart TB
   S10["<b>10. 대화 목록 조회</b><br/>"]:::done
   S11["<b>11. 공고 summary</b><br/><b>일정이 남으면 진행</b>"]
   S12["<b>12. 청크 파일을</b><br/><b>설정에서 선택</b>"]:::done
-  S13["<b>13. citation에</b><br/><b>인용문의 실제 page</b>"]
+  S13["<b>13. citation에</b><br/><b>인용문의 실제 page</b>"]:::done
   DATA[("데이터 파트<br/>metadata")]:::ext
   RAG[("검색 파트<br/>벡터 검색")]:::ext
 
@@ -68,7 +68,7 @@ flowchart TB
 | [10. 대화 목록 조회](#10-대화-목록-조회)                    | `GET /conversations`                                                                                 | M3        | 구현 완료                                      | 사이드바에서 지난 대화 열기                        |
 | [11. 공고 summary](#11-공고-summary)                | `GET /documents/{doc_id}/summary`                                                                    |           | 일정이 남으면 진행.<br/>그때까지 endpoint는 mock, 도구는 없음 | 공고의 핵심 항목 조회                           |
 | [12. 청크 파일을 설정에서 선택](#12-청크-파일을-설정에서-선택) |  |  | 구현 완료 | 실험마다 다른 청크 파일로 검색, 평가 |
-| [13. 인용문의 실제 page](#13-인용문의-실제-page) | `POST /conversations/{conversation_id}/messages` |  | 예정. 12단계 다음에 진행 | citation을 클릭하면 인용문이 있는 page가 열림 |
+| [13. 인용문의 실제 page](#13-인용문의-실제-page) | `POST /conversations/{conversation_id}/messages` |  | 구현 완료 | citation을 클릭하면 인용문이 있는 page가 열림 |
 
 
 ## 2. 단계별 상세
@@ -1055,11 +1055,11 @@ flowchart LR
 
 **완료 기준**
 
-- [ ] 검색 결과(`RetrievedChunk`)와 `Source`에 청크의 `spans`를 담는다. 12단계에서 고른 청크 파일에서 `chunk_id`로 찾는다.
-- [ ] `answer` node의 `build_citations`가 `quote`가 시작하는 span의 page를 citation `page`에 넣는다.
-- [ ] `quote`나 `spans`가 없거나 위치를 찾지 못하면 지금처럼 `page_start`를 쓴다.
-- [ ] metadata 답변(예산, 사업기간, 마감)의 page는 바뀌지 않는다.
-- [ ] LLM에 보내는 검색 결과와 API 응답 형식은 바뀌지 않는다.
+- [x] 검색 결과(`RetrievedChunk`)와 `Source`에 청크의 `spans`를 담는다. 12단계에서 고른 청크 파일에서 `chunk_id`로 찾는다.
+- [x] `answer` node의 `build_citations`가 `quote`가 시작하는 span의 page를 citation `page`에 넣는다.
+- [x] `quote`나 `spans`가 없거나 위치를 찾지 못하면 지금처럼 `page_start`를 쓴다.
+- [x] metadata 답변(예산, 사업기간, 마감)의 page는 바뀌지 않는다.
+- [x] LLM에 보내는 검색 결과와 API 응답 형식은 바뀌지 않는다.
 
 **page를 찾는 방법**
 
@@ -1078,6 +1078,11 @@ flowchart LR
 > - 같은 문구가 청크 안에 여러 번 나오면 처음 나온 page를, `quote`가 두 page에 걸치면 시작하는 page를 씁니다.
 > - Chroma 색인은 고치지 않습니다. 서버가 시작할 때 읽는 청크 파일에 `spans`가 있으므로 임베딩을 다시 하지 않습니다.
 > - 미리 시험한 결과(2026-12-24): 여러 쪽에 걸친 청크에서 10자 이상인 조각 51,622개를 `quote`로 넣었더니 50,925개(98.6%)는 맞는 page 하나로 정해졌고, 697개는 같은 문구가 여러 page에 있었습니다. 틀린 page를 찾은 경우는 없었습니다. LLM이 실제로 쓴 `quote`로 잰 값은 아닙니다.
+> - 구현한 함수로 다시 잰 결과(2026-12-25): 같은 조각 51,622개 중 51,248개는 그 조각의 page를, 374개는 같은 문구가 먼저 나온 앞쪽 page를 찾았습니다. 뒤쪽 page를 찾거나 못 찾은 경우는 없었습니다. 호출 한 번은 0.1ms 이하입니다.
+> - page를 찾는 함수(`_quote_page`)는 `src/agents/nodes.py`의 `build_citations` 옆에 둡니다. 부르는 곳이 여기 하나이고, `quote`가 chunk에 있는지 볼 때와 같은 공백 규칙(`_one_line`)을 써야 하기 때문입니다. `Source`는 checkpoint에 저장하는 dict라서 method로 둘 수 없습니다.
+> - `chunk_id → spans` 표는 서버가 시작할 때 `create_retriever`(`src/retrieval/factory.py`)가 이미 읽는 청크 파일로 만듭니다(14,563개 청크, 0.1초, 12MB). `spans` 형식이 틀리면 서버가 시작하지 않고, 색인에는 있는데 표에 없는 chunk가 검색되면 그 답변은 실패합니다. 청크 파일에 `spans`가 없는 청크는 `page_start`를 씁니다.
+> - 이 단계 전에 저장된 conversation의 출처에는 `spans`가 없습니다. 그 출처를 다시 인용하면 `page_start`를 씁니다.
+> - 검색 확인 CLI와 평가(`evaluation/`)는 `spans` 표를 넘기지 않아 검색 결과의 `spans`가 빈 리스트입니다. 평가 기록(`service_hits`)에도 넣지 않아 형식이 그대로입니다.
 
 ```mermaid
 ---
