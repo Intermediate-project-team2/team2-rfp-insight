@@ -20,7 +20,7 @@ python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse
 |---|---|
 | `키워드_100건.csv` | 문서별 분류·키워드·분야·기술 태그 |
 | `g2b_값.csv` | 나라장터 공고 조회 값. 문서에서 읽은 값은 덮지 않습니다 |
-| `교정_값.csv` | 원문을 읽고 고친 값. R006·R086 사업명 행이 들어 있는 판을 씁니다 |
+| `교정_값.csv` | 원문을 읽고 고친 값. 사업명을 고친 행(R006, R011, R014, R085, R086 등)이 들어 있는 판을 씁니다 |
 
 `structure_chunks_cleaned.jsonl`의 `embedding_text`는 아직 색인에 쓰지 않습니다. 색인은 `structure_chunks.jsonl`의 `text`를 읽습니다.
 

@@ -407,3 +407,63 @@ def test_tidy_text_keeps_header_and_table():
 
     text = "[R001 | 기관 | 사업 | -]\n**개요**\n" + "-" * 10 + "\n시스템 구축 및\n운영\n| 가 | 나 |"
     assert E.tidy_text(text) == "[R001 | 기관 | 사업 | -]\n개요\n\n시스템 구축 및 운영\n| 가 | 나 |"
+
+
+# ---------- 요구사항에 딸린 표·글, 제목 줄 ----------
+
+def req_table(code, body):
+    return f"| 요구사항 고유번호 | {code} |\n| 요구사항 명칭 | 시험 {code} |\n| 세부내용 | {body} |"
+
+
+def chunks_of(pages):
+    return CS.chunk_doc(INFO, pages)
+
+
+def test_inner_table_goes_to_the_requirement_that_contains_it():
+    inner = "| 장비 | 수량 |\n| 시험서버 | 9 |"
+    pages = pages_of(req_table("AAA-01", CS.NESTED) + "\n\n" + inner + "\n\n" + req_table("BBB-01", "다른 내용"))
+    pages[1]["tables"] = [{"table_id": "a", "bbox": [0, 0, 100, 100], "html": "요구사항 고유번호 AAA-01 요구사항 명칭 시험 AAA-01"},
+                          {"table_id": "b", "bbox": [20, 40, 90, 80], "html": "장비 수량 시험서버 9"},
+                          {"table_id": "c", "bbox": [0, 120, 100, 200], "html": "BBB-01 시험 BBB-01 다른 내용"}]
+    for c in chunks_of(pages):
+        assert ("시험서버" in c["text"]) == (c["req_codes"] == ["AAA-01"])
+
+
+def test_table_below_requirement_is_not_taken_as_inner():
+    pages = pages_of(req_table("AAA-01", CS.NESTED) + "\n\n| 장비 | 수량 |\n| 시험서버 | 9 |")
+    pages[1]["tables"] = [{"table_id": "a", "bbox": [0, 0, 100, 100], "html": "요구사항 고유번호 AAA-01 요구사항 명칭 시험 AAA-01"},
+                          {"table_id": "b", "bbox": [0, 120, 100, 180], "html": "장비 수량 시험서버 9"}]
+    assert [u["of"] for u in table_units(pages)] == [None]
+
+
+def test_cell_text_on_next_page_keeps_requirement_code():
+    pages = pages_of(req_table("AAA-01", "○ 앞 내용"), "○ 이어진 내용을 제공하여야 함\n- 세부 기능을 제공하여야 함\n\n" + req_table("AAA-02", "새 내용"))
+    assert all(c["req_codes"] == ["AAA-01"] for c in chunks_of(pages) if "이어진 내용" in c["text"])
+
+
+def test_new_heading_on_next_page_is_not_cell_text():
+    pages = pages_of(req_table("AAA-01", "○ 앞 내용"), "○ 성능 요구사항\n- 성능 설명\n\n일반 본문이다.")
+    assert all(u["of"] is None for u in CS.collect(pages, "T001"))
+
+
+def test_code_written_in_class_row_is_read():
+    one = "| 요구사항 고유번호 | 데이터 요구사항 |\n| 요구사항 분류 | {0} |\n| 요구사항 명칭 | 시험 {0} |"
+    got = chunks_of(pages_of(one.format("DAR-003") + "\n\n" + one.format("DAR-004")))
+    assert [c["req_codes"] for c in got] == [["DAR-003"], ["DAR-004"]]
+    assert all(c["text"].count("요구사항 고유번호") == 1 for c in got)
+
+
+def test_title_line_moves_with_the_table_below():
+    pages = pages_of("설명 문장 " * 160 + "\n\n5) 사업지원 요구사항\n\n| 순번 | 명칭 |\n| 1 | 품질보증 |" + "\n| 2 | 시험 운영과 교육 훈련 계획 |" * 12)
+    assert [("5) 사업지원" in c["text"], "품질보증" in c["text"]) for c in chunks_of(pages)] == [(False, False), (True, True)]
+
+
+def test_letter_title_closes_number_title_below_it():
+    pages = pages_of("Ⅱ. 제안요청\n\n다. 세부 요구사항\n\n11. 테스트 요구사항\n\n시험 내용이다.\n\n라. 산출물 제출 시기\n\n제출 내용이다.")
+    paths = [u["path"] for u in CS.collect(pages, "T001")]
+    assert paths[-1] == ["Ⅱ. 제안요청", "라. 산출물 제출 시기"]
+
+
+def test_merged_sections_name_every_title():
+    assert CS.merge_path(["장", "3. 가"], ["장", "4. 나"]) == ["장", "3. 가 · 4. 나"]
+    assert CS.merge_path(["장", " · ".join(f"{i}. 긴 제목 이름입니다" for i in range(1, 5))], ["장", "5. 긴 제목 이름입니다"]) == ["장"]

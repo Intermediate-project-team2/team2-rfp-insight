@@ -230,14 +230,9 @@ def main():
         fb = budget(plist)
         pick = next((x for x in fb if x[1].startswith("항목 합계")), None) or next((x for x in fb if x[1] == "사업예산"), fb[0] if fb else None)
         others = sorted({x[0] for x in fb} - {pick[0]}) if pick else []
-        old = re.sub(r"[^\d]", "", b.get("예산(추출값)", ""))
         check = []
         if others:
             check.append("본문에 다른 금액 " + "/".join(f"{v:,}" for v in others[:3]))
-        if old and pick and int(old) != pick[0]:
-            check.append(f"이전 추출값 {int(old):,}과 다름")
-        if old and not pick:
-            check.append(f"이전 추출값만 있음 {int(old):,}")
         dv, du, dbasis, dtext, dpg = duration(plist)
         dl, dlpg, dlq = deadline(plist)
         rows.append({

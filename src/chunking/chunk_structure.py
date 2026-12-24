@@ -25,6 +25,9 @@ import chunk_common as C  # noqa: E402
 CODE_ROW = re.compile(r"요구\s*사항\s*(고유\s*)?번호|고유\s*번호|요구\s*사항\s*ID")
 # SFR-001, ECR - 009, SFR-포털-004, SFR-P03 …  (하이픈이 있는 것과 SFR001 꼴)
 CODE = re.compile(r"(?<![A-Za-z])(?:[A-Z]{2,5}(?:\s?[-_]\s?[가-힣A-Z]{1,12})?\s?[-_]\s?[A-Z]?\d{1,4}|[A-Z]{3}\d{3})(?!\d)")
+# 번호 줄에 '번호'라는 말이 없는 양식: '요구사항 분류 | SFR-001', '요구사항 | ID | SFR-001', 칸 전체가 같은 번호인 머리 줄
+ALT_ROW = re.compile(r"^\s*\|\s*(?:(?:요구\s*사항\s*분류\s*\|\s*)+|요구\s*사항\s*\|\s*ID\s*\|\s*)(?:" + CODE.pattern + r")\s*\|"
+                     r"|^\s*\|\s*(" + CODE.pattern + r")\s*\|(?:\s*\1\s*\|)+\s*$")
 ROMAN = re.compile(r"^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+[.\s]|^제\s*\d+\s*장")
 NUM = re.compile(r"^\d{1,2}\.\s*\S")
 ROMAN_ONLY = re.compile(r"^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+$")
@@ -40,6 +43,7 @@ FORM_MARK = re.compile(r"^\s*[\[【<〔]\s*(?:별\s*지|별\s*첨|별\s*표|첨\
 PAREN_MARK = re.compile(r"^\s*\(\s*(?:별\s*지|서\s*식)\s*(?:제\s*)?\d[^),，]{0,20}\)")
 # 괄호 없이 적은 서식 번호('붙임 5', '별첨 Ⅱ 계약서 관련 서식', '서식23 : …'). 문단 첫 줄일 때만 인정
 BARE_MARK = re.compile(r"^\s*(?:붙\s*임|별\s*첨|첨\s*부|별\s*표|서\s*식)\s*(?:제\s*)?(?:\d{1,2}|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ])(?:\s*-\s*\d{1,2})?\s*(?:호)?(?:\s*[:：.]\s*\S.{0,30}|\s+[가-힣].{0,30})?\s*$")
+FORM_NO = re.compile(r"^\s*(?:제\s*\d{1,2}\s*호\s*서\s*식|참\s*고\s*\d{1,2})\s*$")         # 이 말만 적힌 줄
 # '번호. 항목 : 값'에서 값이 빈칸·서식 문구면 제목이 아님
 BLANK_VALUE = re.compile(r"^\s*$|원정|년\s*월\s*일|[○□]|%|\(\s*(?:인)?\s*\)")
 
@@ -54,7 +58,7 @@ def is_form_line(t: str) -> bool:
 def is_form_head(t: str) -> bool:
     """문단 첫 줄에서 서식 시작으로 보는 줄: 괄호 표시 또는 괄호 없는 번호 표시."""
     t = t.strip()
-    return is_form_line(t) or (bool(BARE_MARK.match(t)) and "…" not in t and not re.search(r"참조|참고|[다요음함]\.?$", t))
+    return is_form_line(t) or bool(FORM_NO.match(t)) or (bool(BARE_MARK.match(t)) and "…" not in t and not re.search(r"참조|참고|[다요음함]\.?$", t))
 
 
 def is_form_field(head: str) -> bool:
@@ -152,17 +156,79 @@ def move_class_rows(info: dict, pages: dict, pieces: list, mx_req: int) -> list:
     return out
 
 
+TITLE_MARK = re.compile(r"^(?:(?P<paren>\(?\d{1,2}\))|(?P<letter>[가나다라마바사아자차카타파하][.)])|(?P<bullet>[○〇◦□■❍◎])|(?P<num>\d{1,2}\.))\s*\S")
+BULLET_TITLE = re.compile(r"(?:요구사항|현황|내역|개요|목록|목록표|계획|기준|방법|절차|구성|구성도|일정|평가표)\s*(?:\([^()]*\))?$")
+LETTERS = "가나다라마바사아자차카타파하"
+
+
+def title_mark(line: str) -> str | None:
+    """'5) 사업지원 요구사항', '나. 요구사항 목록', '□ H/W 상세내역'처럼 제목으로 보이는 짧은 줄이면 번호 종류를, 아니면 None."""
+    line = line.strip()
+    m = TITLE_MARK.match(line)
+    short = re.sub(r"\s*\([^()]*\)$", "", line)             # 끝의 영문 이름 괄호는 길이에서 뺀다
+    if not m or len(short) > 50 or len(line) > 100 or "|" in line or "…" in line or SENTENCE.search(line) or INSTRUCTION.search(line) or PLACEHOLDER.search(line) \
+            or CLAUSE.search(line) or re.search(r"[다요음함임]\s*[.。]?$", line) or re.search(r"[:：]\s*\S", short):
+        return None
+    if m.lastgroup == "bullet" and not BULLET_TITLE.search(line):
+        return None
+    return m.lastgroup
+
+
+def merge_path(a: list, b: list) -> list:
+    """이웃한 두 절을 한 청크에 담을 때의 제목 경로. 마지막 제목만 다르면 함께 적고, 다섯 개 이상이라 길어지면 공통 상위 제목만 남긴다."""
+    if a == b or len(a) != len(b) or a[:-1] != b[:-1]:
+        return a
+    names = list(dict.fromkeys(n for name in (a[-1], b[-1]) for n in name.split(" · ")))
+    room = (60 - 3 * (len(names) - 1)) // len(names)
+    title = " · ".join(names)
+    if len(title) > 60 and room >= 12:                          # 이름을 줄여서라도 모두 남긴다
+        title = " · ".join(n[:room].strip() for n in names)
+    return a[:-1] + [title] if len(title) <= 60 else a[:-1] or a
+
+
 def is_top(t: str) -> bool:
     return bool(ROMAN.match(t) or LATIN.match(t))
 
 
 def codes_in(line: str) -> list[str]:
-    return [re.sub(r"\s", "", m.group(0)) for m in CODE.finditer(line)] if CODE_ROW.search(line) else []
+    found = [re.sub(r"\s", "", m.group(0)) for m in CODE.finditer(line)]
+    if CODE_ROW.search(line):
+        return found
+    return list(dict.fromkeys(found)) if ALT_ROW.search(line) else []        # 병합 칸이라 같은 번호가 여러 번 적힌 줄은 한 번만
 
 
 def unit(kind: str, rows: list, path: list, codes: list = ()) -> dict:
     """rows = [(쪽, 시작, 끝, [표 ID])]. section 은 문단, 나머지는 표의 행. form 은 속한 서식의 시작 위치."""
-    return {"type": kind, "rows": rows, "path": list(path), "codes": list(codes), "form": CURRENT_FORM}
+    return {"type": kind, "rows": rows, "path": list(path), "codes": list(codes), "form": CURRENT_FORM, "of": None, "title": False}
+
+
+NESTED = "[표 안의 표]"                                  # 파싱이 바깥 표의 칸에 남긴 자리 표시. 안쪽 표는 바로 뒤에 따로 나온다
+
+
+def boxes_of(page: dict, ids: list) -> list:
+    return [t["bbox"] for t in page["tables"] if t["table_id"] in ids and t.get("bbox")]
+
+
+def is_inside(inner: list, outer: list, part: float = 0.8) -> bool:
+    """안쪽 표의 넓이 대부분이 바깥 표 안에 있는가 (쪽 좌표)."""
+    w = min(inner[2], outer[2]) - max(inner[0], outer[0])
+    h = min(inner[3], outer[3]) - max(inner[1], outer[1])
+    area = (inner[2] - inner[0]) * (inner[3] - inner[1])
+    return w > 0 and h > 0 and area > 0 and w * h >= part * area
+
+
+def belongs(kind: str, rows: list, host: dict) -> dict:
+    """요구사항 host 에 딸린 덩어리(칸 안의 표, 쪽을 넘어온 나머지). 번호와 제목 경로를 host 에서 물려받는다."""
+    return {**unit(kind, rows, host["path"], host["codes"]), "form": host["form"], "of": host}
+
+
+def is_cell_rest(text: str, lines: list) -> bool:
+    """쪽 맨 위의 글이 앞 쪽 요구사항 칸에서 이어진 것인가: 줄바꿈으로 붙은 여러 줄이고 새 제목으로 시작하지 않는다.
+    (칸에서 나온 글은 줄이 한 덩어리로 붙어 있고, 표 밖의 문단은 빈 줄로 나뉘어 있다.)"""
+    first = text[lines[0][0]:lines[0][1]].strip()
+    return (len(lines) >= 2 and not title_mark(first) and not is_top(first) and not is_form_head(first)
+            and not NUM.match(first) and not re.match(r"^(?:\[|<|【|\()", first)
+            and (not first.startswith("※") or any(re.match(r"\s*[○❍◦□-]", text[a:b]) for a, b in lines[1:])))
 
 
 def segs_of(rows: list, sep: str) -> list:
@@ -177,7 +243,8 @@ def split_requirements(pages: dict, rows: list, continued: bool = False) -> tupl
     for i, line in enumerate(texts):
         found = codes_in(line)
         if found and found[0] != seen:
-            before = i and "분류" in texts[i - 1][:30] and (not starts or i - 1 > starts[-1])
+            before = (i and ("분류" in texts[i - 1][:30] or (not CODE_ROW.search(line) and CODE_ROW.search(texts[i - 1]) and not codes_in(texts[i - 1])))
+                      and (not starts or i - 1 > starts[-1]))
             starts.append(i - 1 if before else i)
             codes.append(found)
             seen = found[0]
@@ -421,11 +488,19 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
     units, path, section = [], [], []
     req, open_page = None, None          # 쪽 끝까지 이어진 요구사항 표와 그 쪽
     tbl, tbl_page = None, None           # 쪽 끝까지 이어진 일반 표와 그 쪽
+    letter = None                        # 마지막으로 나온 '가.' 제목의 순번과, 그 뒤에 '1.' 제목이 나왔는지
     seen_first = set()                   # 지금까지 나온 표의 첫 행(공백 뺀 글자): 머리 행이 다시 나오는지 보려고
     def flush():
         if section:
             units.append(unit("section", list(section), path))
             section.clear()
+
+    def add_rest(rows):
+        """쪽을 넘어온 표의 나머지 행. 사이에 안쪽 표나 글이 끼었으면 순서를 지키려고 따로 둔다."""
+        if units and units[-1] is req:
+            req["rows"] += rows
+        else:
+            units.append(belongs("table", rows, req))
 
     for p, page in pages.items():
         text = page["text"]
@@ -444,6 +519,7 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                 return None
             m = LIST_NO.match(text[blocks[j][1][line][0]:blocks[j][1][line][1]].strip())
             return int(m.group(1)) if m else None
+        inner = []                       # 이 쪽에서 안쪽 표를 기다리는 자리: [(요구사항, 바깥 표 좌표 목록)]
         note = None                      # 표 바로 위에 따로 적힌 짧은 '(단위: …)'·'VAT 포함' 줄: 그 표와 같은 덩어리에 넣는다
         for i, (kind, lines) in enumerate(blocks):
             if kind == "table":
@@ -456,13 +532,22 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                     flush()
                     head, parts = split_requirements(pages, rows, continued)
                     if head:
-                        req["rows"] += head
+                        add_rest(head)
+                    waits = [req] * sum(text[a:b].count(NESTED) for _, a, b, _ in head)
                     for part, codes in parts:
                         req = unit("requirement", part, path, codes)
                         units.append(req)
+                        waits += [req] * sum(text[a:b].count(NESTED) for _, a, b, _ in part)
+                    inner = [(host, boxes_of(page, ids.get(i, []))) for host in waits]
                     tbl = None
                 elif continued:
-                    req["rows"] += rows                     # 쪽을 넘어간 요구사항 표의 나머지
+                    add_rest(rows)                          # 쪽을 넘어간 요구사항 표의 나머지
+                    inner = [(req, boxes_of(page, ids.get(i, []))) for _, a, b, _ in rows for _ in range(text[a:b].count(NESTED))]
+                elif (at := next((k for k, (_, outer) in enumerate(inner) if any(is_inside(x, y) for x in boxes_of(page, ids.get(i, [])) for y in outer)), None)) is not None:
+                    host = inner.pop(at)[0]                 # 요구사항 칸 안에 있던 표: 그 요구사항에 붙인다
+                    units.append(belongs("table", rows, host))
+                    inner += [(host, boxes_of(page, ids.get(i, []))) for _, a, b, _ in rows for _ in range(text[a:b].count(NESTED))]
+                    tbl = None
                 elif (tbl is not None and i == 0 and tbl_page == p - 1
                       and decide_table_boundary(pages, tbl, first, seen_first, p, doc_id) == "join"):
                     tbl["rows"] += rows                     # 쪽을 넘어간 일반 표: 칸 수가 같고 새 표의 시작처럼 보이지 않으면 같은 표로 본다
@@ -476,8 +561,14 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                 if i == len(blocks) - 1:
                     open_page = tbl_page = p
                 continue
+            if i == 0 and req is not None and open_page == p - 1 and is_cell_rest(text, lines):
+                units.append(belongs("section", [(p, lines[0][0], lines[-1][1], [])], req))     # 앞 쪽 요구사항 칸에서 넘어온 글
+                tbl, inner = None, []
+                if len(blocks) == 1:
+                    open_page = p
+                continue
             req = tbl = None
-            note = None
+            note, inner = None, []
             head = text[lines[0][0]:lines[0][1]].strip()
             if head == "[OCR]" and len(lines) > 1 and ROMAN.match(text[lines[1][0]:lines[1][1]].strip()):
                 head = text[lines[1][0]:lines[1][1]].strip()
@@ -491,6 +582,9 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                       or (len(lines) == 1 and (mark_only(i - 1) or mark_only(i + 1))))
             if is_form_head(head) and not listed and not (p <= TOC_PAGES and len(pages) > 10):
                 flush()
+                if FORM_NO.match(head) and i + 1 < len(blocks) and blocks[i + 1][0] == "text":       # '참고 3' 다음 줄의 이름까지 제목으로
+                    name = text[blocks[i + 1][1][0][0]:blocks[i + 1][1][0][1]].strip()
+                    head += " " + name if len(name) <= 30 and not SENTENCE.search(name) else ""
                 CURRENT_FORM = (p, lines[0][0])
                 form_head = head
                 path[:] = [x for x in path[:1] if is_top(x)] + [head]
@@ -517,7 +611,17 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                     and title_key(head) not in NOT_TITLES
                     and len(head) < 50 and "…" not in head and (top or sub) and not is_form_field(head) and not SENTENCE.search(head)
                     and (top or not INSTRUCTION.search(head) or NO_VALUE.search(head))):
+                if not top and number_of(i) == 1 and section and len(section) > 1:       # '3) 별첨' 다음에 '1.'부터 새로 시작: 앞 끝의 제목은 뒤 목록의 것
+                    tp, ts, te, _ = section[-1]
+                    before = pages[section[-2][0]]["text"][section[-2][1]:section[-2][2]].strip().split("\n")[-1]
+                    kind_ = title_mark(pages[tp]["text"][ts:te]) if "\n" not in pages[tp]["text"][ts:te] else None
+                    if kind_ in ("paren", "letter") and title_mark(before) != kind_:
+                        moved = section.pop()
+                        flush()
+                        units.append({**unit("section", [moved], path), "title": True})
                 flush()
+                if letter:
+                    letter = (letter[0], True) if not top else None      # (순번, 경로를 바꿔도 되는지)
                 if top:
                     CURRENT_FORM = None
                 if DOTTED.match(head):
@@ -537,6 +641,20 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
                 lines = lines[:-1]
                 if not lines:
                     continue
+            # '바.' 아래 '1.~13.'이 나온 뒤의 '사.': 번호 제목이 끝나고 상위 순서로 돌아온 것이므로 경로를 바꾼다
+            if not toc and len(lines) == 1 and CURRENT_FORM is None and title_mark(last) == "letter":
+                k = LETTERS.index(last[0])
+                if letter and letter[1] and (k == letter[0] + 1 or k > letter[0] and path and title_mark(path[-1]) == "letter"):
+                    flush()
+                    path[:] = [x for x in path[:1] if is_top(x)] + [last]
+                letter = (k, path[-1:] == [last])
+            last = text[lines[-1][0]:lines[-1][1]].strip()
+            if not toc and i + 1 < len(blocks) and blocks[i + 1][0] == "table" and title_mark(last):       # 표 바로 위의 제목 줄은 표와 함께 움직인다
+                if len(lines) > 1:
+                    section.append((p, lines[0][0], lines[-2][1], []))
+                flush()
+                units.append({**unit("section", [(p, lines[-1][0], lines[-1][1], [])], path), "title": True})
+                continue
             section.append((p, lines[0][0], lines[-1][1], []))
         if toc:
             flush()
@@ -655,18 +773,25 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int], whole: i
 
 def split_section(pages: dict, rows: list, limit: int) -> list[tuple[list, list]]:
     atoms = [(p, a, b) for p, s, e, _ in rows for a, b in C.cut_span(pages[p]["text"], s, e, limit, even=True, recursive=True)]
+    glued = []                                                  # 제목 줄은 바로 뒤 문단과 한 덩어리로 묶어 나눈다
+    for p, a, b in atoms:
+        seg = ("\n\n", p, a, b)
+        if glued and title_mark(C.render(pages, glued[-1][-1:])) and C.size(glued[-1]) + 2 + b - a <= limit:
+            glued[-1].append(seg)
+        else:
+            glued.append([seg])
     parts, cur = [], []
-    for p, a, b in atoms:                                       # 먼저 앞에서부터 채워 조각 수를 정한다
-        if cur and C.size(cur) + 2 + b - a > limit:
+    for g in glued:                                             # 먼저 앞에서부터 채워 조각 수를 정한다
+        if cur and C.size(cur) + 2 + C.size(g) > limit:
             parts.append(cur)
             cur = []
-        cur.append(("\n\n", p, a, b))
+        cur = cur + g
     if cur:
         parts.append(cur)
-    if len(parts) >= 2 and len(atoms) > len(parts):             # 같은 조각 수 안에서 길이가 고르게 되도록 다시 나눈다
-        cuts = balanced([b - a + 2 for _, a, b in atoms], limit + 2, len(parts))
+    if len(parts) >= 2 and len(glued) > len(parts):             # 같은 조각 수 안에서 길이가 고르게 되도록 다시 나눈다
+        cuts = balanced([C.size(g) + 2 for g in glued], limit + 2, len(parts))
         if cuts:
-            parts = [[("\n\n", p, a, b) for p, a, b in atoms[x:y]] for x, y in cuts]
+            parts = [[s for g in glued[x:y] for s in g] for x, y in cuts]
     return [(x, []) for x in parts]
 
 
@@ -686,7 +811,13 @@ def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 20
         t = C.render(pages, x["segs"]).strip() if pages else ""
         return bool(re.match(r"[❍○●◦•▪※]", t) and re.search(r"(다|함|음|것|제출|요망)\s*[.。]?$", t))
 
+    def has_title(x: dict) -> bool:             # 다음 절의 제목이 섞인 글
+        t = C.render(pages, x["segs"]).strip() if pages else ""
+        return any(title_mark(line) in ("num", "paren", "letter") for line in t.split("\n"))
+
     def join(first: dict, second: dict, host: dict) -> dict | None:
+        if host is first and host["type"] == "requirement" and has_title(second):      # 앞 요구사항에 다음 절을 붙이지 않는다
+            return None
         cap = mx_req if host["type"] == "requirement" else mx
         if min(C.size(first["segs"]), C.size(second["segs"])) < small:     # 200자 미만 조각을 붙일 때만 긴 행과 같은 상한까지 허용
             cap = max(cap, min(mx_req, mx * 3 // 2))
@@ -697,10 +828,8 @@ def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 20
         other = second if host is first else first
         if len(other["path"]) == len(host["path"]) >= 1 and other["path"] != host["path"] and "requirement" != host["type"] \
                 and other["path"][:-1] == host["path"][:-1]:
-            names = [first["path"][-1], second["path"][-1]]
             if min(C.size(first["segs"]), C.size(second["segs"])) >= 40:      # 두 절의 내용이 다 있으면 제목을 함께 적음
-                title = " · ".join(dict.fromkeys(n for name in names for n in name.split(" · ")))
-                host = {**host, "path": host["path"][:-1] + [title if len(title) <= 60 else names[0]]}
+                host = {**host, "path": merge_path(first["path"], second["path"])}
             elif C.size(other["segs"]) > C.size(host["segs"]):                # 한쪽이 제목 줄뿐이면 내용이 긴 쪽
                 host = {**host, "path": other["path"]}
             if len(header(info, host["path"], host["codes"])) + 1 + C.size(first["segs"]) + 2 + C.size(second["segs"]) > cap:
@@ -710,6 +839,9 @@ def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 20
 
     out, i = [], 0
     pieces = list(pieces)
+    for k in range(len(pieces) - 2, -1, -1):                    # 제목 줄은 뒤 내용에 먼저 붙인다
+        if pieces[k]["title"] and C.size(pieces[k]["segs"]) < small and (joined := join(pieces[k], pieces[k + 1], pieces[k + 1])):
+            pieces[k:k + 2] = [joined]
     while i < len(pieces):
         x = pieces[i]
         if (x["type"] != "requirement" and not x["part"] and C.size(x["segs"]) < small and x["path"] != ["목차"]
@@ -749,7 +881,8 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
     pieces = []
     number = Counter()
     for u in collect(pages, info["doc_id"]):
-        req = u["type"] == "requirement"
+        host = u["of"]
+        req = u["type"] == "requirement" or host is not None
         limit = (mx_req if req else mx) - len(header(info, u["path"], u["codes"])) - 1
         rows = u["rows"]
         if u["type"] == "section":
@@ -760,7 +893,9 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
                 parts = [(segs, sorted({t for r in rows for t in r[3]}))]
             else:
                 keep = [0, 1] if u.get("lead") else [0]
-                if req:
+                if host is not None:
+                    keep = [0] if NESTED in "".join(pages[p]["text"][s:e] for p, s, e, _ in host["rows"]) and len(rows) > 1 else []
+                elif req:
                     texts = [pages[p]["text"][s:e] for p, s, e, _ in rows]
                     keep = [next(i for i, t in enumerate(texts) if codes_in(t))]
                     keep += [i for i, t in enumerate(texts[:6]) if re.search(r"명\s*칭|요구사항\s*명", t) and i not in keep][:1]
@@ -768,7 +903,9 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
                 parts = split_table(pages, rows, limit, keep,
                                     min(mx_req, mx * 3 // 2) - len(header(info, u["path"], u["codes"])) - 1)
         parent = None
-        if req:
+        if host is not None:
+            parent = host["parent"]
+        elif req:
             number[u["codes"][0]] += 1
             n = number[u["codes"][0]]
             parent = f"{info['doc_id']}:{u['codes'][0]}" + (f"~{n}" if n > 1 else "")
@@ -776,24 +913,49 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
             kind = "표" if u["type"] == "table" else "본문"
             number[kind] += 1
             parent = f"{info['doc_id']}:{kind}{number[kind]:04d}"
+        u["parent"] = parent
+        if host is not None and len(parts) == 1 and pieces and pieces[-1]["parent"] == parent:      # 들어갈 자리가 있으면 그 요구사항 청크에 함께 담는다
+            back, segs = pieces[-1], parts[0][0]
+            if len(header(info, back["path"], back["codes"])) + 1 + C.size(back["segs"]) + 2 + C.size(segs) <= mx_req:
+                back["segs"] = back["segs"] + [("\n\n", *segs[0][1:])] + segs[1:]
+                back["tids"] = sorted({*back["tids"], *parts[0][1]})
+                continue
         many = len(parts) if len(parts) > 1 else None
         for k, (segs, tids) in enumerate(parts):
-            pieces.append({"type": u["type"], "segs": segs, "tids": tids, "path": u["path"], "codes": u["codes"], "form": u["form"],
+            pieces.append({"type": "requirement" if req else u["type"], "title": u["title"], "segs": segs, "tids": tids, "path": u["path"], "codes": u["codes"], "form": u["form"],
                            "long": u["type"] == "table" and C.size(segs) > limit,
                            "parent": parent, "part": k + 1 if many else None, "n_parts": many})
+
+    groups = {}                                                 # 딸린 덩어리까지 넣어 조각 번호를 다시 매긴다
+    for x in pieces:
+        if x["type"] == "requirement":
+            groups.setdefault(x["parent"], []).append(x)
+    for group in groups.values():
+        for k, x in enumerate(group):
+            x["part"], x["n_parts"] = (k + 1, len(group)) if len(group) > 1 else (None, None)
 
     pieces = move_class_rows(info, pages, pieces, mx_req)
 
     # 같은 큰 제목 아래 붙어 있는 작은 본문·표는 상한 안에서 합친다 (요구사항과 나뉜 표 조각은 그대로)
     merged = []
-    for x in pieces:
+    for i, x in enumerate(pieces):
         m = merged[-1] if merged else None
+        if x["title"] and m and i + 1 < len(pieces):            # 제목 줄을 앞에 붙이는 것은 뒤 내용까지 함께 들어갈 때만
+            y = pieces[i + 1]
+            if (y["type"] == "requirement" or y["part"] or y.get("long") or m["path"][:2] != y["path"][:2] or m["form"] != y["form"]
+                    or len(header(info, m["path"], [])) + 1 + C.size(m["segs"]) + 2 + C.size(x["segs"]) + 2 + C.size(y["segs"]) > mx):
+                merged.append(dict(x))
+                continue
         if (m and "requirement" not in (m["type"], x["type"]) and not x["part"] and not m["part"]
                 and m["path"][:2] == x["path"][:2] and m["form"] == x["form"]
                 and not m.get("long") and not x.get("long")
                 and len(header(info, m["path"], [])) + 1 + C.size(m["segs"]) + 2 + C.size(x["segs"]) <= mx):
             m["segs"] = m["segs"] + [("\n\n", *x["segs"][0][1:])] + x["segs"][1:]
             m["tids"] = sorted({*m["tids"], *x["tids"]})
+            if min(C.size(x["segs"]), 40) == 40:                # 다른 소제목의 내용이 들어오면 제목을 함께 적는다
+                path = merge_path(m["path"], x["path"])
+                m["path"] = path if len(header(info, path, [])) + 1 + C.size(m["segs"]) <= mx else m["path"][:-1] or m["path"]
+            m["title"] = False
             if x["type"] != m["type"]:
                 m["type"] = "mixed"
             continue
