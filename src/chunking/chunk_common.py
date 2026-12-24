@@ -7,6 +7,7 @@
 """
 import csv
 import json
+import os
 import re
 import statistics
 from difflib import SequenceMatcher
@@ -112,10 +113,32 @@ def render(pages: dict, segs: list) -> str:
     return "".join((sep if i else "") + pages[p]["text"][s:e] for i, (sep, p, s, e) in enumerate(segs))
 
 
-def cut_span(text: str, s: int, e: int, limit: int, even: bool = False, small: int = 200) -> list[tuple[int, int]]:
+SEPARATORS = ["\n\n", "\n", "<br>", " ", ""]      # 재귀 분할 구분자(큰 단위부터)
+
+
+def recursive_cut(text: str, s: int, e: int, limit: int) -> list[tuple[int, int]]:
+    """[s, e) 를 재귀 분할기(RecursiveCharacterTextSplitter)로 limit 이하 조각의 원문 위치로 나눈다. 겹침 없음."""
+    if e - s <= limit:
+        return [(s, e)] if e > s else []
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
+    splitter = RecursiveCharacterTextSplitter(chunk_size=limit, chunk_overlap=0, separators=SEPARATORS,
+                                              add_start_index=True)
+    out = []
+    for doc in splitter.create_documents([text[s:e]]):
+        a, part = doc.metadata["start_index"], doc.page_content
+        if a < 0 or text[s + a:s + a + len(part)] != part:
+            raise ValueError("재귀 분할 조각의 원문 위치를 찾지 못함")
+        out.append((s + a, s + a + len(part)))
+    return out
+
+
+def cut_span(text: str, s: int, e: int, limit: int, even: bool = False, small: int = 200,
+             recursive: bool = False) -> list[tuple[int, int]]:
     """[s, e) 를 limit 이하 조각으로 나눈다. 줄바꿈 > <br> > 빈칸 > 글자 수 순으로 자를 곳을 고른다.
     even=True 이면 앞에서 채우는 방식의 마지막 조각이 small 보다 짧을 때, 같은 조각 수 안에서 한도를 낮춰 마지막 조각이 짧지 않도록 다시 자른다."""
     def cut_all(lim: int) -> list[tuple[int, int]]:
+        if recursive:
+            return recursive_cut(text, s, e, lim)
         out, a = [], s
         while e - a > lim:
             cut = -1
@@ -150,6 +173,22 @@ def record(info: dict, pages: dict, segs: list, extra: dict) -> dict:
             "spans": [[sep, p, s, e] for sep, p, s, e in segs]}
 
 
+REMOVED = Counter()          # 중복이라 합친 청크 수(처리 기록용)
+
+
+def replace_file(path: Path, data: str, encoding: str = "utf-8", newline: str | None = None) -> None:
+    """같은 폴더의 임시 파일에 다 쓴 뒤 한 번에 바꾼다. 중간에 멈추면 원래 파일이 그대로 남는다."""
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding=encoding, newline=newline) as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def dedup(chunks: list) -> list:
     """문서 안에서 본문과 맥락(제목 경로·요구사항 번호)이 똑같은 청크만(나뉜 표·요구사항의 조각은 제외) 하나로 합치고, 나온 쪽과 위치를 남긴다.
     본문이 같아도 제목 경로나 요구사항 번호가 다르면 합치지 않는다(맥락이 사라지지 않게). chunks = [(본문, 기록)]"""
@@ -161,6 +200,7 @@ def dedup(chunks: list) -> list:
         if first is None:
             seen[key] = c
             continue
+        REMOVED["중복 합침"] += 1
         first["also_pages"] = sorted({*first.get("also_pages", ()), *c["pages"]})
         first["also_spans"] = first.get("also_spans", []) + c["spans"]
         first["table_ids"] = sorted({*first["table_ids"], *c["table_ids"]})
@@ -176,9 +216,7 @@ def read_jsonl(path: Path) -> list:
 def write(path: Path, chunks: list) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     # 줄바꿈을 CRLF 로 고정한다: 이미 넘긴 청크 파일(윈도우에서 만듦)과 리눅스에서 만든 파일이 바이트까지 같아야 색인이 같은 입력으로 본다
-    with open(path, "w", encoding="utf-8", newline="\r\n") as f:
-        for c in chunks:
-            f.write(json.dumps(c, ensure_ascii=False) + "\n")
+    replace_file(path, "".join(json.dumps(c, ensure_ascii=False) + "\n" for c in chunks), newline="\r\n")
     n = [c["n_chars"] for c in chunks]
     return (f"{path.name}: 청크 {len(n):,}개 | 길이 평균 {statistics.mean(n):.0f}, 중앙값 {statistics.median(n):.0f}, "
             f"최소 {min(n)}, 최대 {max(n)}")

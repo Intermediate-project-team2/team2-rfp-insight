@@ -1,20 +1,98 @@
-# 청크 결과
+# 청킹 결과와 검증
 
-입력은 `파싱_최종본/rfp_parsed_final.jsonl` (중복 문서 R075·R098 제외, 98개 문서). **원문이 들어 있어 GitHub에 올리지 않는다.** 팀원 확인 전.
+- 입력: `파싱_최종본/rfp_parsed_final.jsonl`, `공유자료/최종/메타데이터_98건.csv`
+- 대상: 98개 문서, 9,276쪽. 중복 문서 R075·R098은 청크를 만들지 않고 R006·R017 청크의 `duplicate_doc_ids`·`duplicate_file_names`에 남김
+- 만들기: `python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더>`
+- 청크 파일에는 원문이 들어 있어 GitHub에 올리지 않음
+- 이 폴더의 저장소 파일: `README.md`, `boundary_overrides.csv`(표 경계 지정), `not_titles.csv`(제목이 아닌 줄, 해시와 사유만)
 
-> **저장소에는 이 폴더의 `README.md`, `chunk_validation.md`, `chunk_evaluation_metrics.md`, `boundary_overrides.csv`만 올렸다.** 청크 파일은 `src/pipelines/run_pipeline.py`를 실행하면 데이터 폴더의 `data/processed/`에 만들어진다. `chunk_validation.md`, `chunk_evaluation_metrics.md`는 점검 스크립트를 빼기 전(커밋 `afef068`)의 코드로 만든 기록이다.
+## 1. 만들어지는 파일 (`data/processed/`)
 
 | 파일 | 내용 |
 |---|---|
-| `baseline_1000_200.jsonl` | **기준.** 1000자, 겹침 200자. 청크 13,260개 |
-| `structure_chunks.jsonl` | **구조 기반.** 요구사항·제목·표 경계로 자름, 겹침 없음. 청크 14,563개 |
+| `baseline_1000_200.jsonl` | 기준. 1000자, 겹침 200자. 13,260개 |
+| `structure_chunks.jsonl` | 구조 기반. 요구사항·제목·표 경계로 자름, 겹침 없음. 15,140개 |
+| `structure_chunks_cleaned.jsonl` | 구조 기반에 특수기호 후처리를 한 `embedding_text`를 더한 것. 43개 청크가 `text`와 다름 |
 | `chunk_table_boundary_log.csv` | 쪽을 넘는 표를 이었는지 나눴는지의 기록 |
 | `chunk_check.json` | 누락·길이·중복·쪽 번호·표 잘림 전수 검사 수치 |
+| `run_log.json` | 입력·출력 해시, 문서·청크 수 |
 
-- 청크 1개 = 1줄. 공통 필드: chunk_id(`R001#0000`), doc_id, doc, file_name, org, biz, duplicate_doc_ids, duplicate_file_names, page_start, page_end, pages, table_ids, text, n_chars, method, spans(원문 쪽 위치).
-- 구조 기반만 있는 필드: chunk_type(requirement·table·section·mixed), heading_path, req_codes, parent_id, part, n_parts. 구조 기반의 text 첫 줄은 `[문서 | 기관 | 사업명 | 제목 경로 | 요구사항 번호]` 머리말이다.
-- 글이 똑같은 문서는 R006=R075, R017=R098. 청크는 R006·R017 것만 만들고 `duplicate_doc_ids`·`duplicate_file_names`에 R075·R098을 적었다.
-- 같은 문서 안에서 글이 똑같은 청크는 하나로 합치고 합친 쪽을 `also_pages`·`also_spans`에 남겼다.
-- 쪽 번호는 원본 PDF 쪽 번호(1부터)다.
-- 코드: `src/chunking/` (chunk_baseline → chunk_structure → check_chunks, 공통 함수 chunk_common).
-- 한계: 검색 성능 미측정. 제목 경로·요구사항 인식은 글 모양으로 추정한 값이라 정확도를 재지 않았다. 일반 표는 칸 수가 같고 머리 행이 다시 나오지 않을 때만 쪽을 넘어 잇고, 잘못 잇는 곳이 있을 수 있다. 자세한 것은 `chunk_validation.md`.
+- 색인(`src/pipelines/rag/build_index.py`)은 `structure_chunks.jsonl`의 `text`를 읽음. `embedding_text`는 아직 색인에 쓰지 않음
+
+## 2. 자르는 방식
+
+| 항목 | 기준(1000/200) | 구조 기반 |
+|---|---|---|
+| 자르는 곳 | 문단을 1000자까지 채우고 끝 200자를 겹침 | 요구사항 번호, 제목, 표 경계. 겹침 없음 |
+| 길이 상한 (머리말 포함) | 1000자 | 1000자, 요구사항 1800자, 긴 표 행·머리 행 1500자 |
+| 상한을 넘는 덩어리 | 따로 다루지 않음 | 재귀 분할기(`RecursiveCharacterTextSplitter`)로 나눔 |
+| 표 | 따로 다루지 않음 | 상한을 넘을 때만 행 단위로 나누고 머리 행을 반복 |
+| 긴 요구사항 | 따로 다루지 않음 | 번호·명칭 행을 조각마다 반복, `parent_id`로 묶음 |
+| 청크 머리말 | 없음 | 문서번호, 기관, 사업명, 제목 경로, 요구사항 번호 |
+
+- 코드: `src/chunking/` (`chunk_baseline` → `chunk_structure` → `check_chunks` → `embedding_input`, 공통 함수 `chunk_common`)
+- 공통 필드: `chunk_id`(`R001#0000`), `doc_id`, `doc`, `file_name`, `org`, `biz`, `duplicate_doc_ids`, `duplicate_file_names`, `page_start`, `page_end`, `pages`, `table_ids`, `text`, `n_chars`, `method`, `spans`(원문 쪽 위치)
+- 구조 기반만: `chunk_type`(requirement·table·section·mixed), `heading_path`, `req_codes`, `parent_id`, `part`, `n_parts`, `long_row`
+- 쪽 번호는 원본 PDF 쪽 번호(1부터)
+- 같은 문서 안에서 본문·제목 경로·요구사항 번호가 같은 청크는 하나로 합치고 합친 쪽을 `also_pages`·`also_spans`에 남김
+
+## 3. 실측값
+
+| 항목 | 기준(1000/200) | 구조 기반 |
+|---|---:|---:|
+| 청크 | 13,260 | 15,140 |
+| 길이 평균 / 중앙값 | 841 / 922 | 679 / 677 |
+| 길이 10% / 90% | 564 / 999 | 386 / 958 |
+| 길이 최소 / 최대 | 193 / 1,000 | 92 / 1,784 |
+| 본문 50자 미만 / 200자 미만 청크 | 0 / 2 | 8 / 101 |
+| 누락 글자 | 0 | 0 |
+| 원문과 다른 청크, 쪽 번호가 틀린 청크 | 0 | 0 |
+| 길이 상한 초과, 청크 번호 중복 | 0 | 0 |
+| 청크에 없는 표 ID (11,177개) | 0 | 0 |
+| 청크에 없는 요구사항 번호 (번호 행 5,656개) | 0 | 0 |
+| 중간에서 잘린 표 행 (77,768개) | 322 | 0 |
+| 한 청크에 든 표 (11,184개) | 9,758 | 9,881 |
+| 표 단위 중 한 청크에 든 것 (이은 표 10,514개) | 8,861 | 9,256 |
+| 표 단위 중 800자 이하인데 나뉜 것 | 71 | 0 |
+| 머리 행·번호 행 없는 표 조각 (쪽 단위) | 2,417 | 15 |
+| 원문 대비 겹침·반복 | 25.6% | 2.6% |
+
+구조 기반만 잰 값:
+
+| 항목 | 값 |
+|---|---|
+| 나뉜 조각 / 묶음 | 5,188개 / 2,007개. 조각 번호 오류 0 |
+| 번호가 없는 요구사항 청크 | 0 |
+| 제목 경로가 빈 청크 | 54개 (4쪽 이후 2개) |
+| 긴 표 행 상한(1500자)을 쓴 청크 | 325개 |
+| 사업기간 / 사업예산 인용문이 한 청크 안에 있는 문서 | 98/98, 89/89 (나라장터 표기 제외) |
+
+## 4. 읽는 법
+
+- 누락 글자: 빈칸을 뺀 원문 글자 중 어느 청크의 위치(`spans`)에도 없는 수
+- 원문과 다른 청크: 청크 본문이 그 위치의 원문과 다른 수
+- 표 단위 지표: 구조 기반이 정한 표 경계를 두 방식에 똑같이 적용한 값. 그 경계가 실제 표와 맞는지를 따로 확인한 것은 아님
+- 겹침·반복: 청크 본문 글자 합이 원문보다 많은 비율. 기준은 겹침, 구조 기반은 반복한 머리 행이 원인
+
+## 5. 남은 한계
+
+- KoE5(512토큰)에 그대로 넣으면 3,035개 청크(20%)의 뒷부분이 잘림. 최대 1,048토큰
+- 검색 성능은 이 문서에서 다루지 않음(임베딩·검색 담당 범위)
+- 제목 경로·요구사항 인식은 글 모양으로 추정한 값. 전체를 눈으로 확인하지 않음
+- 요구사항 인식은 '요구사항 번호/고유번호/ID' 행이 있는 표만 대상
+- 일반 표는 칸 수가 같고 머리 행이 다시 나오지 않을 때 쪽을 넘어 이음. 다른 표를 잘못 잇는 곳이 있을 수 있음
+- 기준 원문은 파싱 최종본. 파싱이 PDF에서 놓친 글은 위 검사에서 잡히지 않음
+- 다시 재지 않은 항목(이전 코드의 점검 스크립트로 쟀고 그 스크립트는 저장소에서 뺌): 잘린 숫자, 표 위 단위 표기, 표 ID 글자 일치도, 쪽 단위 PDF 대조, 쪽 경계 근거 대조, tiktoken 토큰 수
+
+## 6. 해시 (sha256 앞 16자)
+
+| 파일 | 해시 |
+|---|---|
+| `파싱_최종본/rfp_parsed_final.jsonl` | 24938e41c30d3b7f |
+| `공유자료/최종/메타데이터_98건.csv` | 67fc08e8f9ad4c2b |
+| `baseline_1000_200.jsonl` | 5d4a52a3cd083a8f |
+| `structure_chunks.jsonl` | e68a1a7d43426964 |
+| `structure_chunks_cleaned.jsonl` | be00ec18ca29b40b |
+
+- 같은 입력이면 같은 청크가 나옴(무작위 요소 없음)
+- 메타데이터의 기관·사업명이 청크 머리말에 들어가므로, 이 값이 다른 CSV를 쓰면 청크 해시가 달라짐

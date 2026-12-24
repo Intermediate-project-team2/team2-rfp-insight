@@ -210,7 +210,7 @@ def main():
     for r in map(json.loads, open(root / "파싱_최종본/rfp_parsed_final.jsonl", encoding="utf-8")):
         pages[r["doc_id"].lstrip("R")].append((r["page"], re.sub(r"<br>|\|", " ", r["text"])))      # 최종본은 R001, 대조표는 001
     ids = list(csv.DictReader(open(root / "공유자료/doc_id_대조표.csv", encoding="utf-8-sig")))
-    base = {NFC(x["파일명"]).rsplit(".", 1)[0].strip(): x
+    base = {re.sub(r"(\.(hwp|pdf|docx?)/?)+$", "", NFC(x["파일명"]), flags=re.I).strip(): x
             for x in csv.DictReader(open(root / "문서목록_메타데이터.csv", encoding="utf-8-sig"))}
 
     kw_file = root / "공유자료/키워드_100건.csv"   # 사람/LLM 이 작성해 둔 키워드
@@ -224,6 +224,8 @@ def main():
         agency, name = b.get("발주기관", ""), b.get("사업명", "")
         if not agency:
             agency, _, name = NFC(m["doc"]).partition("_")
+        # 파일명에서 온 공고 접두어와 겹 공백은 사업명이 아니다
+        name = re.sub(r"\s+", " ", re.sub(r"^\s*(?:\[(?:입찰공고|재공고)\]|\(긴급\))", "", name)).strip()
         plist = pages[did]
         fb = budget(plist)
         pick = next((x for x in fb if x[1].startswith("항목 합계")), None) or next((x for x in fb if x[1] == "사업예산"), fb[0] if fb else None)

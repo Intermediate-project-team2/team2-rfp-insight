@@ -208,3 +208,202 @@ def test_runner_calls_only_existing_scripts_and_stops_at_first_failure(tmp_path,
     with pytest.raises(SystemExit) as e:
         R.run(tmp_path, ROOT / "src" / "pipelines" / "없는_스크립트.py")
     assert e.value.code == 1
+
+
+# ---------- 제목 인식: 서식 경계·빈칸 줄·문장 줄·소제목 ----------
+
+def test_form_mark_starts_new_chunk_and_names_it():
+    pages = pages_of("[별지 제1호 서식]\n\n" + "가나다라 " * 60 + "\n\n[별지 제2호 서식]\n\n" + "마바사아 " * 60)
+    chunks = CS.chunk_doc(INFO, pages)
+    assert [c["heading_path"][-1] for c in chunks] == ["[별지 제1호 서식]", "[별지 제2호 서식]"]
+
+
+@pytest.mark.parametrize("line", ["1. 사업명 :", "2. 계약금액 : 일금 원정", "3. 본인은 알게 된 내용이 비밀임을 인정한다."])
+def test_blank_field_and_sentence_lines_are_not_titles(line):
+    pages = pages_of("1. 사업 개요\n\n" + "가나다라 " * 60 + "\n\n" + line + "\n\n" + "마바사아 " * 60)
+    assert all(line not in c["heading_path"] for c in CS.chunk_doc(INFO, pages))
+
+
+def test_different_subsections_are_not_merged():
+    pages = pages_of("Ⅰ. 사업 개요\n\n1. 사업 개요\n\n" + "가나다라 " * 60 + "\n\n2. 추진 배경\n\n" + "마바사아 " * 60)
+    titles = [c["heading_path"][-1] for c in CS.chunk_doc(INFO, pages)]
+    assert "1. 사업 개요" in titles and "2. 추진 배경" in titles
+
+
+@pytest.mark.parametrize("line", ["2. 사업명은 연도순으로 기재", "2. 특이사항은 ‘추가제안’이라 표기", "2. 증빙서류는 별도 제출",
+                                  "2. 상위 1개만 작성", "2. 모든 책임을 감수하겠음.", "2. 비영리법인일 것",
+                                  "2. 참여 기간(M/M)를 명시", "2. 금액은 아래 표에 기재함 (부가세 포함)"])
+def test_instruction_lines_are_not_titles(line):
+    pages = pages_of("1. 사업 개요\n\n" + "가나다라 " * 60 + "\n\n" + line + "\n\n" + "마바사아 " * 60)
+    assert all(line not in c["heading_path"] for c in CS.chunk_doc(INFO, pages))
+
+
+@pytest.mark.parametrize("line", ["2. 입찰서류 및 제안서 제출", "2. 품질문서의 작성 및 제출", "2. 계약상대자의 책임", "2. 정량적 제안서 작성지침(별도 제출)"])
+def test_noun_headings_stay_titles(line):
+    pages = pages_of("1. 사업 개요\n\n" + "가나다라 " * 60 + "\n\n" + line + "\n\n" + "마바사아 " * 60)
+    assert any(line in c["heading_path"] for c in CS.chunk_doc(INFO, pages))
+
+
+def test_numbered_title_without_top_heading_is_not_kept_as_parent():
+    pages = pages_of("1. 사업 개요\n\n" + "가나다라 " * 60 + "\n\n2. 추진 배경\n\n" + "마바사아 " * 60)
+    paths = [c["heading_path"] for c in CS.chunk_doc(INFO, pages)]
+    assert paths[-1] == ["2. 추진 배경"]
+
+
+def test_number_line_inside_form_keeps_form_name():
+    pages = pages_of("[별지 제1호 서식]\n\n" + "가나다라 " * 60 + "\n\n1. 계약 내용\n\n" + "마바사아 " * 60)
+    assert CS.chunk_doc(INFO, pages)[-1]["heading_path"] == ["[별지 제1호 서식]", "1. 계약 내용"]
+
+
+@pytest.mark.parametrize("line,expected", [("(별지 제2호 서식)", True), ("(서식 17, 서식 18)", False),
+                                           ("[붙임 6] 양식을 제출할 수 있다.", False), ("[별표 1] 개요 ······ 4", False)])
+def test_form_line_shapes(line, expected):
+    assert CS.is_form_line(line) is expected
+
+
+def test_dotted_body_number_leaves_form():
+    pages = pages_of("[별첨] 작성양식\n\n" + "가나다라 " * 60 + "\n\n3.2 기능 요구사항\n\n" + "마바사아 " * 60)
+    assert CS.chunk_doc(INFO, pages)[-1]["heading_path"] == ["3.2 기능 요구사항"]
+
+
+def test_numbered_list_items_and_clauses_are_not_titles():
+    pages = pages_of("1. 사업 개요\n\n" + "가나다라 " * 60 + "\n\n9. 내부 자료\n\n10. 그 밖의 자료\n\n11. 공개가 불가한 자료\n\n" + "마바사아 " * 60
+                     + "\n\n3. 전원이 동의하는 경우\n\n" + "자차카타 " * 60)
+    titles = {t for c in CS.chunk_doc(INFO, pages) for t in c["heading_path"]}
+    assert titles == {"1. 사업 개요"}
+
+
+def test_contents_page_is_marked():
+    toc = "목 차\n\n" + "\n".join(f"{n}. 항목 {n} {n * 3}" for n in range(1, 10))
+    pages = pages_of(toc, "1. 사업 개요\n\n" + "가나다라 " * 60, *["마바사아 " * 60] * 10)
+    assert CS.chunk_doc(INFO, pages)[0]["heading_path"] == ["목차"]
+
+
+def test_embedding_text_cleanup():
+    import embedding_input as E
+    rows = [{"chunk_id": "a", "text": "| 구분 | 구분 | 값<br>단위 |", "heading_path": []},
+            {"chunk_id": "b", "text": "목차", "heading_path": ["목차"]}]
+    assert [r["text"] for r in E.to_records(rows, clean=True, skip_toc=True)] == ["| 구분 | 구분 | 값 ↵ 단위 |"]
+    assert [r["text"] for r in E.to_records(rows)] == [r["text"] for r in rows]
+
+
+def test_failed_write_keeps_previous_file(tmp_path, monkeypatch):
+    target = tmp_path / "a.jsonl"
+    target.write_text("이전", encoding="utf-8")
+
+    def stop(*a):
+        raise OSError("중단")
+    monkeypatch.setattr(CS.C.os, "replace", stop)
+    with pytest.raises(OSError):
+        CS.C.replace_file(target, "새 내용")
+    assert target.read_text(encoding="utf-8") == "이전" and not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("fail", ["step", "check"])
+def test_pipeline_failure_restores_outputs(tmp_path, monkeypatch, fail):
+    from src.pipelines import run_pipeline as R
+    out = tmp_path / "data" / "processed"
+    out.mkdir(parents=True)
+    (out / "structure_chunks.jsonl").write_text("이전", encoding="utf-8")
+
+    def fake(root, script, *a):
+        (out / "structure_chunks.jsonl").write_text("새", encoding="utf-8")
+        (out / "chunk_check.json").write_text('{"구조": {"누락 글자": 1}}', encoding="utf-8")
+        if fail == "step":
+            raise SystemExit(1)
+    monkeypatch.setattr(R, "run", fake)
+    with pytest.raises(SystemExit):
+        R.chunk(tmp_path)
+    assert (out / "structure_chunks.jsonl").read_text(encoding="utf-8") == "이전"
+    assert not (out / "chunk_check.json").exists()
+
+
+def test_next_run_restores_after_power_off(tmp_path):
+    from src.pipelines import run_pipeline as R
+    (tmp_path / R.BACKUP).mkdir()
+    (tmp_path / R.BACKUP / "structure_chunks.jsonl").write_bytes("이전".encode())
+    (tmp_path / "structure_chunks.jsonl").write_bytes("새".encode())
+    (tmp_path / "run_log.json").write_bytes(b"{}")          # 이전에는 없던 파일
+    assert R.recover(tmp_path) is False                     # 표시가 없으면 손대지 않는다
+    (tmp_path / R.MARK).write_bytes(b"")
+    assert R.recover(tmp_path) is True
+    assert (tmp_path / "structure_chunks.jsonl").read_bytes() == "이전".encode()
+    assert not (tmp_path / "run_log.json").exists() and not (tmp_path / R.MARK).exists()
+
+
+def test_outline_numbers_are_not_chapters():
+    tops = [(0, 1, "a"), (5000, 2, "b"), (9000, 3, "c"), (12000, 1, "x"), (12100, 2, "y"), (20000, 4, "d")]
+    assert CS.outline_lines(tops, 30000) == {"x", "y"}
+    assert CS.outline_lines([(0, 3, "toc"), (10, 1, "a"), (5000, 2, "b")], 9000) == {"toc"}
+    assert CS.outline_lines([], 0) == set()
+    listed = [(0, 1, "a"), (5000, 2, "b"), (9000, 3, "c"), (12000, 1, "x"), (12050, 3, "y"), (12100, 4, "z")]
+    assert CS.outline_lines(listed, 30000) == {"x", "y", "z"}      # 뒤 번호가 더 커도 목차 묶음은 버린다
+
+
+def test_equal_cells_are_kept():
+    from src.chunking import embedding_input as E
+    assert E.clean_text("| 인원 | 10 | 10 |") == "| 인원 | 10 | 10 |"
+    rec = E.to_records([{"chunk_id": "a", "text": "h\n| 1 | 1 |<br>", "heading_path": ["목차"]}], skip_empty=False)
+    assert len(rec) == 1 and "<br>" in str(rec[0])          # 기본 동작은 원문 그대로, 목차도 남김
+
+
+def test_reader_refuses_unfinished_output(tmp_path):
+    from src.chunking import embedding_input as E
+    (tmp_path / "a.jsonl").write_text("{}\n", encoding="utf-8")
+    (tmp_path / ".in_progress").write_bytes(b"")
+    with pytest.raises(ValueError):
+        E.read_structure(tmp_path / "a.jsonl")
+
+
+def test_gate_needs_every_check(tmp_path):
+    from src.pipelines import run_pipeline as R
+    (tmp_path / "c.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        R.gate(tmp_path / "c.json")
+
+
+def test_restarted_chapter_series_is_kept():
+    tops = [(0, 1, "a"), (20000, 2, "b"), (40000, 3, "c"), (60000, 1, "d"), (80000, 2, "e"), (100000, 3, "f")]
+    assert CS.outline_lines(tops, 120000) == set()
+
+
+def test_recursive_cut_keeps_source_positions():
+    text = ("가나 다라 마바사\n" * 40) + "<br>".join(["아자차카"] * 30)
+    spans = CS.C.cut_span(text, 0, len(text), 100, recursive=True)
+    assert all(b - a <= 100 for a, b in spans) and len(spans) > 1
+    assert "".join("".join(text[a:b].split()) for a, b in spans) == "".join(text.split())
+
+
+def test_recover_without_backup_keeps_files(tmp_path):
+    from src.pipelines import run_pipeline as R
+    (tmp_path / "structure_chunks.jsonl").write_text("이전", encoding="utf-8")
+    (tmp_path / ".in_progress").write_bytes(b"")
+    with pytest.raises(RuntimeError):
+        R.recover(tmp_path)
+    assert (tmp_path / "structure_chunks.jsonl").exists()
+
+
+def test_gate_needs_counts_and_read_chunks_is_guarded(tmp_path):
+    from src.chunking import embedding_input as E
+    from src.pipelines import run_pipeline as R
+    zero = {n: {k: 0 for k in R.MUST_BE_ZERO} for n in R.METHOD_NAMES}
+    (tmp_path / "c.json").write_text(json.dumps(zero), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        R.gate(tmp_path / "c.json")
+    (tmp_path / "a.jsonl").write_text("{}\n", encoding="utf-8")
+    (tmp_path / ".in_progress").write_bytes(b"")
+    with pytest.raises(ValueError):
+        E.read_chunks(tmp_path / "a.jsonl")
+
+
+def test_single_ellipsis_needs_toc_heading():
+    body = "\n".join(f"제출 서류 {i}부 … {i}" for i in range(1, 6))
+    assert not CS.is_toc(2, body, 20)
+    assert CS.is_toc(2, "목 차\n" + body, 20)
+
+
+def test_tidy_text_keeps_header_and_table():
+    from src.chunking import embedding_input as E
+
+    text = "[R001 | 기관 | 사업 | -]\n**개요**\n" + "-" * 10 + "\n시스템 구축 및\n운영\n| 가 | 나 |"
+    assert E.tidy_text(text) == "[R001 | 기관 | 사업 | -]\n개요\n\n시스템 구축 및 운영\n| 가 | 나 |"

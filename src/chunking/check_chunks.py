@@ -16,7 +16,7 @@ from chunk_structure import codes_in  # noqa: E402
 import chunk_structure as CS  # noqa: E402
 
 METHODS = {"기준(1000/200)": ("baseline_1000_200.jsonl", lambda c: 1000),
-           "구조 기반": ("structure_chunks.jsonl", lambda c: 1800 if c["chunk_type"] == "requirement" else 1000)}
+           "구조 기반": ("structure_chunks.jsonl", lambda c: 1800 if c["chunk_type"] == "requirement" else 1500 if c.get("long_row") else 1000)}
 squeeze = lambda s: "".join(s.split())
 
 
