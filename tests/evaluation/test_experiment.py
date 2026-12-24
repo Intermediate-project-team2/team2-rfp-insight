@@ -218,7 +218,8 @@ def test_missing_chunk_file_shows_the_path(command, structure_path, monkeypatch,
     with pytest.raises(SystemExit) as error:
         {"build_index": build_index.main, "search": search, "experiment": main}[command]()
     assert error.value.code == 2
-    assert "processed/chunks/test-v1/structure_chunks.jsonl" in capsys.readouterr().err
+    # 문자열로 적지 않고 Path로 비교한다. Windows에서는 경로의 구분자가 \로 출력된다.
+    assert str(structure_path) in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("command", ["search", "experiment"])
