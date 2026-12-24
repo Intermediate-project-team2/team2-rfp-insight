@@ -37,6 +37,21 @@ docker compose up --build -d --wait
 curl http://localhost:8080/api/health    # {"status":"ok"}
 ```
 
+### Chroma 색인 없이 실행
+
+PDF나 metadata 조회처럼 실제 검색이 필요 없는 기능만 간단하게 확인할 때는 색인을 만들지 않고 실행할 수 있습니다.
+
+```bash
+docker compose -f compose.yaml -f compose.no-chroma.yaml up --build -d --wait
+```
+
+- 실제 색인이 없기 때문에 본문 검색은 실제 공고가 아니라 가상 공고 4건(`src/retrieval/sample_chunks.jsonl`)에서 합니다. 실제 공고에 대한 답변이나 평가에는 쓰지 마세요.
+- `chroma` 컨테이너도 함께 뜨지만 `api`에 연결되지는 않습니다. 
+- `.env`의 `OPENAI_API_KEY`는 비워 둘 수 없습니다. 질문을 보내지 않는다면 아무 값이나 넣어서 테스트해보세요.
+- `-f` 없이 `docker compose up`을 실행하면 `api`가 색인을 필요로 하므로, 시작되지 않습니다. 
+
+### 명령과 설정
+
 
 | 명령                                                                          | 용도                                      |
 | --------------------------------------------------------------------------- | --------------------------------------- |
@@ -176,6 +191,23 @@ docker compose exec api python -m src add-consultant --email consultant1@example
 - 규격에 맞지 않는 값이 하나라도 있으면 `doc_id: 열 이름, 이유`를 모두 출력하고 아무것도 저장하지 않습니다. 만일의 불상사를 대비하기 위해서입니다. 이 오류가 떴다면 CSV를 고친 뒤 다시 실행하세요. 
 - csv의 열 이름이 곧 `documents`의 컬럼 이름입니다. 저장하는 열은 `src/services/document_service.py`의 `CSV_COLUMNS`이고, 그 밖의 열(`verified`, `budget_check`, `g2b_budget_krw`, `other_notices`)은 읽거나 저장하지 않습니다.
 - Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`이 가리키는 DB에 적재합니다.
+- 샘플 공고(`src/db/sample_documents.csv`)의 `doc_id`는 실제 공고(`R001` ~ `R100`)와 겹치지 않는 900번대입니다. 2026-12-23 전에 샘플을 적재한 DB는 `R023`, `R031`, `R047`, `R052`가 가상 값이므로, 실제 CSV를 다시 적재해 실제 값으로 되돌리세요.
+
+## 공고 PDF 준비
+
+`GET /documents/{doc_id}/raw`가 반환할 PDF를 두는 방법입니다. Frontend에서 PDF 화면을 확인할 때도 필요합니다. PDF 100건이 모두 없어도 되고, **확인할 공고의 PDF 하나만 있으면 됩니다.**
+
+1. 데이터 파트가 변환한 PDF를 `RFP_DATA_DIR`(기본값 `data/`)의 `raw/PDF/`에 둡니다. 파일명은 metadata CSV의 `file_name`에서 확장자만 `.pdf`로 바꾼 이름이어야 합니다. 받은 파일명 앞에 `R001_`처럼 `doc_id`가 붙어 있으면 지우세요.
+2. 서버를 실행합니다. Chroma 색인이 없으면 [Chroma 색인 없이 실행](#chroma-색인-없이-실행)합니다.
+3. [공고 메타데이터 적재](#공고-메타데이터-적재)대로 실제 CSV를 적재합니다. PDF가 없는 공고는 `WARN`으로 모두 표시되며, 적재는 정상으로 끝납니다.
+4. 브라우저에서 login한 뒤 `http://localhost:8080/api/documents/R013/raw#page=12`처럼 엽니다.
+
+**주의사항**
+- hwp를 다른 도구로 직접 변환하지 마세요. page가 달라져 citation이 엉뚱한 곳을 가리킬 수 있습니다. 꼭 데이터 파싱 담당자가 변환한 PDF를 그대로 받아서 적재하세요.
+- 중복 공고(`R075`, `R098`)의 PDF는 필요 없습니다. 대표 공고(`R006`, `R017`)의 PDF를 보여 줍니다.
+- 폴더 이름은 대문자 `PDF`입니다. Linux는 대소문자를 구분하므로, 소문자로 두면 파일을 찾지 못하고 `.gitignore`에도 걸리지 않습니다.
+- PDF는 commit하지 않으므로 VM에는 따로 복사합니다. Docker로 실행하면 이 폴더가 컨테이너의 `/app/data/raw/PDF/`로 연결됩니다.
+- 샘플 공고의 PDF는 없습니다. 조회하면 404 `PDF 파일을 찾을 수 없습니다.`를 반환합니다.
 
 ## 비슷한 이름 찾기
 
@@ -234,7 +266,7 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
 
 ## Postman으로 확인
 
-`tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message 조회, 공고 metadata 조회, 에이전트 답변까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
+`tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message 조회, 공고 metadata와 PDF 조회, 에이전트 답변까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
 
 - message를 보내는 요청은 실제 LLM을 호출합니다. [실제 LLM으로 확인](#실제-llm으로-확인)의 준비가 필요합니다.
 - `6. 답변 실패와 재시도` 폴더는 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다. Collection Runner에서는 뺍니다.
@@ -265,14 +297,14 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
      00:00:40  start    0.00초  질문: 스마트 가로등 통합관제 예산 얼마야?
      00:00:42  agent    1.91초  → select_rfp_with_metadata({"project_name": "스마트 가로등 통합관제", "limit": 10, "sort": "relevance"})
                                (입력 1912 token 중 cache 0, 출력 39)
-     00:00:42  tools    0.05초  ← select_rfp_with_metadata: {"total": 2, "missing_value_count": 0, "documents": [{"doc_id": "R023", …
+     00:00:42  tools    0.05초  ← select_rfp_with_metadata: {"total": 2, "missing_value_count": 0, "documents": [{"doc_id": "R923", …
                                출처 8개 (+8)
-     00:00:44  agent    1.78초  → select_metadata_with_doc_ids({"doc_ids": ["R023"]})
+     00:00:44  agent    1.78초  → select_metadata_with_doc_ids({"doc_ids": ["R923"]})
                                (입력 2550 token 중 cache 1909, 출력 24)
-     00:00:44  tools    0.01초  ← select_metadata_with_doc_ids: {"documents": [{"doc_id": "R023", …
+     00:00:44  tools    0.01초  ← select_metadata_with_doc_ids: {"documents": [{"doc_id": "R923", …
      00:00:46  agent    2.31초  도구 없이 끝냄: 준비됨 (입력 2877 token 중 cache 2547, 출력 36)
      00:00:49  answer   2.58초  answer: **스마트 가로등 통합관제** 사업예산은 **3억 5천만 원**이며, 부가가치세 포함입니다.[1]
-                                 [1] R023 12쪽 “사업예산: 350,000,000원 (VAT 포함)”
+                                 [1] R923 12쪽 “사업예산: 350,000,000원 (VAT 포함)”
      합계: 8.6초, LLM 호출 4번, 도구 실행 2번, agent의 token 입력 7339 / 출력 99
    ```
 3. 도구 결과와 답변은 200자까지만 나옵니다. 모두 보려면 `--full`을 붙입니다.
@@ -292,7 +324,7 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
 | `← 도구: 결과`         | `tools`가 LLM에 돌려준 결과. 인자가 틀려 실패하면 도구 이름 뒤에 `[error]`                                                                                |
 | `출처 n개 (+m)`       | 인용할 수 있는 출처(`sources`)의 수. `(+m)`이 없는 `tools` 줄은 새 근거를 찾지 못한 호출                                                                     |
 | `도구 없이 끝냄`         | `agent`가 근거를 다 모았다고 판단함. 다음이 `answer`                                                                                               |
-| `[n] R023 12쪽 “…”` | 답변에 붙은 citation                                                                                                                     |
+| `[n] R923 12쪽 “…”` | 답변에 붙은 citation                                                                                                                     |
 | `출처가 틀려 다시 씀`      | 답변의 번호나 `source_id`가 틀려 `answer`가 다시 씀. 틀린 이유와 버린 답변을 함께 표시                                                                         |
 | `실패: 오류 종류`        | 그 node가 오류로 끝남. 오류 문구는 API key 일부가 들어 있을 수 있어 종류만 표시. `AnswerFormatError`는 틀린 이유와 버린 답변도 표시. 실패한 위치는 `docker compose logs api`에서 확인 |
 | `재시도로 성공`          | 실패한 질문을 다시 보내, 실패한 node부터 이어서 실행함. 이 줄의 걸린 시간에는 다시 보낼 때까지 기다린 시간이 들어 있음                                                             |

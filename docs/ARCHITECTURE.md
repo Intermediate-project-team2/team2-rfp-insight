@@ -88,9 +88,8 @@ team2-rfp-insight/
 │   │   ├── endpoints/        # 구현하지 않은 endpoint는 고정된 예시 응답(mock)을 반환
 │   │   │   ├── auth.py       # login, logout, 내 정보
 │   │   │   ├── chat.py       # conversation, message (SSE). conversation 목록은 아직 mock
-│   │   │   └── documents.py  # 공고 metadata. PDF와 summary는 아직 mock
-│   │   ├── mock_responses.py # mock 응답 값. 실제 구현으로 모두 바꾸면 삭제
-│   │   └── mock.pdf          # mock용 가상 PDF. 함께 삭제
+│   │   │   └── documents.py  # 공고 metadata, PDF. summary는 아직 mock
+│   │   └── mock_responses.py # mock 응답 값. 실제 구현으로 모두 바꾸면 삭제
 │   ├── schemas/              # 요청 및 응답 스키마 (auth, chat, documents)
 │   ├── services/             # endpoint가 호출하는 기능
 │   │   ├── auth_service.py   # 비밀번호 확인, session cookie 값 서명과 검증
@@ -342,7 +341,7 @@ flowchart TB
   subgraph SVC["services/"]
     AS["<b>auth_service.py</b><br/>비밀번호를 확인하고<br/>로그인한 사용자를<br/>찾음"]:::old
     CS["<b>chat_service.py</b><br/>대화를 생성·조회하고<br/>그래프를 실행해<br/>질문과 답변을 저장"]:::old
-    DS["<b>document_service.py</b><br/>공고 metadata를 찾고<br/>CSV를 검증해 적재<br/>(PDF 위치는 8단계)"]:::old
+    DS["<b>document_service.py</b><br/>공고 metadata와<br/>PDF 파일을 찾고<br/>CSV를 검증해 적재"]:::old
   end
 
   subgraph AG["agents/ · LangGraph"]
@@ -643,7 +642,7 @@ flowchart TD
 | 그래프와 `chat_service`의 약속 | `agents/state.py`에 둠. 진행 상태는 `send_status(step)`, 답변은 state의 `result`, 되묻기는 `interrupt`. `chat_service`는 그래프를 import하지 않고 `main.py`가 넘겨 준 것을 씀 |
 | 재시도 | 마지막 message가 같은 내용의 user message면 새로 저장하지 않고, 끝나지 않은 step부터 이어서 실행. 내용이 다르면 새 질문으로 저장 |
 | 질문 길이 상한 | 환경변수 `RFP_MAX_QUESTION_LENGTH`(기본값 4000). 모델의 입력 한도에 맞춰 조절 |
-| PDF 찾기 | `documents.file_name`의 확장자를 `.pdf`로 바꿔 `data/raw/PDF/`에서 찾음. 적재할 때 파일명을 NFC로 맞추고 누락을 검사 |
+| PDF 찾기 | `documents.file_name`의 확장자를 `.pdf`로 바꿔 `RFP_DATA_DIR`의 `raw/PDF/`에서 찾음. DB의 파일명은 NFC로 맞추지만 macOS에서 복사한 PDF는 이름이 NFD일 수 있고 Linux는 둘을 다른 이름으로 보므로, NFC와 NFD로 모두 찾음. 중복 공고는 `duplicate_of`가 가리키는 대표 공고의 PDF를 씀. 적재할 때 PDF가 없는 공고는 저장하고 경고로 모두 알려 줌 |
 | `documents` 컬럼 이름 | 데이터 파트의 CSV 열 이름 그대로(`project_name`, `agency`, `budget_krw` 등). metadata 응답의 key도 같은 이름이라 변환하지 않음 |
 | `documents`에 넣는 값 | 한 값은 한 컬럼에만 둠. 예산은 `budget_krw` 하나(21억이 넘는 공고가 있어 `BIGINT`), 마감은 `bid_deadline_date`, `bid_deadline_time`, `bid_deadline_raw`. `category`는 값 하나, `domain`, `tech_tags`, `keywords`는 `TEXT[]`. CSV의 `verified`, `budget_check`, `g2b_budget_krw`, `other_notices`는 저장하지 않음 |
 | 공고 적재 | `python -m src load-documents --file <CSV>`. 같은 `doc_id`는 값을 바꾸고(upsert), 틀린 값이 하나라도 있으면 아무것도 저장하지 않음. 한 문장으로 실행해 `duplicate_of`가 같은 파일의 다른 공고를 가리킬 수 있음 |

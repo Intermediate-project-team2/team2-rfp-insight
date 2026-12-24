@@ -20,9 +20,9 @@ from src.retrieval.sample_retriever import SampleRetriever
 BUDGET_QUESTION = "스마트 가로등 통합관제 예산 얼마야?"
 BUDGET_ANSWER = [
     call("select_rfp_with_metadata", project_name="스마트 가로등 통합관제"),
-    call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+    call("select_metadata_with_doc_ids", doc_ids=["R923"]),
     ready(),
-    answer("스마트 가로등 통합관제의 예산은 3억 5천만 원입니다. [1]", ("R023:budget", None)),
+    answer("스마트 가로등 통합관제의 예산은 3억 5천만 원입니다. [1]", ("R923:budget", None)),
 ]
 
 
@@ -82,7 +82,7 @@ def test_metadata_question_is_answered_with_the_page_and_quote_of_the_document(s
     assert result["citations"] == [
         {
             "number": 1,
-            "doc_id": "R023",
+            "doc_id": "R923",
             "title": "스마트 가로등 통합관제",
             "page": 12,
             "quote": "사업예산: 350,000,000원 (VAT 포함)",
@@ -96,12 +96,12 @@ def test_body_question_is_answered_with_a_quote_from_the_chunk(start, new_conver
     # TC-AGT-01
     client, _ = start(
         [
-            call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R023"]),
+            call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]),
             ready(),
             answer(
                 "- 개인정보는 암호화해 저장해야 합니다. [1]\n- 관리자 접속에는 2단계 인증을 적용해야 합니다. [2]",
-                ("R023#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
-                ("R023#0007", "관리자 계정은 2단계 인증을 적용하여야 한다."),
+                ("R923#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
+                ("R923#0007", "관리자 계정은 2단계 인증을 적용하여야 한다."),
             ),
         ]
     )
@@ -109,8 +109,8 @@ def test_body_question_is_answered_with_a_quote_from_the_chunk(start, new_conver
     events = ask(client, new_conversation(client), "스마트 가로등 통합관제 보안 요구사항 정리해줘")
 
     assert [(c["doc_id"], c["page"], c["quote"]) for c in events[-1][1]["citations"]] == [
-        ("R023", 31, "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
-        ("R023", 32, "관리자 계정은 2단계 인증을 적용하여야 한다."),
+        ("R923", 31, "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
+        ("R923", 32, "관리자 계정은 2단계 인증을 적용하여야 한다."),
     ]
 
 
@@ -122,16 +122,16 @@ def test_answer_cites_the_page_of_the_chunk_found_in_chroma(start, new_conversat
     from src.vectorstore.memory import build_store
 
     rows = [
-        dict(chunk_id="R023#0040", doc_id="R023", org="가온시청", biz="스마트 가로등 통합관제", method="structure_v2",
+        dict(chunk_id="R923#0040", doc_id="R923", org="가온시청", biz="스마트 가로등 통합관제", method="structure_v2",
              text="[가온시청 | 스마트 가로등 통합관제]\n제안서 평가는 기술 80점, 가격 20점으로 한다.",
              pages=[44, 45], page_start=44, page_end=45),
     ]
     retriever = ChromaRetriever(build_store(structure_documents(rows, "structure_v2"), DemoEmbeddings()))
     client, llm = start(
         [
-            call("retrieve_with_query_and_doc_ids", query="평가 배점", doc_ids=["R023"]),
+            call("retrieve_with_query_and_doc_ids", query="평가 배점", doc_ids=["R923"]),
             ready(),
-            answer("기술 80점, 가격 20점으로 평가합니다. [1]", ("R023#0040", "제안서 평가는 기술 80점, 가격 20점으로 한다.")),
+            answer("기술 80점, 가격 20점으로 평가합니다. [1]", ("R923#0040", "제안서 평가는 기술 80점, 가격 20점으로 한다.")),
         ],
         retriever=retriever,
     )
@@ -139,7 +139,7 @@ def test_answer_cites_the_page_of_the_chunk_found_in_chroma(start, new_conversat
     events = ask(client, new_conversation(client), "스마트 가로등 통합관제 평가 배점은?")
 
     assert events[-1][1]["citations"] == [
-        {"number": 1, "doc_id": "R023", "title": "스마트 가로등 통합관제", "page": 44,
+        {"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": 44,
          "quote": "제안서 평가는 기술 80점, 가격 20점으로 한다."},
     ]
     # LLM이 받은 검색 결과에는 색인용 머리말 없이 본문과 쪽 범위가 있다.
@@ -152,8 +152,8 @@ def test_value_from_the_procurement_site_is_answered_without_a_citation(start, n
     # TC-AGT-11. 가짜 LLM이므로 문구를 쓰는지는 확인할 수 없고, 도구가 문구를 주는 것과 출처 없는 답변이 저장되는 것을 본다.
     client, llm = start(
         [
-            call("select_metadata_with_doc_ids", doc_ids=["R052"]),
-            call("retrieve_with_query_and_doc_ids", query="제출 마감", doc_ids=["R052"]),
+            call("select_metadata_with_doc_ids", doc_ids=["R952"]),
+            call("retrieve_with_query_and_doc_ids", query="제출 마감", doc_ids=["R952"]),
             ready(),
             answer("제출 마감은 2027년 1월 20일 10시입니다. 나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다."),
         ]
@@ -170,9 +170,9 @@ def test_follow_up_question_is_answered_in_the_same_conversation(start, new_conv
     client, llm = start(
         [
             *BUDGET_ANSWER,
-            call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R023"]),
+            call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]),
             ready(),
-            answer("개인정보는 암호화해 저장해야 합니다. [1]", ("R023#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.")),
+            answer("개인정보는 암호화해 저장해야 합니다. [1]", ("R923#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.")),
         ]
     )
     conversation_id = new_conversation(client)
@@ -213,7 +213,7 @@ def test_answer_survives_a_server_restart_and_the_next_question_continues(start,
     conversation_id = new_conversation(client)
     ask(client, conversation_id, BUDGET_QUESTION)
 
-    restarted, llm = start([ready(), answer("앞에서 말씀드린 예산은 3억 5천만 원입니다. [1]", ("R023:budget", None))])
+    restarted, llm = start([ready(), answer("앞에서 말씀드린 예산은 3억 5천만 원입니다. [1]", ("R923:budget", None))])
     events = ask(restarted, conversation_id, "방금 말한 예산 다시 알려줘")
 
     # 대화와 출처가 PostgreSQL의 checkpoint에 남아 있다.

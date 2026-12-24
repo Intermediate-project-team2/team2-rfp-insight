@@ -22,13 +22,13 @@ CLARIFICATION_QUESTION = "가로등 사업 마감 언제야?"
 # docs/API.md 6번 Case 9
 CLARIFICATION = Clarification(
     content="어느 공고를 말씀하시는 건가요?",
-    options=["R023: 스마트 가로등 통합관제", "R031: 스마트 가로등 유지보수"],
+    options=["R923: 스마트 가로등 통합관제", "R931: 스마트 가로등 유지보수"],
 )
 # docs/API.md 6번 Case 3
 ANSWER = AgentResult(
     type="answer",
     content="예산은 3억 5천만 원입니다. [1]",
-    citations=[{"number": 1, "doc_id": "R023", "title": "스마트 가로등 통합관제", "page": 12, "quote": None}],
+    citations=[{"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": 12, "quote": None}],
 )
 
 

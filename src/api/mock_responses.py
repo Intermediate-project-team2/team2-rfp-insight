@@ -1,9 +1,7 @@
 """docs/API.md의 예시를 그대로 옮긴 고정 응답. 공고와 계정은 모두 가상이다.
 
-endpoint를 실제로 구현하면 해당 값을 지우고, 모두 바꾸면 이 파일과 mock.pdf를 삭제한다.
+endpoint를 실제로 구현하면 해당 값을 지우고, 모두 바꾸면 이 파일을 삭제한다.
 """
-
-from pathlib import Path
 
 from src.schemas.chat import ConversationList, ConversationSummary
 from src.schemas.documents import DocumentSummary, SummaryItem
@@ -22,9 +20,6 @@ CONVERSATIONS = ConversationList(
         ),
     ]
 )
-
-# 쪽 번호만 적은 가상 문서. SUMMARY의 page(최대 40)로 이동할 수 있게 40쪽이다.
-PDF_PATH = Path(__file__).with_name("mock.pdf")
 
 SUMMARY = DocumentSummary(
     items=[

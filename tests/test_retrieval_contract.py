@@ -21,9 +21,9 @@ def chroma_retriever():
             "chunk_id": f"{doc_id}#{page}", "doc_id": doc_id, "page": page, "page_end": page,
         })
         for doc_id, page, text in [
-            ("R023", 31, "개인정보 암호화 저장"),
-            ("R023", 12, "사업예산"),
-            ("R031", 3, "사업예산 및 기간"),
+            ("R923", 31, "개인정보 암호화 저장"),
+            ("R923", 12, "사업예산"),
+            ("R931", 3, "사업예산 및 기간"),
         ]
     ]
     return ChromaRetriever(build_store(chunks, DemoEmbeddings()))
@@ -45,14 +45,14 @@ def retrieve(request):
 def test_related_chunks_are_sorted_by_score(retrieve):
     chunks = retrieve("개인정보 암호화 저장")
     scores = [chunk.score for chunk in chunks]
-    assert (chunks[0].doc_id, chunks[0].page_start) == ("R023", 31)
+    assert (chunks[0].doc_id, chunks[0].page_start) == ("R923", 31)
     assert len(set(scores)) > 1
     assert scores == sorted(scores, reverse=True)
 
 
 def test_doc_ids_limit_the_search(retrieve):
-    assert {chunk.doc_id for chunk in retrieve("사업예산", top_k=10)} >= {"R023", "R031"}
-    assert {chunk.doc_id for chunk in retrieve("사업예산", doc_ids=["R031"], top_k=10)} == {"R031"}
+    assert {chunk.doc_id for chunk in retrieve("사업예산", top_k=10)} >= {"R923", "R931"}
+    assert {chunk.doc_id for chunk in retrieve("사업예산", doc_ids=["R931"], top_k=10)} == {"R931"}
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -75,6 +75,6 @@ def test_top_k_limits_the_number_of_chunks(retrieve):
 def test_invalid_pages_are_rejected(pages):
     with pytest.raises(ValidationError):
         RetrievedChunk(
-            chunk_id="R023#0001", doc_id="R023", text="본문",
+            chunk_id="R923#0001", doc_id="R923", text="본문",
             page_start=pages[0], page_end=pages[1], score=1.0,
         )

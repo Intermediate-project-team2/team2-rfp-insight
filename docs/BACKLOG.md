@@ -4,7 +4,7 @@ FastAPI와 LangGraph 개발 순서입니다. 응답 형식은 [API.md](API.md), 
 
 ## 1. 단계 표와 바로가기
 
-화살표 글자가 순서의 근거입니다. 파란색은 핵심 기능(`POST /conversations/{conversation_id}/messages`), 회색은 다른 파트의 결과물입니다.
+화살표 글자가 순서의 근거입니다. 파란색은 완료 기준을 모두 채운 단계, 회색은 다른 파트의 결과물입니다.
 
 ```mermaid
 ---
@@ -14,17 +14,19 @@ config:
 ---
 flowchart TB
   S0["<b>0. 검색 계약 협의</b>"]
-  S1["<b>1. container 생성 </b><br/><b>api mock</b>"]
-  S2["<b>2. 사용자 인증</b><br/><b>conversation 생성</b>"]
-  S3["<b>3. message 전송, 조회</b><br/><b>mock 그래프로 고정된 메시지만 전송</b>"]:::core
-  S4["<b>4. 공고 테이블 직접 조회 기능</b><br/>"]
-  S5["<b>5. 에이전트</b><br/><b>기본 답변만 가능</b>"]:::core
-  S6["<b>6. 에이전트</b><br/><b>출처 검증 기능</b><br/><b>abstain 기능</b>"]:::core
-  S7["<b>7. 에이전트</b><br/><b>되묻기 기능</b><br/>"]:::core
-  S8["<b>8. PDF 문서 조회</b>"]
+  S1["<b>1. container 생성 </b><br/><b>api mock</b>"]:::done
+  S2["<b>2. 사용자 인증</b><br/><b>conversation 생성</b>"]:::done
+  S3["<b>3. message 전송, 조회</b><br/><b>mock 그래프로 고정된 메시지만 전송</b>"]:::done
+  S4["<b>4. 공고 테이블 직접 조회 기능</b><br/>"]:::done
+  S5["<b>5. 에이전트</b><br/><b>기본 답변만 가능</b>"]:::done
+  S6["<b>6. 에이전트</b><br/><b>출처 검증 기능</b><br/><b>abstain 기능</b>"]
+  S7["<b>7. 에이전트</b><br/><b>되묻기 기능</b><br/>"]
+  S8["<b>8. PDF 문서 조회</b>"]:::done
   S9["<b>9. 실제 벡터 검색</b><br/><b>50문항 평가</b>"]
   S10["<b>10. 대화 목록 조회</b><br/>"]
   S11["<b>11. 공고 summary</b><br/><b>일정이 남으면 진행</b>"]
+  S12["<b>12. 청크 파일을</b><br/><b>설정에서 선택</b>"]
+  S13["<b>13. citation에</b><br/><b>인용문의 실제 page</b>"]
   DATA[("데이터 파트<br/>metadata")]:::ext
   RAG[("검색 파트<br/>벡터 검색")]:::ext
 
@@ -43,25 +45,31 @@ flowchart TB
   S5 -- "평가할 에이전트가 준비됨" --> S9
   S9 -. "측정 결과가 근거" .-> S6
   RAG -. "검색 함수가 계약대로 구현됨" .-> S9
+  S9 -- "실제 청크 파일로 검색" --> S12
+  S12 -- "선택한 청크 파일의 spans를 읽음" --> S13
 
-  classDef core fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
+  classDef done fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
   classDef ext fill:#F3F4F6,stroke:#9CA3AF,color:#374151
 ```
 
-| 단계 | Endpoint | Milestone | 상태 | 끝나면 가능한 것 |
-| --- | --- | --- | --- | --- |
-| [0. 검색 계약](#0-검색-계약) | | | 구현 완료, 팀 확인 중 | 검색 구현과 에이전트를 따로 개발 |
-| [1. 실행 기반](#1-실행-기반) | `GET /health`<br/>나머지는 mock | M2 | 완료 | Docker로 로컬 실행, **Frontend 연동 시작** |
-| [2. 인증, conversation 생성](#2-인증-conversation-생성) | `POST /auth/login`<br/>`POST /auth/logout`<br/>`GET /auth/me`<br/>`POST /conversations` | M2 | 완료 | login |
-| [3. message 전송, 조회](#3-message-전송-조회) | `POST /conversations/{conversation_id}/messages`<br/>`GET /conversations/{conversation_id}/messages` | M2 | 완료 | 질문 저장, 재시도, 되묻기에 이어서 답하기, 새로고침 후 대화 복원 |
-| [4. 공고 metadata](#4-공고-metadata) | `GET /documents/{doc_id}/metadata` | M2 | 구현 완료 | 공고 metadata 적재, 조회 |
-| [5. 에이전트 기본 답변](#5-에이전트-기본-답변) | `POST /conversations/{conversation_id}/messages` | M2 | 구현 완료 | **핵심 기능 시연** |
-| [6. 출처 검증, abstain](#6-출처-검증-abstain) | `POST /conversations/{conversation_id}/messages` | M2 | 보류. 9단계 측정 결과로 필요한 것만 진행 | 근거 없는 답변 차단 |
-| [7. 되묻기](#7-되묻기) | `POST /conversations/{conversation_id}/messages` | M2 | 예정 | 모호한 질문 처리 |
-| [8. PDF 조회](#8-pdf-조회) | `GET /documents/{doc_id}/raw` | M2 | 예정 | citation에서 원문 확인 |
-| [9. 실제 검색으로 교체, 평가](#9-실제-검색으로-교체-평가) | | | 검색 교체 구현 완료, 평가 준비 중 | 50문항 평가 |
-| [10. 대화 목록 조회](#10-대화-목록-조회) | `GET /conversations` | M3 | 예정 | 사이드바에서 지난 대화 열기 |
-| [11. 공고 summary](#11-공고-summary) | `GET /documents/{doc_id}/summary` | | 일정이 남으면 진행.<br/>그때까지 endpoint는 mock, 도구는 없음 | 공고의 핵심 항목 조회 |
+
+| 단계                                              | Endpoint                                                                                             | Milestone | 상태                                          | 끝나면 가능한 것                              |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------- | -------------------------------------- |
+| [0. 검색 계약](#0-검색-계약)                            |                                                                                                      |           | 구현 완료, 팀 확인 중                               | 검색 구현과 에이전트를 따로 개발                     |
+| [1. 실행 기반](#1-실행-기반)                            | `GET /health`<br/>나머지는 mock                                                                          | M2        | 완료                                          | Docker로 로컬 실행, **Frontend 연동 시작**      |
+| [2. 인증, conversation 생성](#2-인증-conversation-생성) | `POST /auth/login`<br/>`POST /auth/logout`<br/>`GET /auth/me`<br/>`POST /conversations`              | M2        | 완료                                          | login                                  |
+| [3. message 전송, 조회](#3-message-전송-조회)           | `POST /conversations/{conversation_id}/messages`<br/>`GET /conversations/{conversation_id}/messages` | M2        | 완료                                          | 질문 저장, 재시도, 되묻기에 이어서 답하기, 새로고침 후 대화 복원 |
+| [4. 공고 metadata](#4-공고-metadata)                | `GET /documents/{doc_id}/metadata`                                                                   | M2        | 구현 완료                                       | 공고 metadata 적재, 조회                     |
+| [5. 에이전트 기본 답변](#5-에이전트-기본-답변)                  | `POST /conversations/{conversation_id}/messages`                                                     | M2        | 구현 완료                                       | **핵심 기능 시연**                           |
+| [6. 출처 검증, abstain](#6-출처-검증-abstain)           | `POST /conversations/{conversation_id}/messages`                                                     | M2        | 보류. 9단계 검색/생성 측정 결과로 필요한 것만 진행                    | 근거 없는 답변 차단                            |
+| [7. 되묻기](#7-되묻기)                                | `POST /conversations/{conversation_id}/messages`                                                     | M2        | 보류. 9단계 검색/생성 측정 결과로 필요한 것만 진행.                                         | 모호한 질문 처리                              |
+| [8. PDF 조회](#8-pdf-조회)                          | `GET /documents/{doc_id}/raw`                                                                        | M2        | 완료 | citation에서 원문 확인                       |
+| [9. 실제 검색으로 교체, 평가](#9-실제-검색으로-교체-평가)           |                                                                                                      |           | 검색 교체 구현 완료, 평가 준비 중                        | 50문항 평가                                |
+| [10. 대화 목록 조회](#10-대화-목록-조회)                    | `GET /conversations`                                                                                 | M3        | 예정                                          | 사이드바에서 지난 대화 열기                        |
+| [11. 공고 summary](#11-공고-summary)                | `GET /documents/{doc_id}/summary`                                                                    |           | 일정이 남으면 진행.<br/>그때까지 endpoint는 mock, 도구는 없음 | 공고의 핵심 항목 조회                           |
+| [12. 청크 파일을 설정에서 선택](#12-청크-파일을-설정에서-선택) |  |  | 예정 | 실험마다 다른 청크 파일로 검색, 평가 |
+| [13. 인용문의 실제 page](#13-인용문의-실제-page) | `POST /conversations/{conversation_id}/messages` |  | 예정. 12단계 다음에 진행 | citation을 클릭하면 인용문이 있는 page가 열림 |
+
 
 ## 2. 단계별 상세
 
@@ -80,6 +88,7 @@ flowchart TB
 **목표**: 검색 함수의 입력과 출력을 고정해, 검색이 완성되기 전에도 에이전트를 개발합니다.
 
 **완료 기준**
+
 - [x] `src/retrieval/contract.py`에 입출력 형식을 정의한다.
 - [x] 샘플 검색이 `tests/test_retrieval_contract.py`를 통과한다.
 - [ ] 검색, 데이터 담당자가 계약에 동의한다.
@@ -108,6 +117,7 @@ flowchart LR
 **목표**: `docker compose up` 하나로 FastAPI와 PostgreSQL을 실행하고, 모든 endpoint가 예시 응답을 반환합니다.
 
 **완료 기준**
+
 - [x] `GET /api/health`가 200을 반환한다.
 - [x] 모든 error가 `{code, message}` 형식이다.
 - [x] 빈 데이터베이스에 연결된다. 테이블은 만들지 않는다.
@@ -195,29 +205,32 @@ flowchart LR
 - 현재 mock 응답 단계에서는 cookie를 검사하지 않으므로 `GET /auth/me`는 logout 뒤에도 200을 응답합니다.
 - 현재 단계에서 401, 404, 409와 clarification, abstain은 나오지 않습니다. 
 - 요청 형식이 틀리면 422를 응답합니다.
-- 2단계부터는 남은 mock도 login해야 응답하고, 서버를 켤 때 테이블을 만듭니다. 그래서 아래 TC-RUN-01의 3번, TC-RUN-06 ~ 09는 1단계 기준 결과이며, 바뀐 동작은 2단계의 TC-DB, TC-AUTH가 확인합니다.
+- 2단계부터는 남은 mock도 login해야 응답하고, 서버를 켤 때 테이블을 만듭니다. 그래서 아래 TC-RUN-01의 3번, TC-RUN-06 \~ 09는 1단계 기준 결과이며, 바뀐 동작은 2단계의 TC-DB, TC-AUTH가 확인합니다.
 
 **테스트케이스**
 
-| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
-| --- | --- | --- | --- | --- | --- |
-| TC-RUN-01 | 정상 | Docker 실행 중 | 1. `docker compose up --build -d --wait`<br/>2. `GET /health`<br/>3. `db`에서 테이블 목록 조회 | 1. 두 컨테이너 모두 healthy<br/>2. 200 `{"status": "ok"}`<br/>3. 테이블 0개 | Pass |
-| TC-RUN-02 | 예외 | 이미지 build 완료 | `RFP_DATABASE_URL` 없이 `api` 시작 | 시작 실패, log에 `RFP_DATABASE_URL` 설정 안내 | Pass |
-| TC-RUN-03 | 예외 | `db` 실행 중 | 틀린 DB password로 `api` 시작 | 시작 실패, log에 password 없음 | Pass |
-| TC-RUN-04 | 예외 | 앱 실행 중 | 1. 없는 경로: `GET /none`<br/>2. 허용하지 않은 method: `DELETE /health` | 모두 404 `NOT_FOUND` | Pass |
-| TC-RUN-05 | 경계/공백 | 앱 실행 중 | 1. 빈 `content`로 질문<br/>2. 4,001자로 질문<br/>3. 1자로 질문<br/>4. 4,000자로 질문 | 1. 422 `INVALID_INPUT`<br/>2. 422 `INVALID_INPUT`<br/>3. 200<br/>4. 200 | Pass |
-| TC-RUN-06 | 정상 | 앱 실행 중 | 1. `POST /auth/login`<br/>2. `GET /auth/me`<br/>3. `POST /auth/logout` | 1. 200 김입찰, `session` cookie 발급<br/>2. 200 김입찰<br/>3. 204, cookie 삭제 | Pass |
-| TC-RUN-07 | 정상 | 앱 실행 중 | 1. `POST /conversations`<br/>2. `c_7`에 질문: "스마트 가로등 사업 예산 얼마야?" | 1. 201 `c_7`<br/>2. `accepted` → `status` 7개 → `result`가 0.3초 간격으로 도착 | Pass |
-| TC-RUN-08 | 정상 | 앱 실행 중 | 1. `GET /conversations`<br/>2. `GET /conversations/c_7/messages` | 1. 200 `c_7`, `c_5`<br/>2. 200 `m_101`, `m_102`, `has_more: false` | Pass |
-| TC-RUN-09 | 정상 | 앱 실행 중 | 1. `GET /documents/R023/raw`<br/>2. `GET /documents/R023/metadata`<br/>3. `GET /documents/R023/summary` | 1. 200 `application/pdf`, 화면에 표시(`inline`)<br/>2. 200 metadata<br/>3. 200 항목 7개 | Pass |
-| TC-RUN-10 | 정상 | `.env`에 `POSTGRES_*`, `RFP_LOG_LEVEL=DEBUG`, `RFP_DATA_DIR`을 기본값과 다르게 입력, DB volume 없음 | 1. `docker compose up -d --wait`<br/>2. `api` log 확인<br/>3. `api` 컨테이너에서 `/app/data` 조회, 파일 쓰기 | 1. 입력한 계정과 DB 이름으로 연결되어 healthy<br/>2. `log_level=DEBUG`가 표시되고 password는 없음<br/>3. 지정한 폴더가 보이고 쓰기는 실패 | Pass |
-| TC-RUN-11 | 예외 | 이미지 build 완료 | 1. `RFP_LOG_LEVEL=LOUD`로 시작<br/>2. `RFP_DATA_DIR`에 없는 폴더를 넣고 시작 | 1. 시작 실패, 쓸 수 있는 값 안내<br/>2. 시작 실패, 폴더를 새로 만들지 않음 | Pass |
+
+| TC ID     | 구분    | 사전 조건                                                                                  | 테스트 스텝 및 입력 값                                                                                           | 기대 결과                                                                                                 | 결과   |
+| --------- | ----- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---- |
+| TC-RUN-01 | 정상    | Docker 실행 중                                                                            | 1. `docker compose up --build -d --wait`<br/>2. `GET /health`<br/>3. `db`에서 테이블 목록 조회                   | 1. 두 컨테이너 모두 healthy<br/>2. 200 `{"status": "ok"}`<br/>3. 테이블 0개                                      | Pass |
+| TC-RUN-02 | 예외    | 이미지 build 완료                                                                           | `RFP_DATABASE_URL` 없이 `api` 시작                                                                          | 시작 실패, log에 `RFP_DATABASE_URL` 설정 안내                                                                  | Pass |
+| TC-RUN-03 | 예외    | `db` 실행 중                                                                              | 틀린 DB password로 `api` 시작                                                                                | 시작 실패, log에 password 없음                                                                               | Pass |
+| TC-RUN-04 | 예외    | 앱 실행 중                                                                                 | 1. 없는 경로: `GET /none`<br/>2. 허용하지 않은 method: `DELETE /health`                                           | 모두 404 `NOT_FOUND`                                                                                    | Pass |
+| TC-RUN-05 | 경계/공백 | 앱 실행 중                                                                                 | 1. 빈 `content`로 질문<br/>2. 4,001자로 질문<br/>3. 1자로 질문<br/>4. 4,000자로 질문                                    | 1. 422 `INVALID_INPUT`<br/>2. 422 `INVALID_INPUT`<br/>3. 200<br/>4. 200                               | Pass |
+| TC-RUN-06 | 정상    | 앱 실행 중                                                                                 | 1. `POST /auth/login`<br/>2. `GET /auth/me`<br/>3. `POST /auth/logout`                                  | 1. 200 김입찰, `session` cookie 발급<br/>2. 200 김입찰<br/>3. 204, cookie 삭제                                  | Pass |
+| TC-RUN-07 | 정상    | 앱 실행 중                                                                                 | 1. `POST /conversations`<br/>2. `c_7`에 질문: "스마트 가로등 사업 예산 얼마야?"                                         | 1. 201 `c_7`<br/>2. `accepted` → `status` 7개 → `result`가 0.3초 간격으로 도착                                 | Pass |
+| TC-RUN-08 | 정상    | 앱 실행 중                                                                                 | 1. `GET /conversations`<br/>2. `GET /conversations/c_7/messages`                                        | 1. 200 `c_7`, `c_5`<br/>2. 200 `m_101`, `m_102`, `has_more: false`                                    | Pass |
+| TC-RUN-09 | 정상    | 앱 실행 중                                                                                 | 1. `GET /documents/R923/raw`<br/>2. `GET /documents/R923/metadata`<br/>3. `GET /documents/R923/summary` | 1. 200 `application/pdf`, 화면에 표시(`inline`)<br/>2. 200 metadata<br/>3. 200 항목 7개                       | Pass |
+| TC-RUN-10 | 정상    | `.env`에 `POSTGRES_*`, `RFP_LOG_LEVEL=DEBUG`, `RFP_DATA_DIR`을 기본값과 다르게 입력, DB volume 없음 | 1. `docker compose up -d --wait`<br/>2. `api` log 확인<br/>3. `api` 컨테이너에서 `/app/data` 조회, 파일 쓰기          | 1. 입력한 계정과 DB 이름으로 연결되어 healthy<br/>2. `log_level=DEBUG`가 표시되고 password는 없음<br/>3. 지정한 폴더가 보이고 쓰기는 실패 | Pass |
+| TC-RUN-11 | 예외    | 이미지 build 완료                                                                           | 1. `RFP_LOG_LEVEL=LOUD`로 시작<br/>2. `RFP_DATA_DIR`에 없는 폴더를 넣고 시작                                         | 1. 시작 실패, 쓸 수 있는 값 안내<br/>2. 시작 실패, 폴더를 새로 만들지 않음                                                     | Pass |
+
 
 ### 2. 인증, conversation 생성
 
 **목표**: login한 consultant가 자기 conversation을 만듭니다.
 
 **완료 기준**
+
 - [x] 계정 등록 명령(`python -m src add-consultant`)으로 만든 계정으로 login한다.
 - [x] `deps.py`의 cookie 검증을 이후 모든 endpoint가 함께 쓴다.
 - [x] `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /conversations`의 응답이 API.md와 같다.
@@ -318,25 +331,28 @@ sequenceDiagram
 
 **테스트케이스**
 
-| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
-| --- | --- | --- | --- | --- | --- |
-| TC-DB-01 | 정상 | DB volume 없음 | 1. `docker compose up --build -d --wait`<br/>2. `db`에서 테이블 목록과 `alembic_version` 조회<br/>3. `api` 재시작 후 log 확인 | 1. 두 컨테이너 모두 healthy<br/>2. `consultants`, `conversations`, `alembic_version`. 버전 `0001`<br/>3. `Running upgrade`가 다시 나오지 않음 | Pass |
-| TC-DB-02 | 예외 | 앱 실행 중 | 1. `db`에서 `alembic_version`을 `9999`로 변경<br/>2. `api` 재시작 | 2. 시작 실패, log에 `9999`와 development.md 안내 | Pass |
-| TC-AUTH-01 | 정상 | `python -m src add-consultant`로 계정 등록, logout 상태 | 1. 등록된 email, password로 `POST /auth/login`<br/>2. 받은 cookie로 `GET /auth/me` | 1. 200, `session` cookie 발급(`HttpOnly`, 7일)<br/>2. 200, 1과 같은 consultant | Pass |
-| TC-AUTH-02 | 예외 | 등록된 계정 존재, logout 상태 | 1. 틀린 password로 `POST /auth/login`<br/>2. 없는 email로 `POST /auth/login` | 둘 다 401 `INVALID_CREDENTIALS`, 같은 문구, cookie 없음 | Pass |
-| TC-AUTH-03 | 경계/공백 | logout 상태 | 1. email을 비우고 `POST /auth/login`<br/>2. password를 비우고 `POST /auth/login` | 둘 다 422 "이메일과 비밀번호를 입력해 주세요." | Pass |
-| TC-AUTH-04 | 예외 | 등록된 계정 존재 | 1. cookie 없이 `GET /auth/me`<br/>2. 서명을 바꾼 cookie로 `GET /auth/me`<br/>3. 발급한 지 7일 지난 cookie로 `GET /auth/me`<br/>4. cookie 없이 `POST /conversations`<br/>5. cookie 없이 `POST /auth/logout` | 모두 401 `NOT_AUTHENTICATED` | Pass |
-| TC-AUTH-05 | 정상 | login 상태 | `POST /conversations` 두 번 | 둘 다 201, 서로 다른 `conversation_id` | Pass |
-| TC-AUTH-06 | 정상 | login 상태 | 1. `POST /auth/logout`<br/>2. `GET /auth/me` | 1. 204, cookie 삭제<br/>2. 401 `NOT_AUTHENTICATED` | Pass |
-| TC-AUTH-07 | 예외 | login 상태 | 1. `db` 컨테이너 중지<br/>2. `POST /conversations`<br/>3. `db`를 다시 시작하고 `POST /conversations` | 1. -<br/>2. 500 `INTERNAL_ERROR`, DB 정보 없음<br/>3. 201 | Pass |
-| TC-AUTH-08 | 예외 | 계정 1개 등록 | 1. 대소문자만 다른 같은 email로 `add-consultant`<br/>2. 7자 비밀번호로 `add-consultant` | 둘 다 `FAIL`과 이유 표시, 종료 코드 1, 계정 수 그대로 | Pass |
-| TC-AUTH-09 | 예외 | 이미지 build 완료 | 1. `.env`에 `RFP_SESSION_SECRET` 없이 `docker compose up -d`<br/>2. `RFP_SESSION_SECRET`을 31자로 넣고 `api` 시작 | 1. 컨테이너를 만들지 않고 `.env`에 설정하라는 안내<br/>2. 시작 실패, log에 32자 안내, 값은 없음 | Pass |
+
+| TC ID      | 구분    | 사전 조건                                            | 테스트 스텝 및 입력 값                                                                                                                                                                          | 기대 결과                                                                                                                        | 결과   |
+| ---------- | ----- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---- |
+| TC-DB-01   | 정상    | DB volume 없음                                     | 1. `docker compose up --build -d --wait`<br/>2. `db`에서 테이블 목록과 `alembic_version` 조회<br/>3. `api` 재시작 후 log 확인                                                                          | 1. 두 컨테이너 모두 healthy<br/>2. `consultants`, `conversations`, `alembic_version`. 버전 `0001`<br/>3. `Running upgrade`가 다시 나오지 않음 | Pass |
+| TC-DB-02   | 예외    | 앱 실행 중                                           | 1. `db`에서 `alembic_version`을 `9999`로 변경<br/>2. `api` 재시작                                                                                                                               | 2. 시작 실패, log에 `9999`와 development.md 안내                                                                                     | Pass |
+| TC-AUTH-01 | 정상    | `python -m src add-consultant`로 계정 등록, logout 상태 | 1. 등록된 email, password로 `POST /auth/login`<br/>2. 받은 cookie로 `GET /auth/me`                                                                                                            | 1. 200, `session` cookie 발급(`HttpOnly`, 7일)<br/>2. 200, 1과 같은 consultant                                                     | Pass |
+| TC-AUTH-02 | 예외    | 등록된 계정 존재, logout 상태                             | 1. 틀린 password로 `POST /auth/login`<br/>2. 없는 email로 `POST /auth/login`                                                                                                                 | 둘 다 401 `INVALID_CREDENTIALS`, 같은 문구, cookie 없음                                                                              | Pass |
+| TC-AUTH-03 | 경계/공백 | logout 상태                                        | 1. email을 비우고 `POST /auth/login`<br/>2. password를 비우고 `POST /auth/login`                                                                                                               | 둘 다 422 "이메일과 비밀번호를 입력해 주세요."                                                                                                | Pass |
+| TC-AUTH-04 | 예외    | 등록된 계정 존재                                        | 1. cookie 없이 `GET /auth/me`<br/>2. 서명을 바꾼 cookie로 `GET /auth/me`<br/>3. 발급한 지 7일 지난 cookie로 `GET /auth/me`<br/>4. cookie 없이 `POST /conversations`<br/>5. cookie 없이 `POST /auth/logout` | 모두 401 `NOT_AUTHENTICATED`                                                                                                   | Pass |
+| TC-AUTH-05 | 정상    | login 상태                                         | `POST /conversations` 두 번                                                                                                                                                              | 둘 다 201, 서로 다른 `conversation_id`                                                                                             | Pass |
+| TC-AUTH-06 | 정상    | login 상태                                         | 1. `POST /auth/logout`<br/>2. `GET /auth/me`                                                                                                                                           | 1. 204, cookie 삭제<br/>2. 401 `NOT_AUTHENTICATED`                                                                             | Pass |
+| TC-AUTH-07 | 예외    | login 상태                                         | 1. `db` 컨테이너 중지<br/>2. `POST /conversations`<br/>3. `db`를 다시 시작하고 `POST /conversations`                                                                                                | 1. -<br/>2. 500 `INTERNAL_ERROR`, DB 정보 없음<br/>3. 201                                                                        | Pass |
+| TC-AUTH-08 | 예외    | 계정 1개 등록                                         | 1. 대소문자만 다른 같은 email로 `add-consultant`<br/>2. 7자 비밀번호로 `add-consultant`                                                                                                                | 둘 다 `FAIL`과 이유 표시, 종료 코드 1, 계정 수 그대로                                                                                         | Pass |
+| TC-AUTH-09 | 예외    | 이미지 build 완료                                     | 1. `.env`에 `RFP_SESSION_SECRET` 없이 `docker compose up -d`<br/>2. `RFP_SESSION_SECRET`을 31자로 넣고 `api` 시작                                                                                | 1. 컨테이너를 만들지 않고 `.env`에 설정하라는 안내<br/>2. 시작 실패, log에 32자 안내, 값은 없음                                                            | Pass |
+
 
 ### 3. message 전송, 조회
 
 **목표**: LLM 없이 `POST /conversations/{conversation_id}/messages`의 SSE, 저장, 중복 질문 차단, 재시도, resume을 완성하고, `GET /conversations/{conversation_id}/messages`로 저장된 대화를 조회합니다.
 
 **완료 기준**
+
 - [x] `accepted`, `status`, `result`, `error` event가 API.md 형식대로 나간다.
 - [x] mock 그래프도 LangGraph로 만들어, 5단계에서 그래프만 바꾼다.
 - [x] `api` 컨테이너를 재시작해도 clarification에 이어서 답할 수 있다.
@@ -406,22 +422,24 @@ sequenceDiagram
   end
 ```
 
-아래 E2E는 mock 그래프로 실행했습니다. 5단계에서 서버의 그래프를 실제 그래프로 바꿨고, mock 그래프는 `tests/mock_graph.py`로 옮겨 자동 테스트에만 씁니다. 그래서 되묻기(TC-MSG-03 ~ 05)는 [7단계](#7-되묻기) 전까지 실행 중인 서버에서 재현되지 않고, Postman collection에서도 뺐습니다. mock 그래프는 질문 내용을 보지 않습니다. "가로등 사업 마감 언제야?"만 되묻고(Case 9), 그 외에는 항상 Case 3의 답변을 줍니다. `status`를 0.3초 간격으로 7번(`summary` step을 지운 5단계부터는 6번) 보내므로 답변 하나에 약 2초가 걸리고, **답변 중**은 질문을 보낸 뒤 이 2초 사이를 말합니다.
+아래 E2E는 mock 그래프로 실행했습니다. 5단계에서 서버의 그래프를 실제 그래프로 바꿨고, mock 그래프는 `tests/mock_graph.py`로 옮겨 자동 테스트에만 씁니다. 그래서 되묻기(TC-MSG-03 \~ 05)는 [7단계](#7-되묻기) 전까지 실행 중인 서버에서 재현되지 않고, Postman collection에서도 뺐습니다. mock 그래프는 질문 내용을 보지 않습니다. "가로등 사업 마감 언제야?"만 되묻고(Case 9), 그 외에는 항상 Case 3의 답변을 줍니다. `status`를 0.3초 간격으로 7번(`summary` step을 지운 5단계부터는 6번) 보내므로 답변 하나에 약 2초가 걸리고, **답변 중**은 질문을 보낸 뒤 이 2초 사이를 말합니다.
 
 **테스트케이스**
 
-| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
-| --- | --- | --- | --- | --- | --- |
-| TC-DB-03 | 정상 | DB volume 없음 | 1. `docker compose up --build -d --wait`<br/>2. `db`에서 테이블 목록과 `alembic_version` 조회 | 1. 두 컨테이너 모두 healthy<br/>2. `messages`와 `checkpoints`, `checkpoint_blobs`, `checkpoint_writes`, `checkpoint_migrations`가 추가됨. 버전 `0002` | Pass |
-| TC-MSG-01 | 정상 | login 상태, 새 conversation | 1. 질문: "스마트 가로등 사업 예산 얼마야?"<br/>2. `GET /conversations/{conversation_id}/messages` | 1. `accepted` → `status` 7번 → `result`(answer, Case 3)<br/>2. 질문, 답변 순서로 2건, `is_answering: false` | Pass |
-| TC-MSG-03 | 정상 | login 상태, 새 conversation | 1. 질문: "가로등 사업 마감 언제야?"<br/>2. option 전송: "R023: 스마트 가로등 통합관제" | 1. `result`(clarification, Case 9), `options` 2개<br/>2. `result`(answer) 도착 | Pass |
-| TC-MSG-04 | 예외 | login 상태, 마지막 message가 clarification | 다른 질문 전송: "클라우드 공고 있어?" | 새 질문이 아니라 clarification의 답으로 처리(resume)하고 `result` 1회 | Pass |
-| TC-MSG-05 | 정상 | login 상태, 마지막 message가 clarification | 1. `api` 컨테이너 재시작<br/>2. option 전송: "R023: 스마트 가로등 통합관제" | 1. 정상 시작<br/>2. 이어서 `result`(answer) | Pass |
-| TC-MSG-06 | 예외 | login 상태, 답변 중인 conversation | 같은 conversation에 새 질문 전송 | 409 `CONVERSATION_BUSY`, 앞 질문의 답변은 정상 완료 | Pass |
-| TC-MSG-08 | 예외 | login 상태, 답변 중인 conversation | 1. `api` 컨테이너를 강제 종료(`docker compose kill api`)하고 다시 시작<br/>2. `GET /conversations/{conversation_id}/messages`<br/>3. 같은 질문을 다시 전송 | 1. 정상 시작<br/>2. 마지막이 질문, `is_answering: false`<br/>3. 409가 아니라 `accepted`부터 다시 시작, `message_id`는 처음과 같고 `result`(answer) 도착 | Pass |
-| TC-MSG-09 | 예외 | login 상태, 새 conversation | 1. 질문을 보내고 `accepted`를 받은 뒤 연결 끊기<br/>2. 답변이 끝날 시간 뒤 `GET /conversations/{conversation_id}/messages` | 1. -<br/>2. 마지막이 답변, `is_answering: false` | Pass |
-| TC-MSG-10 | 예외 | consultant 2명 등록 | 1. cookie 없이 질문<br/>2. 없는 conversation에 질문<br/>3. 다른 consultant의 conversation에 질문 | 1. 401 `NOT_AUTHENTICATED`<br/>2. 404 `NOT_FOUND`<br/>3. 404 `NOT_FOUND` | Pass |
-| TC-MSG-11 | 경계/공백 | login 상태, 새 conversation | 1. 빈 `content`로 질문<br/>2. 4,001자로 질문<br/>3. 4,000자로 질문 | 1. 422 "질문을 입력해 주세요."<br/>2. 422 "질문은 4,000자까지 보낼 수 있습니다."<br/>3. `accepted`부터 정상 진행 | Pass |
+
+| TC ID     | 구분    | 사전 조건                                | 테스트 스텝 및 입력 값                                                                                                                      | 기대 결과                                                                                                                                   | 결과   |
+| --------- | ----- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| TC-DB-03  | 정상    | DB volume 없음                         | 1. `docker compose up --build -d --wait`<br/>2. `db`에서 테이블 목록과 `alembic_version` 조회                                                | 1. 두 컨테이너 모두 healthy<br/>2. `messages`와 `checkpoints`, `checkpoint_blobs`, `checkpoint_writes`, `checkpoint_migrations`가 추가됨. 버전 `0002` | Pass |
+| TC-MSG-01 | 정상    | login 상태, 새 conversation             | 1. 질문: "스마트 가로등 사업 예산 얼마야?"<br/>2. `GET /conversations/{conversation_id}/messages`                                                 | 1. `accepted` → `status` 7번 → `result`(answer, Case 3)<br/>2. 질문, 답변 순서로 2건, `is_answering: false`                                      | Pass |
+| TC-MSG-03 | 정상    | login 상태, 새 conversation             | 1. 질문: "가로등 사업 마감 언제야?"<br/>2. option 전송: "R923: 스마트 가로등 통합관제"                                                                     | 1. `result`(clarification, Case 9), `options` 2개<br/>2. `result`(answer) 도착                                                             | Pass |
+| TC-MSG-04 | 예외    | login 상태, 마지막 message가 clarification | 다른 질문 전송: "클라우드 공고 있어?"                                                                                                            | 새 질문이 아니라 clarification의 답으로 처리(resume)하고 `result` 1회                                                                                   | Pass |
+| TC-MSG-05 | 정상    | login 상태, 마지막 message가 clarification | 1. `api` 컨테이너 재시작<br/>2. option 전송: "R923: 스마트 가로등 통합관제"                                                                           | 1. 정상 시작<br/>2. 이어서 `result`(answer)                                                                                                    | Pass |
+| TC-MSG-06 | 예외    | login 상태, 답변 중인 conversation         | 같은 conversation에 새 질문 전송                                                                                                           | 409 `CONVERSATION_BUSY`, 앞 질문의 답변은 정상 완료                                                                                                | Pass |
+| TC-MSG-08 | 예외    | login 상태, 답변 중인 conversation         | 1. `api` 컨테이너를 강제 종료(`docker compose kill api`)하고 다시 시작<br/>2. `GET /conversations/{conversation_id}/messages`<br/>3. 같은 질문을 다시 전송 | 1. 정상 시작<br/>2. 마지막이 질문, `is_answering: false`<br/>3. 409가 아니라 `accepted`부터 다시 시작, `message_id`는 처음과 같고 `result`(answer) 도착             | Pass |
+| TC-MSG-09 | 예외    | login 상태, 새 conversation             | 1. 질문을 보내고 `accepted`를 받은 뒤 연결 끊기<br/>2. 답변이 끝날 시간 뒤 `GET /conversations/{conversation_id}/messages`                               | 1. -<br/>2. 마지막이 답변, `is_answering: false`                                                                                              | Pass |
+| TC-MSG-10 | 예외    | consultant 2명 등록                     | 1. cookie 없이 질문<br/>2. 없는 conversation에 질문<br/>3. 다른 consultant의 conversation에 질문                                                  | 1. 401 `NOT_AUTHENTICATED`<br/>2. 404 `NOT_FOUND`<br/>3. 404 `NOT_FOUND`                                                                | Pass |
+| TC-MSG-11 | 경계/공백 | login 상태, 새 conversation             | 1. 빈 `content`로 질문<br/>2. 4,001자로 질문<br/>3. 4,000자로 질문                                                                             | 1. 422 "질문을 입력해 주세요."<br/>2. 422 "질문은 4,000자까지 보낼 수 있습니다."<br/>3. `accepted`부터 정상 진행                                                    | Pass |
+
 
 `docker compose restart api`는 진행 중인 답변이 끝날 때까지 기다린 뒤 종료하므로, TC-MSG-08은 강제 종료로 확인합니다. TC-MSG-02(abstain)는 6단계의 TC-ABS-02와 같아 지웠고, TC-MSG-07(재시도)은 5단계로 옮겼습니다.
 
@@ -462,13 +480,15 @@ sequenceDiagram
 
 **테스트케이스**
 
-| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
-| --- | --- | --- | --- | --- | --- |
-| TC-HIS-01 | 정상 | login 상태, message가 4건인 conversation | `GET /conversations/{conversation_id}/messages?limit=2` | 200, 최신 2건이 오래된 순으로 표시, `has_more: true` | Pass |
-| TC-HIS-02 | 정상 | TC-HIS-01에 이어서 | `before`에 TC-HIS-01의 첫 `message_id`를 넣어 조회 | 200, 이전 2건, `has_more: false` | Pass |
-| TC-HIS-03 | 정상 | login 상태, 답변 중인 conversation | 1. `GET /conversations/{conversation_id}/messages`<br/>2. 답변이 끝난 뒤 다시 조회 | 1. 마지막이 질문, `is_answering: true`<br/>2. 마지막이 답변, `is_answering: false` | Pass |
-| TC-HIS-05 | 예외 | consultant 2명 등록 | 다른 consultant의 conversation으로 `GET /conversations/{conversation_id}/messages` | 404 `NOT_FOUND` | Pass |
-| TC-HIS-06 | 경계/공백 | login 상태, message가 있는 conversation | 1. `limit=0`<br/>2. `limit=101`<br/>3. 없는 `message_id`를 `before`에 입력<br/>4. `limit=1`, `limit=100` | 1. 422 `INVALID_INPUT`<br/>2. 422 `INVALID_INPUT`<br/>3. 422 `INVALID_INPUT`<br/>4. 200 | Pass |
+
+| TC ID     | 구분    | 사전 조건                               | 테스트 스텝 및 입력 값                                                                                      | 기대 결과                                                                                   | 결과   |
+| --------- | ----- | ----------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---- |
+| TC-HIS-01 | 정상    | login 상태, message가 4건인 conversation | `GET /conversations/{conversation_id}/messages?limit=2`                                            | 200, 최신 2건이 오래된 순으로 표시, `has_more: true`                                                | Pass |
+| TC-HIS-02 | 정상    | TC-HIS-01에 이어서                      | `before`에 TC-HIS-01의 첫 `message_id`를 넣어 조회                                                         | 200, 이전 2건, `has_more: false`                                                           | Pass |
+| TC-HIS-03 | 정상    | login 상태, 답변 중인 conversation        | 1. `GET /conversations/{conversation_id}/messages`<br/>2. 답변이 끝난 뒤 다시 조회                           | 1. 마지막이 질문, `is_answering: true`<br/>2. 마지막이 답변, `is_answering: false`                  | Pass |
+| TC-HIS-05 | 예외    | consultant 2명 등록                    | 다른 consultant의 conversation으로 `GET /conversations/{conversation_id}/messages`                      | 404 `NOT_FOUND`                                                                         | Pass |
+| TC-HIS-06 | 경계/공백 | login 상태, message가 있는 conversation  | 1. `limit=0`<br/>2. `limit=101`<br/>3. 없는 `message_id`를 `before`에 입력<br/>4. `limit=1`, `limit=100` | 1. 422 `INVALID_INPUT`<br/>2. 422 `INVALID_INPUT`<br/>3. 422 `INVALID_INPUT`<br/>4. 200 | Pass |
+
 
 TC-HIS-04(답변 생성에 실패한 conversation 조회)는 5단계로 옮겼습니다. 서버 종료로 답변 없이 끝난 질문의 조회는 TC-MSG-08의 2번에서 확인합니다.
 
@@ -477,6 +497,7 @@ TC-HIS-04(답변 생성에 실패한 conversation 조회)는 5단계로 옮겼�
 **목표**: 데이터 파트의 metadata CSV를 `documents` 테이블에 적재하고, endpoint와 에이전트 도구가 같은 함수로 조회합니다.
 
 **완료 기준**
+
 - [x] 데이터 파트의 CSV 열 이름 그대로 `documents` 테이블을 만든다. `summaries` 테이블은 만들지 않는다.
 - [x] 적재 명령(`python -m src load-documents`)을 다시 실행해도 건수가 늘지 않는다.
 - [x] CSV에 틀린 값이 하나라도 있으면 모두 알려 주고 아무것도 저장하지 않는다.
@@ -485,6 +506,7 @@ TC-HIS-04(답변 생성에 실패한 conversation 조회)는 5단계로 옮겼�
 - [x] 5단계 도구가 쓸 조회 함수 `get_document`, `get_documents`를 `src/db/crud.py`에 둔다.
 
 > 정한 것
+>
 > - `GET /documents/{doc_id}/summary`는 이 단계에서 다루지 않고 mock으로 둡니다. [11단계](#11-공고-summary)에서 구현합니다.
 > - 에이전트의 summary 도구(`select_summary_with_doc_ids`)는 5단계에서 만들지 않습니다. mock도 두지 않습니다. 이유와 대신 쓰는 도구는 [5단계](#5-에이전트-기본-답변)에 적었습니다.
 > - 합쳐진 공고(`R075` → `R006`, `R098` → `R017`)도 100건에 포함해 적재하고, 조회하면 자기 값과 `duplicate_of`를 반환합니다. 공고 목록과 되묻기 후보에서 한 건만 보여 주는 것은 5단계의 공고 검색 함수가 합니다.
@@ -492,6 +514,7 @@ TC-HIS-04(답변 생성에 실패한 conversation 조회)는 5단계로 옮겼�
 > - CSV의 `verified`, `budget_check`, `g2b_budget_krw`, `other_notices`는 저장하지 않습니다. 예산은 `budget_krw` 하나로 답합니다.
 >
 > 데이터 파트에 전할 것
+>
 > - `duration_days` 44건이 개월 수 × 30입니다(예: 24개월 → 720). 필드 정의서는 `duration_value` + `duration_unit`이고 개월을 일수로 바꾸지 않는다고 했습니다. 지금은 CSV 값 그대로 적재합니다.
 > - `budget_type`에 정의서 선택지에 없는 `배정예산(나라장터)`가 있습니다.
 > - `project_name` 4건 끝에 공백이 있습니다. 적재할 때 지웁니다.
@@ -535,11 +558,11 @@ sequenceDiagram
   participant API as FastAPI
   participant PostgreSQL@{ "type": "database" }
   alt TC-DOC-02: 공고 있음
-    Web->>API: GET /documents/R023/metadata
+    Web->>API: GET /documents/R923/metadata
     API->>PostgreSQL: documents 조회
     API-->>Web: 200 metadata
   else TC-DOC-03: 일부 값 없음
-    Web->>API: GET /documents/R047/metadata
+    Web->>API: GET /documents/R947/metadata
     API-->>Web: 200 (없는 값은 null)
   else TC-DOC-09: 중복 공고
     Web->>API: GET /documents/R075/metadata
@@ -548,25 +571,27 @@ sequenceDiagram
     Web->>API: GET /documents/R999/metadata
     API-->>Web: 404 NOT_FOUND
   else TC-DOC-07: cookie 없음
-    Web->>API: GET /documents/R023/metadata
+    Web->>API: GET /documents/R923/metadata
     API-->>Web: 401 NOT_AUTHENTICATED
   end
 ```
 
-샘플 공고는 `src/db/sample_documents.csv`의 가상 공고(`R023`, `R031`, `R047`. 5단계에서 `R052`를 추가해 4건)이고, 실제 CSV는 commit하지 않고 `data/processed/`에 둡니다. 적재 방법은 [development.md](development.md#공고-메타데이터-적재)에 있습니다.
+샘플 공고는 `src/db/sample_documents.csv`의 가상 공고(`R923`, `R931`, `R947`. 5단계에서 `R952`를 추가해 4건)이고, 실제 CSV는 commit하지 않고 `data/processed/`에 둡니다. 적재 방법은 [development.md](development.md#공고-메타데이터-적재)에 있습니다.
 
 **테스트케이스**
 
-| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
-| --- | --- | --- | --- | --- | --- |
-| TC-DB-04 | 정상 | DB volume 없음 | 1. `docker compose up --build -d --wait`<br/>2. `db`에서 테이블 목록과 `alembic_version` 조회 | 1. 두 컨테이너 모두 healthy<br/>2. `documents`가 추가됨. 버전 `0003` | Pass |
-| TC-DOC-01 | 정상 | 앱 실행 중, 실제 CSV를 `data/processed/metadata_100.csv`에 둠 | 1. `python -m src load-documents --file /app/data/processed/metadata_100.csv`<br/>2. 같은 명령을 다시 실행<br/>3. `db`에서 `documents` 건수 조회 | 1. `OK: 공고 100건 적재`<br/>2. `OK`, 새로 0, 갱신 100<br/>3. 100건 | Pass |
-| TC-DOC-08 | 예외 | 실제 CSV 적재 | 1. 한 행의 `budget_krw`를 `2.43억`, 다른 행의 `bid_deadline`을 `2024/09/06`으로 바꾸고, 올바른 행 `R001`의 예산도 바꾼 CSV를 적재<br/>2. `db`에서 건수와 `R001`의 예산 조회 | 1. `FAIL`, 틀린 두 행의 `doc_id`, 열 이름, 이유를 표시. 종료 코드 1<br/>2. 100건, `R001`의 예산은 그대로 | Pass |
-| TC-DOC-02 | 정상 | login 상태, 샘플 공고 적재 | `GET /documents/R023/metadata` | 200, 적재한 값과 같음(Case 1). 마감은 `2027-01-05`, `17:00:00`, `2027-01-05T17:00` | Pass |
-| TC-DOC-03 | 경계/공백 | login 상태, 샘플 공고 적재 | 일부 값이 없는 공고: `GET /documents/R047/metadata` | 200, 없는 값은 `null`, `tech_tags`는 `[]`(Case 2) | Pass |
-| TC-DOC-09 | 정상 | login 상태, 실제 CSV 적재 | 중복 공고: `GET /documents/R075/metadata` | 200, `doc_id`는 `R075`, `file_name`은 R075의 파일, `duplicate_of`는 `R006` | Pass |
-| TC-DOC-06 | 예외 | login 상태, 샘플 공고 적재 | 없는 공고: `GET /documents/R999/metadata` | 404 `NOT_FOUND` | Pass |
-| TC-DOC-07 | 예외 | logout 상태, 샘플 공고 적재 | `GET /documents/R023/metadata` | 401 `NOT_AUTHENTICATED` | Pass |
+
+| TC ID     | 구분    | 사전 조건                                                | 테스트 스텝 및 입력 값                                                                                                                         | 기대 결과                                                                           | 결과   |
+| --------- | ----- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---- |
+| TC-DB-04  | 정상    | DB volume 없음                                         | 1. `docker compose up --build -d --wait`<br/>2. `db`에서 테이블 목록과 `alembic_version` 조회                                                   | 1. 두 컨테이너 모두 healthy<br/>2. `documents`가 추가됨. 버전 `0003`                         | Pass |
+| TC-DOC-01 | 정상    | 앱 실행 중, 실제 CSV를 `data/processed/metadata_100.csv`에 둠 | 1. `python -m src load-documents --file /app/data/processed/metadata_100.csv`<br/>2. 같은 명령을 다시 실행<br/>3. `db`에서 `documents` 건수 조회     | 1. `OK: 공고 100건 적재`<br/>2. `OK`, 새로 0, 갱신 100<br/>3. 100건                       | Pass |
+| TC-DOC-08 | 예외    | 실제 CSV 적재                                            | 1. 한 행의 `budget_krw`를 `2.43억`, 다른 행의 `bid_deadline`을 `2024/09/06`으로 바꾸고, 올바른 행 `R001`의 예산도 바꾼 CSV를 적재<br/>2. `db`에서 건수와 `R001`의 예산 조회 | 1. `FAIL`, 틀린 두 행의 `doc_id`, 열 이름, 이유를 표시. 종료 코드 1<br/>2. 100건, `R001`의 예산은 그대로 | Pass |
+| TC-DOC-02 | 정상    | login 상태, 샘플 공고 적재                                   | `GET /documents/R923/metadata`                                                                                                        | 200, 적재한 값과 같음(Case 1). 마감은 `2027-01-05`, `17:00:00`, `2027-01-05T17:00`        | Pass |
+| TC-DOC-03 | 경계/공백 | login 상태, 샘플 공고 적재                                   | 일부 값이 없는 공고: `GET /documents/R947/metadata`                                                                                           | 200, 없는 값은 `null`, `tech_tags`는 `[]`(Case 2)                                    | Pass |
+| TC-DOC-09 | 정상    | login 상태, 실제 CSV 적재                                  | 중복 공고: `GET /documents/R075/metadata`                                                                                                 | 200, `doc_id`는 `R075`, `file_name`은 R075의 파일, `duplicate_of`는 `R006`            | Pass |
+| TC-DOC-06 | 예외    | login 상태, 샘플 공고 적재                                   | 없는 공고: `GET /documents/R999/metadata`                                                                                                 | 404 `NOT_FOUND`                                                                 | Pass |
+| TC-DOC-07 | 예외    | logout 상태, 샘플 공고 적재                                  | `GET /documents/R923/metadata`                                                                                                        | 401 `NOT_AUTHENTICATED`                                                         | Pass |
+
 
 날짜만 있는 마감은 실제 CSV에 없어 `tests/test_load_documents.py`의 자동 테스트로만 확인했습니다. TC-DOC-04, 05(summary)는 [11단계](#11-공고-summary)로 옮겼습니다.
 
@@ -575,6 +600,7 @@ sequenceDiagram
 **목표**: 실제 LLM이 도구를 골라 citation이 있는 답변을 만듭니다.
 
 **완료 기준**
+
 - [x] mock 그래프를 실제 그래프로 바꾼다. 3단계 테스트는 `tests/mock_graph.py`로 옮긴 mock 그래프로 그대로 통과한다.
 - [x] 샘플 공고로 Case 2 \~ 8을 재현한다.
 - [x] 자동 테스트는 정해진 응답을 내는 가짜 LLM으로 실행한다. 실제 `OPENAI_API_KEY`를 쓰지 않는다.
@@ -583,6 +609,7 @@ sequenceDiagram
 > 실제 LLM을 부르는 E2E(아래 표)는 Postman으로 직접 실행했습니다. 같은 흐름을 가짜 LLM으로 확인하는 자동 테스트는 `tests/test_graph.py`, `tests/test_agent_messages.py`에 있습니다.
 >
 > 정한 것
+>
 > - **그래프**: `agent ⇄ tools → answer`입니다. `agent`가 도구를 고르고, 더 부를 도구가 없으면 `answer`가 답변을 씁니다. `grade`, `rewrite`, `verify`, abstain은 [6단계](#6-출처-검증-abstain), `ask_user`는 [7단계](#7-되묻기)에 추가합니다.
 > - **LLM 연결**: 설정 파일의 `[llm]`(`provider`, `model`, `timeout_seconds`, `max_retries`)에 따라 OpenAI API 또는 로컬 모델에 연결합니다. 설정에 필요한 `OPENAI_API_KEY`나 `RFP_LOCAL_LLM_BASE_URL`이 없으면 서버가 시작하지 않습니다.
 > - **시간 제한**: LLM 요청 한 번에 120초, 재시도 2번입니다. 모든 호출이 끝나므로 409 `CONVERSATION_BUSY`가 계속되지 않습니다. 그래프 전체의 시간 제한은 따로 두지 않았습니다. 도구 호출 횟수의 한도도 없습니다. LangGraph의 기본 반복 한도는 설치된 `langgraph` 1.3.4에서 10007이라 사실상 한도가 없습니다. 도구 호출 횟수 한도는 9단계 측정 결과를 보고 6단계에서 정합니다.
@@ -598,11 +625,13 @@ sequenceDiagram
 > - **실패 log**: 오류 문구는 남기지 않고 오류 종류와 실패한 위치만 남깁니다. OpenAI의 오류 문구에 API key 일부가 들어 있을 수 있습니다.
 >
 > 다음 단계로 넘긴 것
+>
 > - 버려진 `quote`나 맞지 않는 번호를 다시 쓰게 하는 것은 6단계의 `verify`가 합니다. 지금은 `quote`만 비우거나 답변 실패로 끝냅니다.
 > - 후보가 여러 건이면 지금은 답변에 후보 목록을 보여 줍니다. `options`가 있는 clarification은 7단계입니다.
 > - 대화가 길어져도 이전 message를 줄이지 않습니다. 9단계 평가에서 필요하면 정합니다.
 >
 > 데이터 파트에 확인할 것
+>
 > - `duration_text`가 공고 원문 그대로인지. `quote`로 내보내므로 원문과 다르면 6단계의 `verify`에서 걸립니다.
 > - `deadline_source`가 `나라장터`인 마감 75건이 공고 문서에는 정말 없는지.
 
@@ -637,33 +666,36 @@ flowchart LR
 
 문장은 실행할 때마다 달라질 수 있으므로 값과 citation으로 판단합니다.
 
-샘플 공고는 `src/db/sample_documents.csv`의 가상 공고 4건입니다. `R052`(공공도서관 통합예약시스템 구축)는 마감이 나라장터 기준이라 공고 문서에 위치가 없습니다. 실제 LLM을 부르므로 `.env`에 `OPENAI_API_KEY`가 있어야 합니다. 실행 방법은 [development.md](development.md#실제-llm으로-확인)에 있습니다.
+샘플 공고는 `src/db/sample_documents.csv`의 가상 공고 4건입니다. `R952`(공공도서관 통합예약시스템 구축)는 마감이 나라장터 기준이라 공고 문서에 위치가 없습니다. 실제 LLM을 부르므로 `.env`에 `OPENAI_API_KEY`가 있어야 합니다. 실행 방법은 [development.md](development.md#실제-llm으로-확인)에 있습니다.
 
 **테스트케이스**
 
+
 | TC ID     | 구분    | 사전 조건                                    | 테스트 스텝 및 입력 값                                                              | 기대 결과                                                                           | 결과   |
 | --------- | ----- | ---------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---- |
-| TC-AGT-01 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 보안 요구사항 정리해줘"                                            | 암호화 저장과 2단계 인증을 답함. citation은 `R023`의 31, 32쪽이고 `quote`가 있음                     | Pass |
-| TC-AGT-02 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 예산 얼마야?"                                                 | 3억 5천만 원. citation은 `R023`의 12쪽이고 `quote`는 `사업예산: 350,000,000원 (VAT 포함)`        | Pass |
-| TC-AGT-03 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제와 유지보수 예산 비교해줘"                                           | 유지보수가 1억 3천만 원 더 많음. citation은 `R023`의 12쪽, `R031`의 8쪽이고 `quote`가 있음            | Pass |
-| TC-AGT-04 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "1월 10일까지 마감하는 가로등 공고 보여줘"                                             | `R023`, `R031` 2건. citation은 `R023`의 3쪽, `R031`의 4쪽이고 `quote`가 있음               | Pass |
+| TC-AGT-01 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 보안 요구사항 정리해줘"                                            | 암호화 저장과 2단계 인증을 답함. citation은 `R923`의 31, 32쪽이고 `quote`가 있음                     | Pass |
+| TC-AGT-02 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 예산 얼마야?"                                                 | 3억 5천만 원. citation은 `R923`의 12쪽이고 `quote`는 `사업예산: 350,000,000원 (VAT 포함)`        | Pass |
+| TC-AGT-03 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제와 유지보수 예산 비교해줘"                                           | 유지보수가 1억 3천만 원 더 많음. citation은 `R923`의 12쪽, `R931`의 8쪽이고 `quote`가 있음            | Pass |
+| TC-AGT-04 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "1월 10일까지 마감하는 가로등 공고 보여줘"                                             | `R923`, `R931` 2건. citation은 `R923`의 3쪽, `R931`의 4쪽이고 `quote`가 있음               | Pass |
 | TC-AGT-05 | 경계/공백 | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "예산 100억 넘는 가로등 공고 있어?"                                                | 조건에 맞는 공고가 없다고 답함. citation 없음                                                  | Pass |
-| TC-AGT-06 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 마감까지 며칠 남았어?"                                            | 2027년 1월 5일까지 남은 일수가 오늘 날짜 기준으로 맞음. citation은 `R023`의 3쪽이고 `quote`가 있음          | Pass |
-| TC-AGT-07 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 위치 컬럼이 없는 값: "스마트 가로등 통합관제 공고번호 알려줘"                                       | 20261201234. `search` status가 오고, citation은 `R023`의 1쪽이며 `quote`에 공고번호가 있음      | Pass |
+| TC-AGT-06 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "스마트 가로등 통합관제 마감까지 며칠 남았어?"                                            | 2027년 1월 5일까지 남은 일수가 오늘 날짜 기준으로 맞음. citation은 `R923`의 3쪽이고 `quote`가 있음          | Pass |
+| TC-AGT-07 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 위치 컬럼이 없는 값: "스마트 가로등 통합관제 공고번호 알려줘"                                       | 20261201234. `search` status가 오고, citation은 `R923`의 1쪽이며 `quote`에 공고번호가 있음      | Pass |
 | TC-AGT-08 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 질문: "안녕"                                                                   | 인사로 답함. citation 없음                                                             | Pass |
-| TC-AGT-09 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 1. 질문: "스마트 가로등 통합관제 예산 얼마야?"<br/>2. 같은 conversation에 질문: "그 사업 보안 요구사항은?" | 1. 3억 5천만 원<br/>2. 사업명을 말하지 않아도 `R023`의 보안 요구사항을 답함                             | Pass |
+| TC-AGT-09 | 정상    | login 상태, 샘플 공고 4건, 새 conversation       | 1. 질문: "스마트 가로등 통합관제 예산 얼마야?"<br/>2. 같은 conversation에 질문: "그 사업 보안 요구사항은?" | 1. 3억 5천만 원<br/>2. 사업명을 말하지 않아도 `R923`의 보안 요구사항을 답함                             | Pass |
 | TC-AGT-11 | 경계/공백 | login 상태, 샘플 공고 4건, 새 conversation       | 문서에 위치가 없는 값: "공공도서관 통합예약시스템 마감 언제야?"                                      | 2027년 1월 20일 10시. "나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다"라고 적음. citation 없음(Case 3-1) | Pass |
 | TC-AGT-10 | 예외    | 잘못된 `OPENAI_API_KEY`로 `api` 실행, login 상태 | 질문: "안녕"                                                                   | `error`(`AGENT_FAILED`). 응답과 log에 key 없음. log에는 오류 종류만 있음                       | Pass |
 | TC-HIS-04 | 예외    | TC-AGT-10에 이어서                           | `GET /conversations/{conversation_id}/messages`                            | 200, 마지막이 질문, `is_answering: false`                                             | Pass |
 | TC-MSG-07 | 예외    | TC-HIS-04에 이어서                           | 1. 올바른 `OPENAI_API_KEY`로 `api` 재시작<br/>2. 같은 질문 "안녕"을 다시 전송                | 1. 정상 시작<br/>2. `accepted`의 `message_id`가 TC-AGT-10과 같고, `result`(answer) 도착    | Pass |
 | TC-AGT-12 | 예외    | `.env`에서 `OPENAI_API_KEY`를 비움            | `docker compose up -d --build`                                             | `api`가 시작하지 않음. log에 `OPENAI_API_KEY가 없습니다`                                     | Pass |
 
+
 ### 6. 출처 검증, abstain
 
 **목표**: 근거가 부족하거나 출처가 틀린 답변을 내보내지 않습니다.
 
 **완료 기준**
-- [ ] 세 가지 abstain이 Case 11 ~ 13의 문구로 나간다.
+
+- [ ] 세 가지 abstain이 Case 11 \~ 13의 문구로 나간다.
 - [ ] 반복 횟수가 한도를 넘지 않는다.
 
 > 순서의 근거: 평가 50문항 중 "없다고 답변"은 8문항, 되묻기를 기대하는 문항은 0개입니다.
@@ -694,23 +726,26 @@ flowchart LR
   classDef ok fill:#DCFCE7,stroke:#16A34A,color:#14532D
 ```
 
-TC-ABS-03 ~ 05는 실제 LLM으로 항상 같은 상황을 만들 수 없어, 정해진 응답을 내는 가짜 LLM으로 `api`를 실행합니다.
+TC-ABS-03 \~ 05는 실제 LLM으로 항상 같은 상황을 만들 수 없어, 정해진 응답을 내는 가짜 LLM으로 `api`를 실행합니다.
 
 **테스트케이스**
 
-| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
-| --- | --- | --- | --- | --- | --- |
-| TC-ABS-01 | 정상 | login 상태, 샘플 공고 4건 | 본문과 다른 표현으로 질문: "스마트 가로등 통합관제 해킹 대비는 어떻게 해야 해?" | `search` status가 2번 이상 온 뒤 answer. citation은 `R023`의 31쪽 또는 32쪽 | - |
-| TC-ABS-02 | 예외 | login 상태, 샘플 공고 4건 | 질문: "스마트 가로등 통합관제 작년 낙찰자 누구야?" | abstain(Case 11 문구), citation 없음 | - |
-| TC-ABS-03 | 예외 | 가짜 LLM이 도구 호출만 반복, login 상태 | 질문: "스마트 가로등 통합관제 예산 얼마야?" | 도구를 6번 호출한 뒤 abstain(Case 12 문구) | - |
-| TC-ABS-04 | 예외 | 가짜 LLM이 첫 답변에만 틀린 출처를 넣음, login 상태 | 질문: "스마트 가로등 통합관제 예산 얼마야?" | `answer`, `verify` status가 2번씩 온 뒤 answer | - |
-| TC-ABS-05 | 예외 | 가짜 LLM이 모든 답변에 틀린 출처를 넣음, login 상태 | 질문: "스마트 가로등 통합관제 예산 얼마야?" | abstain(Case 13 문구), 틀린 답변은 전송되지 않음 | - |
+
+| TC ID     | 구분  | 사전 조건                              | 테스트 스텝 및 입력 값                                   | 기대 결과                                                           | 결과  |
+| --------- | --- | ---------------------------------- | ----------------------------------------------- | --------------------------------------------------------------- | --- |
+| TC-ABS-01 | 정상  | login 상태, 샘플 공고 4건                 | 본문과 다른 표현으로 질문: "스마트 가로등 통합관제 해킹 대비는 어떻게 해야 해?" | `search` status가 2번 이상 온 뒤 answer. citation은 `R923`의 31쪽 또는 32쪽 | -   |
+| TC-ABS-02 | 예외  | login 상태, 샘플 공고 4건                 | 질문: "스마트 가로등 통합관제 작년 낙찰자 누구야?"                  | abstain(Case 11 문구), citation 없음                                | -   |
+| TC-ABS-03 | 예외  | 가짜 LLM이 도구 호출만 반복, login 상태        | 질문: "스마트 가로등 통합관제 예산 얼마야?"                      | 도구를 6번 호출한 뒤 abstain(Case 12 문구)                                | -   |
+| TC-ABS-04 | 예외  | 가짜 LLM이 첫 답변에만 틀린 출처를 넣음, login 상태 | 질문: "스마트 가로등 통합관제 예산 얼마야?"                      | `answer`, `verify` status가 2번씩 온 뒤 answer                       | -   |
+| TC-ABS-05 | 예외  | 가짜 LLM이 모든 답변에 틀린 출처를 넣음, login 상태 | 질문: "스마트 가로등 통합관제 예산 얼마야?"                      | abstain(Case 13 문구), 틀린 답변은 전송되지 않음                             | -   |
+
 
 ### 7. 되묻기
 
 **목표**: 어느 공고인지 알 수 없으면 추측하지 않고 묻습니다.
 
 **완료 기준**
+
 - [ ] Case 9, 10이 나가고, 답을 받으면 원래 질문에 답한다.
 - [ ] 후보가 하나면 되묻지 않는다.
 
@@ -736,23 +771,37 @@ flowchart LR
 
 **테스트케이스**
 
-| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
-| --- | --- | --- | --- | --- | --- |
-| TC-ASK-01 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 후보가 1건인 질문: "학사정보시스템 보안 요구사항 알려줘" | 되묻지 않고 answer. citation은 `R047`의 9쪽 | - |
-| TC-ASK-02 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 후보가 2건인 질문: "가로등 사업 마감 언제야?" | clarification(Case 9), `options`에 `R023`, `R031` | - |
-| TC-ASK-03 | 정상 | login 상태, 샘플 공고 4건, 새 conversation | 대상을 알 수 없는 질문: "그 공고 요약해줘" | clarification(Case 10), `options: []` | - |
-| TC-ASK-04 | 정상 | TC-ASK-02의 clarification을 받은 상태 | option 전송: "R023: 스마트 가로등 통합관제" | 2027년 1월 5일 17시. citation은 `R023` | - |
-| TC-ASK-05 | 정상 | TC-ASK-02의 clarification을 받은 상태 | 직접 입력: "유지보수 쪽이요" | 2027년 1월 7일 15시. citation은 `R031` | - |
-| TC-ASK-06 | 예외 | TC-ASK-02의 clarification을 받은 상태 | 다른 질문 전송: "클라우드 공고 있어?" | 공고를 임의로 골라 마감일을 답하지 않음. 새 질문에 답하거나 다시 되물음 | - |
-| TC-ASK-07 | 경계/공백 | login 상태, 이름이 비슷한 공고를 5건, 6건씩 적재 | 1. 후보가 5건인 질문<br/>2. 후보가 6건인 질문 | 1. clarification, `options` 5개<br/>2. clarification, `options: []` | - |
+
+| TC ID     | 구분    | 사전 조건                              | 테스트 스텝 및 입력 값                     | 기대 결과                                                              | 결과  |
+| --------- | ----- | ---------------------------------- | --------------------------------- | ------------------------------------------------------------------ | --- |
+| TC-ASK-01 | 정상    | login 상태, 샘플 공고 4건, 새 conversation | 후보가 1건인 질문: "학사정보시스템 보안 요구사항 알려줘" | 되묻지 않고 answer. citation은 `R947`의 9쪽                                | -   |
+| TC-ASK-02 | 정상    | login 상태, 샘플 공고 4건, 새 conversation | 후보가 2건인 질문: "가로등 사업 마감 언제야?"      | clarification(Case 9), `options`에 `R923`, `R931`                   | -   |
+| TC-ASK-03 | 정상    | login 상태, 샘플 공고 4건, 새 conversation | 대상을 알 수 없는 질문: "그 공고 요약해줘"        | clarification(Case 10), `options: []`                              | -   |
+| TC-ASK-04 | 정상    | TC-ASK-02의 clarification을 받은 상태    | option 전송: "R923: 스마트 가로등 통합관제"   | 2027년 1월 5일 17시. citation은 `R923`                                  | -   |
+| TC-ASK-05 | 정상    | TC-ASK-02의 clarification을 받은 상태    | 직접 입력: "유지보수 쪽이요"                 | 2027년 1월 7일 15시. citation은 `R931`                                  | -   |
+| TC-ASK-06 | 예외    | TC-ASK-02의 clarification을 받은 상태    | 다른 질문 전송: "클라우드 공고 있어?"           | 공고를 임의로 골라 마감일을 답하지 않음. 새 질문에 답하거나 다시 되물음                          | -   |
+| TC-ASK-07 | 경계/공백 | login 상태, 이름이 비슷한 공고를 5건, 6건씩 적재   | 1. 후보가 5건인 질문<br/>2. 후보가 6건인 질문   | 1. clarification, `options` 5개<br/>2. clarification, `options: []` | -   |
+
 
 ### 8. PDF 조회
 
 **목표**: citation을 클릭하면 공고 원문 PDF를 표시합니다.
 
 **완료 기준**
-- [ ] 브라우저에서 `#page=12`로 해당 page가 열린다.
+
+- [x] 브라우저에서 `#page=12`로 해당 page가 열린다.
 - [x] `data/raw/PDF/`를 `api` 컨테이너에 읽기 전용으로 연결한다. 1단계에서 `RFP_DATA_DIR` 폴더 전체를 연결했다.
+- [x] `load-documents`가 PDF가 없는 공고를 모두 알려 준다.
+- [x] 데이터 파트가 변환한 PDF 98건(중복 공고 2건 제외)을 받아, 누락 경고가 0건이고 청크의 page가 PDF와 맞는지 확인한다.
+
+> 정한 것
+>
+> - PDF만 없을 때도 404 `NOT_FOUND`이고, message로 공고가 없는 경우와 구분합니다.
+> - 가상 공고의 PDF는 만들지 않습니다. 실제 CSV와 PDF 하나만 있으면 확인할 수 있습니다. 준비 방법은 [development.md](development.md#공고-pdf-준비)에 있습니다.
+> - 가상 공고의 `doc_id`를 실제 공고와 겹치지 않게 900번대로 바꿨습니다(`R023` → `R923` 등, 2026-12-23). 앞 단계의 테스트 결과는 바꾸기 전 번호로 실행한 것입니다.
+> - PDF 파일명은 metadata의 `file_name`에서 확장자만 바꾼 이름입니다. `doc_id`는 내부에서만 쓰므로 파일명에 넣지 않습니다.
+> - 중복 공고(`R075`, `R098`)는 대표 공고(`R006`, `R017`)의 PDF를 보여 줍니다.
+> - page 확인 결과(2026-12-24): 98건 모두 PDF의 총 쪽수와 청크의 마지막 page가 같습니다. 청크가 있는 9,274쪽 중 8,933쪽은 글을 비교해 같은 page임을 확인했습니다. 나머지 341쪽은 그림이거나 글자가 적어 자동으로 확정하지 못했고, 그중 8쪽을 눈으로 보니 모두 맞았습니다.
 
 ```mermaid
 ---
@@ -766,34 +815,43 @@ sequenceDiagram
   participant API as FastAPI
   participant PostgreSQL@{ "type": "database" }
   participant Disk@{ "type": "database" }
-  Web->>API: GET /documents/R023/raw
+  Web->>API: GET /documents/R013/raw
   API->>PostgreSQL: file_name 조회
   alt TC-PDF-01: PDF 있음 (한글 파일명 포함)
     API->>Disk: PDF 읽기
     API-->>Web: 200 application/pdf, inline
+  else TC-PDF-07: 중복 공고
+    API->>PostgreSQL: 대표 공고의 file_name 조회
+    API->>Disk: 대표 공고의 PDF 읽기
+    API-->>Web: 200 application/pdf, inline
   else TC-PDF-02: 공고 없음
-    API-->>Web: 404 NOT_FOUND
+    API-->>Web: 404 NOT_FOUND (문서를 찾을 수 없습니다.)
   else TC-PDF-03: 공고는 있지만 PDF 없음
-    API->>Disk: PDF 읽기 실패
-    API-->>Web: 404 NOT_FOUND
+    API->>Disk: PDF 찾기 실패
+    API-->>Web: 404 NOT_FOUND (PDF 파일을 찾을 수 없습니다.)
   end
 ```
 
 **테스트케이스**
 
+
 | TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
 | --- | --- | --- | --- | --- | --- |
-| TC-PDF-01 | 정상 | login 상태, 파일명이 한글인 공고 적재 | `GET /documents/R023/raw` | 200 `application/pdf`, `inline`. 원본 PDF와 내용이 같음 | - |
-| TC-PDF-02 | 예외 | login 상태 | 없는 공고: `GET /documents/R999/raw` | 404 `NOT_FOUND` | - |
-| TC-PDF-03 | 예외 | login 상태, 공고는 적재했지만 PDF 파일이 없음 | `GET /documents/R023/raw` | 404 `NOT_FOUND` | - |
-| TC-PDF-04 | 정상 | 브라우저에서 login한 상태 | 주소창에 `/api/documents/R023/raw#page=12` 입력 | download하지 않고 PDF 12쪽을 표시 | - |
-| TC-PDF-05 | 예외 | logout 상태 | `GET /documents/R023/raw` | 401 `NOT_AUTHENTICATED` | - |
+| TC-PDF-01 | 정상 | login 상태, 실제 CSV 적재, `R013`의 PDF를 `data/raw/PDF/`에 둠 | 파일명이 한글인 공고: `GET /documents/R013/raw` | 200 `application/pdf`, `inline`. 원본 PDF와 내용이 같음 | Pass |
+| TC-PDF-02 | 예외 | login 상태 | 없는 공고: `GET /documents/R999/raw` | 404 `NOT_FOUND`, "문서를 찾을 수 없습니다." | Pass |
+| TC-PDF-03 | 예외 | login 상태, 실제 CSV 적재, `R001`의 PDF 파일이 없음 | `GET /documents/R001/raw` | 404 `NOT_FOUND`, "PDF 파일을 찾을 수 없습니다." 서버 log에 `R001` 경고 | Pass |
+| TC-PDF-04 | 정상 | 브라우저에서 login한 상태, TC-PDF-01과 같은 데이터 | 주소창에 `/api/documents/R013/raw#page=12` 입력 | download하지 않고 PDF 12쪽을 표시 | Pass |
+| TC-PDF-05 | 예외 | logout 상태 | `GET /documents/R013/raw` | 401 `NOT_AUTHENTICATED` | Pass |
+| TC-PDF-06 | 예외 | 실제 CSV 100건 중 4건만 PDF가 있음 | `python -m src load-documents --file /app/data/processed/metadata_100.csv` | `OK: 공고 100건 적재`, 종료 코드 0. `WARN`에 PDF가 없는 94건(중복 공고 2건 제외)의 `doc_id`와 파일명을 모두 표시 | Pass |
+| TC-PDF-07 | 정상 | login 상태, 실제 CSV 적재, 대표 공고 `R006`의 PDF는 있고 `R075`의 PDF는 없음 | 중복 공고: `GET /documents/R075/raw` | 200. `R006`의 PDF와 내용이 같음. 적재할 때 `R075`는 `WARN`에 나오지 않음 | Pass |
+
 
 ### 9. 실제 검색으로 교체, 평가
 
 **목표**: 샘플을 실제 데이터와 검색으로 바꾸고 품질을 측정합니다.
 
 **완료 기준**
+
 - [x] `compose.yaml`에 Chroma 컨테이너를 추가하고 `api`가 HTTP로 연결한다.
 - [x] 에이전트 코드를 고치지 않고 검색 구현만 바꾼다.
 - [ ] 50문항 결과를 유형별로 기록한다.
@@ -825,22 +883,25 @@ flowchart LR
 
 **테스트케이스**
 
-| TC ID      | 구분  | 사전 조건                                                                                                                                     | 테스트 스텝 및 입력 값                                                        | 기대 결과                                                                                                                  | 결과   |
-| ---------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---- |
+
+| TC ID      | 구분  | 사전 조건                                                                                                                                           | 테스트 스텝 및 입력 값                                                        | 기대 결과                                                                                                                  | 결과   |
+| ---------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---- |
 | TC-SRCH-01 | 정상  | 1. 구조 청크 파일을 `data/processed/structure_chunks.jsonl`에 둠<br/>2. `python -m src.pipelines.rag.build_index --openai`로 색인<br/>3. 실제 metadata CSV 적재 | 1. `docker compose up -d --build`<br/>2. login 후 실제 공고 하나의 본문 내용을 질문 | 1. `api` 정상 시작. log에 `검색 색인: rfp-structure-v2-openai-...`<br/>2. `result`의 citation이 실제 공고의 `doc_id`, page, quote를 가리킴 | Pass |
-| TC-SRCH-02 | 예외  | 색인을 만들지 않음(`chroma-data` 볼륨이 비어 있음)                                                                                                       | `docker compose up -d --build`                                       | `api`가 시작하지 않음. log에 `색인 없음: ...`                                                                                      | Pass |
-| TC-SRCH-03 | 예외  | `data/processed/structure_chunks.jsonl`이 없음                                                                                               | `docker compose up -d --build`                                       | `api`가 시작하지 않음. log에 `구조 청크 파일이 없습니다`                                                                                  | Pass |
-| TC-EVAL-01 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 단순 사실 10문항을 문항마다 새 conversation에서 질문                                 | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
-| TC-EVAL-02 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 문서 1개 참고 10문항을 문항마다 새 conversation에서 질문                              | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
-| TC-EVAL-03 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 여러 문서 참고 10문항을 문항마다 새 conversation에서 질문                              | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
-| TC-EVAL-04 | 예외  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 문서에 없는 질문 10문항을 문항마다 새 conversation에서 질문                             | 8문항은 정보가 없다고 답함. 1문항은 질문의 틀린 내용을 바로잡고, 1문항은 문서에 있는 것만 답함                                                               | -    |
-| TC-EVAL-05 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                    | 맥락 유지 10문항을 `history` 다음에 이어서 질문                                     | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
+| TC-SRCH-02 | 예외  | 색인을 만들지 않음(`chroma-data` 볼륨이 비어 있음)                                                                                                             | `docker compose up -d --build`                                       | `api`가 시작하지 않음. log에 `색인 없음: ...`                                                                                      | Pass |
+| TC-SRCH-03 | 예외  | `data/processed/structure_chunks.jsonl`이 없음                                                                                                     | `docker compose up -d --build`                                       | `api`가 시작하지 않음. log에 `구조 청크 파일이 없습니다`                                                                                  | Pass |
+| TC-EVAL-01 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                          | 단순 사실 10문항을 문항마다 새 conversation에서 질문                                 | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
+| TC-EVAL-02 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                          | 문서 1개 참고 10문항을 문항마다 새 conversation에서 질문                              | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
+| TC-EVAL-03 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                          | 여러 문서 참고 10문항을 문항마다 새 conversation에서 질문                              | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
+| TC-EVAL-04 | 예외  | login 상태, 실제 공고와 검색 연결                                                                                                                          | 문서에 없는 질문 10문항을 문항마다 새 conversation에서 질문                             | 8문항은 정보가 없다고 답함. 1문항은 질문의 틀린 내용을 바로잡고, 1문항은 문서에 있는 것만 답함                                                               | -    |
+| TC-EVAL-05 | 정상  | login 상태, 실제 공고와 검색 연결                                                                                                                          | 맥락 유지 10문항을 `history` 다음에 이어서 질문                                     | 문항마다 `error` 없이 `result`가 오고, `key_facts` 기준 점수(0 \~ 2점)를 기록                                                           | -    |
+
 
 ### 10. 대화 목록 조회
 
 **목표**: 사이드바에 지난 conversation 목록을 보여 줍니다.
 
 **완료 기준**
+
 - [ ] `GET /conversations`는 message가 있는 conversation만 최근 활동순으로 최대 50개 반환한다.
 
 ```mermaid
@@ -864,16 +925,19 @@ sequenceDiagram
 
 **테스트케이스**
 
-| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
-| --- | --- | --- | --- | --- | --- |
-| TC-LIST-01 | 정상 | login 상태, 질문한 conversation 2개와 빈 conversation 1개 | `GET /conversations` | 200, 질문한 2개만 최근 활동순으로 표시, `title`은 첫 질문의 앞 30자 | - |
-| TC-LIST-02 | 경계/공백 | conversation이 없는 계정, 질문한 conversation이 51개인 계정 | 1. conversation이 없는 계정으로 `GET /conversations`<br/>2. 51개인 계정으로 `GET /conversations` | 1. 200 `conversations: []`<br/>2. 200, 최근 50개 | - |
+
+| TC ID      | 구분    | 사전 조건                                            | 테스트 스텝 및 입력 값                                                                       | 기대 결과                                          | 결과  |
+| ---------- | ----- | ------------------------------------------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------- | --- |
+| TC-LIST-01 | 정상    | login 상태, 질문한 conversation 2개와 빈 conversation 1개 | `GET /conversations`                                                                | 200, 질문한 2개만 최근 활동순으로 표시, `title`은 첫 질문의 앞 30자 | -   |
+| TC-LIST-02 | 경계/공백 | conversation이 없는 계정, 질문한 conversation이 51개인 계정   | 1. conversation이 없는 계정으로 `GET /conversations`<br/>2. 51개인 계정으로 `GET /conversations` | 1. 200 `conversations: []`<br/>2. 200, 최근 50개  | -   |
+
 
 ### 11. 공고 summary
 
 **목표**: 공고의 핵심 항목(예산, 사업기간, 제출마감, 제출방식, 참가자격, 요구조건, 평가방식)을 출처 page와 함께 제공합니다. 일정이 남으면 마지막에 진행합니다. 그때까지 `GET /documents/{doc_id}/summary`는 mock이고, 에이전트의 summary 도구(`select_summary_with_doc_ids`)는 없습니다.
 
 **완료 기준**
+
 - [ ] summary를 만드는 방식을 정한다.
 - [ ] `GET /documents/{doc_id}/summary`의 응답이 API.md와 같다.
 - [ ] `documents`에 있는 값(예산, 사업기간, 제출마감)은 summary에 따로 저장하지 않고 조회해서 넣는다.
@@ -881,11 +945,13 @@ sequenceDiagram
 
 > 시작 전 확인: 만드는 방식을 먼저 정합니다. 4단계에서 검토한 내용입니다.
 >
-> | 방식 | 요청 1건의 비용 | 같은 공고를 다시 열면 | 검수 |
-> | --- | --- | --- | --- |
-> | 요청할 때마다 검색 + LLM으로 조립 | 검색 4 ~ 6회 + LLM 호출 | 다시 만들어 값이 달라질 수 있음 | 불가 |
-> | 한 번 만들어 저장 | DB 조회 1회 | 항상 같은 값 | 저장 전에 page, 인용 대조 가능 |
-> | 처음 요청 때 만들어 저장 | 첫 요청만 느림 | 항상 같은 값 | 검수하지 않은 값이 저장됨 |
+>
+> | 방식                    | 요청 1건의 비용           | 같은 공고를 다시 열면       | 검수                   |
+> | --------------------- | ------------------- | ------------------ | -------------------- |
+> | 요청할 때마다 검색 + LLM으로 조립 | 검색 4 \~ 6회 + LLM 호출 | 다시 만들어 값이 달라질 수 있음 | 불가                   |
+> | 한 번 만들어 저장            | DB 조회 1회            | 항상 같은 값            | 저장 전에 page, 인용 대조 가능 |
+> | 처음 요청 때 만들어 저장        | 첫 요청만 느림            | 항상 같은 값            | 검수하지 않은 값이 저장됨       |
+>
 >
 > 어느 방식이든 `documents`에 없는 항목(제출방식, 참가자격, 요구조건, 평가방식)을 만들려면 실제 검색(9단계)과 LLM(5단계)이 필요합니다.
 
@@ -901,11 +967,11 @@ sequenceDiagram
   participant API as FastAPI
   participant PostgreSQL@{ "type": "database" }
   alt TC-DOC-04: summary 있음
-    Web->>API: GET /documents/R023/summary
+    Web->>API: GET /documents/R923/summary
     API->>PostgreSQL: summary 조회
     API-->>Web: 200 items
   else TC-DOC-05: summary만 없음
-    Web->>API: GET /documents/R047/summary
+    Web->>API: GET /documents/R947/summary
     API-->>Web: 404 SUMMARY_NOT_FOUND
   else TC-DOC-10: 공고 없음
     Web->>API: GET /documents/R999/summary
@@ -915,8 +981,127 @@ sequenceDiagram
 
 **테스트케이스**
 
+
+| TC ID     | 구분  | 사전 조건                | 테스트 스텝 및 입력 값                                 | 기대 결과                                         | 결과  |
+| --------- | --- | -------------------- | --------------------------------------------- | --------------------------------------------- | --- |
+| TC-DOC-04 | 정상  | login 상태, 테스트용 공고 적재 | `GET /documents/R923/summary`                 | 200, 항목이 정해진 순서로 표시되고 문서에 없는 항목은 `values: []` | -   |
+| TC-DOC-05 | 예외  | login 상태, 테스트용 공고 적재 | summary가 없는 공고: `GET /documents/R947/summary` | 404 `SUMMARY_NOT_FOUND`                       | -   |
+| TC-DOC-10 | 예외  | login 상태, 테스트용 공고 적재 | 없는 공고: `GET /documents/R999/summary`          | 404 `NOT_FOUND`                               | -   |
+
+
+### 12. 청크 파일을 설정에서 선택
+
+**목표**: 실험설정 TOML에 적은 청크 파일을 서버, 색인, 평가가 함께 씁니다. 지금은 `processed/structure_chunks.jsonl` 경로가 `src/retrieval/factory.py` 등 여러 코드에 고정되어 있어, 파일을 바꾸려면 덮어써야 합니다.
+
+**완료 기준**
+
+- [ ] 청크 파일을 `data/processed/chunks/` 아래에 둔다.
+- [ ] `configs/*.toml`의 `[chunking]`에 쓸 청크 파일을 적고, `src/config.py`가 읽는다.
+- [ ] `src/retrieval/factory.py`의 고정 경로(`STRUCTURE_FILE`)를 없애고 설정값을 쓴다.
+- [ ] 색인(`build_index.py`), 검색 확인(`search.py`), 검색 평가(`experiment.py`), 생성 평가(`baseline.py`)도 같은 설정값을 쓴다.
+- [ ] 청크 파일의 내용이 같으면 색인을 다시 만들지 않는다.
+- [ ] 새 위치와 설정 방법을 `development.md`, `EXPERIMENT.md`, `ARCHITECTURE.md`, `experiment-naming.md`, `retrieval/embedding-indexing.md`에 반영한다.
+
+> 정한 것
+>
+> - 경로는 `RFP_DATA_DIR` 기준으로 적습니다. PC와 컨테이너의 폴더 위치가 달라도 같은 설정을 쓸 수 있습니다.
+> - `chunking.method`는 그대로 둡니다. 경로는 **어느 파일**인지, `method`는 **어떤 형식**인지를 뜻합니다. 형식이 다른 청크는 경로만 바꿔서는 쓸 수 없습니다.
+> - 색인 이름에는 파일 경로가 아니라 내용의 해시가 들어갑니다. 그래서 파일을 옮기기만 하면 기존 색인을 그대로 씁니다.
+
+> 시작 전에 정할 것
+>
+> - **폴더 모양**: [experiment-naming.md](experiment-naming.md)의 규칙은 `processed/chunks/{청크 버전}/`에 청크 파일과 `version.json`을 두는 것입니다. 청킹 담당과 확인합니다.
+> - **이미 결과가 있는 실험설정**: 결과가 나온 뒤 TOML을 고치면 `evaluation/runs.py`가 평가를 멈춥니다. 그런데 지금은 TOML의 모든 key가 필수라서, 새 key를 필수로 추가하면 `01-baseline.toml`과 `02-top-k-9.toml`도 고쳐야 합니다. 새 key에 기본값을 둘지, 새 번호의 실험설정을 만들지 정합니다.
+
+```mermaid
+---
+config:
+  theme: redux-color
+  look: classic
+---
+flowchart LR
+  TOML["configs/*.toml<br/>[chunking]"] --> CONFIG["src/config.py"]
+  FILE[("data/processed/chunks/")] --> READ
+  CONFIG -- "청크 파일 경로" --> READ["청크 파일 읽기<br/><b>TC-CHK-03</b>: 파일 없음"]
+  READ --> INDEX["색인 생성<br/><b>TC-CHK-02</b>"]
+  READ --> API["api 시작<br/><b>TC-CHK-01</b>"]
+  READ --> EVAL["검색 평가, 생성 평가"]
+```
+
+**테스트케이스**
+
+
 | TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
 | --- | --- | --- | --- | --- | --- |
-| TC-DOC-04 | 정상 | login 상태, 테스트용 공고 적재 | `GET /documents/R023/summary` | 200, 항목이 정해진 순서로 표시되고 문서에 없는 항목은 `values: []` | - |
-| TC-DOC-05 | 예외 | login 상태, 테스트용 공고 적재 | summary가 없는 공고: `GET /documents/R047/summary` | 404 `SUMMARY_NOT_FOUND` | - |
-| TC-DOC-10 | 예외 | login 상태, 테스트용 공고 적재 | 없는 공고: `GET /documents/R999/summary` | 404 `NOT_FOUND` | - |
+| TC-CHK-01 | 정상 | 지금 쓰는 청크 파일을 `data/processed/chunks/` 아래로 옮기고 설정에 적음. 옮기기 전에 만든 색인이 있음 | 1. `docker compose up -d --build`<br/>2. login 후 실제 공고의 본문 내용을 질문 | 1. 색인을 다시 만들지 않아도 `api` 정상 시작. log의 색인 이름이 옮기기 전과 같음<br/>2. `result`의 citation이 실제 공고를 가리킴 | - |
+| TC-CHK-02 | 정상 | 내용이 다른 청크 파일과, 그 파일을 적은 실험설정을 준비 | 1. `RFP_CONFIG_FILE`을 바꿔 색인 생성<br/>2. 같은 설정으로 `api` 시작 | 코드를 고치지 않고 `api` 정상 시작. log의 색인 이름이 TC-CHK-01과 다름 | - |
+| TC-CHK-03 | 예외 | 설정에 적은 청크 파일이 없음 | `docker compose up -d --build` | `api`가 시작하지 않음. log에 찾은 경로를 표시 | - |
+
+
+### 13. 인용문의 실제 page
+
+**목표**: 본문 검색 답변의 citation `page`에 청크의 시작 page가 아니라 인용문(`quote`)이 실제로 있는 page를 넣습니다. 12단계를 마친 뒤 진행합니다.
+
+지금은 청크의 `page_start`를 그대로 씁니다. `R001#0003`은 5 \~ 6쪽에 걸친 청크라서, 6쪽 문장을 인용해도 citation은 5쪽입니다. 청크 14,563개 중 4,451개(약 31%)가 두 쪽 이상에 걸쳐 있습니다.
+
+**완료 기준**
+
+- [ ] 검색 결과(`RetrievedChunk`)와 `Source`에 청크의 `spans`를 담는다. 12단계에서 고른 청크 파일에서 `chunk_id`로 찾는다.
+- [ ] `answer` node의 `build_citations`가 `quote`가 시작하는 span의 page를 citation `page`에 넣는다.
+- [ ] `quote`나 `spans`가 없거나 위치를 찾지 못하면 지금처럼 `page_start`를 쓴다.
+- [ ] metadata 답변(예산, 사업기간, 마감)의 page는 바뀌지 않는다.
+- [ ] LLM에 보내는 검색 결과와 API 응답 형식은 바뀌지 않는다.
+
+**page를 찾는 방법**
+
+`spans`는 청크를 이루는 조각의 목록이고, 조각 하나는 `[앞 조각과의 구분자, page, 시작, 끝]`입니다. `시작`과 `끝`은 청크가 아니라 **원문 그 page의 글자 위치**이므로 `quote`의 위치와 바로 비교할 수 없습니다.
+
+1. 조각의 길이(`끝 - 시작`)와 구분자의 길이를 앞에서부터 더해, 각 조각이 청크 본문(머리말 제외)의 몇 번째 글자인지 계산합니다. 첫 조각의 구분자는 세지 않습니다.
+2. 청크 본문에서 `quote`가 처음 나오는 위치를 찾습니다. `quote`는 줄바꿈이 빈칸으로 바뀌어 있으므로 양쪽의 공백을 똑같이 맞춥니다.
+3. 그 위치가 든 조각의 page(두 번째 값)를 씁니다.
+
+예: `R001#0003`에서 "벤처확인종합관리시스템 기능 고도화 수행"은 청크 본문의 633번째 글자이고, 이 위치의 조각은 `["\n\n", 6, 83, 104]`이므로 6쪽입니다.
+
+> 정한 것
+>
+> - `tools` node는 지금처럼 `page_start`를 `Source.page`에 기본값으로 넣습니다. 그때는 아직 `quote`가 없으므로 최종 page는 `answer` node에서 정합니다.
+> - metadata 출처와 본문 출처는 이미 있는 `Source.quote_is_text`로 구분합니다. metadata는 `True`, 본문은 `False`입니다.
+> - 같은 문구가 청크 안에 여러 번 나오면 처음 나온 page를, `quote`가 두 page에 걸치면 시작하는 page를 씁니다.
+> - Chroma 색인은 고치지 않습니다. 서버가 시작할 때 읽는 청크 파일에 `spans`가 있으므로 임베딩을 다시 하지 않습니다.
+> - 미리 시험한 결과(2026-12-24): 여러 쪽에 걸친 청크에서 10자 이상인 조각 51,622개를 `quote`로 넣었더니 50,925개(98.6%)는 맞는 page 하나로 정해졌고, 697개는 같은 문구가 여러 page에 있었습니다. 틀린 page를 찾은 경우는 없었습니다. LLM이 실제로 쓴 `quote`로 잰 값은 아닙니다.
+
+```mermaid
+---
+config:
+  theme: redux-color
+  look: classic
+---
+sequenceDiagram
+  autonumber
+  participant Tools as tools node
+  participant Retriever
+  participant State as sources
+  participant Answer as answer node
+  participant LLM
+  Tools->>Retriever: 검색
+  Retriever-->>Tools: 청크 본문, page_start, spans
+  Tools->>State: page(기본값 page_start), text, spans
+  Answer->>LLM: 대화, 검색 결과 (spans 제외)
+  LLM-->>Answer: 답변, source_id, quote
+  Answer->>State: source_id로 출처 찾기
+  alt TC-CITE-01: 본문 출처, quote 있음
+    Answer->>Answer: quote가 시작하는 span의 page
+  else TC-CITE-02: metadata 출처
+    Answer->>Answer: metadata의 page 그대로
+  else quote나 spans가 없음
+    Answer->>Answer: 기본값 page_start
+  end
+```
+
+**테스트케이스**
+
+
+| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
+| --- | --- | --- | --- | --- | --- |
+| TC-CITE-01 | 정상 | login 상태, 실제 공고와 검색 연결, `R001`의 PDF가 있음 | 1. `R001`의 추진체계에서 사업 수행업체의 역할을 질문<br/>2. citation의 `page`로 PDF 열기 | 1. `R001#0003`의 6쪽 문장을 인용하면 citation `page`는 5가 아니라 6<br/>2. 열린 page에 `quote`가 있음 | - |
+| TC-CITE-02 | 정상 | login 상태, 실제 CSV 적재 | `R001`의 예산을 질문 | metadata로 답하면 citation `page`는 `budget_page`와 같은 4 | - |

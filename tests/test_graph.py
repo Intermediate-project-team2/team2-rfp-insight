@@ -15,17 +15,17 @@ from src.agents.tools.calculate import calculate, days_between
 
 TODAY = date(2026, 12, 19)
 BUDGET = {
-    "source_id": "R023:budget",
-    "doc_id": "R023",
+    "source_id": "R923:budget",
+    "doc_id": "R923",
     "title": "스마트 가로등 통합관제",
     "page": 12,
     "text": "사업예산: 350,000,000원 (VAT 포함)",
     "quote_is_text": True,
 }
-NOTICE = {"source_id": "R023", "doc_id": "R023", "title": "스마트 가로등 통합관제", "page": None, "text": None, "quote_is_text": False}
+NOTICE = {"source_id": "R923", "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": None, "text": None, "quote_is_text": False}
 CHUNK = {
-    "source_id": "R023#0006",
-    "doc_id": "R023",
+    "source_id": "R923#0006",
+    "doc_id": "R923",
     "title": "스마트 가로등 통합관제",
     "page": 31,
     "text": "보안 요구사항\n개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
@@ -40,7 +40,7 @@ def make_tools(tool_calls: list, failures: list | None = None):
     def select_metadata_with_doc_ids(doc_ids: list[str]):
         """metadata 조회"""
         tool_calls.append(("select_metadata_with_doc_ids", doc_ids))
-        return '{"documents": [{"doc_id": "R023", "budget": {"value_krw": 350000000, "source_id": "R023:budget"}}]}', [NOTICE, BUDGET]
+        return '{"documents": [{"doc_id": "R923", "budget": {"value_krw": 350000000, "source_id": "R923:budget"}}]}', [NOTICE, BUDGET]
 
     @tool(response_format="content_and_artifact")
     def retrieve_with_query_and_doc_ids(query: str, doc_ids: list[str] | None = None):
@@ -48,7 +48,7 @@ def make_tools(tool_calls: list, failures: list | None = None):
         tool_calls.append(("retrieve_with_query_and_doc_ids", query))
         if failures:
             raise failures.pop()
-        return '{"chunks": [{"source_id": "R023#0006", "text": "보안 요구사항 ..."}]}', [CHUNK]
+        return '{"chunks": [{"source_id": "R923#0006", "text": "보안 요구사항 ..."}]}', [CHUNK]
 
     return [select_metadata_with_doc_ids, retrieve_with_query_and_doc_ids, calculate, days_between]
 
@@ -93,10 +93,10 @@ def test_metadata_answer_takes_document_page_and_quote_from_the_source():
     tool_calls = []
     graph, _ = build(
         [
-            call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+            call("select_metadata_with_doc_ids", doc_ids=["R923"]),
             ready(),
             # LLM이 quote를 다르게 적어도 metadata의 원문을 쓴다.
-            answer("예산은 3억 5천만 원입니다. [1]", ("R023:budget", "예산 3.5억")),
+            answer("예산은 3억 5천만 원입니다. [1]", ("R923:budget", "예산 3.5억")),
         ],
         tool_calls,
     )
@@ -104,11 +104,11 @@ def test_metadata_answer_takes_document_page_and_quote_from_the_source():
     steps, state = run(graph, question("스마트 가로등 통합관제 예산 얼마야?", "m_1"))
 
     assert steps == ["analyze", "find", "analyze", "answer"]
-    assert tool_calls == [("select_metadata_with_doc_ids", ["R023"])]
+    assert tool_calls == [("select_metadata_with_doc_ids", ["R923"])]
     assert state.values["result"]["citations"] == [
         {
             "number": 1,
-            "doc_id": "R023",
+            "doc_id": "R923",
             "title": "스마트 가로등 통합관제",
             "page": 12,
             "quote": "사업예산: 350,000,000원 (VAT 포함)",
@@ -119,10 +119,10 @@ def test_metadata_answer_takes_document_page_and_quote_from_the_source():
 def test_chunk_answer_keeps_the_quote_the_model_copied_from_the_chunk():
     graph, _ = build(
         [
-            call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R023"]),
+            call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]),
             ready(),
             # 줄바꿈과 띄어쓰기가 조금 달라도 같은 문장으로 본다.
-            answer("개인정보는 암호화해 저장해야 합니다. [1]", ("R023#0006", " 개인정보는 안전한 알고리즘으로  암호화하여 저장하여야 한다.")),
+            answer("개인정보는 암호화해 저장해야 합니다. [1]", ("R923#0006", " 개인정보는 안전한 알고리즘으로  암호화하여 저장하여야 한다.")),
         ]
     )
 
@@ -132,7 +132,7 @@ def test_chunk_answer_keeps_the_quote_the_model_copied_from_the_chunk():
     assert state.values["result"]["citations"] == [
         {
             "number": 1,
-            "doc_id": "R023",
+            "doc_id": "R923",
             "title": "스마트 가로등 통합관제",
             "page": 31,
             "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
@@ -145,7 +145,7 @@ def test_quote_that_is_not_in_the_chunk_is_dropped():
         [
             call("retrieve_with_query_and_doc_ids", query="보안 요구사항"),
             ready(),
-            answer("2단계 인증을 적용해야 합니다. [1]", ("R023#0006", "관리자 계정은 2단계 인증을 적용하여야 한다.")),
+            answer("2단계 인증을 적용해야 합니다. [1]", ("R923#0006", "관리자 계정은 2단계 인증을 적용하여야 한다.")),
         ]
     )
 
@@ -158,22 +158,22 @@ def test_quote_that_is_not_in_the_chunk_is_dropped():
 def test_source_of_the_notice_itself_has_no_page_or_quote():
     graph, _ = build(
         [
-            call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+            call("select_metadata_with_doc_ids", doc_ids=["R923"]),
             ready(),
-            answer("조건에 맞는 공고는 1건입니다.\n\n1. 스마트 가로등 통합관제 [1]", ("R023", None)),
+            answer("조건에 맞는 공고는 1건입니다.\n\n1. 스마트 가로등 통합관제 [1]", ("R923", None)),
         ]
     )
 
     _, state = run(graph, question("가로등 공고 보여줘", "m_1"))
 
     assert state.values["result"]["citations"] == [
-        {"number": 1, "doc_id": "R023", "title": "스마트 가로등 통합관제", "page": None, "quote": None}
+        {"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": None, "quote": None}
     ]
 
 
 def test_long_quote_is_cut_to_500_characters():
     long_text = "가" * 600
-    chunk = {**CHUNK, "source_id": "R023#0009", "text": long_text}
+    chunk = {**CHUNK, "source_id": "R923#0009", "text": long_text}
 
     @tool(response_format="content_and_artifact")
     def retrieve_with_query_and_doc_ids(query: str):
@@ -181,7 +181,7 @@ def test_long_quote_is_cut_to_500_characters():
         return "{}", [chunk]
 
     llm = ScriptedChatModel(
-        responses=[call("retrieve_with_query_and_doc_ids", query="질문"), ready(), answer("답 [1]", ("R023#0009", long_text))]
+        responses=[call("retrieve_with_query_and_doc_ids", query="질문"), ready(), answer("답 [1]", ("R923#0009", long_text))]
     )
     graph = build_graph(InMemorySaver(), llm, [retrieve_with_query_and_doc_ids], today=lambda: TODAY)
 
@@ -194,9 +194,9 @@ WRONG_DRAFTS = [
     # 도구 결과에 없는 출처
     (answer("예산은 3억 5천만 원입니다. [1]", ("R999:budget", None)), "R999:budget"),
     # 본문의 번호에 대응하는 출처가 없음
-    (answer("예산은 3억 5천만 원입니다. [1] 기간은 8개월입니다. [2]", ("R023:budget", None)), "본문의 번호 [1, 2], 출처 1개"),
+    (answer("예산은 3억 5천만 원입니다. [1] 기간은 8개월입니다. [2]", ("R923:budget", None)), "본문의 번호 [1, 2], 출처 1개"),
     # 본문에서 쓰지 않은 출처
-    (answer("예산은 3억 5천만 원입니다.", ("R023:budget", None)), "본문의 번호 [], 출처 1개"),
+    (answer("예산은 3억 5천만 원입니다.", ("R923:budget", None)), "본문의 번호 [], 출처 1개"),
 ]
 
 
@@ -204,10 +204,10 @@ WRONG_DRAFTS = [
 def test_answer_with_wrong_citations_is_written_again_once(draft, reason, caplog):
     graph, llm = build(
         [
-            call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+            call("select_metadata_with_doc_ids", doc_ids=["R923"]),
             ready(),
             draft,
-            answer("예산은 3억 5천만 원입니다. [1]", ("R023:budget", None)),
+            answer("예산은 3억 5천만 원입니다. [1]", ("R923:budget", None)),
         ]
     )
 
@@ -239,7 +239,7 @@ def test_answer_with_wrong_citations_is_written_again_once(draft, reason, caplog
 def test_answer_with_wrong_citations_twice_fails_and_is_not_saved_as_the_result(draft, reason):
     checkpointer = InMemorySaver()
     graph, llm = build(
-        [call("select_metadata_with_doc_ids", doc_ids=["R023"]), ready(), draft, draft], checkpointer=checkpointer
+        [call("select_metadata_with_doc_ids", doc_ids=["R923"]), ready(), draft, draft], checkpointer=checkpointer
     )
 
     with pytest.raises(AnswerFormatError) as raised:
@@ -275,10 +275,10 @@ def test_rejected_drafts_do_not_carry_over_to_the_next_question():
 def test_calculation_sends_the_calculate_step():
     graph, llm = build(
         [
-            call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+            call("select_metadata_with_doc_ids", doc_ids=["R923"]),
             call("days_between", start_date="2026-12-19", end_date="2027-01-05"),
             ready(),
-            answer("17일 남았습니다. [1]", ("R023:budget", None)),
+            answer("17일 남았습니다. [1]", ("R923:budget", None)),
         ]
     )
 
@@ -294,11 +294,11 @@ def test_several_tools_called_at_once_all_run():
     both = AIMessage(
         content="",
         tool_calls=[
-            {"name": "select_metadata_with_doc_ids", "args": {"doc_ids": ["R023"]}, "id": "call_a"},
+            {"name": "select_metadata_with_doc_ids", "args": {"doc_ids": ["R923"]}, "id": "call_a"},
             {"name": "retrieve_with_query_and_doc_ids", "args": {"query": "보안"}, "id": "call_b"},
         ],
     )
-    graph, llm = build([both, ready(), answer("답 [1] [2]", ("R023:budget", None), ("R023#0006", None))], tool_calls)
+    graph, llm = build([both, ready(), answer("답 [1] [2]", ("R923:budget", None), ("R923#0006", None))], tool_calls)
 
     steps, state = run(graph, question("예산과 보안 요구사항 알려줘", "m_1"))
 
@@ -312,10 +312,10 @@ def test_wrong_tool_arguments_are_reported_to_the_model_so_it_can_retry():
     tool_calls = []
     graph, llm = build(
         [
-            call("select_metadata_with_doc_ids", doc_id="R023"),  # 인자 이름이 틀림
-            call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+            call("select_metadata_with_doc_ids", doc_id="R923"),  # 인자 이름이 틀림
+            call("select_metadata_with_doc_ids", doc_ids=["R923"]),
             ready(),
-            answer("예산은 3억 5천만 원입니다. [1]", ("R023:budget", None)),
+            answer("예산은 3억 5천만 원입니다. [1]", ("R923:budget", None)),
         ],
         tool_calls,
     )
@@ -325,12 +325,12 @@ def test_wrong_tool_arguments_are_reported_to_the_model_so_it_can_retry():
     error = llm.calls[1][-1]
     assert isinstance(error, ToolMessage) and error.status == "error"
     assert "doc_ids" in error.content and "다시" in error.content
-    assert tool_calls == [("select_metadata_with_doc_ids", ["R023"])]
+    assert tool_calls == [("select_metadata_with_doc_ids", ["R923"])]
     assert state.values["result"]["type"] == "answer"
 
 
 def test_unknown_tool_is_reported_to_the_model():
-    graph, llm = build([call("select_summary_with_doc_ids", doc_ids=["R023"]), ready(), answer("모르겠습니다.")])
+    graph, llm = build([call("select_summary_with_doc_ids", doc_ids=["R923"]), ready(), answer("모르겠습니다.")])
 
     run(graph, question("요약해줘", "m_1"))
 
@@ -356,12 +356,12 @@ def test_follow_up_question_sees_the_earlier_question_answer_and_sources():
     tool_calls = []
     graph, llm = build(
         [
-            call("select_metadata_with_doc_ids", doc_ids=["R023"]),
+            call("select_metadata_with_doc_ids", doc_ids=["R923"]),
             ready(),
-            answer("예산은 3억 5천만 원입니다. [1]", ("R023:budget", None)),
+            answer("예산은 3억 5천만 원입니다. [1]", ("R923:budget", None)),
             ready(),
             # 앞 질문에서 찾은 출처를 다시 인용한다.
-            answer("앞에서 말씀드린 예산은 3억 5천만 원입니다. [1]", ("R023:budget", None)),
+            answer("앞에서 말씀드린 예산은 3억 5천만 원입니다. [1]", ("R923:budget", None)),
         ],
         tool_calls,
     )
@@ -393,12 +393,12 @@ def test_failed_model_call_can_be_retried_from_where_it_stopped():
     tool_calls = []
     checkpointer = InMemorySaver()
     graph, llm = build(
-        [call("select_metadata_with_doc_ids", doc_ids=["R023"]), ready(), RuntimeError("timeout")], tool_calls, checkpointer=checkpointer
+        [call("select_metadata_with_doc_ids", doc_ids=["R923"]), ready(), RuntimeError("timeout")], tool_calls, checkpointer=checkpointer
     )
     with pytest.raises(RuntimeError):
         run(graph, question("예산 얼마야?", "m_1"))
 
-    llm.responses.append(answer("예산은 3억 5천만 원입니다. [1]", ("R023:budget", None)))
+    llm.responses.append(answer("예산은 3억 5천만 원입니다. [1]", ("R923:budget", None)))
     steps, state = run(graph, None)
 
     # 끝난 도구 호출은 다시 하지 않고 답변 작성부터 이어간다.
