@@ -22,7 +22,6 @@ def client():
 @pytest.mark.parametrize(
     ("number", "case", "method", "path", "body", "status"),
     [
-        (8, "**Case 1", "GET", "/api/conversations", None, 200),
         (11, "**Case 1", "GET", "/api/documents/R923/summary", None, 200),
     ],
 )

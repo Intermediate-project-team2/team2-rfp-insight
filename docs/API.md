@@ -1145,7 +1145,7 @@ sequenceDiagram
 | --- | --- | --- | --- | --- |
 | conversations | conversation 목록. message가 없는 conversation은 제외 | Array | ❌ | Case 1 참고 |
 | conversations[].conversation_id | conversation 식별자 | String | ❌ | c_7 |
-| conversations[].title | 첫 질문의 앞 30자 | String | ❌ | 스마트 가로등 사업 예산 얼마야? |
+| conversations[].title | 첫 질문 전체. 줄바꿈도 그대로이며, 화면에 맞게 자르는 것은 프론트엔드가 처리 | String | ❌ | 스마트 가로등 사업 예산 얼마야? |
 | conversations[].updated_at | 마지막 message 시각 | String | ❌ | 2026-12-19T10:13:00+09:00 |
 
 **Case 1: 성공 (200 OK)**

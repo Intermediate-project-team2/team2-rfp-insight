@@ -3,23 +3,7 @@
 endpoint를 실제로 구현하면 해당 값을 지우고, 모두 바꾸면 이 파일을 삭제한다.
 """
 
-from src.schemas.chat import ConversationList, ConversationSummary
 from src.schemas.documents import DocumentSummary, SummaryItem
-
-CONVERSATIONS = ConversationList(
-    conversations=[
-        ConversationSummary(
-            conversation_id="c_7",
-            title="스마트 가로등 사업 예산 얼마야?",
-            updated_at="2026-12-19T10:13:00+09:00",
-        ),
-        ConversationSummary(
-            conversation_id="c_5",
-            title="클라우드 전환 요구하는 공고 있어?",
-            updated_at="2026-12-18T16:20:00+09:00",
-        ),
-    ]
-)
 
 SUMMARY = DocumentSummary(
     items=[
