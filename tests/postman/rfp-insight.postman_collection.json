@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "RFP Insight API",
-    "description": "실행 중인 서버에 요청을 보내 동작을 직접 확인합니다. 형식은 `docs/API.md`, 테스트케이스 번호는 `docs/BACKLOG.md`를 따릅니다.\n\n**준비**\n1. 서버 실행: `docker compose up --build -d --wait`\n2. 계정 등록: `docker compose exec api python -m src add-consultant --email <email> --name <이름>`\n3. 샘플 공고 적재: `docker compose exec api python -m src load-documents --file src/db/sample_documents.csv`. 폴더 2, 4가 씁니다.\n4. 실제 공고 적재와 색인: `docker compose exec api python -m src load-documents --file /app/data/processed/metadata_100.csv`. 색인은 `docs/development.md`의 'Chroma 서버와 색인'대로 만듭니다. 폴더 5가 씁니다.\n5. `.env`의 `OPENAI_API_KEY`에 key를 넣습니다. 실제 LLM이 답하므로 질문마다 비용이 듭니다.\n6. collection의 Variables에서 `email`, `password`에 등록한 값을 넣습니다. `base_url`은 `.env`의 `RFP_API_PORT`를 바꿨다면 port를 맞춥니다.\n\n**실행**: 폴더 1 → 7 순서로 보냅니다. Collection Runner로 한 번에 실행할 때는 폴더 6을 뺍니다. 폴더 6은 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다.\n\npassword를 넣은 채로 collection을 export해 commit하지 않습니다.",
+    "description": "실행 중인 서버에 요청을 보내 동작을 직접 확인합니다. 형식은 `docs/API.md`, 테스트케이스 번호는 `docs/BACKLOG.md`를 따릅니다.\n\n**준비**\n1. 서버 실행: `docker compose up --build -d --wait`\n2. 계정 등록: `docker compose exec api python -m src add-consultant --email <email> --name <이름>`\n3. 샘플 공고 적재: `docker compose exec api python -m src load-documents --file src/db/sample_documents.csv`. 폴더 2, 4가 씁니다.\n4. 실제 공고 적재와 색인: `docker compose exec api python -m src load-documents --file /app/data/processed/metadata_100.csv`. 색인은 `docs/development.md`의 'Chroma 서버와 색인'대로 만듭니다. 폴더 5, 6이 씁니다.\n5. `.env`의 `OPENAI_API_KEY`에 key를 넣습니다. 실제 LLM이 답하므로 질문마다 비용이 듭니다.\n6. collection의 Variables에서 `email`, `password`에 등록한 값을 넣습니다. `base_url`은 `.env`의 `RFP_API_PORT`를 바꿨다면 port를 맞춥니다.\n\n**실행**: 폴더 1 → 8 순서로 보냅니다. Collection Runner로 한 번에 실행할 때는 폴더 7을 뺍니다. 폴더 7은 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다.\n\npassword를 넣은 채로 collection을 export해 commit하지 않습니다.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -1077,7 +1077,7 @@
                 "messages"
               ]
             },
-            "description": "기술평가 70%, 가격평가 30%. 본문을 검색해 답하므로 citation은 모두 `R036`이고 `quote`가 있습니다. `page`는 검색된 청크의 시작 page라 검사하지 않습니다.",
+            "description": "기술평가 70%, 가격평가 30%. 본문을 검색해 답하므로 citation은 모두 `R036`이고 `quote`가 있습니다. `page`는 인용문이 있는 page인데, 어느 chunk를 인용할지 정해져 있지 않아 검사하지 않습니다.",
             "body": {
               "mode": "raw",
               "raw": "{\"content\": \"보험개발원 실손보험 청구 전산화 시스템 구축 사업의 기술평가와 가격평가 비율 알려줘\"}",
@@ -2124,7 +2124,1143 @@
       ]
     },
     {
-      "name": "6. 답변 실패와 재시도",
+      "name": "6. 인용문의 실제 page",
+      "description": "citation의 `page`가 chunk의 시작 page가 아니라 인용문(`quote`)이 있는 page인지 확인합니다(`docs/BACKLOG.md` 13단계). 폴더 5처럼 실제 LLM을 부르고 실제 공고를 검색하므로 질문마다 비용이 듭니다(collection 설명의 준비 4, 5번).\n\n질문 10개는 답의 근거가 두 쪽 이상에 걸친 chunk의 뒤쪽 page에 있습니다. 앞의 5개는 V1 평가 질문(`data/evaluation/v1/`), 뒤의 5개는 새로 쓴 질문입니다. 마지막 요청은 metadata로 답하는 `TC-CITE-02`입니다.\n\nPostman은 PDF의 글자를 읽지 못하므로 그 page에 `quote`가 실제로 있는지는 검사하지 않습니다. 요청마다 console에 `[번호] doc_id p.page | quote`를 찍으니, `GET /documents/{doc_id}/raw`로 PDF를 열어 대조합니다.",
+      "item": [
+        {
+          "name": "새 conversation (V1-F-08)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "LED 전광판의 크기 (V1-F-08)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "노린 chunk는 `R045#0002`(3 ~ 4쪽)이고, 근거 문장 \"242inch LED 전광판 디스플레이\"는 4쪽에 있습니다. 이 문장을 인용하면 `page`는 chunk의 시작 page인 3이 아니라 4이어야 합니다. LLM이 다른 chunk를 인용할 수 있어 `page`의 값은 검사하지 않습니다. console에 찍힌 citation을 PDF와 대조합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"강릉어선안전국 통신실에 설치할 LED 전광판은 몇 인치야?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"citation에 R045이 있다\", () => pm.expect(result.citations.map((c) => c.doc_id)).to.include(\"R045\"));",
+                  "pm.test(\"quote가 있는 citation은 page가 1 이상인 숫자\", () => {",
+                  "    result.citations.filter((c) => c.quote).forEach((c) => pm.expect(c.page).to.be.a(\"number\").and.at.least(1));",
+                  "});",
+                  "result.citations.forEach((c) => console.log(`[V1-F-08] [${c.number}] ${c.doc_id} p.${c.page} | ${c.quote}`));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (V1-S-01)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "온라인평가로 개선하려는 업무 (V1-S-01)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "노린 chunk는 `R073#0001`(3 ~ 4쪽)이고, 근거 문장 \"평가위원 관리 및 추천 시스템 구축\"는 4쪽에 있습니다. 이 문장을 인용하면 `page`는 chunk의 시작 page인 3이 아니라 4이어야 합니다. LLM이 다른 chunk를 인용할 수 있어 `page`의 값은 검사하지 않습니다. console에 찍힌 citation을 PDF와 대조합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"한국로봇산업진흥원이 온라인평가 시스템을 구축하면서 개선하려는 업무는 무엇이야?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"citation에 R073이 있다\", () => pm.expect(result.citations.map((c) => c.doc_id)).to.include(\"R073\"));",
+                  "pm.test(\"quote가 있는 citation은 page가 1 이상인 숫자\", () => {",
+                  "    result.citations.filter((c) => c.quote).forEach((c) => pm.expect(c.page).to.be.a(\"number\").and.at.least(1));",
+                  "});",
+                  "result.citations.forEach((c) => console.log(`[V1-S-01] [${c.number}] ${c.doc_id} p.${c.page} | ${c.quote}`));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (V1-S-02)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "수주하면 수행할 업무 (V1-S-02)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "노린 chunk는 `R092#0004`(5 ~ 6쪽)이고, 근거 문장 \"운영자 교육 수행\"는 6쪽에 있습니다. 이 문장을 인용하면 `page`는 chunk의 시작 page인 5이 아니라 6이어야 합니다. LLM이 다른 chunk를 인용할 수 있어 `page`의 값은 검사하지 않습니다. console에 찍힌 citation을 PDF와 대조합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"e나라도움 웹 접근성 컨설팅 사업을 수주하면 어떤 업무를 수행해야 해?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"citation에 R092이 있다\", () => pm.expect(result.citations.map((c) => c.doc_id)).to.include(\"R092\"));",
+                  "pm.test(\"quote가 있는 citation은 page가 1 이상인 숫자\", () => {",
+                  "    result.citations.filter((c) => c.quote).forEach((c) => pm.expect(c.page).to.be.a(\"number\").and.at.least(1));",
+                  "});",
+                  "result.citations.forEach((c) => console.log(`[V1-S-02] [${c.number}] ${c.doc_id} p.${c.page} | ${c.quote}`));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (V1-S-05)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "품질검사 업무의 개선 (V1-S-05)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "노린 chunk는 `R099#0012`(12 ~ 13쪽)이고, 근거 문장 \"종이해도의 해양지명 반영 검사\"는 13쪽에 있습니다. 이 문장을 인용하면 `page`는 chunk의 시작 page인 12이 아니라 13이어야 합니다. LLM이 다른 chunk를 인용할 수 있어 `page`의 값은 검사하지 않습니다. console에 찍힌 citation을 PDF와 대조합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"한국해양조사협회는 기존의 항해용 간행물 품질검사 업무를 어떻게 개선하려고 해?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"citation에 R099이 있다\", () => pm.expect(result.citations.map((c) => c.doc_id)).to.include(\"R099\"));",
+                  "pm.test(\"quote가 있는 citation은 page가 1 이상인 숫자\", () => {",
+                  "    result.citations.filter((c) => c.quote).forEach((c) => pm.expect(c.page).to.be.a(\"number\").and.at.least(1));",
+                  "});",
+                  "result.citations.forEach((c) => console.log(`[V1-S-05] [${c.number}] ${c.doc_id} p.${c.page} | ${c.quote}`));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (V1-S-09)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "공동수급 참여 조건 (V1-S-09)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "노린 chunk는 `R084#0001`(3 ~ 4쪽)이고, 근거 문장 \"공동수급체 구성원의 계약참여 최소 지분율은 10% 이상이어야 함\"는 4쪽에 있습니다. 이 문장을 인용하면 `page`는 chunk의 시작 page인 3이 아니라 4이어야 합니다. LLM이 다른 chunk를 인용할 수 있어 `page`의 값은 검사하지 않습니다. console에 찍힌 citation을 PDF와 대조합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"한국수자원공사의 수도사업장 사고분석솔루션 구축 사업에 공동수급으로 참여하려면 어떤 조건을 충족해야 해?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"citation에 R084이 있다\", () => pm.expect(result.citations.map((c) => c.doc_id)).to.include(\"R084\"));",
+                  "pm.test(\"quote가 있는 citation은 page가 1 이상인 숫자\", () => {",
+                  "    result.citations.filter((c) => c.quote).forEach((c) => pm.expect(c.page).to.be.a(\"number\").and.at.least(1));",
+                  "});",
+                  "result.citations.forEach((c) => console.log(`[V1-S-09] [${c.number}] ${c.doc_id} p.${c.page} | ${c.quote}`));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-CITE-01)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "추진체계에서 수행업체의 역할 (TC-CITE-01)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "노린 chunk는 `R001#0003`(5 ~ 6쪽)이고, 근거 문장 \"벤처확인종합관리시스템 기능 고도화 수행\"는 6쪽에 있습니다. 이 문장을 인용하면 `page`는 chunk의 시작 page인 5이 아니라 6이어야 합니다. LLM이 다른 chunk를 인용할 수 있어 `page`의 값은 검사하지 않습니다. console에 찍힌 citation을 PDF와 대조합니다. 이 요청만 그 문장을 인용했을 때 `page`가 6인지 검사합니다. 인용하지 않으면 검사는 통과하지만 확인된 것은 아닙니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"벤처기업협회 벤처확인종합관리시스템 고도화 사업의 추진체계에서 사업 수행업체는 어떤 역할을 맡아?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"citation에 R001이 있다\", () => pm.expect(result.citations.map((c) => c.doc_id)).to.include(\"R001\"));",
+                  "pm.test(\"6쪽의 문장을 인용하면 page는 6\", () => {",
+                  "    const cited = result.citations.filter((c) => c.quote && c.quote.includes(\"벤처확인종합관리시스템 기능 고도화 수행\"));",
+                  "    cited.forEach((c) => pm.expect(c.page).to.eql(6));",
+                  "});",
+                  "pm.test(\"quote가 있는 citation은 page가 1 이상인 숫자\", () => {",
+                  "    result.citations.filter((c) => c.quote).forEach((c) => pm.expect(c.page).to.be.a(\"number\").and.at.least(1));",
+                  "});",
+                  "result.citations.forEach((c) => console.log(`[TC-CITE-01] [${c.number}] ${c.doc_id} p.${c.page} | ${c.quote}`));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (문항 7)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "유사용역 수행실적의 배점 (문항 7)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "노린 chunk는 `R002#0086`(48 ~ 49쪽)이고, 근거 문장 \"유사용역사업이행 실적(4점)\"는 49쪽에 있습니다. 이 문장을 인용하면 `page`는 chunk의 시작 page인 48이 아니라 49이어야 합니다. LLM이 다른 chunk를 인용할 수 있어 `page`의 값은 검사하지 않습니다. console에 찍힌 citation을 PDF와 대조합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"부산국제영화제 온라인서비스 재개발 사업의 제안서 평가에서 유사용역 수행실적은 몇 점이고 점수를 어떻게 매겨?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"citation에 R002이 있다\", () => pm.expect(result.citations.map((c) => c.doc_id)).to.include(\"R002\"));",
+                  "pm.test(\"quote가 있는 citation은 page가 1 이상인 숫자\", () => {",
+                  "    result.citations.filter((c) => c.quote).forEach((c) => pm.expect(c.page).to.be.a(\"number\").and.at.least(1));",
+                  "});",
+                  "result.citations.forEach((c) => console.log(`[문항 7] [${c.number}] ${c.doc_id} p.${c.page} | ${c.quote}`));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (문항 8)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "사업 수행실적의 평가 기준 (문항 8)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "노린 chunk는 `R011#0086`(54 ~ 55쪽)이고, 근거 문장 \"사업 수행실적 (6점)\"는 55쪽에 있습니다. 이 문장을 인용하면 `page`는 chunk의 시작 page인 54이 아니라 55이어야 합니다. LLM이 다른 chunk를 인용할 수 있어 `page`의 값은 검사하지 않습니다. console에 찍힌 citation을 PDF와 대조합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"봉화군 재난통합관리시스템 고도화 사업에서 사업 수행실적은 어떤 기준으로 평가해?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"citation에 R011이 있다\", () => pm.expect(result.citations.map((c) => c.doc_id)).to.include(\"R011\"));",
+                  "pm.test(\"quote가 있는 citation은 page가 1 이상인 숫자\", () => {",
+                  "    result.citations.filter((c) => c.quote).forEach((c) => pm.expect(c.page).to.be.a(\"number\").and.at.least(1));",
+                  "});",
+                  "result.citations.forEach((c) => console.log(`[문항 8] [${c.number}] ${c.doc_id} p.${c.page} | ${c.quote}`));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (문항 9)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "제출서류의 발급 기한 (문항 9)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "노린 chunk는 `R025#0236`(133 ~ 134쪽)이고, 근거 문장 \"모든 서류는 입찰공고일 기준 6개월 이내 발급한 서류로 제출할 것\"는 134쪽에 있습니다. 이 문장을 인용하면 `page`는 chunk의 시작 page인 133이 아니라 134이어야 합니다. LLM이 다른 chunk를 인용할 수 있어 `page`의 값은 검사하지 않습니다. console에 찍힌 citation을 PDF와 대조합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"GKL 그룹웨어 시스템 구축 용역의 제출서류는 언제 발급한 것까지 인정돼?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"citation에 R025이 있다\", () => pm.expect(result.citations.map((c) => c.doc_id)).to.include(\"R025\"));",
+                  "pm.test(\"quote가 있는 citation은 page가 1 이상인 숫자\", () => {",
+                  "    result.citations.filter((c) => c.quote).forEach((c) => pm.expect(c.page).to.be.a(\"number\").and.at.least(1));",
+                  "});",
+                  "result.citations.forEach((c) => console.log(`[문항 9] [${c.number}] ${c.doc_id} p.${c.page} | ${c.quote}`));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (문항 10)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "입찰가격이 사업금액을 넘을 때 (문항 10)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "노린 chunk는 `R004#0043`(25 ~ 26쪽)이고, 근거 문장 \"입찰가격이 사업금액(추정가격에 부가가치세를 더한 금액)을 초과하는 자\"는 26쪽에 있습니다. 이 문장을 인용하면 `page`는 chunk의 시작 page인 25이 아니라 26이어야 합니다. LLM이 다른 chunk를 인용할 수 있어 `page`의 값은 검사하지 않습니다. console에 찍힌 citation을 PDF와 대조합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"예술경영지원센터 통합 정보시스템 사전 컨설팅 사업에서 입찰가격이 사업금액을 넘으면 어떻게 처리돼?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"search status가 온다\", () => pm.expect(steps).to.include(\"search\"));",
+                  "pm.test(\"citation에 R004이 있다\", () => pm.expect(result.citations.map((c) => c.doc_id)).to.include(\"R004\"));",
+                  "pm.test(\"quote가 있는 citation은 page가 1 이상인 숫자\", () => {",
+                  "    result.citations.filter((c) => c.quote).forEach((c) => pm.expect(c.page).to.be.a(\"number\").and.at.least(1));",
+                  "});",
+                  "result.citations.forEach((c) => console.log(`[문항 10] [${c.number}] ${c.doc_id} p.${c.page} | ${c.quote}`));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-CITE-02)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "metadata에서 답하는 예산 (TC-CITE-02)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "3억 5,200만 원(부가가치세 포함). metadata로 답하므로 citation은 `R001`의 4쪽(`budget_page`)이고 `quote`는 `documents`의 `budget_quote`입니다. metadata 출처의 `page`는 이 단계에서 바뀌지 않습니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"벤처기업협회 2024년 벤처확인종합관리시스템 기능 고도화 용역사업 예산 얼마야?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"find status가 온다\", () => pm.expect(steps).to.include(\"find\"));",
+                  "pm.test(\"citation은 R001의 4쪽, quote는 예산 원문\", () => {",
+                  "    const citation = result.citations.find((c) => c.doc_id === \"R001\" && c.page === 4);",
+                  "    pm.expect(citation, \"R001 4쪽\").to.exist;",
+                  "    pm.expect(citation.quote).to.include(\"352,000,000원\");",
+                  "});",
+                  "pm.test(\"quote가 있는 citation은 page가 1 이상인 숫자\", () => {",
+                  "    result.citations.filter((c) => c.quote).forEach((c) => pm.expect(c.page).to.be.a(\"number\").and.at.least(1));",
+                  "});",
+                  "result.citations.forEach((c) => console.log(`[TC-CITE-02] [${c.number}] ${c.doc_id} p.${c.page} | ${c.quote}`));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. 답변 실패와 재시도",
       "description": "**직접 실행하는 폴더입니다. Collection Runner에서는 뺍니다.**\n\n1. `.env`의 `OPENAI_API_KEY`를 틀린 값으로 바꾸고 `docker compose up -d --wait`로 다시 시작합니다.\n2. '새 conversation'부터 '지난 message 조회 (TC-HIS-04)'까지 보냅니다.\n3. `OPENAI_API_KEY`를 올바른 값으로 되돌리고 다시 시작합니다.\n4. '같은 질문 다시 보내기 (TC-MSG-07)'를 보냅니다.\n\n서버를 다시 시작해도 login cookie는 유효합니다.",
       "item": [
         {
@@ -2328,7 +3464,7 @@
       ]
     },
     {
-      "name": "7. logout 뒤",
+      "name": "8. logout 뒤",
       "item": [
         {
           "name": "logout",
