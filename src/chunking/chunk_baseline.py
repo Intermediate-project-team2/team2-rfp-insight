@@ -15,6 +15,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chunk_common as C  # noqa: E402
 
 SEP = "\n\n"
+SIZE, OVERLAP = 1000, 200
+
+
+def file_name(limit: int = SIZE, overlap: int = OVERLAP) -> str:
+    return f"baseline_{limit}_{overlap}.jsonl"
 
 
 def tail(pages: dict, segs: list, n: int) -> list:
@@ -57,7 +62,7 @@ def chunk_doc(info: dict, pages: dict, limit: int, overlap: int) -> list:
         tids = sorted({t for _, p, s, e in cur for a, b, ts in tables.get(p, []) if s < b and a < e for t in ts})
         body = C.render(pages, cur)
         out.append((body, C.record(info, pages, cur, {"table_ids": tids, "text": body, "n_chars": len(body),
-                                                      "method": "baseline_1000_200_v2"})))
+                                                      "method": f"baseline_{limit}_{overlap}_v2"})))
 
     for u in units:
         length = u[3] - u[2]
@@ -74,8 +79,8 @@ def chunk_doc(info: dict, pages: dict, limit: int, overlap: int) -> list:
     return chunks
 
 
-def main(root: Path, limit: int = 1000, overlap: int = 200) -> Path:
-    path = root / "data" / "processed" / f"baseline_{limit}_{overlap}.jsonl"
+def main(root: Path, limit: int = SIZE, overlap: int = OVERLAP) -> Path:
+    path = root / C.OUT / file_name(limit, overlap)
     print(C.write(path, [c for info, pages in C.load(root) for c in chunk_doc(info, pages, limit, overlap)]))
     return path
 

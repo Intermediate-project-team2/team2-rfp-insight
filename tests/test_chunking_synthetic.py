@@ -21,16 +21,13 @@ def pages_of(*texts):
     return {i + 1: {"doc": "t.pdf", "page": i + 1, "text": t, "tables": []} for i, t in enumerate(texts)}
 
 
-@pytest.fixture(autouse=True)
-def clean_state(monkeypatch):
-    monkeypatch.setattr(CS, "OVERRIDES", {})
-    CS.BOUNDARY_LOG.clear()
-    yield
-    CS.BOUNDARY_LOG.clear()
+def no_overrides(overrides=None):
+    """검수 판정이 없는(또는 준 것만 있는) 규칙. 판정 기록(log)은 이 객체에 쌓인다."""
+    return CS.Rules(overrides=overrides or {}, not_titles=CS.load_not_titles())
 
 
-def table_units(pages):
-    return [u for u in CS.collect(pages, "T001") if u["type"] == "table"]
+def table_units(pages, rules=None):
+    return [u for u in CS.collect(pages, "T001", rules or no_overrides()) if u["type"] == "table"]
 
 
 HEAD = "| 품목명 | 규격값 | 비고사항 |"
@@ -40,24 +37,27 @@ HEAD = "| 품목명 | 규격값 | 비고사항 |"
 
 def test_header_repeat_table_is_split_by_policy():
     pages = pages_of(HEAD + "\n| 가1 | 나1 | 다1 |", HEAD + "\n| 가2 | 나2 | 다2 |")
-    assert len(table_units(pages)) == 2
-    assert CS.BOUNDARY_LOG[0]["decision"] == "split" and CS.BOUNDARY_LOG[0]["auto_reason"] == "머리 행 되풀이"
+    rules = no_overrides()
+    assert len(table_units(pages, rules)) == 2
+    assert rules.log[0]["decision"] == "split" and rules.log[0]["auto_reason"] == "머리 행 되풀이"
 
 
 def test_same_header_different_table_gets_same_decision_as_continuation():
     cont = pages_of(HEAD + "\n| 가1 | 나1 | 다1 |", HEAD + "\n| 가2 | 나2 | 다2 |")
     other = pages_of(HEAD + "\n| 가1 | 나1 | 다1 |", HEAD + "\n| 전혀 | 다른 | 내용 |")
-    table_units(cont)
-    first = CS.BOUNDARY_LOG[-1]["decision"]
-    table_units(other)
-    assert CS.BOUNDARY_LOG[-1]["decision"] == first == "split"        # 머리 행만으로는 이어짐·새 표를 가르지 않고 같은 정책을 쓴다
+    rules = no_overrides()
+    table_units(cont, rules)
+    first = rules.log[-1]["decision"]
+    table_units(other, rules)
+    assert rules.log[-1]["decision"] == first == "split"        # 머리 행만으로는 이어짐·새 표를 가르지 않고 같은 정책을 쓴다
 
 
 def test_row_continuation_without_header_repeat_joins():
     pages = pages_of(HEAD + "\n| 가1 | 나1 | 다1 |", "| 가2 | 나2 | 다2 |\n| 가3 | 나3 | 다3 |")
-    units = table_units(pages)
+    rules = no_overrides()
+    units = table_units(pages, rules)
     assert len(units) == 1 and len(units[0]["rows"]) == 4
-    assert CS.BOUNDARY_LOG[0]["decision"] == "join"
+    assert rules.log[0]["decision"] == "join"
 
 
 @pytest.mark.parametrize("label", ["사업개요", "SFR-001"])
@@ -66,34 +66,50 @@ def test_unit_note_line_is_not_taken_as_header_row(label):
     second = "SFR-005" if label == "SFR-001" else label
     body = (f"| {label} | 내용 가 |", f"| {second} | 내용 나 |")
     for note in ("", "(단위: 원)\n"):
-        CS.BOUNDARY_LOG.clear()
         assert len(table_units(pages_of(note + body[0], body[1]))) == 2
 
 
 def test_column_count_change_splits():
     pages = pages_of(HEAD + "\n| 가1 | 나1 | 다1 |", "| 가2 | 나2 |")
-    assert len(table_units(pages)) == 2 and CS.BOUNDARY_LOG[0]["reason"] == "칸 수 다름"
+    rules = no_overrides()
+    assert len(table_units(pages, rules)) == 2 and rules.log[0]["reason"] == "칸 수 다름"
 
 
 def test_same_pattern_in_two_documents_is_decided_alike():
     """R092형 불일치(같은 모양인데 한쪽만 이어짐)가 없어야 한다."""
     decisions = []
     for _ in range(2):
-        CS.BOUNDARY_LOG.clear()
-        table_units(pages_of(HEAD + "\n| 가1 | 나1 | 다1 |", HEAD + "\n| 가2 | 나2 | 다2 |"))
-        decisions.append(CS.BOUNDARY_LOG[0]["decision"])
+        rules = no_overrides()
+        table_units(pages_of(HEAD + "\n| 가1 | 나1 | 다1 |", HEAD + "\n| 가2 | 나2 | 다2 |"), rules)
+        decisions.append(rules.log[0]["decision"])
     assert decisions == ["split", "split"]
 
 
-def test_override_applies_only_when_input_hash_matches(monkeypatch):
+def test_override_applies_only_when_input_hash_matches():
     pages = pages_of(HEAD + "\n| 가1 | 나1 | 다1 |", HEAD + "\n| 가2 | 나2 | 다2 |")
     tbl = CS.collect(pages_of(HEAD + "\n| 가1 | 나1 | 다1 |"), "T001")[0]
     digest = CS.boundary_hash(pages, tbl, HEAD)
-    monkeypatch.setattr(CS, "OVERRIDES", {("T001", 2): {"doc_id": "T001", "next_page": "2", "decision": "join", "input_sha256": digest, "reason": "시험"}})
-    assert len(table_units(pages)) == 1 and CS.BOUNDARY_LOG[0]["source"] == "검수"
-    CS.BOUNDARY_LOG.clear()
-    monkeypatch.setattr(CS, "OVERRIDES", {("T001", 2): {"doc_id": "T001", "next_page": "2", "decision": "join", "input_sha256": "0" * 16, "reason": "시험"}})
-    assert len(table_units(pages)) == 2 and CS.BOUNDARY_LOG[0]["source"].startswith("재검수 필요")
+    rules = no_overrides({("T001", 2): {"doc_id": "T001", "next_page": "2", "decision": "join", "input_sha256": digest, "reason": "시험"}})
+    assert len(table_units(pages, rules)) == 1 and rules.log[0]["source"] == "검수"
+    rules = no_overrides({("T001", 2): {"doc_id": "T001", "next_page": "2", "decision": "join", "input_sha256": "0" * 16, "reason": "시험"}})
+    assert len(table_units(pages, rules)) == 2 and rules.log[0]["source"].startswith("재검수 필요")
+
+
+def test_check_counts_table_units_with_the_rules_used_for_chunking():
+    """검사는 넘겨받은 판정(청킹에 쓴 것)으로 표 단위를 센다. 판정이 다르면 표 단위 수도 달라진다."""
+    import check_chunks as CK
+    pages = pages_of(HEAD + "\n| 가1 | 나1 | 다1 |", HEAD + "\n| 가2 | 나2 | 다2 |")
+    tbl = CS.collect(pages_of(HEAD + "\n| 가1 | 나1 | 다1 |"), "T001")[0]
+    join = {("T001", 2): {"doc_id": "T001", "next_page": "2", "decision": "join", "input_sha256": CS.boundary_hash(pages, tbl, HEAD), "reason": "시험"}}
+    for overrides, units in ((join, 1), ({}, 2)):
+        chunks = CS.chunk_doc(INFO, pages, rules=no_overrides(overrides))
+        assert CK.check([(INFO, pages)], chunks, CS.limit_of, no_overrides(overrides))["표 단위(이은 표 전체)"] == units
+
+
+def test_length_limit_per_chunk_kind():
+    assert CS.limit_of({"chunk_type": "requirement"}) == CS.MAX_REQ == 1800
+    assert CS.limit_of({"chunk_type": "table", "long_row": True}) == 1500
+    assert CS.limit_of({"chunk_type": "section"}) == CS.MAX == 1000
 
 
 # ---------- 판정 파일 위치 ----------
