@@ -1,6 +1,6 @@
 # 실험 이름 규칙
 
-> 2026-12-22에 정했습니다. 팀 의견에 따라 바뀔 수 있습니다. 실험설정(`configs/{번호}-*.toml`)과 결과 폴더(`runs/`)는 코드에 반영했고, 청크 버전 폴더(`processed/chunks/`)는 청킹 담당과 정한 뒤 반영합니다.
+> 2026-12-22에 정했습니다. 팀 의견에 따라 바뀔 수 있습니다. 실험설정(`configs/{번호}-*.toml`)과 결과 폴더(`runs/`)는 코드에 반영했고, 청크 버전 폴더(`processed/chunks/`)는 2026-12-24에 반영했습니다.
 
 실험 결과는 나중에 이름만 보고 찾고 비교합니다. 그래서 이름만 보고도 **무엇을 바꾼 실험인지** 알 수 있어야 하고, **같은 이름이 다른 내용을 가리키는 일**이 없어야 합니다. 이 문서는 이름을 붙이는 네 가지를 정합니다.
 
@@ -76,24 +76,26 @@ RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experimen
 
 ## 3. 청크 버전: `{방법}-v{번호}`
 
-청크 파일 하나가 청크 버전 하나입니다. `processed/chunks/{청크 버전}/` 폴더에 청크 파일과 `version.json`을 둡니다.
+청크 파일 하나가 청크 버전 하나입니다. `processed/chunks/{청크 버전}/` 폴더에 청크 파일을 두고, 실험설정의 `chunking.path`에 그 파일을 적습니다. 서버, 색인, 평가가 모두 이 값을 읽습니다.
+
+```toml
+[chunking]
+method = "structure_v2"
+# RFP_DATA_DIR 기준 상대경로. 맨 앞에 /를 붙이지 않는다
+path = "processed/chunks/structure-v2/structure_chunks.jsonl"
+```
 
 청크 버전은 설정의 `chunking.method`와 다릅니다. `chunking.method`(예: `structure_v2`)는 청크 파일의 각 행에 적힌 **형식** 이름이고, 코드가 머리말과 본문을 어떻게 나눌지 정합니다. 청크 버전은 그 형식으로 만든 **파일 하나**의 이름입니다. 청킹 규칙을 고쳐도 형식이 같으면 `chunking.method`는 그대로이고, 청크 버전만 올라갑니다.
 
 - **방법**: `structure`(구조 기반), `fixed-{크기}-{겹침}`(고정 길이)
 - **번호**: 같은 방법에서 청킹 규칙이나 입력 파싱본이 바뀌면 올립니다. 청크 파일이 한 글자라도 다르면 새 번호입니다.
 
-| 지금 파일 | 청크 버전 |
-|---|---|
-| `processed/baseline_1000_200.jsonl` | `fixed-1000-200-v1` |
-| `processed/structure_chunks.jsonl` | `structure-v2` |
+| 청크 버전 | 파일 위치 (`RFP_DATA_DIR` 기준) | 청킹 코드가 만드는 파일 |
+|---|---|---|
+| `structure-v2` | `processed/chunks/structure-v2/structure_chunks.jsonl` | `processed/structure_chunks.jsonl` |
+| `fixed-1000-200-v1` | `processed/chunks/fixed-1000-200-v1/baseline_1000_200.jsonl` | `processed/baseline_1000_200.jsonl` |
 
-`version.json`에는 다음을 적습니다.
-
-```json
-{"name": "structure-v3", "created_at": "2026-12-23T10:00:00", "changed": "표를 행 단위로 나눔",
- "chunks_sha256": "…", "parsed_sha256": "…", "chunk_count": 14563}
-```
+청킹 코드(`src/chunking/`)는 `processed/` 바로 아래에 파일을 만듭니다. 만든 파일을 청크 버전 폴더로 옮긴 뒤 설정에 적습니다. 지금 서버와 평가는 구조 기반 형식(`structure_v2`)만 읽습니다.
 
 ## 4. 색인 접두사: `rfp-{청크 버전}`
 

@@ -93,7 +93,7 @@ Docker로 실행할 때 `.env`에서 바꿀 수 있는 값입니다. 적지 않�
 - `POSTGRES_*`는 DB volume을 처음 만들 때만 적용됩니다. 기존 DB 설정 변경 전에는 데이터를 백업하세요. `down -v`는 Chroma 색인까지 삭제합니다.
 - `.env`의 `RFP_DATABASE_URL`은 Docker 없이 서버를 실행할 때만 쓰입니다. Docker의 `api`는 위 값으로 만든 주소를 씁니다.
 - `RFP_DATA_DIR`의 폴더가 없으면 `api`가 시작하지 않습니다.
-- `api`는 시작할 때 `RFP_DATA_DIR`의 `processed/structure_chunks.jsonl`을 읽어 색인 이름을 정합니다. 파일이 없으면 log에 `구조 청크 파일이 없습니다`, 그 파일과 설정으로 만든 색인이 없으면 `색인 없음: ...`을 남기고 시작하지 않습니다.
+- `api`는 시작할 때 설정 파일의 `[chunking] path`에 적은 청크 파일을 읽어 색인 이름을 정합니다. 경로는 `RFP_DATA_DIR` 기준이고, 기본 설정에서는 `processed/chunks/structure-v2/structure_chunks.jsonl`입니다. 파일이 없으면 log에 `구조 청크 파일이 없습니다`와 찾은 경로를, 그 파일과 설정으로 만든 색인이 없으면 `색인 없음: ...`을 남기고 시작하지 않습니다.
 - OpenAI LLM을 사용할 때 `OPENAI_API_KEY`가 없으면 `api`가 시작하지 않고 log에 `OPENAI_API_KEY가 없습니다. .env에 넣으세요.`를 표시합니다. key는 `.env`에만 두고 commit하지 않습니다.
 - `RFP_SESSION_SECRET`은 기본값이 없습니다. `.env`에 없으면 `docker compose down`, `logs`를 포함한 모든 `docker compose` 명령이 설정 안내를 표시하고 실행되지 않습니다. 아래 명령으로 만든 값을 `.env`에 넣습니다.
   ```bash
@@ -112,7 +112,12 @@ RFP_DATABASE_URL=postgresql+psycopg://rfp:rfp@localhost:5432/rfp_insight python 
 
 ## Chroma 서버와 색인
 
-1. `data/processed/structure_chunks.jsonl`이 없으면 색인을 만들 수 없습니다. 이 위치에 파일을 위치시키세요. 
+1. 청크 파일을 설정 파일의 `[chunking] path` 위치에 둡니다. 기본 설정(`configs/01-baseline.toml`)에서는 `data/processed/chunks/structure-v2/structure_chunks.jsonl`입니다. 이 파일이 없으면 색인을 만들 수 없습니다.
+  - 색인 이름은 파일 내용의 해시로 정하므로 색인을 다시 만들지 않습니다.
+    ```bash
+    mkdir -p data/processed/chunks/structure-v2
+    mv data/processed/structure_chunks.jsonl data/processed/chunks/structure-v2/
+    ```
 2. 색인 만들기
   ```bash
   docker compose up -d --wait chroma
@@ -259,7 +264,7 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
      # 가짜 데이터로 가볍게 테스트하고싶으면
      docker compose exec api python -m src load-documents --file src/db/sample_documents.csv
    ```
-3. Postman collection의 `5. 에이전트 기본 답변` 폴더를 위에서부터 요청을 보냅니다. 기대 결과는 [BACKLOG.md 5단계](BACKLOG.md#5-에이전트-기본-답변)의 테스트케이스 표에 있습니다.
+3. Postman collection의 `5. 에이전트 기본 답변` 폴더를 위에서부터 요청을 보냅니다. 이 폴더는 실제 공고를 묻습니다. [실제 공고 적재](#공고-메타데이터-적재)와 [Chroma 색인](#chroma-서버와-색인)을 마친 서버에서 보내고, 기대 결과는 요청마다 설명에 있습니다. 샘플 공고로 실행한 기록은 [BACKLOG.md 5단계](BACKLOG.md#5-에이전트-기본-답변)의 테스트케이스 표에 있습니다.
 
 - 답변이 실패하면 `docker compose logs api`에 오류 종류와 실패한 위치가 남습니다.
 - 에이전트가 어떤 도구를 어떤 순서로 불렀는지는 [에이전트 흐름 추적](#에이전트-흐름-추적)으로 확인할 수 있습니다.

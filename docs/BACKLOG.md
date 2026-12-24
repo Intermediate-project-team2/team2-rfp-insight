@@ -25,7 +25,7 @@ flowchart TB
   S9["<b>9. 실제 벡터 검색</b><br/><b>50문항 평가</b>"]
   S10["<b>10. 대화 목록 조회</b><br/>"]:::done
   S11["<b>11. 공고 summary</b><br/><b>일정이 남으면 진행</b>"]
-  S12["<b>12. 청크 파일을</b><br/><b>설정에서 선택</b>"]
+  S12["<b>12. 청크 파일을</b><br/><b>설정에서 선택</b>"]:::done
   S13["<b>13. citation에</b><br/><b>인용문의 실제 page</b>"]
   DATA[("데이터 파트<br/>metadata")]:::ext
   RAG[("검색 파트<br/>벡터 검색")]:::ext
@@ -67,7 +67,7 @@ flowchart TB
 | [9. 실제 검색으로 교체, 평가](#9-실제-검색으로-교체-평가)           |                                                                                                      |           | 검색 교체 구현 완료, 평가 준비 중                        | 50문항 평가                                |
 | [10. 대화 목록 조회](#10-대화-목록-조회)                    | `GET /conversations`                                                                                 | M3        | 구현 완료                                      | 사이드바에서 지난 대화 열기                        |
 | [11. 공고 summary](#11-공고-summary)                | `GET /documents/{doc_id}/summary`                                                                    |           | 일정이 남으면 진행.<br/>그때까지 endpoint는 mock, 도구는 없음 | 공고의 핵심 항목 조회                           |
-| [12. 청크 파일을 설정에서 선택](#12-청크-파일을-설정에서-선택) |  |  | 예정 | 실험마다 다른 청크 파일로 검색, 평가 |
+| [12. 청크 파일을 설정에서 선택](#12-청크-파일을-설정에서-선택) |  |  | 구현 완료 | 실험마다 다른 청크 파일로 검색, 평가 |
 | [13. 인용문의 실제 page](#13-인용문의-실제-page) | `POST /conversations/{conversation_id}/messages` |  | 예정. 12단계 다음에 진행 | citation을 클릭하면 인용문이 있는 page가 열림 |
 
 
@@ -668,6 +668,8 @@ flowchart LR
 
 샘플 공고는 `src/db/sample_documents.csv`의 가상 공고 4건입니다. `R952`(공공도서관 통합예약시스템 구축)는 마감이 나라장터 기준이라 공고 문서에 위치가 없습니다. 실제 LLM을 부르므로 `.env`에 `OPENAI_API_KEY`가 있어야 합니다. 실행 방법은 [development.md](development.md#실제-llm으로-확인)에 있습니다.
 
+아래 표는 샘플 공고로 실행한 결과입니다. 서버가 실제 색인을 검색하면 샘플 공고의 본문은 찾지 못하므로, Postman collection의 `5. 에이전트 기본 답변` 폴더는 같은 TC를 실제 공고로 묻도록 바꿨습니다(2026-12-24). 바꾼 질문의 기대 결과는 요청마다 설명에 있습니다.
+
 **테스트케이스**
 
 
@@ -998,27 +1000,27 @@ sequenceDiagram
 
 ### 12. 청크 파일을 설정에서 선택
 
-**목표**: 실험설정 TOML에 적은 청크 파일을 서버, 색인, 평가가 함께 씁니다. 지금은 `processed/structure_chunks.jsonl` 경로가 `src/retrieval/factory.py` 등 여러 코드에 고정되어 있어, 파일을 바꾸려면 덮어써야 합니다.
+**목표**: 실험설정 TOML에 적은 청크 파일을 서버, 색인, 평가가 함께 씁니다. 이전에는 `processed/structure_chunks.jsonl` 경로가 `src/retrieval/factory.py` 등 여러 코드에 고정되어 있어, 파일을 바꾸려면 덮어써야 했습니다.
 
 **완료 기준**
 
-- [ ] 청크 파일을 `data/processed/chunks/` 아래에 둔다.
-- [ ] `configs/*.toml`의 `[chunking]`에 쓸 청크 파일을 적고, `src/config.py`가 읽는다.
-- [ ] `src/retrieval/factory.py`의 고정 경로(`STRUCTURE_FILE`)를 없애고 설정값을 쓴다.
-- [ ] 색인(`build_index.py`), 검색 확인(`search.py`), 검색 평가(`experiment.py`), 생성 평가(`baseline.py`)도 같은 설정값을 쓴다.
-- [ ] 청크 파일의 내용이 같으면 색인을 다시 만들지 않는다.
-- [ ] 새 위치와 설정 방법을 `development.md`, `EXPERIMENT.md`, `ARCHITECTURE.md`, `experiment-naming.md`, `retrieval/embedding-indexing.md`에 반영한다.
+- [x] 청크 파일을 `data/processed/chunks/{청크 버전}/` 아래에 둔다.
+- [x] `configs/*.toml`의 `[chunking] path`에 쓸 청크 파일을 적고, `src/config.py`가 읽는다.
+- [x] `src/retrieval/factory.py`의 고정 경로(`STRUCTURE_FILE`)를 없애고 설정값을 쓴다.
+- [x] 색인(`build_index.py`), 검색 확인(`search.py`), 검색 평가(`experiment.py`), 생성 평가(`baseline.py`), 실험 노트북도 같은 설정값을 쓴다.
+- [x] 청크 파일의 내용이 같으면 색인을 다시 만들지 않는다.
+- [x] 새 위치와 설정 방법을 `development.md`, `EXPERIMENT.md`, `ARCHITECTURE.md`, `experiment-naming.md`, `retrieval/` 문서, `generation-baseline.md`에 반영한다.
 
 > 정한 것
 >
-> - 경로는 `RFP_DATA_DIR` 기준으로 적습니다. PC와 컨테이너의 폴더 위치가 달라도 같은 설정을 쓸 수 있습니다.
+> - 경로는 `RFP_DATA_DIR` 기준으로 적습니다. PC와 컨테이너의 폴더 위치가 달라도 같은 설정을 쓸 수 있습니다. 맨 앞에 `/`를 붙인 절대경로와 `..`이 든 경로는 설정 오류입니다.
 > - `chunking.method`는 그대로 둡니다. 경로는 **어느 파일**인지, `method`는 **어떤 형식**인지를 뜻합니다. 형식이 다른 청크는 경로만 바꿔서는 쓸 수 없습니다.
 > - 색인 이름에는 파일 경로가 아니라 내용의 해시가 들어갑니다. 그래서 파일을 옮기기만 하면 기존 색인을 그대로 씁니다.
-
-> 시작 전에 정할 것
->
-> - **폴더 모양**: [experiment-naming.md](experiment-naming.md)의 규칙은 `processed/chunks/{청크 버전}/`에 청크 파일과 `version.json`을 두는 것입니다. 청킹 담당과 확인합니다.
-> - **이미 결과가 있는 실험설정**: 결과가 나온 뒤 TOML을 고치면 `evaluation/runs.py`가 평가를 멈춥니다. 그런데 지금은 TOML의 모든 key가 필수라서, 새 key를 필수로 추가하면 `01-baseline.toml`과 `02-top-k-9.toml`도 고쳐야 합니다. 새 key에 기본값을 둘지, 새 번호의 실험설정을 만들지 정합니다.
+> - **폴더 모양**: `processed/chunks/{청크 버전}/`에 청크 파일을 둡니다. 지금 쓰는 파일은 `processed/chunks/structure-v2/structure_chunks.jsonl`입니다. `version.json`은 두지 않습니다(2026-12-24).
+> - **이미 결과가 있는 실험설정**: `path`는 다른 key처럼 필수이고, `01-baseline.toml`과 `02-top-k-9.toml`에도 추가했습니다. 값은 그대로이고 같은 파일을 가리킵니다. `evaluation/runs.py`의 검사는 그대로여서, 그 전에 만든 결과 폴더(`runs/01-baseline/` 등)에는 평가를 이어서 실행할 수 없습니다.
+> - 색인, 검색 확인, 검색 평가 CLI의 `--structure` 옵션은 없앴습니다. 청크 파일은 설정만으로 정해지므로, 결과 폴더의 `setting.toml`과 실제로 쓴 파일이 달라지지 않습니다.
+> - 평가 기록(`run_info.json`, `config.json`)의 형식은 그대로입니다. 어느 파일로 쟀는지는 `setting.toml`의 `path`와 기록된 해시로 확인합니다.
+> - 청킹 코드(`src/chunking/`)가 파일을 쓰는 위치는 바꾸지 않았습니다. 만든 파일을 청크 버전 폴더로 옮겨 씁니다.
 
 ```mermaid
 ---
@@ -1028,7 +1030,7 @@ config:
 ---
 flowchart LR
   TOML["configs/*.toml<br/>[chunking]"] --> CONFIG["src/config.py"]
-  FILE[("data/processed/chunks/")] --> READ
+  FILE[("data/processed/chunks/{청크 버전}/")] --> READ
   CONFIG -- "청크 파일 경로" --> READ["청크 파일 읽기<br/><b>TC-CHK-03</b>: 파일 없음"]
   READ --> INDEX["색인 생성<br/><b>TC-CHK-02</b>"]
   READ --> API["api 시작<br/><b>TC-CHK-01</b>"]
@@ -1040,9 +1042,9 @@ flowchart LR
 
 | TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
 | --- | --- | --- | --- | --- | --- |
-| TC-CHK-01 | 정상 | 지금 쓰는 청크 파일을 `data/processed/chunks/` 아래로 옮기고 설정에 적음. 옮기기 전에 만든 색인이 있음 | 1. `docker compose up -d --build`<br/>2. login 후 실제 공고의 본문 내용을 질문 | 1. 색인을 다시 만들지 않아도 `api` 정상 시작. log의 색인 이름이 옮기기 전과 같음<br/>2. `result`의 citation이 실제 공고를 가리킴 | - |
-| TC-CHK-02 | 정상 | 내용이 다른 청크 파일과, 그 파일을 적은 실험설정을 준비 | 1. `RFP_CONFIG_FILE`을 바꿔 색인 생성<br/>2. 같은 설정으로 `api` 시작 | 코드를 고치지 않고 `api` 정상 시작. log의 색인 이름이 TC-CHK-01과 다름 | - |
-| TC-CHK-03 | 예외 | 설정에 적은 청크 파일이 없음 | `docker compose up -d --build` | `api`가 시작하지 않음. log에 찾은 경로를 표시 | - |
+| TC-CHK-01 | 정상 | 지금 쓰는 청크 파일을 `data/processed/chunks/structure-v2/`로 옮김. 설정은 `01-baseline`. 옮기기 전에 만든 색인이 있음 | 1. `docker compose up -d --build`<br/>2. login 후 실제 공고의 본문 내용을 질문 | 1. 색인을 다시 만들지 않아도 `api` 정상 시작. log의 색인 이름이 옮기기 전과 같음<br/>2. `result`의 citation이 실제 공고를 가리킴 | Pass |
+| TC-CHK-02 | 정상 | 내용이 다른 청크 파일과, 그 파일을 적은 실험설정을 준비 | 1. `RFP_CONFIG_FILE`을 바꿔 색인 생성<br/>2. 같은 설정으로 `api` 시작 | 코드를 고치지 않고 `api` 정상 시작. log의 색인 이름이 TC-CHK-01과 다름 | Pass |
+| TC-CHK-03 | 예외 | 설정에 적은 청크 파일이 없음 | `docker compose up -d --build` | `api`가 시작하지 않음. log에 `구조 청크 파일이 없습니다`와 찾은 경로를 표시 | Pass |
 
 
 ### 13. 인용문의 실제 page
