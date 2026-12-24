@@ -4,7 +4,7 @@ FastAPI와 LangGraph 개발 순서입니다. 응답 형식은 [API.md](API.md), 
 
 ## 1. 단계 표와 바로가기
 
-화살표 글자가 순서의 근거입니다. 파란색은 핵심 기능(`POST /conversations/{conversation_id}/messages`), 회색은 다른 파트의 결과물입니다.
+화살표 글자가 순서의 근거입니다. 파란색은 완료 기준을 모두 채운 단계, 회색은 다른 파트의 결과물입니다.
 
 ```mermaid
 ---
@@ -14,19 +14,19 @@ config:
 ---
 flowchart TB
   S0["<b>0. 검색 계약 협의</b>"]
-  S1["<b>1. container 생성 </b><br/><b>api mock</b>"]
-  S2["<b>2. 사용자 인증</b><br/><b>conversation 생성</b>"]
-  S3["<b>3. message 전송, 조회</b><br/><b>mock 그래프로 고정된 메시지만 전송</b>"]:::core
-  S4["<b>4. 공고 테이블 직접 조회 기능</b><br/>"]
-  S5["<b>5. 에이전트</b><br/><b>기본 답변만 가능</b>"]:::core
-  S6["<b>6. 에이전트</b><br/><b>출처 검증 기능</b><br/><b>abstain 기능</b>"]:::core
-  S7["<b>7. 에이전트</b><br/><b>되묻기 기능</b><br/>"]:::core
-  S8["<b>8. PDF 문서 조회</b>"]
+  S1["<b>1. container 생성 </b><br/><b>api mock</b>"]:::done
+  S2["<b>2. 사용자 인증</b><br/><b>conversation 생성</b>"]:::done
+  S3["<b>3. message 전송, 조회</b><br/><b>mock 그래프로 고정된 메시지만 전송</b>"]:::done
+  S4["<b>4. 공고 테이블 직접 조회 기능</b><br/>"]:::done
+  S5["<b>5. 에이전트</b><br/><b>기본 답변만 가능</b>"]:::done
+  S6["<b>6. 에이전트</b><br/><b>출처 검증 기능</b><br/><b>abstain 기능</b>"]
+  S7["<b>7. 에이전트</b><br/><b>되묻기 기능</b><br/>"]
+  S8["<b>8. PDF 문서 조회</b>"]:::done
   S9["<b>9. 실제 벡터 검색</b><br/><b>50문항 평가</b>"]
   S10["<b>10. 대화 목록 조회</b><br/>"]
   S11["<b>11. 공고 summary</b><br/><b>일정이 남으면 진행</b>"]
   S12["<b>12. 청크 파일을</b><br/><b>설정에서 선택</b>"]
-  S13["<b>13. citation에</b><br/><b>인용문의 실제 page</b>"]:::core
+  S13["<b>13. citation에</b><br/><b>인용문의 실제 page</b>"]
   DATA[("데이터 파트<br/>metadata")]:::ext
   RAG[("검색 파트<br/>벡터 검색")]:::ext
 
@@ -48,7 +48,7 @@ flowchart TB
   S9 -- "실제 청크 파일로 검색" --> S12
   S12 -- "선택한 청크 파일의 spans를 읽음" --> S13
 
-  classDef core fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
+  classDef done fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
   classDef ext fill:#F3F4F6,stroke:#9CA3AF,color:#374151
 ```
 
