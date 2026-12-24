@@ -4,11 +4,10 @@
 (임베딩할 글, 함께 저장할 메타데이터) 쌍으로 만들어 주기만 한다.
 
 사용 예:
-    from embedding_input import read_chunks, to_records, batches
+    from embedding_input import read_chunks, to_records
     records = to_records(read_chunks("structure_chunks.jsonl"))
-    for batch in batches(records, 100):
-        texts = [r["text"] for r in batch]        # 임베딩 모델에 넣을 글
-        metas = [r["metadata"] for r in batch]    # 벡터와 함께 저장할 값
+    texts = [r["text"] for r in records]          # 임베딩 모델에 넣을 글
+    metas = [r["metadata"] for r in records]      # 벡터와 함께 저장할 값
 
 특수기호 후처리(run_pipeline.py 의 마지막 단계):
     python -X utf8 src/chunking/embedding_input.py <데이터 폴더>
@@ -25,7 +24,6 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Iterator
 
 # 벡터와 함께 저장할 항목 (임베딩에는 쓰지 않음)
 META_KEYS = ("chunk_id", "doc_id", "org", "biz", "pages", "page_start", "page_end",
@@ -134,30 +132,6 @@ def to_records(chunks: list[dict], skip_empty: bool = True, clean: bool = False,
         out.append({"id": cid, "text": clean_text(text) if clean else text,
                     "metadata": {k: c.get(k) for k in META_KEYS}})
     return out
-
-
-def batches(records: list[dict], size: int) -> Iterator[list[dict]]:
-    """records 를 size 개씩 묶어 차례로 돌려준다 (임베딩 요청 단위로 쓴다).
-
-    size는 1 이상의 int(bool 제외)여야 한다. 아니면 순회를 시작할 때 TypeError/ValueError.
-    """
-    if type(size) is not int:
-        raise TypeError("size는 int여야 함")
-    if size <= 0:
-        raise ValueError("size는 1 이상이어야 함")
-    for i in range(0, len(records), size):
-        yield records[i:i + size]
-
-
-def parent_group(chunks: list[dict]) -> dict[str, list[dict]]:
-    """parent_id 가 같은 조각끼리 묶는다 (나뉜 조각의 앞뒤를 함께 불러올 때)."""
-    groups: dict[str, list[dict]] = {}
-    for c in chunks:
-        if c.get("parent_id"):
-            groups.setdefault(c["parent_id"], []).append(c)
-    for g in groups.values():
-        g.sort(key=lambda x: x.get("part") or 0)
-    return groups
 
 
 # ---------- 특수기호 후처리 ----------

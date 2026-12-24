@@ -207,12 +207,6 @@ def dedup(chunks: list) -> list:
     return list(seen.values())
 
 
-def read_jsonl(path: Path) -> list:
-    """jsonl 파일을 읽어 줄마다 dict 로 돌려준다 (파일을 바로 닫는다)."""
-    with open(path, encoding="utf-8") as f:
-        return [json.loads(line) for line in f]
-
-
 def write(path: Path, chunks: list) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     # 줄바꿈을 CRLF 로 고정한다: 이미 넘긴 청크 파일(윈도우에서 만듦)과 리눅스에서 만든 파일이 바이트까지 같아야 색인이 같은 입력으로 본다

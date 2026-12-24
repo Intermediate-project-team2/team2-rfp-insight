@@ -318,10 +318,6 @@ def new_table_reason(pages: dict, tbl: dict, first: str, seen_first: set) -> str
     return next((name for name, hit_ in checks if hit_), "")
 
 
-def new_table_start(pages: dict, tbl: dict, first: str, seen_first: set) -> bool:
-    return bool(new_table_reason(pages, tbl, first, seen_first))
-
-
 def last_row(pages: dict, u: dict) -> str:
     p, s, e, _ = u["rows"][-1]
     return pages[p]["text"][s:e]
@@ -345,7 +341,6 @@ def find_override_file(explicit: Path | None = None) -> Path | None:
 
 def load_overrides(path: Path = OVERRIDE_FILE) -> dict:
     """검수로 확정한 경계 판정. 열: doc_id, next_page, decision(join|split), input_sha256, reason. 파일이 없으면 비어 있다(기본)."""
-    import csv
     if not path.exists():
         return {}
     with open(path, encoding="utf-8-sig", newline="") as f:
@@ -357,7 +352,6 @@ OVERRIDES = load_overrides()
 
 def boundary_hash(pages: dict, tbl: dict, first: str) -> str:
     """검수한 두 행(앞 표 마지막 행, 다음 쪽 첫 행)의 글이 바뀌면 달라지는 값. 입력 판본이 바뀐 판정을 걸러낸다."""
-    import hashlib
     return hashlib.sha256((last_row(pages, tbl) + "\n" + first).encode("utf-8")).hexdigest()[:16]
 
 
@@ -663,9 +657,6 @@ def walk(pages: dict, doc_id: str, skip: set, tops: list) -> list[dict]:
     return units
 
 
-SMALL = 200                                             # 본문이 이보다 짧은 꼬리 조각은 앞 조각과 길이를 맞춘다
-
-
 def balanced(weights: list, cap: int, groups: int) -> list:
     """weights 를 순서를 지킨 채 groups 개의 묶음으로 나눈다. 묶음 합은 cap 이하, 묶음 합이 고르도록(평균과의 차이 제곱합 최소) 동적 계획법으로 고른다.
     불가능하면 None. 돌려주는 값: 각 묶음의 (시작, 끝) 위치."""
@@ -697,8 +688,7 @@ def balanced(weights: list, cap: int, groups: int) -> list:
     return out[::-1]
 
 
-def split_table(pages: dict, rows: list, limit: int, keep_n: list[int], whole: int = 0,
-                long: list | None = None) -> list[tuple[list, list]]:
+def split_table(pages: dict, rows: list, limit: int, keep_n: list[int], whole: int = 0) -> list[tuple[list, list]]:
     """표를 limit 이하 조각으로 나눈다. keep_n 번째 행을 조각마다 반복한다. -> [(span, 표 ID)]"""
     keep = [rows[i] for i in keep_n]
     whole = max(whole, limit)                                 # 머리 행·긴 행을 통째로 둘 때의 상한
@@ -993,7 +983,6 @@ def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool
     C.REMOVED.clear()
     chunks = [c for info, pages in docs for c in chunk_doc(info, pages, mx, mx_req)]
     print(C.write(path, chunks), "| 유형", dict(Counter(c["chunk_type"] for c in chunks)))
-    import csv
     log = root / "data" / "processed" / "chunk_table_boundary_log.csv"
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=["doc_id", "next_page", "auto", "decision", "source", "reason", "auto_reason", "input_sha256"])
