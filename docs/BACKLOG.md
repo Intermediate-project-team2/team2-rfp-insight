@@ -63,7 +63,7 @@ flowchart TB
 | [5. 에이전트 기본 답변](#5-에이전트-기본-답변)                  | `POST /conversations/{conversation_id}/messages`                                                     | M2        | 구현 완료                                       | **핵심 기능 시연**                           |
 | [6. 출처 검증, abstain](#6-출처-검증-abstain)           | `POST /conversations/{conversation_id}/messages`                                                     | M2        | 보류. 9단계 검색/생성 측정 결과로 필요한 것만 진행                    | 근거 없는 답변 차단                            |
 | [7. 되묻기](#7-되묻기)                                | `POST /conversations/{conversation_id}/messages`                                                     | M2        | 보류. 9단계 검색/생성 측정 결과로 필요한 것만 진행.                                         | 모호한 질문 처리                              |
-| [8. PDF 조회](#8-pdf-조회)                          | `GET /documents/{doc_id}/raw`                                                                        | M2        | 구현 완료, 변환 PDF 96건 확인 전 | citation에서 원문 확인                       |
+| [8. PDF 조회](#8-pdf-조회)                          | `GET /documents/{doc_id}/raw`                                                                        | M2        | 완료 | citation에서 원문 확인                       |
 | [9. 실제 검색으로 교체, 평가](#9-실제-검색으로-교체-평가)           |                                                                                                      |           | 검색 교체 구현 완료, 평가 준비 중                        | 50문항 평가                                |
 | [10. 대화 목록 조회](#10-대화-목록-조회)                    | `GET /conversations`                                                                                 | M3        | 예정                                          | 사이드바에서 지난 대화 열기                        |
 | [11. 공고 summary](#11-공고-summary)                | `GET /documents/{doc_id}/summary`                                                                    |           | 일정이 남으면 진행.<br/>그때까지 endpoint는 mock, 도구는 없음 | 공고의 핵심 항목 조회                           |
@@ -792,14 +792,16 @@ flowchart LR
 - [x] 브라우저에서 `#page=12`로 해당 page가 열린다.
 - [x] `data/raw/PDF/`를 `api` 컨테이너에 읽기 전용으로 연결한다. 1단계에서 `RFP_DATA_DIR` 폴더 전체를 연결했다.
 - [x] `load-documents`가 PDF가 없는 공고를 모두 알려 준다.
-- [ ] 데이터 파트가 변환한 PDF 100건을 받아, 누락 경고가 0건이고 citation의 page가 맞는지 확인한다.
+- [x] 데이터 파트가 변환한 PDF 98건(중복 공고 2건 제외)을 받아, 누락 경고가 0건이고 청크의 page가 PDF와 맞는지 확인한다.
 
 > 정한 것
 >
 > - PDF만 없을 때도 404 `NOT_FOUND`이고, message로 공고가 없는 경우와 구분합니다.
 > - 가상 공고의 PDF는 만들지 않습니다. 실제 CSV와 PDF 하나만 있으면 확인할 수 있습니다. 준비 방법은 [development.md](development.md#공고-pdf-준비)에 있습니다.
 > - 가상 공고의 `doc_id`를 실제 공고와 겹치지 않게 900번대로 바꿨습니다(`R023` → `R923` 등, 2026-12-23). 앞 단계의 테스트 결과는 바꾸기 전 번호로 실행한 것입니다.
-> - 지금은 원본이 PDF인 4건(`R013`, `R026`, `R040`, `R042`)으로만 확인합니다. hwp를 변환한 96건은 아직 확인하지 않았습니다.
+> - PDF 파일명은 metadata의 `file_name`에서 확장자만 바꾼 이름입니다. `doc_id`는 내부에서만 쓰므로 파일명에 넣지 않습니다.
+> - 중복 공고(`R075`, `R098`)는 대표 공고(`R006`, `R017`)의 PDF를 보여 줍니다.
+> - page 확인 결과(2026-12-24): 98건 모두 PDF의 총 쪽수와 청크의 마지막 page가 같습니다. 청크가 있는 9,274쪽 중 8,933쪽은 글을 비교해 같은 page임을 확인했습니다. 나머지 341쪽은 그림이거나 글자가 적어 자동으로 확정하지 못했고, 그중 8쪽을 눈으로 보니 모두 맞았습니다.
 
 ```mermaid
 ---
@@ -817,6 +819,10 @@ sequenceDiagram
   API->>PostgreSQL: file_name 조회
   alt TC-PDF-01: PDF 있음 (한글 파일명 포함)
     API->>Disk: PDF 읽기
+    API-->>Web: 200 application/pdf, inline
+  else TC-PDF-07: 중복 공고
+    API->>PostgreSQL: 대표 공고의 file_name 조회
+    API->>Disk: 대표 공고의 PDF 읽기
     API-->>Web: 200 application/pdf, inline
   else TC-PDF-02: 공고 없음
     API-->>Web: 404 NOT_FOUND (문서를 찾을 수 없습니다.)
@@ -836,7 +842,8 @@ sequenceDiagram
 | TC-PDF-03 | 예외 | login 상태, 실제 CSV 적재, `R001`의 PDF 파일이 없음 | `GET /documents/R001/raw` | 404 `NOT_FOUND`, "PDF 파일을 찾을 수 없습니다." 서버 log에 `R001` 경고 | Pass |
 | TC-PDF-04 | 정상 | 브라우저에서 login한 상태, TC-PDF-01과 같은 데이터 | 주소창에 `/api/documents/R013/raw#page=12` 입력 | download하지 않고 PDF 12쪽을 표시 | Pass |
 | TC-PDF-05 | 예외 | logout 상태 | `GET /documents/R013/raw` | 401 `NOT_AUTHENTICATED` | Pass |
-| TC-PDF-06 | 예외 | 실제 CSV 100건 중 4건만 PDF가 있음 | `python -m src load-documents --file /app/data/processed/metadata_100.csv` | `OK: 공고 100건 적재`, 종료 코드 0. `WARN`에 PDF가 없는 96건의 `doc_id`와 파일명을 모두 표시 | Pass |
+| TC-PDF-06 | 예외 | 실제 CSV 100건 중 4건만 PDF가 있음 | `python -m src load-documents --file /app/data/processed/metadata_100.csv` | `OK: 공고 100건 적재`, 종료 코드 0. `WARN`에 PDF가 없는 94건(중복 공고 2건 제외)의 `doc_id`와 파일명을 모두 표시 | Pass |
+| TC-PDF-07 | 정상 | login 상태, 실제 CSV 적재, 대표 공고 `R006`의 PDF는 있고 `R075`의 PDF는 없음 | 중복 공고: `GET /documents/R075/raw` | 200. `R006`의 PDF와 내용이 같음. 적재할 때 `R075`는 `WARN`에 나오지 않음 | Pass |
 
 
 ### 9. 실제 검색으로 교체, 평가

@@ -313,6 +313,20 @@ def test_documents_without_pdf_are_stored_and_all_listed(pdf_dir, database_url, 
     assert list(stored(database_url)) == ["R001", "R002", "R003"]
 
 
+def test_duplicate_needs_only_the_pdf_of_its_original(pdf_dir, database_url, load_documents, tmp_path, capsys):
+    # R002는 R001의 PDF로 보여 주므로 빠진 것이 아니다. R004는 R003의 PDF가 없으므로 R003의 파일만 요청한다.
+    (pdf_dir / "R001.pdf").write_bytes(b"%PDF-1.7")
+    rows = [row("R001"), row("R002", duplicate_of="R001"), row("R003"), row("R004", duplicate_of="R003")]
+
+    assert load_documents(write_csv(tmp_path / "documents.csv", rows)) == 0
+
+    error = capsys.readouterr().err
+    assert "1건" in error
+    assert "R003: R003.pdf" in error
+    assert "R002" not in error
+    assert "R004" not in error
+
+
 def test_nothing_is_warned_when_every_pdf_exists(pdf_dir, database_url, load_documents, tmp_path, capsys):
     (pdf_dir / "R001.pdf").write_bytes(b"%PDF-1.7")
 

@@ -181,6 +181,15 @@ class DocumentService:
     async def get_metadata(self, doc_id: str) -> Document | None:
         return await crud.get_document(self._session, doc_id)
 
+    async def get_original(self, document: Document) -> Document:
+        """중복 공고면 대표 공고, 아니면 그 공고 자신. 중복 공고의 PDF는 따로 두지 않으므로 대표 공고의 것을 쓴다."""
+        if document.duplicate_of is None:
+            return document
+        original = await crud.get_document(self._session, document.duplicate_of)
+        # duplicate_of는 외래 키라 대표 공고가 반드시 있다.
+        assert original is not None
+        return original
+
     async def load(self, rows: list[dict]) -> tuple[int, int]:
         """read_documents_csv의 결과를 저장한다. (새로 넣은 건수, 값을 바꾼 건수)를 돌려준다."""
         existing = await crud.get_documents(self._session, [row["doc_id"] for row in rows])

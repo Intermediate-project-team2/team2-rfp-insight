@@ -642,7 +642,7 @@ flowchart TD
 | 그래프와 `chat_service`의 약속 | `agents/state.py`에 둠. 진행 상태는 `send_status(step)`, 답변은 state의 `result`, 되묻기는 `interrupt`. `chat_service`는 그래프를 import하지 않고 `main.py`가 넘겨 준 것을 씀 |
 | 재시도 | 마지막 message가 같은 내용의 user message면 새로 저장하지 않고, 끝나지 않은 step부터 이어서 실행. 내용이 다르면 새 질문으로 저장 |
 | 질문 길이 상한 | 환경변수 `RFP_MAX_QUESTION_LENGTH`(기본값 4000). 모델의 입력 한도에 맞춰 조절 |
-| PDF 찾기 | `documents.file_name`의 확장자를 `.pdf`로 바꿔 `RFP_DATA_DIR`의 `raw/PDF/`에서 찾음. DB의 파일명은 NFC로 맞추지만 macOS에서 복사한 PDF는 이름이 NFD일 수 있고 Linux는 둘을 다른 이름으로 보므로, NFC와 NFD로 모두 찾음. 적재할 때 PDF가 없는 공고는 저장하고 경고로 모두 알려 줌 |
+| PDF 찾기 | `documents.file_name`의 확장자를 `.pdf`로 바꿔 `RFP_DATA_DIR`의 `raw/PDF/`에서 찾음. DB의 파일명은 NFC로 맞추지만 macOS에서 복사한 PDF는 이름이 NFD일 수 있고 Linux는 둘을 다른 이름으로 보므로, NFC와 NFD로 모두 찾음. 중복 공고는 `duplicate_of`가 가리키는 대표 공고의 PDF를 씀. 적재할 때 PDF가 없는 공고는 저장하고 경고로 모두 알려 줌 |
 | `documents` 컬럼 이름 | 데이터 파트의 CSV 열 이름 그대로(`project_name`, `agency`, `budget_krw` 등). metadata 응답의 key도 같은 이름이라 변환하지 않음 |
 | `documents`에 넣는 값 | 한 값은 한 컬럼에만 둠. 예산은 `budget_krw` 하나(21억이 넘는 공고가 있어 `BIGINT`), 마감은 `bid_deadline_date`, `bid_deadline_time`, `bid_deadline_raw`. `category`는 값 하나, `domain`, `tech_tags`, `keywords`는 `TEXT[]`. CSV의 `verified`, `budget_check`, `g2b_budget_krw`, `other_notices`는 저장하지 않음 |
 | 공고 적재 | `python -m src load-documents --file <CSV>`. 같은 `doc_id`는 값을 바꾸고(upsert), 틀린 값이 하나라도 있으면 아무것도 저장하지 않음. 한 문장으로 실행해 `duplicate_of`가 같은 파일의 다른 공고를 가리킬 수 있음 |
