@@ -129,6 +129,16 @@ def _combine(q: Question, label: Label) -> Case:
                 q.evidence, label, reason)
 
 
+def evaluation_mode(q: Question, expected_behavior: str | None) -> str:
+    if q.qid == "V1-C-09":
+        return "no_retrieval"
+    if expected_behavior == "no_answer":
+        return "no_answer"
+    return {"multi_document": "multi_document", "follow_up": "conversational"}.get(
+        q.category, "standard"
+    )
+
+
 def load_v1(directory: Path) -> Dataset:
     """원본 해시와 ID 집합을 검증하고 원본 문항 순서로 결합한다."""
     raw = (directory / "v1_questions_50.json").read_bytes()
@@ -163,12 +173,7 @@ def load_v1(directory: Path) -> Dataset:
         if expected.get(q.qid) != q.category or q.qid not in by_id:
             raise ValueError(f"{q.qid} 유형 또는 라벨 누락 확인")
         label = by_id[q.qid]
-        mode = {"multi_document": "multi_document", "follow_up": "conversational"}.get(
-            q.category, "standard")
-        if row.get("expected_behavior") == "no_answer":
-            mode = "no_answer"
-        if q.qid == "V1-C-09":
-            mode = "no_retrieval"
+        mode = evaluation_mode(q, row.get("expected_behavior"))
         if label.evaluation_mode != mode:
             raise ValueError(f"{q.qid} 평가 모드 불일치")
         try:

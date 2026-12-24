@@ -1,0 +1,88 @@
+# 01-baseline의 구조 청킹 조건만 변경한다.
+[common]
+body_max_chars = 1000
+table_max_chars = 1000
+mode = "direct"
+context_source = "retrieval_results"
+# usd_per_million = 단가 확인 후 숫자로 입력
+# price_date = "YYYY-MM-DD"
+
+[conditions.E0]
+requirement_max_chars = 1800
+splitter = "original"
+overlap_percent = 0
+
+[conditions.A-O10]
+requirement_max_chars = 1800
+splitter = "original"
+overlap_percent = 10
+
+[conditions.A-O20]
+requirement_max_chars = 1800
+splitter = "original"
+overlap_percent = 20
+
+[conditions.A-O30]
+requirement_max_chars = 1800
+splitter = "original"
+overlap_percent = 30
+
+[conditions.A-R00]
+requirement_max_chars = 1800
+splitter = "recursive"
+overlap_percent = 0
+
+[conditions.A-R10]
+requirement_max_chars = 1800
+splitter = "recursive"
+overlap_percent = 10
+
+[conditions.A-R20]
+requirement_max_chars = 1800
+splitter = "recursive"
+overlap_percent = 20
+
+[conditions.A-R30]
+requirement_max_chars = 1800
+splitter = "recursive"
+overlap_percent = 30
+
+[conditions.B-O00]
+requirement_max_chars = 1000
+splitter = "original"
+overlap_percent = 0
+
+[conditions.B-O10]
+requirement_max_chars = 1000
+splitter = "original"
+overlap_percent = 10
+
+[conditions.B-O20]
+requirement_max_chars = 1000
+splitter = "original"
+overlap_percent = 20
+
+[conditions.B-O30]
+requirement_max_chars = 1000
+splitter = "original"
+overlap_percent = 30
+
+[conditions.B-R00]
+requirement_max_chars = 1000
+splitter = "recursive"
+overlap_percent = 0
+
+[conditions.B-R10]
+requirement_max_chars = 1000
+splitter = "recursive"
+overlap_percent = 10
+
+[conditions.B-R20]
+requirement_max_chars = 1000
+splitter = "recursive"
+overlap_percent = 20
+
+[conditions.B-R30]
+requirement_max_chars = 1000
+splitter = "recursive"
+overlap_percent = 30

@@ -111,3 +111,21 @@ def test_local_v1_labels(v1_dir):
     assert not by_id["V1-N-06"].label.evidence_groups
     assert by_id["V1-N-10"].label.relevant_doc_ids == ["R091"]
     assert by_id["V1-C-09"].exclusion == "no_retrieval"
+
+
+def test_generate_v1_labels(tmp_path, v1_dir):
+    from evaluation.retrieval.generate_labels import generate
+
+    name = "v1_questions_50.json"
+    (tmp_path / name).write_bytes((v1_dir / name).read_bytes())
+    generate(tmp_path)
+    dataset = load_v1(tmp_path)
+    assert len(dataset.cases) == 50
+    assert len(dataset.baseline) == 30
+    labels = {case.qid: case.label for case in dataset.cases}
+    assert labels["V1-F-08"].evidence_groups[0].match_type == "any"
+    assert len(labels["V1-M-01"].evidence_groups) == 4
+    assert not labels["V1-N-06"].evidence_groups
+    assert not labels["V1-C-09"].relevant_doc_ids
+    with pytest.raises(FileExistsError):
+        generate(tmp_path)

@@ -311,6 +311,7 @@ def test_save_run_info(tmp_path, monkeypatch):
 # 5. 전체 실행 흐름 검증
 
 def test_main_end_to_end(tmp_path, monkeypatch):
+    monkeypatch.setattr(baseline, "PROJECT_ROOT", tmp_path)
     questions = [
         {
             "qid": f"TEST-{i:02d}",

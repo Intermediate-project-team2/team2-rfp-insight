@@ -146,6 +146,7 @@ def evaluate_question(
     model: str,
     top_k: int,
     documents: dict,
+    *, retrieved=None,
 ) -> dict:
     """문항 하나의 검색, 답변 생성 및 실행 정보를 기록한다."""
 
@@ -158,7 +159,7 @@ def evaluate_question(
     error = None
 
     try:
-        results = retrieve_chunks(
+        results = retrieved if retrieved is not None else retrieve_chunks(
             retriever, item["question"], top_k
         )
         contexts = build_contexts(results, documents)
@@ -331,6 +332,7 @@ def run_evaluation(
     settings,
     run_dir: Path,
     documents: dict,
+    *, hits_by_qid=None,
 ):
     """평가 질문별 답변을 생성하고 결과를 JSONL에 저장한다."""
 
@@ -344,6 +346,7 @@ def run_evaluation(
                 settings.llm.model,
                 settings.retrieval.top_k,
                 documents,
+                retrieved=hits_by_qid[item["qid"]] if hits_by_qid is not None else None,
             )
 
             file.write(json.dumps(result, ensure_ascii=False) + "\n")

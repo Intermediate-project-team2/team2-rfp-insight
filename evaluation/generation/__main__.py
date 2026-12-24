@@ -133,6 +133,17 @@ def _load_run(run_id: str) -> LoadedRun:
         raise EvalInputError(f"실행 폴더가 없습니다: runs/{run_id}/generation")
     run_info = load_run_info(paths.run_info)
     questions = load_questions(question_set_path(data_dir, run_info.question_set))
+    cohort = paths.dir / "chunking_cohort.json"
+    if cohort.exists():
+        from src.chunking.experiment import digest, read
+        subset = read(cohort)
+        ids = subset["qids"]
+        if (not ids or len(set(ids)) != len(ids) or not set(ids) <= questions.keys()
+                or ids != run_info.raw["question_data"]["qids"]
+                or digest(question_set_path(data_dir, run_info.question_set))
+                != subset["hashes"]["v1_questions_50.json"]):
+            raise EvalInputError("청킹 실험 문항 또는 질문셋 불일치")
+        questions = {qid: questions[qid] for qid in ids}
     answers, answer_warnings = load_answers(paths.answers, questions)
     # 사람이 고친 값은 여기서 모두 검사한다. 예상 비용을 보여 주거나 채점 모델을 부르기 전에 멈추려는 것이다
     overrides = check_overrides(questions, load_overrides(paths.overrides, questions))

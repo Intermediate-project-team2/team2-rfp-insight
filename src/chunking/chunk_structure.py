@@ -17,6 +17,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chunk_common as C  # noqa: E402
+if __package__:
+    from . import splitters, overlap
+else:
+    import splitters, overlap
 
 CODE_ROW = re.compile(r"요구\s*사항\s*(고유\s*)?번호|고유\s*번호|요구\s*사항\s*ID")
 # SFR-001, ECR - 009, SFR-포털-004, SFR-P03 …  (하이픈이 있는 것과 SFR001 꼴)
@@ -292,7 +296,7 @@ def balanced(weights: list, cap: int, groups: int) -> list:
     return out[::-1]
 
 
-def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[tuple[list, list]]:
+def split_table(pages: dict, rows: list, limit: int, keep_n: list[int], *, recursive=False, target=0, excluded=None) -> list[tuple[list, list]]:
     """표를 limit 이하 조각으로 나눈다. keep_n 번째 행을 조각마다 반복한다. -> [(span, 표 ID)]"""
     keep = [rows[i] for i in keep_n]
     while keep and sum(r[2] - r[1] + 1 for r in keep) > limit // 3:
@@ -300,6 +304,8 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
     room = limit - sum(r[2] - r[1] + 1 for r in keep)
     kept = {(r[0], r[1]) for r in keep}
     head, head_ids = segs_of(keep, "\n"), {t for r in keep for t in r[3]}
+    if excluded is not None:
+        excluded.update(seg[1:] for seg in head)
     parts, cur, used = [], [], 0                             # parts 의 원소: ("rows", 행 목록) 또는 ("done", 완성 조각)
 
     def emit():
@@ -308,6 +314,7 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
             parts.append(("rows", cur))
         cur, used = [], 0
 
+    packing_room = room - min(target, room // 2)
     for r in rows:
         p, s, e, ids = r
         if (p, s) in kept:
@@ -321,11 +328,19 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
             start = label
             while start < e and text[start].isspace():
                 start += 1
-            for a, b in C.cut_span(text, start, e, room - (label - s) - 2, even=True):
+            if excluded is not None and label > s:
+                excluded.add((p, s, label))
+            cap = room - (label - s) - 2
+            reserve = min(target, max(0, cap // 2))
+            previous_end = start
+            for a, b in splitters.cut(text, start, e, cap - reserve, recursive, C.cut_span):
+                a = max(start, previous_end - reserve) if reserve else a
+                a = max(a, b - cap)
+                previous_end = b
                 extra = [("\n", p, s, label), (" ", p, a, b)] if label > s else [("\n", p, a, b)]
                 parts.append(("done", (head + extra, sorted(head_ids | set(ids)))))
             continue
-        if used + e - s + 1 > room:
+        if used + e - s + 1 > packing_room:
             emit()
         cur.append(r)
         used += e - s + 1
@@ -341,7 +356,7 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
             end += 1
         run = [r for _, grp in parts[k:end] for r in grp]
         if end - k >= 2 and len(run) > end - k:
-            cuts = balanced([r[2] - r[1] + 1 for r in run], room, end - k)
+            cuts = balanced([r[2] - r[1] + 1 for r in run], packing_room, end - k)
             if cuts:
                 parts[k:end] = [("rows", run[x:y]) for x, y in cuts]
         k = end
@@ -354,11 +369,15 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
             out.append((segs_of(rows_in, "\n"), sorted({t for r in rows_in for t in r[3]})))
     if not out:                                                 # 반복할 행만 있는 표
         out.append((segs_of(rows, "\n"), sorted({t for r in rows for t in r[3]})))
-    return out
+    return overlap.prepend(out, target, limit, C.size, rows=rows, headers=head)
 
 
-def split_section(pages: dict, rows: list, limit: int) -> list[tuple[list, list]]:
-    atoms = [(p, a, b) for p, s, e, _ in rows for a, b in C.cut_span(pages[p]["text"], s, e, limit, even=True)]
+def split_section(pages: dict, rows: list, limit: int, *, recursive=False, target=0) -> list[tuple[list, list]]:
+    cap = limit
+    if C.size(segs_of(rows, "\n\n")) > limit:
+        limit -= min(target, limit // 2)
+    atoms = [(p, a, b) for p, s, e, _ in rows
+             for a, b in splitters.cut(pages[p]["text"], s, e, limit, recursive, C.cut_span)]
     parts, cur = [], []
     for p, a, b in atoms:                                       # 먼저 앞에서부터 채워 조각 수를 정한다
         if cur and C.size(cur) + 2 + b - a > limit:
@@ -371,7 +390,7 @@ def split_section(pages: dict, rows: list, limit: int) -> list[tuple[list, list]
         cuts = balanced([b - a + 2 for _, a, b in atoms], limit + 2, len(parts))
         if cuts:
             parts = [[("\n\n", p, a, b) for p, a, b in atoms[x:y]] for x, y in cuts]
-    return [(x, []) for x in parts]
+    return overlap.prepend([(x, []) for x in parts], target, cap, C.size)
 
 
 def header(info: dict, path: list, codes: list) -> str:
@@ -410,15 +429,19 @@ def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 20
     return out
 
 
-def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> list:
+def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800, *, recursive=False, overlap_percent=0, audit=None) -> list:
     pieces = []
     number = Counter()
     for u in collect(pages, info["doc_id"]):
         req = u["type"] == "requirement"
         limit = (mx_req if req else mx) - len(header(info, u["path"], u["codes"])) - 1
+        if limit < 1:
+            raise ValueError("필수 헤더가 상한을 초과합니다")
+        target = (mx_req if req else mx) * overlap_percent // 100
+        excluded = set()
         rows = u["rows"]
         if u["type"] == "section":
-            parts = split_section(pages, rows, limit)
+            parts = split_section(pages, rows, limit, recursive=recursive, target=target)
         else:
             segs = segs_of(rows, "\n")
             if C.size(segs) <= limit:
@@ -430,7 +453,8 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
                     keep = [next(i for i, t in enumerate(texts) if codes_in(t))]
                     keep += [i for i, t in enumerate(texts[:6]) if re.search(r"명\s*칭|요구사항\s*명", t) and i not in keep][:1]
                     keep.sort()
-                parts = split_table(pages, rows, limit, keep)
+                parts = split_table(pages, rows, limit, keep, recursive=req and recursive,
+                                    target=target, excluded=excluded)
         parent = None
         if req:
             number[u["codes"][0]] += 1
@@ -440,6 +464,8 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
             kind = "표" if u["type"] == "table" else "본문"
             number[kind] += 1
             parent = f"{info['doc_id']}:{kind}{number[kind]:04d}"
+        if audit is not None and parent:
+            audit[parent] = dict(target=target, actual=list(overlap.measured(parts, excluded)))
         many = len(parts) if len(parts) > 1 else None
         for k, (segs, tids) in enumerate(parts):
             pieces.append({"type": u["type"], "segs": segs, "tids": tids, "path": u["path"], "codes": u["codes"],
