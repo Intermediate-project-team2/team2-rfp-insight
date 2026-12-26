@@ -52,7 +52,7 @@ def main(project: Path) -> None:
                 repeated = {k for k, v in cnt.items() if v >= REPEAT_RATIO * len(pages)}
             # 숫자만 있는 줄은 실제 쪽 번호와의 차이가 일정한 것만 쪽 번호다. 079번 4쪽의 '3', 030번 10쪽의 '2'는 장 번호다
             ahead = Counter(p["page"] - int(l) for p in pages for l in p["text"].splitlines() if l.strip().isdecimal()).most_common(1)
-            for k in repeated:
+            for k in sorted(repeated):      # 집합은 실행마다 순서가 달라 기록 파일이 매번 바뀐다
                 removed_log.append([doc, k])
             for p in pages:
                 lines = p["text"].splitlines()
