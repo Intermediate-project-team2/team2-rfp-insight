@@ -117,6 +117,7 @@ RFP_DATABASE_URL=postgresql+psycopg://rfp:rfp@localhost:5432/rfp_insight python 
     ```bash
     mkdir -p data/processed/chunks/structure-v2
     mv data/processed/structure_chunks.jsonl data/processed/chunks/structure-v2/
+    mv data/processed/version.json data/processed/chunks/structure-v2/   # 청크의 출처 기록. 예전에 만든 청크에는 없음
     ```
 2. 색인 만들기
   ```bash

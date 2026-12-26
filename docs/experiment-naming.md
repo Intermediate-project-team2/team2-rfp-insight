@@ -88,14 +88,26 @@ path = "processed/chunks/structure-v2/structure_chunks.jsonl"
 청크 버전은 설정의 `chunking.method`와 다릅니다. `chunking.method`(예: `structure_v2`)는 청크 파일의 각 행에 적힌 **형식** 이름이고, 코드가 머리말과 본문을 어떻게 나눌지 정합니다. 청크 버전은 그 형식으로 만든 **파일 하나**의 이름입니다. 청킹 규칙을 고쳐도 형식이 같으면 `chunking.method`는 그대로이고, 청크 버전만 올라갑니다.
 
 - **방법**: `structure`(구조 기반), `fixed-{크기}-{겹침}`(고정 길이)
-- **번호**: 같은 방법에서 청킹 규칙이나 입력 파싱본이 바뀌면 올립니다. 청크 파일이 한 글자라도 다르면 새 번호입니다.
+- **번호**: 같은 방법에서 청킹 규칙이나 길이가 바뀌면 올립니다. 기준 파싱본을 다시 만들어 청크가 달라졌을 때도 올립니다. 이름이 같으면 청크 파일도 한 글자까지 같아야 합니다.
+- **파싱 버전**: 기준이 아닌 파싱본으로 만든 청크는 이름 앞에 파싱 버전을 붙입니다: `{파싱 버전}-{청크 버전}`(예: `p2-structure-v3`). 폴더 이름만 보고 어느 파싱본의 청크인지 알기 위해서입니다. 그 파싱본은 `parsed/{파싱 버전}/`에 있습니다. 기준 파싱본(`parsed/final/`)으로 만든 청크에는 붙이지 않습니다.
 
 | 청크 버전 | 파일 위치 (`RFP_DATA_DIR` 기준) | 청킹 코드가 만드는 파일 |
 |---|---|---|
 | `structure-v2` | `processed/chunks/structure-v2/structure_chunks.jsonl` | `processed/structure_chunks.jsonl` |
 | `fixed-1000-200-v1` | `processed/chunks/fixed-1000-200-v1/baseline_1000_200.jsonl` | `processed/baseline_1000_200.jsonl` |
 
-청킹 코드(`src/chunking/`)는 `processed/` 바로 아래에 파일을 만듭니다. 만든 파일을 청크 버전 폴더로 옮긴 뒤 설정에 적습니다. 지금 서버와 평가는 구조 기반 형식(`structure_v2`)만 읽습니다.
+실행기에 버전 이름을 주면 청크 버전 폴더에 바로 만듭니다. 옮길 필요가 없습니다.
+
+```bash
+python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --chunk-version structure-v3
+# -> processed/chunks/structure-v3/structure_chunks.jsonl (비교용 기준선 청크와 검사 결과도 같은 폴더에)
+python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse --parse-version p2 --chunk-version structure-v3
+# -> parsed/p2/ 에 최종본, processed/chunks/p2-structure-v3/ 에 청크
+```
+
+버전을 주지 않으면 `processed/` 바로 아래에 만듭니다(기준 청크). 이미 있는 버전 폴더에는 실행기가 쓰지 않습니다.
+
+같은 폴더의 `version.json`에는 어느 파싱본, 길이, 코드로 만든 청크인지가 자동으로 적힙니다. 항목은 [청킹 문서](chunking/README.md)의 "청크의 출처"에 있습니다. 청크 파일을 옮기거나 공유할 때 함께 옮깁니다. 서버와 평가는 이 파일을 읽지 않습니다. 지금 서버와 평가는 구조 기반 형식(`structure_v2`)만 읽습니다.
 
 ## 4. 색인 접두사: `rfp-{청크 버전}`
 

@@ -8,8 +8,6 @@
 사용: python -I -X utf8 src/chunking/check_baseline.py <데이터 폴더>
 종료 코드: 모두 같으면 0, 하나라도 다르면 1
 """
-import csv
-import hashlib
 import json
 import shutil
 import sys
@@ -19,31 +17,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chunk_common as C  # noqa: E402
 import chunk_structure as CS  # noqa: E402
+from chunk_common import CHUNKS, METADATA, OVERRIDES, PAGES, file_sha256  # noqa: E402  (해시와 항목 이름은 version.json 과 같은 것을 쓴다)
 
 LOCK = Path(__file__).resolve().parents[2] / "docs" / "chunking" / "baseline.json"
-META_COLUMNS = ("doc_id", "file_name", "agency", "project_name", "duplicate_file_names")     # chunk_common.load 가 읽는 열
-OUTPUT = "data/processed/structure_chunks.jsonl"                                              # 청킹이 쓰는 곳(데이터 폴더 기준)
+OUTPUT = f"{C.P.CHUNKS}/{C.P.STRUCTURE_CHUNKS}"      # 청킹이 쓰는 곳(데이터 폴더 기준)
 # 기록(baseline.json)의 항목 이름과, 그 값을 재는 파일
-PAGES, METADATA, OVERRIDES, CHUNKS = "parsed_pages", "metadata_columns", "boundary_overrides", "structure_chunks"
 FILES = {PAGES: C.INPUT, METADATA: C.META, OVERRIDES: "docs/chunking/boundary_overrides.csv", CHUNKS: OUTPUT}
-
-
-def file_sha256(path: Path) -> str:
-    with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
-
-
-def text_sha256(path: Path) -> str:
-    """줄바꿈을 LF 로 맞춘 글의 해시. 저장소 파일은 내려받는 컴퓨터에 따라 줄바꿈이 달라질 수 있다."""
-    text = path.read_bytes().replace(b"\r\n", b"\n")
-    return hashlib.sha256(text).hexdigest()
-
-
-def metadata_digest(path: Path) -> str:
-    """메타데이터에서 청킹이 읽는 열만의 해시. 예산·기간 같은 다른 열이 바뀌어도 청크는 그대로이므로 넣지 않는다."""
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        rows = sorted([r[c] for c in META_COLUMNS] for r in csv.DictReader(f))
-    return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def read_lock(path: Path = LOCK) -> dict:
@@ -65,14 +44,7 @@ def measure(root: Path) -> dict:
         with open(out, "rb") as f:
             chunks = sum(1 for _ in f)
         produced = {"sha256": file_sha256(out), "chunks": chunks}
-    return {
-        "inputs": {
-            PAGES: file_sha256(root / C.INPUT),
-            METADATA: metadata_digest(root / C.META),
-            OVERRIDES: text_sha256(CS.OVERRIDE_FILE),
-        },
-        "output": {CHUNKS: produced},
-    }
+    return {"inputs": C.input_digests(root, None, CS.OVERRIDE_FILE), "output": {CHUNKS: produced}}
 
 
 def check(root: Path, lock: dict) -> list[tuple[str, str, str, bool]]:

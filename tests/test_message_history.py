@@ -77,7 +77,8 @@ def test_is_answering_is_true_until_the_answer_is_saved(
 
     with ThreadPoolExecutor(max_workers=1) as executor:
         answer = executor.submit(ask, logged_in_client, conversation_id, "유지보수 조건 알려줘")
-        wait_until(lambda: get_messages(logged_in_client, conversation_id)["is_answering"])
+        # is_answering은 질문을 저장하기 전에 켜진다. 질문이 저장될 때까지 기다린다.
+        wait_until(lambda: get_messages(logged_in_client, conversation_id)["messages"])
         during = get_messages(logged_in_client, conversation_id)
         answer.result(timeout=10)
     after = get_messages(logged_in_client, conversation_id)

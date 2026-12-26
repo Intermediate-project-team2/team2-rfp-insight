@@ -1,8 +1,8 @@
 """파싱 결과 JSONL 스키마 검증 (Pydantic).
 
-사용: python -I -X utf8 src/parsers/validate_schema.py <프로젝트 루트>
-대상: parsed/pages.jsonl, parsed/pages_clean.jsonl, parsed/tables.jsonl
-출력: parsed/스키마검증.md (요약), parsed/스키마_실패.csv (실패 레코드)
+사용: python -I -X utf8 src/parsers/validate_schema.py <데이터 폴더>
+대상: data/parsed/pages.jsonl, data/parsed/pages_clean.jsonl, data/parsed/tables.jsonl
+출력: data/parsed/schema_validation.md (요약), data/parsed/schema_failures.csv (실패 레코드)
 주의: 스키마 통과는 '형식이 맞다'는 뜻이지 '원본과 내용이 같다'는 뜻이 아니다.
       내용 정확성은 원본 PDF 대조로 따로 확인한다.
 """
@@ -16,6 +16,9 @@ from pathlib import Path
 from typing import List
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_paths as P  # noqa: E402
 
 CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 TABLE_ID = re.compile(r"^\d{3}_p\d{3,4}_t\d{2,3}$")
@@ -101,62 +104,50 @@ def read_jsonl(path):
                 yield no, None, f"JSON 문법 오류: {e}"
 
 
-def main(root):
-    root = Path(root)
-    fails = []  # (파일, 줄, 키, 사유)
-    summary = []
+def read_records(root: Path, name: str, model, fails: list) -> tuple:
+    """파일 하나를 모델로 검사한다. (통과한 [(줄 번호, 레코드)], 레코드 수, 통과 수). 실패는 fails 에 더한다."""
+    n = ok = 0
+    recs = []
+    for no, d, err in read_jsonl(root / P.PARSED / name):
+        n += 1
+        if err:
+            fails.append((name, no, "", err))
+            continue
+        try:
+            recs.append((no, model(**d)))
+            ok += 1
+        except ValidationError as e:
+            for er in e.errors():
+                fails.append((name, no, f"{d.get('doc','')}|{d.get('page','')}",
+                              f"{'.'.join(map(str, er['loc']))}: {er['msg']}"))
+    return recs, n, ok
 
-    def check_model(name, model):
-        n = ok = 0
-        recs = []
-        for no, d, err in read_jsonl(root / "parsed" / name):
-            n += 1
-            if err:
-                fails.append((name, no, "", err))
-                continue
-            try:
-                recs.append((no, model(**d)))
-                ok += 1
-            except ValidationError as e:
-                for er in e.errors():
-                    fails.append((name, no, f"{d.get('doc','')}|{d.get('page','')}",
-                                  f"{'.'.join(map(str, er['loc']))}: {er['msg']}"))
-        summary.append((name, n, ok))
-        return recs
 
-    pages = check_model("pages.jsonl", RawPage)
-    clean = check_model("pages_clean.jsonl", Page)
-    tables = check_model("tables.jsonl", Table)
+def check_pages(name: str, recs: list, fails: list) -> set:
+    """(doc,page) 중복, 문서별 쪽 번호 1..N 연속, 문서 수를 본다. (doc,page) 집합을 돌려준다."""
+    seen = Counter((r.doc, r.page) for _, r in recs)
+    for (doc, pg), c in seen.items():
+        if c > 1:
+            fails.append((name, 0, f"{doc}|{pg}", "(doc,page) 중복"))
+    by = defaultdict(list)
+    for _, r in recs:
+        by[r.doc].append(r.page)
+    for doc, ps in by.items():
+        if sorted(set(ps)) != list(range(1, max(ps) + 1)):
+            fails.append((name, 0, doc, "쪽 번호가 1..N 연속이 아님"))
+    if len(by) != 100:
+        fails.append((name, 0, "", f"문서 수 {len(by)} (기대 100)"))
+    return set(seen)
 
-    # 교차 검사
-    keys = {}
-    for name, recs in (("pages.jsonl", pages), ("pages_clean.jsonl", clean)):
-        seen = Counter((r.doc, r.page) for _, r in recs)
-        for (doc, pg), c in seen.items():
-            if c > 1:
-                fails.append((name, 0, f"{doc}|{pg}", "(doc,page) 중복"))
-        keys[name] = set(seen)
-        # 문서별 쪽 번호가 1..N 연속인지
-        by = defaultdict(list)
-        for _, r in recs:
-            by[r.doc].append(r.page)
-        for doc, ps in by.items():
-            if sorted(set(ps)) != list(range(1, max(ps) + 1)):
-                fails.append((name, 0, doc, "쪽 번호가 1..N 연속이 아님"))
-        if len(by) != 100:
-            fails.append((name, 0, "", f"문서 수 {len(by)} (기대 100)"))
-    if keys["pages.jsonl"] != keys["pages_clean.jsonl"]:
-        fails.append(("pages_clean.jsonl", 0, "", "pages와 pages_clean의 (doc,page) 집합이 다름"))
 
+def check_tables(tables: list, page_keys: set, fails: list) -> None:
+    """table_id 유일, 표가 가리키는 쪽, table_id 의 쪽 번호, HTML 태그 짝, <tr> 수를 본다."""
     ids = Counter(t.table_id for _, t in tables)
     for tid, c in ids.items():
         if c > 1:
             fails.append(("tables.jsonl", 0, tid, "table_id 중복"))
-    pk = keys["pages_clean.jsonl"]
-    docs_t = set()
     for no, t in tables:
-        docs_t.add(t.doc)
-        if (t.doc, t.page) not in pk:
+        if (t.doc, t.page) not in page_keys:
             fails.append(("tables.jsonl", no, t.table_id, "표가 가리키는 (doc,page)가 pages에 없음"))
         if t.table_id.split("_")[1] != f"p{t.page:03d}" and t.table_id.split("_")[1] != f"p{t.page:04d}":
             fails.append(("tables.jsonl", no, t.table_id, "table_id의 쪽 번호와 page가 다름"))
@@ -168,20 +159,23 @@ def main(root):
         if tc.tr > t.n_rows or (tc.tr < t.n_rows and not tc.span):
             fails.append(("tables.jsonl", no, t.table_id, f"<tr> {tc.tr}개와 n_rows {t.n_rows}가 맞지 않음"))
 
-    # 저장
-    out_csv = root / "parsed" / "스키마_실패.csv"
-    with open(out_csv, "w", encoding="utf-8-sig", newline="") as f:
+
+def write_failures(root: Path, fails: list) -> None:
+    with open(root / P.SCHEMA_FAILURES, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(["파일", "줄", "문서|쪽 또는 id", "사유"])
         w.writerows(fails)
 
+
+def report_lines(summary: list, fails: list) -> list:
+    """보고서(schema_validation.md)의 줄들. summary: [(파일, 레코드 수, 통과 수)]"""
     kinds = Counter((a, re.sub(r"\d+", "N", d)) for a, _, _, d in fails)
     lines = ["# 파싱 결과 스키마 검증", "",
              "도구: Pydantic v2 (extra=forbid, strict). 형식 검사이며 내용 정확성은 보장하지 않음.", "",
              "| 파일 | 레코드 | 형식 통과 |", "|---|---|---|"]
     for name, n, ok in summary:
         lines.append(f"| {name} | {n:,} | {ok:,} |")
-    lines += ["", f"교차 검사 포함 실패 항목: **{len(fails):,}건** (`parsed/스키마_실패.csv`)", ""]
+    lines += ["", f"교차 검사 포함 실패 항목: **{len(fails):,}건** (`{P.SCHEMA_FAILURES}`)", ""]
     if kinds:
         lines += ["| 파일 | 사유(숫자는 N으로 묶음) | 건수 |", "|---|---|---|"]
         for (a, d), c in kinds.most_common():
@@ -190,9 +184,24 @@ def main(root):
               "(doc,page) 유일, pages와 pages_clean 쪽 집합 동일, 정제본 제어문자 없음(원본은 허용), table_id 형식·유일,",
               "bbox 좌표 순서, 표가 가리키는 쪽 존재, HTML 태그 짝, `<tr>` 수 ≤ n_rows(적으면 rowspan 필요).",
               "", "검사하지 않은 것: 청크 파일(현재 범위 밖), OCR 글자의 정확성, 원본 대조."]
-    (root / "parsed" / "스키마검증.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return lines
+
+
+def main(root: Path) -> None:
+    fails = []  # (파일, 줄, 키, 사유)
+    summary, records = [], {}
+    for name, model in (("pages.jsonl", RawPage), ("pages_clean.jsonl", Page), ("tables.jsonl", Table)):
+        records[name], n, ok = read_records(root, name, model, fails)
+        summary.append((name, n, ok))
+    keys = {name: check_pages(name, records[name], fails) for name in ("pages.jsonl", "pages_clean.jsonl")}
+    if keys["pages.jsonl"] != keys["pages_clean.jsonl"]:
+        fails.append(("pages_clean.jsonl", 0, "", "pages와 pages_clean의 (doc,page) 집합이 다름"))
+    check_tables(records["tables.jsonl"], keys["pages_clean.jsonl"], fails)
+    write_failures(root, fails)
+    lines = report_lines(summary, fails)
+    (root / P.SCHEMA_VALIDATION).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(Path(sys.argv[1]))

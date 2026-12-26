@@ -1,7 +1,7 @@
-"""HWP 5.0 원본에서 문단 글과 표(셀 행·열·병합·글)를 꺼내 parsed/hwp_reference.jsonl 로 저장한다.
+"""HWP 5.0 원본에서 문단 글과 표(셀 행·열·병합·글)를 꺼내 data/parsed/hwp_reference.jsonl 로 저장한다.
 
 PDF 파싱의 정답 대조와 띄어쓰기 복원(restore_spacing.py)에 쓴다. HWP 파일 구조는 olefile 로 읽어 리눅스에서도 돈다.
-사용: python -I -X utf8 src/parsers/hwp_reference.py <프로젝트 루트>
+사용: python -I -X utf8 src/parsers/hwp_reference.py <데이터 폴더>
 """
 import json
 import struct
@@ -11,6 +11,9 @@ import zlib
 from pathlib import Path
 
 import olefile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_paths as P  # noqa: E402
 
 # 8글자를 차지하는 제어 문자 (본문 글자가 아니다)
 LONG = {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23}
@@ -102,16 +105,16 @@ def parse(path):
 
 def main(root: Path) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    out = root / "parsed" / "hwp_reference.jsonl"
+    out = root / P.HWP_REFERENCE
     n, failed = 0, []
     with out.open("w", encoding="utf-8") as w:
         # 파일 순서가 운영체제에 따라 달라지지 않게 소문자 이름으로 정렬한다
-        for p in sorted((root / "원본").glob("*.hwp"), key=lambda p: p.name.lower()):
+        for p in sorted((root / P.ORIGINALS).glob("*.hwp"), key=lambda p: p.name.lower()):
             if p.name.startswith("tmp"):
                 continue
             try:
                 paras, tables = parse(str(p))
-            except Exception as ex:  # 실패한 파일은 알리고 계속
+            except Exception as ex:  # 실패한 파일은 알리고 계속. 끝에서 종료 코드 1 로 알린다
                 failed.append((p.name, str(ex)))
                 continue
             w.write(json.dumps({"doc": unicodedata.normalize("NFC", p.stem), "paras": paras, "tables": tables},
@@ -120,6 +123,8 @@ def main(root: Path) -> None:
     for name, why in failed:
         print("실패:", name, why)
     print(f"HWP {n}개 -> {out}")
+    if failed:      # 읽지 못한 문서가 '원본 없는 문서'로 처리된 채 다음 단계로 넘어가지 않게 한다
+        sys.exit(1)
 
 
 if __name__ == "__main__":

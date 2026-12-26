@@ -6,7 +6,7 @@ PDF 에는 글자 모양과 글자 코드가 따로 들어 있다. 기호 글꼴
 
 한컴 전용 기호는 모두 같은 코드(U+F000)로 나오므로 글자 모양으로 알아낸다(glyph_shape.py).
 
-쓰는 곳: extract_pdf.py(본문), build_tables_html.py(표 칸), restore_spacing.py(HWP 원본의 기호)
+쓰는 곳: extract_pdf.py(본문), table_*.py(표 칸), restore_spacing.py(HWP 원본의 기호)
 """
 import re
 import sys
@@ -376,80 +376,110 @@ def add_spaces(chars):
     return points
 
 
-def page_blocks(page):
-    """쪽의 글자를 고친 뒤 블록 → 줄로 돌려준다: [[{"bbox", "chars": [(x0, y0, x1, y1, 글자)], "eq"}]].
-    eq 는 분수를 펴서 새로 만든 수식 줄인지. 수식 줄은 맨 뒤에 따로 블록으로 붙는다."""
-    if getattr(page, "_rfp_blocks", None) is not None:
-        return page._rfp_blocks
+def span_chars(page, s, chars, points):
+    """조각(span) 하나의 글자를 고쳐 줄의 글자 목록 chars 에 더한다. 고친 자리는 points 에 더한다."""
+    if s["size"] < 3.5:                        # 눈에 보이지 않게 작게 적어 둔 글 (041번 105쪽 제목 앞의 '…')
+        points.extend(((q["bbox"][0] + q["bbox"][2]) / 2, (q["bbox"][1] + q["bbox"][3]) / 2) for q in s["chars"])
+        return
+    eqfont = bool(EQUATION_FONT.search(s["font"]))
+    for ch in s["chars"]:
+        c, (x0, y0, x1, y1) = fix_char(ch["c"], s["font"]), ch["bbox"]
+        if c == UNKNOWN:
+            c = symbol(page, s["font"], UNKNOWN, ch["origin"])
+            if x1 - x0 < 0.1:                   # 옛한글 한 글자는 폭만 있는 코드와 모양만 있는 코드 둘로 나온다 (056번 50쪽)
+                if c and chars and chars[-1]["c"] == UNKNOWN:
+                    chars[-1]["c"] = c
+                continue
+            c = c or UNKNOWN
+        if ch["c"] == RING and x1 - x0 < 0.1:   # 폭이 없어 다음 글자와 순서가 뒤바뀐다 (003번 66쪽 '○○부문')
+            n, step = rings(page, ch["origin"]), s["size"] / 2
+            chars += [{"c": c, "raw": RING, "x0": x0 - (n - k) * step, "y0": y0, "x1": x0 - (n - k - 1) * step, "y1": y1,
+                       "eqfont": eqfont} for k in range(n)]
+            points.append((x0, (y0 + y1) / 2))
+            continue
+        if c != ch["c"]:
+            points.append(((x0 + x1) / 2, (y0 + y1) / 2))
+        if c or ch["c"] == BAR:
+            chars.append({"c": c, "raw": ch["c"], "x0": x0, "y0": y0, "x1": x1, "y1": y1, "eqfont": eqfont,
+                          "size": s["size"]})
+
+
+def raw_blocks(page):
+    """쪽의 글자를 고쳐 블록 → 줄로 묶는다: (블록들, 고친 자리들)"""
     blocks, points = [], []
     for b in page.get_text("rawdict")["blocks"]:
         lines = []
         for ln in b.get("lines", []):
             chars = []
             for s in ln["spans"]:
-                if s["size"] < 3.5:                        # 눈에 보이지 않게 작게 적어 둔 글 (041번 105쪽 제목 앞의 '…')
-                    points += [((q["bbox"][0] + q["bbox"][2]) / 2, (q["bbox"][1] + q["bbox"][3]) / 2) for q in s["chars"]]
-                    continue
-                eqfont = bool(EQUATION_FONT.search(s["font"]))
-                for ch in s["chars"]:
-                    c, (x0, y0, x1, y1) = fix_char(ch["c"], s["font"]), ch["bbox"]
-                    if c == UNKNOWN:
-                        c = symbol(page, s["font"], UNKNOWN, ch["origin"])
-                        if x1 - x0 < 0.1:                   # 옛한글 한 글자는 폭만 있는 코드와 모양만 있는 코드 둘로 나온다 (056번 50쪽)
-                            if c and chars and chars[-1]["c"] == UNKNOWN:
-                                chars[-1]["c"] = c
-                            continue
-                        c = c or UNKNOWN
-                    if ch["c"] == RING and x1 - x0 < 0.1:   # 폭이 없어 다음 글자와 순서가 뒤바뀐다 (003번 66쪽 '○○부문')
-                        n, step = rings(page, ch["origin"]), s["size"] / 2
-                        chars += [{"c": c, "raw": RING, "x0": x0 - (n - k) * step, "y0": y0, "x1": x0 - (n - k - 1) * step, "y1": y1,
-                                   "eqfont": eqfont} for k in range(n)]
-                        points.append((x0, (y0 + y1) / 2))
-                        continue
-                    if c != ch["c"]:
-                        points.append(((x0 + x1) / 2, (y0 + y1) / 2))
-                    if c or ch["c"] == BAR:
-                        chars.append({"c": c, "raw": ch["c"], "x0": x0, "y0": y0, "x1": x1, "y1": y1, "eqfont": eqfont,
-                                      "size": s["size"]})
+                span_chars(page, s, chars, points)
             if chars:
                 lines.append({"bbox": tuple(ln["bbox"]), "chars": chars, "eq": False, "flat": abs(ln["dir"][1]) < 0.1})
         if lines:
             blocks.append(lines)
+    return blocks, points
+
+
+def drop_marked(page, blocks, points):
+    """쪽 번호, 그림자, 겹쳐 찍은 글을 뺀 블록들. 뺀 자리는 points 에 더한다."""
     lines = [ln for b in blocks for ln in b]
     marked = take_page_numbers(page, lines) + shadows(lines) + overlaid(lines)
-    if marked:
-        for ln in lines:              # 빈칸만 남은 줄은 그림자가 있던 줄이다
-            if not any(c["c"].strip() or c["raw"] == BAR for c in ln["chars"]):
-                ln["chars"] = []
-        points += marked
-        blocks = [b for b in ([ln for ln in b if ln["chars"]] for b in blocks) if b]
-        lines = [ln for b in blocks for ln in b]
-    points += drawn_marks(page, lines)
+    if not marked:
+        return blocks
+    for ln in lines:              # 빈칸만 남은 줄은 그림자가 있던 줄이다
+        if not any(c["c"].strip() or c["raw"] == BAR for c in ln["chars"]):
+            ln["chars"] = []
+    points.extend(marked)
+    return [b for b in ([ln for ln in b if ln["chars"]] for b in blocks) if b]
+
+
+def linked_parts(row):
+    """수식 한 줄(row)의 글자를 왼쪽부터 이어진 조각으로 나눈다. 글자가 있는 조각만 준다."""
+    part, last = [], None
+    for c in sorted(row, key=lambda c: c["x0"]) + [None]:
+        if c is not None and (last is None or not c["c"].strip() or _linked(last, c)):      # 옆 칸의 글과는 잇지 않는다
+            if last is not None and last["c"] in "([" and not c["c"].strip():
+                continue
+            if c["c"] in ")]" and part and not part[-1]["c"].strip():
+                part.pop()
+            part.append(c)
+            last = c if c["c"].strip() else last
+            continue
+        if any(p["c"].strip() for p in part):
+            yield part
+        part, last = [c], c
+
+
+def equation_blocks(page, blocks, lines, points):
+    """분수를 펴서 새로 만든 수식 줄을 맨 뒤에 따로 블록으로 붙인 블록들. lines: blocks 의 줄 전체"""
     if any(c["raw"] == BAR for ln in lines for c in ln["chars"]):
         for ln in lines:
             ln["eq"] = any(c["eqfont"] for c in ln["chars"])
     bars = fraction_bars(page, [c for ln in lines for c in ln["chars"]])
     equation_lines(lines, bars)
     equation = [c for ln in lines if ln["eq"] for c in ln["chars"]]
-    if equation:
-        blocks = [b for b in ([ln for ln in b if not ln["eq"]] for b in blocks) if b]
-        points += [(_cx(c), _cy(c)) for c in equation]
-        for row in _rows(flatten(equation, bars)):
-            part, last = [], None
-            for c in sorted(row, key=lambda c: c["x0"]) + [None]:
-                if c is not None and (last is None or not c["c"].strip() or _linked(last, c)):      # 옆 칸의 글과는 잇지 않는다
-                    if last is not None and last["c"] in "([" and not c["c"].strip():
-                        continue
-                    if c["c"] in ")]" and part and not part[-1]["c"].strip():
-                        part.pop()
-                    part.append(c)
-                    last = c if c["c"].strip() else last
-                    continue
-                if any(p["c"].strip() for p in part):
-                    box = (part[0]["x0"], min(p["y0"] for p in part), max(p["x1"] for p in part), max(p["y1"] for p in part))
-                    blocks.append([{"bbox": box, "chars": part, "eq": True}])
-                    points += [(_cx(p), _cy(p)) for p in part]
-                part, last = [c], c
+    if not equation:
+        return blocks
+    blocks = [b for b in ([ln for ln in b if not ln["eq"]] for b in blocks) if b]
+    points.extend((_cx(c), _cy(c)) for c in equation)
+    for row in _rows(flatten(equation, bars)):
+        for part in linked_parts(row):
+            box = (part[0]["x0"], min(p["y0"] for p in part), max(p["x1"] for p in part), max(p["y1"] for p in part))
+            blocks.append([{"bbox": box, "chars": part, "eq": True}])
+            points.extend((_cx(p), _cy(p)) for p in part)
+    return blocks
+
+
+def page_blocks(page):
+    """쪽의 글자를 고친 뒤 블록 → 줄로 돌려준다: [[{"bbox", "chars": [(x0, y0, x1, y1, 글자)], "eq"}]].
+    eq 는 분수를 펴서 새로 만든 수식 줄인지. 수식 줄은 맨 뒤에 따로 블록으로 붙는다."""
+    if getattr(page, "_rfp_blocks", None) is not None:
+        return page._rfp_blocks
+    blocks, points = raw_blocks(page)
+    blocks = drop_marked(page, blocks, points)
+    lines = [ln for b in blocks for ln in b]
+    points += drawn_marks(page, lines)
+    blocks = equation_blocks(page, blocks, lines, points)
     for b in blocks:
         for ln in b:
             if not ln["eq"] and ln["flat"]:

@@ -273,13 +273,23 @@ pytorch_model*.bin
 
 # 2026-12-22 이전 검색 평가 결과 위치. 지금은 {RFP_DATA_DIR}/runs/에 쓴다(/data/**로 제외)
 /evaluation/results/
-# 데이터 파트: 원본 문서와 추출 결과
+# 데이터 파트: 원본 문서와 추출 결과. 지금은 모두 data/ 아래에 둔다(/data/**로 제외)
 *.hwp
 *.hwpx
-PDF/
+# 2026-12-26 이전 폴더 이름. 어디에 있든 옛 자료가 올라가지 않게 둔다
+**/PDF/**
+**/parsed/**
 원본/
-parsed/
 파싱_최종본/
+공유자료/
+# 저장소 안 다른 곳에 만든 데이터 폴더(run_pipeline.py --root <폴더>)도 올리지 않는다. 폴더와 .gitkeep 만 남긴다
+**/data/raw/**
+**/data/parsed/**
+**/data/processed/**
+!**/data/raw/**/
+!**/data/parsed/**/
+!**/data/processed/**/
+!**/data/**/.gitkeep
 chunks/
 logs/
 메타데이터*.csv
