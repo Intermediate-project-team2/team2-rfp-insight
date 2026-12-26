@@ -265,7 +265,7 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
      docker compose exec api python -m src load-documents --file src/db/sample_documents.csv
    ```
 3. Postman collection의 `5. 에이전트 기본 답변` 폴더를 위에서부터 요청을 보냅니다. 이 폴더는 실제 공고를 묻습니다. [실제 공고 적재](#공고-메타데이터-적재)와 [Chroma 색인](#chroma-서버와-색인)을 마친 서버에서 보내고, 기대 결과는 요청마다 설명에 있습니다. 샘플 공고로 실행한 기록은 [BACKLOG.md 5단계](BACKLOG.md#5-에이전트-기본-답변)의 테스트케이스 표에 있습니다.
-4. citation의 `page`가 인용문이 있는 page인지는 `6. 인용문의 실제 page` 폴더로 확인합니다. 준비는 3번과 같습니다. 요청마다 Postman console에 `doc_id`, `page`, `quote`가 찍히니 그 page의 PDF와 대조합니다([BACKLOG.md 13단계](BACKLOG.md#13-인용문의-실제-page)).
+4. citation의 `page`가 인용문이 있는 page인지는 `6. 인용문의 실제 page` 폴더로 확인합니다. 요청마다 Postman console에 `doc_id`, `page`, `quote`가 찍히니 그 page의 PDF와 대조합니다([BACKLOG.md 13단계](BACKLOG.md#13-인용문의-실제-page)).
 
 - 답변이 실패하면 `docker compose logs api`에 오류 종류와 실패한 위치가 남습니다.
 - 에이전트가 어떤 도구를 어떤 순서로 불렀는지는 [에이전트 흐름 추적](#에이전트-흐름-추적)으로 확인할 수 있습니다.

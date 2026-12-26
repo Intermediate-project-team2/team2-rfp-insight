@@ -577,7 +577,7 @@ flowchart TD
 | `R023#0006` | 검색한 chunk | LLM이 고른 문장(chunk에 있을 때만)과 그 문장이 있는 page. 문장이 없으면 chunk의 시작 page |
 | `R023` | 공고 자체 | 둘 다 `null` |
 
-chunk는 두 쪽 이상에 걸칠 수 있습니다(약 31%). 검색 결과에는 chunk를 이루는 조각마다 page를 적은 `spans`가 함께 오고, `answer`가 이 값으로 인용할 문장이 시작하는 page를 찾습니다. `spans`는 Chroma 색인에 없어서 서버가 시작할 때 청크 파일에서 읽고, LLM에는 보내지 않습니다.
+chunk는 두 쪽 이상에 걸쳐있을 수 있습니다. 검색 결과에는 chunk를 이루는 조각마다 page를 적은 `spans`가 함께 오고, `answer` 노드가 이 값으로 `quote`가 시작하는 page를 찾습니다. 
 
 ### 7.2. 계획 (6, 7단계까지)
 
