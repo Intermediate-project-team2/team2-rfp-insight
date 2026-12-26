@@ -59,22 +59,22 @@ def test_lock_file_matches_baseline_config_and_shared_index():
 
 
 def test_lock_records_the_override_file_in_the_repository():
-    assert B.read_lock()["inputs"][B.OVERRIDES] == B.text_sha256(B.CS.OVERRIDE_FILE)
+    assert B.read_lock()["inputs"][B.OVERRIDES] == C.text_sha256(B.CS.OVERRIDE_FILE)
 
 
 def test_text_sha256_ignores_line_ending_style(tmp_path):
     (tmp_path / "lf.csv").write_bytes(b"a,b\n1,2\n")
     (tmp_path / "crlf.csv").write_bytes(b"a,b\r\n1,2\r\n")
-    assert B.text_sha256(tmp_path / "lf.csv") == B.text_sha256(tmp_path / "crlf.csv")
+    assert C.text_sha256(tmp_path / "lf.csv") == C.text_sha256(tmp_path / "crlf.csv")
 
 
 def test_metadata_digest_follows_only_the_columns_chunking_reads(tmp_path):
     write_metadata(tmp_path)
-    base = B.metadata_digest(tmp_path / C.META)
+    base = C.metadata_digest(tmp_path / C.META)
     write_metadata(tmp_path, budget="999")
-    assert B.metadata_digest(tmp_path / C.META) == base                  # 예산이 바뀌어도 청크는 그대로
+    assert C.metadata_digest(tmp_path / C.META) == base                  # 예산이 바뀌어도 청크는 그대로
     write_metadata(tmp_path, project_name="시험사업 ")
-    assert B.metadata_digest(tmp_path / C.META) != base                  # 사업명은 빈칸 하나도 청크 머리에 들어간다
+    assert C.metadata_digest(tmp_path / C.META) != base                  # 사업명은 빈칸 하나도 청크 머리에 들어간다
 
 
 def test_check_passes_when_inputs_and_output_match_the_lock(data_root, tmp_path, capsys):

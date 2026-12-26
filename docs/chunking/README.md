@@ -2,7 +2,7 @@
 
 입력은 `data/parsed/final/rfp_parsed_final.jsonl` (중복 문서 R075·R098 제외, 98개 문서). **원문이 들어 있어 GitHub에 올리지 않는다.** 팀원 확인 전.
 
-> **저장소에는 이 폴더의 `README.md`, `chunk_validation.md`, `chunk_evaluation_metrics.md`, `boundary_overrides.csv`, `baseline.json`만 올렸다.** 청크 파일은 `src/pipelines/run_pipeline.py`를 실행하면 데이터 폴더의 `data/processed/` 바로 아래에 만들어진다. 서버·색인·평가는 설정의 `[chunking] path`에 적힌 청크 버전 폴더(`processed/chunks/{청크 버전}/`)에서 읽으므로, 만든 파일을 그 폴더로 옮겨 쓴다([실험 이름 규칙](../experiment-naming.md) 3절). `chunk_validation.md`, `chunk_evaluation_metrics.md`는 점검 스크립트를 빼기 전(커밋 `afef068`)의 코드로 만든 기록이다.
+> **저장소에는 이 폴더의 `README.md`, `chunk_validation.md`, `chunk_evaluation_metrics.md`, `boundary_overrides.csv`, `baseline.json`만 올렸다.** 청크 파일은 `src/pipelines/run_pipeline.py`를 실행하면 데이터 폴더의 `data/processed/` 바로 아래에 만들어진다. 서버·색인·평가는 설정의 `[chunking] path`에 적힌 청크 버전 폴더(`processed/chunks/{청크 버전}/`)에서 읽으므로, 버전 이름을 주고 만들거나(아래 '버전 폴더에 쓰기'), 기준 자리에 만든 파일을 그 폴더로 옮겨 쓴다([실험 이름 규칙](../experiment-naming.md) 3절). `chunk_validation.md`, `chunk_evaluation_metrics.md`는 점검 스크립트를 빼기 전(커밋 `afef068`)의 코드로 만든 기록이다.
 
 | 파일 | 내용 |
 |---|---|
@@ -10,6 +10,7 @@
 | `structure_chunks.jsonl` | **구조 기반.** 요구사항·제목·표 경계로 자름, 겹침 없음. 청크 14,563개 |
 | `chunk_table_boundary_log.csv` | 쪽을 넘는 표를 이었는지 나눴는지의 기록 |
 | `chunk_check.json` | 누락·길이·중복·쪽 번호·표 잘림 전수 검사 수치 |
+| `version.json` | `structure_chunks.jsonl`을 무엇으로 만들었는지(아래 '청크의 출처') |
 
 - 청크 1개 = 1줄. 공통 필드: chunk_id(`R001#0000`), doc_id, doc, file_name, org, biz, duplicate_doc_ids, duplicate_file_names, page_start, page_end, pages, table_ids, text, n_chars, method, spans(원문 쪽 위치).
 - 구조 기반만 있는 필드: chunk_type(requirement·table·section·mixed), heading_path, req_codes, parent_id, part, n_parts. 구조 기반의 text 첫 줄은 `[문서 | 기관 | 사업명 | 제목 경로 | 요구사항 번호]` 머리말이다.
@@ -20,6 +21,21 @@
 - 버전 폴더에 쓰기: `run_pipeline.py --chunk-version structure-v3` → `data/processed/chunks/structure-v3/`. 다른 파싱본으로 만들려면 `--parse-version p2 --chunk-version structure-v3` → `data/processed/chunks/p2-structure-v3/`. 버전을 주지 않으면 기준 자리(`data/processed/`)에 쓴다. 이미 있는 버전 폴더에는 쓰지 않는다.
 - 길이를 바꿔 만들기: `run_pipeline.py --chunk-version structure-1500 --chunk-max 1500`. 검사도 같은 길이로 본다. 청킹 스크립트를 직접 불러도 이미 있는 버전의 파일은 덮어쓰지 않는다.
 - 한계: 검색 성능 미측정. 제목 경로·요구사항 인식은 글 모양으로 추정한 값이라 정확도를 재지 않았다. 일반 표는 칸 수가 같고 머리 행이 다시 나오지 않을 때만 쪽을 넘어 잇고, 잘못 잇는 곳이 있을 수 있다. 자세한 것은 `chunk_validation.md`.
+
+## 청크의 출처 (`version.json`)
+
+구조 기반 청크를 만들면 같은 폴더에 `version.json`이 생긴다. 기준 자리(`data/processed/`)와 버전 폴더 모두 같다.
+
+| 항목 | 내용 |
+|---|---|
+| `parse_version`, `chunk_version` | 청킹에 준 버전 이름. 주지 않았으면(기준) `null` |
+| `method`, `max`, `max_req` | 방식 이름과 길이 상한 |
+| `commit`, `uncommitted_changes` | 청킹 코드의 커밋과, 커밋하지 않은 수정이 있었는지. git 저장소 밖에서 돌리면(노트북) `null` |
+| `inputs`, `output` | 입력 셋과 청크 파일의 해시. 항목 이름과 재는 방법은 아래 `baseline.json`과 같아 그대로 견줄 수 있다 |
+
+- 폴더 이름만으로는 모르는 것을 남긴다. `--parse-version p2 --chunk-version structure-v3`과 `--chunk-version p2-structure-v3`은 같은 폴더에 쓰지만 `parse_version`이 다르다. 버전 없이 다시 파싱해 기준 최종본이 바뀐 것은 `parsed_pages`로 안다.
+- `check_chunks.py`는 먼저 이 기록과 지금 입력을 견주고, 다르면 무엇이 다른지 알리고 멈춘다. 코드의 커밋만 다른 것은 막지 않는다. 기록이 없는 폴더(이 파일이 생기기 전에 만든 청크)는 그대로 검사한다.
+- 청크 파일을 옮기거나 공유할 때는 `version.json`도 함께 옮긴다. 서버·색인·평가는 이 파일을 읽지 않는다.
 
 ## 기준 청크 고정
 

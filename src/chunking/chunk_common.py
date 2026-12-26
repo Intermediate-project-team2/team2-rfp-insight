@@ -4,14 +4,17 @@
   폴더·파일 이름은 src/parsers/data_paths.py 에서 읽는다(P). 여기에 경로를 따로 적지 않는다.
 - 다른 파싱본을 읽거나 청크를 버전 폴더에 쓰려면 --parse-version, --chunk-version (arguments). 버전 이름이 어느 폴더가 되는지는 data_paths 가 정한다.
 - duplicate_of 가 있는 문서(R075, R098)는 청크를 만들지 않고, 원본 문서의 청크에 중복 번호·파일명을 남긴다.
+- 구조 기반 청크를 만들면 같은 폴더의 version.json 에 출처를 남긴다(write_record). 검사는 그 기록과 지금 입력이 같은지부터 본다(record_problems).
 - 청크 글은 원문 조각(span)을 이어 붙여 만든다. span = (앞 구분자, 쪽, 시작, 끝)
   그래서 검사 스크립트가 청크 글이 원문 어디에서 왔는지 그대로 확인할 수 있다.
 """
 import argparse
 import csv
+import hashlib
 import json
 import re
 import statistics
+import subprocess
 from difflib import SequenceMatcher
 import sys
 from collections import Counter
@@ -22,6 +25,9 @@ import data_paths as P  # noqa: E402  (데이터 폴더 안의 이름. 파싱·�
 
 INPUT = f"{P.FINAL}/{P.FINAL_PAGES}"                    # 기준 최종본
 META = P.METADATA_98                                    # 기준 메타데이터
+META_COLUMNS = ("doc_id", "file_name", "agency", "project_name", "duplicate_file_names")     # load 가 읽는 열
+# 출처 기록의 항목 이름. 기준 청크 기록(docs/chunking/baseline.json)과 버전 기록(version.json)이 같은 이름을 쓴다
+PAGES, METADATA, OVERRIDES, CHUNKS = "parsed_pages", "metadata_columns", "boundary_overrides", "structure_chunks"
 
 
 def final_file(root: Path, parse_version: str | None = None) -> Path:
@@ -91,6 +97,72 @@ def load(root: Path, parse_version: str | None = None):
                 "duplicate_doc_ids": sorted(dup), "duplicate_file_names": names or [dup[k] for k in sorted(dup)]}
         out.append((info, dict(sorted(pages.items()))))
     return out
+
+
+# ---------- 출처 기록 (version.json) ----------
+
+def file_sha256(path: Path) -> str:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def text_sha256(path: Path) -> str:
+    """줄바꿈을 LF 로 맞춘 글의 해시. 저장소 파일은 내려받는 컴퓨터에 따라 줄바꿈이 달라질 수 있다."""
+    text = path.read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(text).hexdigest()
+
+
+def metadata_digest(path: Path) -> str:
+    """메타데이터에서 청킹이 읽는 열만의 해시. 예산·기간 같은 다른 열이 바뀌어도 청크는 그대로이므로 넣지 않는다."""
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        rows = sorted([r[c] for c in META_COLUMNS] for r in csv.DictReader(f))
+    return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def input_digests(root: Path, parse_version: str | None, override_file: Path | None) -> dict:
+    """구조 기반 청크의 내용을 정하는 입력 셋의 해시. 판정 파일 없이 만들었으면 그 값은 None."""
+    return {PAGES: file_sha256(final_file(root, parse_version)),
+            METADATA: metadata_digest(metadata_file(root, parse_version)),
+            OVERRIDES: text_sha256(override_file) if override_file else None}
+
+
+def code_state() -> dict:
+    """청킹 코드의 커밋과, 커밋하지 않은 수정이 있는지. 저장소 밖으로 복사한 코드이거나 git 이 없으면 둘 다 None."""
+    def git(*args) -> str | None:
+        try:
+            done = subprocess.run(["git", *args], cwd=Path(__file__).resolve().parent, capture_output=True, encoding="utf-8")
+        except OSError:
+            return None
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    if git("ls-files", "--error-unmatch", Path(__file__).name) is None:
+        return {"commit": None, "uncommitted_changes": None}
+    changed = git("status", "--porcelain", "--", ".", "../parsers/data_paths.py")
+    return {"commit": git("rev-parse", "HEAD"), "uncommitted_changes": None if changed is None else bool(changed)}
+
+
+def write_record(path: Path, chunks: list, root: Path, parse_version: str | None, chunk_version: str | None,
+                 sizes: dict, override_file: Path | None) -> Path:
+    """방금 만든 구조 기반 청크(path)의 출처를 같은 폴더의 version.json 에 쓴다. inputs, output 은 baseline.json 과 같은 모양이다.
+    만든 시각은 넣지 않는다: 같은 입력과 코드로 다시 만들면 기록도 같아야 한다."""
+    record = {"parse_version": parse_version, "chunk_version": chunk_version, "method": chunks[0]["method"], **sizes, **code_state(),
+              "inputs": input_digests(root, parse_version, override_file),
+              "output": {CHUNKS: {"sha256": file_sha256(path), "chunks": len(chunks)}}}
+    out = path.parent / P.CHUNK_RECORD
+    out.write_text(json.dumps(record, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    return out
+
+
+def record_problems(folder: Path, root: Path, parse_version: str | None, sizes: dict, override_file: Path | None) -> list[str]:
+    """청크 폴더의 기록과 지금 주어진 것이 다른 곳. 같거나, 기록이 생기기 전에 만든 폴더면 빈 목록. 코드(commit)는 달라도 검사할 수 있어 견주지 않는다."""
+    path = folder / P.CHUNK_RECORD
+    if not path.exists():
+        return []
+    made = json.loads(path.read_text(encoding="utf-8"))
+    was = {"parse_version": made["parse_version"], **{k: made[k] for k in sizes}, **made["inputs"], CHUNKS: made["output"][CHUNKS]["sha256"]}
+    now = {"parse_version": parse_version, **sizes, **input_digests(root, parse_version, override_file),
+           CHUNKS: file_sha256(folder / P.STRUCTURE_CHUNKS)}
+    return [f"{k}: 만들 때 {str(was[k])[:24]}, 지금 {str(now[k])[:24]}" for k in now if was[k] != now[k]]
 
 
 # ---------- 쪽 글의 덩어리와 표 ID ----------

@@ -65,6 +65,7 @@ CHUNK_VERSIONS = f"{CHUNKS}/chunks"                 # 버전별 청크 폴더가
 BASELINE_CHUNKS = "baseline_1000_200.jsonl"         # 기준선 청크(1000자, 겹침 200자). 이름의 숫자는 chunk_baseline 의 SIZE, OVERLAP
 STRUCTURE_CHUNKS = "structure_chunks.jsonl"         # 구조 기반 청크. 색인이 읽는다
 CHUNK_CHECK = "chunk_check.json"                    # 두 청크 파일을 원문과 대조한 수치
+CHUNK_RECORD = "version.json"                       # 구조 기반 청크를 무엇으로 만들었는지(파싱본, 길이, 코드, 입력과 출력의 해시)
 BOUNDARY_LOG = "chunk_table_boundary_log.csv"       # 쪽을 넘는 표를 이었는지 나눴는지의 기록
 
 

@@ -569,7 +569,8 @@ def chunk_doc(info: dict, pages: dict, mx: int = MAX, mx_req: int = MAX_REQ, rul
 def main(root: Path, mx: int = MAX, mx_req: int = MAX_REQ, require_overrides: bool = True, override_file: Path | None = None,
          parse_version: str | None = None, chunk_version: str | None = None) -> Path:
     """판정 파일은 load_rules 가 찾는다(기본은 필수, 없으면 FileNotFoundError).
-    parse_version = 읽을 파싱본, chunk_version = 쓸 버전 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다."""
+    parse_version = 읽을 파싱본, chunk_version = 쓸 버전 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다.
+    같은 폴더의 version.json 에 무엇으로 만들었는지 남긴다."""
     path = C.out_dir(root, parse_version, chunk_version) / C.P.STRUCTURE_CHUNKS
     C.keep_existing(path, chunk_version)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -578,6 +579,8 @@ def main(root: Path, mx: int = MAX, mx_req: int = MAX_REQ, require_overrides: bo
     chunks = [c for info, pages in C.load(root, parse_version) for c in chunk_doc(info, pages, mx, mx_req, rules)]
     print(C.write(path, chunks), "| 유형", dict(Counter(c["chunk_type"] for c in chunks)))
     write_boundary_log(path.parent / C.P.BOUNDARY_LOG, rules.log)
+    record = C.write_record(path, chunks, root, parse_version, chunk_version, {"max": mx, "max_req": mx_req}, rules.file)
+    print("출처 기록:", record.name)
     print("표 경계 판정", len(rules.log), dict(Counter((r["decision"], r["source"]) for r in rules.log)))
     return path
 

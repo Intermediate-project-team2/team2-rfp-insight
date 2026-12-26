@@ -260,7 +260,7 @@ def test_chunking_reads_a_parse_version_and_writes_a_chunk_version_folder(tmp_pa
     assert CS.main(tmp_path, require_overrides=False, **where) == out / "structure_chunks.jsonl"
     assert CC.main(tmp_path, **where)["기준(1000/200)"]["청크"] == 1
     assert sorted(f.name for f in out.iterdir()) == [
-        "baseline_1000_200.jsonl", "chunk_check.json", "chunk_table_boundary_log.csv", "structure_chunks.jsonl"]
+        "baseline_1000_200.jsonl", "chunk_check.json", "chunk_table_boundary_log.csv", "structure_chunks.jsonl", "version.json"]
     assert not (tmp_path / "data" / "processed" / "structure_chunks.jsonl").exists()
 
 
@@ -289,7 +289,73 @@ def test_check_uses_the_lengths_given_to_chunking(tmp_path):
     path = CS.main(tmp_path, 1500, require_overrides=False, chunk_version="long")
     assert max(c["n_chars"] for c in C.read_jsonl(path)) > CS.MAX            # 기본 상한보다 긴, 정상인 청크
     assert CC.main(tmp_path, chunk_version="long", mx=1500)["구조 기반"]["길이 상한 초과"] == 0
-    assert CC.main(tmp_path, chunk_version="long")["구조 기반"]["길이 상한 초과"] > 0     # 길이를 넘기지 않으면 오류로 센다
+    with pytest.raises(SystemExit, match="max: 만들 때 1500, 지금 1000"):      # 길이를 넘기지 않으면 정상 청크를 오류로 세기 전에 멈춘다
+        CC.main(tmp_path, chunk_version="long")
+
+
+# ---------- 출처 기록 (version.json) ----------
+
+def _record(path: Path) -> dict:
+    return json.loads((path.parent / "version.json").read_text(encoding="utf-8"))
+
+
+def test_record_tells_apart_two_versions_that_share_a_folder_name(tmp_path):
+    """--parse-version p2 --chunk-version structure-v3 과 --chunk-version p2-structure-v3 은 같은 폴더에 쓴다."""
+    made = {}
+    for name, final, where in (("a", "data/parsed/p2", {"parse_version": "p2", "chunk_version": "structure-v3"}),
+                               ("b", C.P.FINAL, {"chunk_version": "p2-structure-v3"})):
+        _data_folder(tmp_path / name, final)
+        path = CS.main(tmp_path / name, require_overrides=False, **where)
+        made[name] = path.relative_to(tmp_path / name), _record(path)["parse_version"], _record(path)["chunk_version"]
+    assert made["a"][0] == made["b"][0]
+    assert made["a"][1:] == ("p2", "structure-v3") and made["b"][1:] == (None, "p2-structure-v3")
+
+
+def test_record_has_the_lengths_inputs_and_output_of_the_chunks(tmp_path):
+    _data_folder(tmp_path)
+    path = CS.main(tmp_path, 600, 900)
+    made = _record(path)
+    assert (made["method"], made["max"], made["max_req"]) == ("structure_v2", 600, 900)
+    assert made["inputs"] == {C.PAGES: C.file_sha256(tmp_path / C.INPUT), C.METADATA: C.metadata_digest(tmp_path / C.META),
+                              C.OVERRIDES: C.text_sha256(CS.OVERRIDE_FILE)}
+    assert made["output"] == {C.CHUNKS: {"sha256": C.file_sha256(path), "chunks": len(C.read_jsonl(path))}}
+    before = (path.parent / "version.json").read_bytes()
+    CS.main(tmp_path, 600, 900)
+    assert (path.parent / "version.json").read_bytes() == before             # 다시 만들면 기록도 같다
+
+
+def test_check_stops_when_the_parsed_pages_changed_after_chunking(tmp_path):
+    """버전 없이 다시 파싱하면 기준 최종본이 바뀐다. 그 전에 만든 청크를 새 최종본과 대조하지 않는다."""
+    _data_folder(tmp_path)
+    CB.main(tmp_path, chunk_version="structure-v3")
+    CS.main(tmp_path, chunk_version="structure-v3")
+    pages = tmp_path / C.INPUT
+    before = pages.read_text(encoding="utf-8")
+    pages.write_text(before.replace("본문입니다", "본문이다"), encoding="utf-8")
+    with pytest.raises(SystemExit, match=C.PAGES):
+        CC.main(tmp_path, chunk_version="structure-v3")
+    pages.write_text(before, encoding="utf-8")
+    assert CC.main(tmp_path, chunk_version="structure-v3")["구조 기반"]["누락 글자"] == 0
+
+
+def test_check_still_reads_a_folder_made_before_the_record_existed(tmp_path):
+    _data_folder(tmp_path)
+    CB.main(tmp_path)
+    (CS.main(tmp_path).parent / "version.json").unlink()
+    assert CC.main(tmp_path)["구조 기반"]["누락 글자"] == 0
+
+
+@pytest.mark.parametrize("failure", ["git 이 없음", "저장소가 아님"])
+def test_chunking_works_without_git_and_leaves_the_commit_empty(tmp_path, monkeypatch, failure):
+    def no_git(*args, **kwargs):
+        if failure == "git 이 없음":
+            raise FileNotFoundError("git")
+        return C.subprocess.CompletedProcess(args, 128, stdout="", stderr="fatal: not a git repository")
+
+    _data_folder(tmp_path)
+    monkeypatch.setattr(C.subprocess, "run", no_git)
+    made = _record(CS.main(tmp_path))
+    assert made["commit"] is None and made["uncommitted_changes"] is None
 
 
 def test_version_names_decide_the_folders():

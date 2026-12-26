@@ -2,7 +2,8 @@
 
 원문(파싱 최종본)을 다시 읽어, 청크에 적힌 위치(spans)와 대조한다. 검색 성능은 재지 않는다.
 사용: python -I -X utf8 src/chunking/check_chunks.py <데이터 폴더> [MAX=1000] [MAX_REQ=1800] [--parse-version 이름] [--chunk-version 이름]
-      MAX, MAX_REQ 는 chunk_structure.py 에 준 값과 같아야 한다(다르면 정상 청크가 '길이 상한 초과'로 세어진다)
+      파싱 버전, MAX, MAX_REQ 는 chunk_structure.py 에 준 값과 같아야 한다. 청크 폴더의 version.json 과 다르거나
+      그 뒤에 파싱본이 바뀌었으면 무엇이 다른지 알리고 멈춘다. 다른 원문과 대조한 수치는 뜻이 없기 때문이다
 출력: data/processed/chunk_check.json (원문 인용 없음. --chunk-version 을 주면 data/processed/chunks/<버전>/)
 """
 import json
@@ -183,9 +184,12 @@ def main(root: Path, parse_version: str | None = None, chunk_version: str | None
          mx: int = CS.MAX, mx_req: int = CS.MAX_REQ) -> dict:
     """parse_version = 청킹이 읽은 파싱본, chunk_version = 청크가 있는 버전 폴더, override_file = 판정 파일,
     mx, mx_req = 구조 기반 청크의 길이 상한. 모두 청킹에 준 것과 같아야 한다."""
-    docs = C.load(root, parse_version)
     folder = C.out_dir(root, parse_version, chunk_version)
     rules = CS.load_rules(override_file, require_overrides=False)
+    problems = C.record_problems(folder, root, parse_version, {"max": mx, "max_req": mx_req}, rules.file)
+    if problems:
+        sys.exit(f"청크를 만들 때와 다르다({folder / C.P.CHUNK_RECORD}). 검사하지 않았다:\n  " + "\n  ".join(problems))
+    docs = C.load(root, parse_version)
     result = {}
     for name, (file, limit) in methods(mx, mx_req).items():
         with open(folder / file, encoding="utf-8") as f:
