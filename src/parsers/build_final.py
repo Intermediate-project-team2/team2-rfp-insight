@@ -1,4 +1,4 @@
-"""파싱 최종본을 한 폴더(기본 data/processed/parsed_final/)에 모은다.
+"""파싱 최종본을 한 폴더(기본 data/parsed/final/)에 모은다.
 
 사용: python -I -X utf8 src/parsers/build_final.py <데이터 폴더> [최종본 폴더]
 - 최종본 폴더를 주면 거기에 쓴다(데이터 폴더 기준 상대경로나 절대경로). 기준 최종본을 덮어쓰지 않고 실험할 때 쓴다

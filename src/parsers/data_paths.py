@@ -1,4 +1,5 @@
 """데이터 폴더 안의 폴더·파일 이름. 파싱 단계가 읽고 쓰는 곳을 한곳에 둔다.
+입력은 data/raw/, 파싱이 만드는 것은 모두 data/parsed/ (다음 단계가 읽는 결과는 그 안의 final/) 에 있다.
 
 모두 데이터 폴더(실행기의 --root, 기본은 저장소 루트) 기준 상대경로다. 쓸 때는 root / PAGES 처럼 붙인다.
 청킹이 읽는 두 파일(FINAL/FINAL_PAGES, METADATA_98)은 src/chunking/chunk_common.py 의 INPUT, META 와 같은 값이어야 한다.
@@ -35,12 +36,13 @@ HWP_CELL_LAYOUT = f"{PARSED}/hwp_cell_layout.csv"
 SCHEMA_VALIDATION = f"{PARSED}/schema_validation.md"
 SCHEMA_FAILURES = f"{PARSED}/schema_failures.csv"
 
+# 문서 번호와 메타데이터 초안 (파싱 안에서만 읽는다)
+DOC_IDS = f"{PARSED}/doc_ids.csv"                   # 문서 번호 대조표. 한 번 매긴 번호를 지킨다
+METADATA_DRAFT = f"{PARSED}/metadata_draft.csv"     # build_metadata 결과(100건). 사람이 verified 를 채운 행은 다시 만들 때 지킨다
+
 # 결과 (다음 단계가 읽는다)
-PROCESSED = "data/processed"
-DOC_IDS = f"{PROCESSED}/doc_ids.csv"                # 문서 번호 대조표. 한 번 매긴 번호를 지킨다
-METADATA_DRAFT = f"{PROCESSED}/metadata_draft.csv"  # build_metadata 결과(100건). 사람이 verified 를 채운 행은 다시 만들 때 지킨다
-METADATA_100 = f"{PROCESSED}/metadata_100.csv"      # 팀 결정을 반영한 100건
-METADATA_98 = f"{PROCESSED}/metadata_98.csv"        # 글이 같은 문서를 합친 98건. 청킹이 읽는다
-FINAL = f"{PROCESSED}/parsed_final"                 # 파싱 최종본 폴더. 실행기의 --final-dir 로 다른 폴더를 줄 수 있다
-FINAL_PAGES = "rfp_parsed_final.jsonl"              # 최종본 폴더 안의 메인 파일. 청킹이 읽는다
+FINAL = f"{PARSED}/final"                           # 결과 폴더. 최종본은 실행기의 --final-dir 로 다른 폴더에 쓸 수 있다
+FINAL_PAGES = "rfp_parsed_final.jsonl"              # 최종본. 청킹이 읽는다
 FINAL_TABLES = "tables.jsonl"
+METADATA_98 = f"{FINAL}/metadata_98.csv"            # 글이 같은 문서를 합친 98건. 청킹이 읽는다
+METADATA_100 = f"{FINAL}/metadata_100.csv"          # 팀 결정을 반영한 100건

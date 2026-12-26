@@ -1,6 +1,6 @@
 # 청크 결과
 
-입력은 `data/processed/parsed_final/rfp_parsed_final.jsonl` (중복 문서 R075·R098 제외, 98개 문서). **원문이 들어 있어 GitHub에 올리지 않는다.** 팀원 확인 전.
+입력은 `data/parsed/final/rfp_parsed_final.jsonl` (중복 문서 R075·R098 제외, 98개 문서). **원문이 들어 있어 GitHub에 올리지 않는다.** 팀원 확인 전.
 
 > **저장소에는 이 폴더의 `README.md`, `chunk_validation.md`, `chunk_evaluation_metrics.md`, `boundary_overrides.csv`만 올렸다.** 청크 파일은 `src/pipelines/run_pipeline.py`를 실행하면 데이터 폴더의 `data/processed/`에 만들어진다. `chunk_validation.md`, `chunk_evaluation_metrics.md`는 점검 스크립트를 빼기 전(커밋 `afef068`)의 코드로 만든 기록이다.
 
