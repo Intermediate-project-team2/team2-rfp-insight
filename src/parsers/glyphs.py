@@ -6,7 +6,7 @@ PDF 에는 글자 모양과 글자 코드가 따로 들어 있다. 기호 글꼴
 
 한컴 전용 기호는 모두 같은 코드(U+F000)로 나오므로 글자 모양으로 알아낸다(glyph_shape.py).
 
-쓰는 곳: extract_pdf.py(본문), build_tables_html.py(표 칸), restore_spacing.py(HWP 원본의 기호)
+쓰는 곳: extract_pdf.py(본문), table_*.py(표 칸), restore_spacing.py(HWP 원본의 기호)
 """
 import re
 import sys

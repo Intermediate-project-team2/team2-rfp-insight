@@ -110,6 +110,42 @@ python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse
 
 ## 파일
 
+단계 파일은 실행 순서대로이고, 하나가 `python <파일> <데이터 폴더>`로 따로 돕니다.
+
+| 단계 파일 | 하는 일 |
+|---|---|
+| `extract_pdf.py` | PDF에서 쪽 단위 글을 뽑음 |
+| `clean_pages.py` | 여러 쪽에 반복되는 머리말·꼬리말 줄을 지움 |
+| `ocr_empty_pages.py` | 글자가 거의 없는 쪽에 OCR을 씀 |
+| `build_tables_html.py` | 표를 HTML로 저장함 |
+| `audit_graphics.py` | 글자로 뽑히지 않는 그림·도형이 있는 쪽을 찾음 |
+| `ocr_figures.py` | 그림 영역만 OCR해서 본문에 덧붙임 |
+| `hwp_reference.py` | HWP 원본에서 문단과 표를 꺼냄 |
+| `restore_spacing.py` | HWP 원본을 보고 띄어쓰기·줄바꿈·기호를 되돌림 |
+| `split_rows.py` | 선이 모자라 흐트러진 표를 HWP 원본을 보고 바로잡음 |
+| `validate_schema.py` | 결과의 형식을 검사함 |
+| `make_doc_ids.py` | 문서 번호 대조표를 만들고 검사함 |
+| `build_final.py` | 최종본을 한 폴더에 모음 |
+| `build_metadata.py` | 최종본에서 공고 단위 메타데이터를 뽑음 |
+| `apply_team_decisions.py` | 팀 결정(중복 문서 합치기 등)을 메타데이터에 반영함 |
+
+표 복원은 아래 순서로 쌓여 있고, 아래 파일이 위 파일만 부릅니다. 본문 추출(`extract_pdf.py`)과 표 추출(`build_tables_html.py`)이 같은 격자를 씁니다.
+
+| 표 복원 파일 | 하는 일 |
+|---|---|
+| `table_cell_text.py` | 칸 안의 글을 읽고 넘어간 줄을 이음 |
+| `table_lines.py` | 쪽의 선·점선·시간 축을 읽음 |
+| `table_schedule.py` | 일정표의 막대와 색칠 칸을 읽음 |
+| `table_finder.py` | 표 찾기(PyMuPDF)에 넘길 도형을 고름 |
+| `table_repair.py` | 찾은 표를 잇고, 나누고, 표가 아닌 것을 가려냄 |
+| `table_grid.py` | 쪽의 표를 찾아 격자로 만듦 (`page_tables`) |
+| `table_render.py` | 격자를 HTML 표와 본문용 글로 적음 |
+
+| 함께 쓰는 파일 | 하는 일 |
+|---|---|
+| `data_paths.py` | 단계가 읽고 쓰는 폴더·파일 이름 |
+| `glyphs.py`, `glyph_shape.py` | 깨져 나오는 기호를 보통 글자로 바꿈 |
+| `ocr_common.py` | OCR 엔진 설정 |
 
 ## 함께 있는 것
 

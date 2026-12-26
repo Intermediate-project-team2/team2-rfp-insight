@@ -40,9 +40,10 @@ import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data_paths as P  # noqa: E402
-from build_tables_html import FILL_MAX, NESTED  # noqa: E402
 from glyphs import page_chars, plain  # noqa: E402
 from restore_spacing import html_text  # noqa: E402
+from table_grid import NESTED  # noqa: E402
+from table_render import FILL_MAX  # noqa: E402
 
 CELL = re.compile(r"<td([^>]*)>(.*?)</td>", re.S)
 LONE = re.compile(r"[:()\[\]{}~]+")          # 이 기호만 든 칸이 있는 원본 표는 쓰지 않는다 ('소속' | ':' 처럼 한 낱말을 잘게 나눈 서식, 분수의 괄호)
@@ -354,7 +355,7 @@ def adopt(html, sources):
 
 
 def lay_out(cells):
-    """칸들 → (HTML, 본문 줄들, 행 수, 열 수). 본문 줄을 만드는 방법은 build_tables_html.table_markdown 과 같다."""
+    """칸들 → (HTML, 본문 줄들, 행 수, 열 수). 본문 줄을 만드는 방법은 table_render.table_markdown 과 같다."""
     nr, nc = max(r + rs for r, _, rs, _, _ in cells), max(c + cs for _, c, _, cs, _ in cells)
     at = {(r, c): (rs, cs, t) for r, c, rs, cs, t in cells}
     grid, taken, rows = [[""] * nc for _ in range(nr)], set(), []
