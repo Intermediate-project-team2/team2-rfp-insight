@@ -1,0 +1,43 @@
+# 실험: 04-chunk-structure-v4
+# 기준: 01-baseline
+# 바꾼 점: 청크 structure-v2 → structure-v4. 구조 기반 청킹의 최대 길이(MAX) 1000자 → 1500자 (앞뒤 내용이 한 청크에 더 들어가게 하려고)
+# 요구사항 청크의 상한(MAX_REQ) 1800자는 그대로다. V0 문서 10건의 청크만 색인했다
+
+# 팀이 함께 정하는 설정값. 서버를 켤 때 src/config.py가 한 번 읽는다.
+# API key, password 같은 비밀 값은 넣지 않는다(.env에 둔다).
+# 모든 key는 필수다. 새 key를 추가하면 src/config.py의 model에도 추가한다.
+
+[retrieval]
+# 검색 한 번에 가져올 chunk 수. 1~20
+top_k = 4
+# 기관명·사업명 문자열 유사도 하한 (0~1)
+metadata_similarity_threshold = 1.0
+
+[embedding]
+# "openai"(OpenAI API) 또는 "local"(로컬 임베딩 서버). "local"이면 .env에 RFP_LOCAL_EMBEDDING_BASE_URL이 필요하다.
+# provider나 model을 바꾸면 색인 이름도 바뀌므로, 같은 설정으로 색인 CLI를 먼저 실행해야 서버가 시작한다.
+provider = "openai"
+model = "text-embedding-3-small"
+
+[chunking]
+# 청크 파일의 각 행에 적힌 method 값. 다른 값의 청크가 섞여 있으면 색인과 평가를 멈춘다.
+# 지금 코드는 첫 줄이 머리말인 구조 기반 청크 형식만 처리한다.
+method = "structure_v2"
+
+[vectorstore]
+# 모델과 청크 파일에 따라 고유한 접미사가 붙는다.
+collection_name = "rfp-structure-v4"
+
+[llm]
+# "openai"(OpenAI API) 또는 "local"(로컬 모델). 추후 로컬 LLM 호출 실험 시 "local"로 바꾸면 됨.
+provider = "openai"
+model = "gpt-6-luna"
+# 요청 한 번에 기다리는 최대 시간(초)
+timeout_seconds = 120
+# 실패했을 때 다시 시도하는 횟수
+max_retries = 2
+
+[document_search]
+# fuzzy matching으로 메타데이터로 공고를 찾을 때, 기관명이나 사업명이 이 값 이상 비슷한 공고만 후보로 본다. 0.0~1.0 (소수점까지 적는다)
+# 낮추면 이름이 조금 다른 공고도 찾지만, 100건에 없는 공고를 물었을 때 비슷한 다른 공고가 나온다.
+min_name_similarity = 0.6
