@@ -1,8 +1,8 @@
 """팀 결정(2026-12-16 노션 토론)을 메타데이터 공유본에 반영한다.
 
 사용: python -I -X utf8 src/parsers/apply_team_decisions.py <데이터 폴더>
-- 입력: data/processed/metadata_draft.csv (build_metadata.py 결과, 고치지 않는다)
-- 출력: data/processed/metadata_98.csv, .xlsx
+- 입력: data/parsed/metadata_draft.csv (build_metadata.py 결과, 고치지 않는다)
+- 출력: data/parsed/final/metadata_98.csv, .xlsx
 - 결정: doc_id 는 R023 형식 / 같은 문서(006=075, 017=098)는 한 줄로 합침 / 사업기간은 일 단위
 - 기간 환산: 1개월=30일, 1년=365일 (원문 표현은 duration_text 에 그대로 남는다)
 """
@@ -116,7 +116,8 @@ def main(root: Path) -> None:
         src = list(csv.DictReader(f))
     cols = columns(src[0])
     rows, differences = merged_rows(src, cols)
-    dest = root / P.PROCESSED
+    dest = root / P.FINAL
+    dest.mkdir(parents=True, exist_ok=True)
     cols_all, everything = all_rows(src, rows, cols)
     save(dest, Path(P.METADATA_98).stem, cols, rows)
     save(dest, Path(P.METADATA_100).stem, cols_all, everything)

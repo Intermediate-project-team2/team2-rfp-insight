@@ -1,6 +1,6 @@
 """청킹 공통 부분: 입력 읽기, 문서 선택, 표 ID 연결, 원문 위치(span) 다루기, 저장.
 
-- 입력: data/processed/parsed_final/rfp_parsed_final.jsonl, data/processed/metadata_98.csv (src/parsers/data_paths.py 와 같은 값)
+- 입력: data/parsed/final/rfp_parsed_final.jsonl, data/parsed/final/metadata_98.csv (src/parsers/data_paths.py 와 같은 값)
 - duplicate_of 가 있는 문서(R075, R098)는 청크를 만들지 않고, 원본 문서의 청크에 중복 번호·파일명을 남긴다.
 - 청크 글은 원문 조각(span)을 이어 붙여 만든다. span = (앞 구분자, 쪽, 시작, 끝)
   그래서 검사 스크립트가 청크 글이 원문 어디에서 왔는지 그대로 확인할 수 있다.
@@ -13,8 +13,8 @@ from difflib import SequenceMatcher
 from collections import Counter
 from pathlib import Path
 
-INPUT = "data/processed/parsed_final/rfp_parsed_final.jsonl"
-META = "data/processed/metadata_98.csv"
+INPUT = "data/parsed/final/rfp_parsed_final.jsonl"
+META = "data/parsed/final/metadata_98.csv"
 
 
 def load(root: Path):
