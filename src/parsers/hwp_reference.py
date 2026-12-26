@@ -111,7 +111,7 @@ def main(root: Path) -> None:
                 continue
             try:
                 paras, tables = parse(str(p))
-            except Exception as ex:  # 실패한 파일은 알리고 계속
+            except Exception as ex:  # 실패한 파일은 알리고 계속. 끝에서 종료 코드 1 로 알린다
                 failed.append((p.name, str(ex)))
                 continue
             w.write(json.dumps({"doc": unicodedata.normalize("NFC", p.stem), "paras": paras, "tables": tables},
@@ -120,6 +120,8 @@ def main(root: Path) -> None:
     for name, why in failed:
         print("실패:", name, why)
     print(f"HWP {n}개 -> {out}")
+    if failed:      # 읽지 못한 문서가 '원본 없는 문서'로 처리된 채 다음 단계로 넘어가지 않게 한다
+        sys.exit(1)
 
 
 if __name__ == "__main__":

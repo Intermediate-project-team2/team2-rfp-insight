@@ -605,7 +605,7 @@ def main(project: Path) -> None:
                     n_short += len(text) < MIN_CHARS
                     jf.write(json.dumps({"doc": name, "page": i, "text": text}, ensure_ascii=False) + "\n")
                 summary.append([name, doc.page_count, n_chars, n_tab, n_short])
-            except Exception as e:  # 실패한 문서는 목록에 남기고 계속 진행
+            except Exception as e:  # 실패한 문서는 목록에 남기고 계속 진행. 끝에서 종료 코드 1 로 알린다
                 failed.append([name, str(e)])
                 print("실패:", name, e)
     with open(out_dir / "추출요약.csv", "w", newline="", encoding="utf-8-sig") as f:
@@ -616,6 +616,8 @@ def main(project: Path) -> None:
         with open(out_dir / "추출실패.csv", "w", newline="", encoding="utf-8-sig") as f:
             csv.writer(f).writerows([["문서", "오류"]] + failed)
     print(f"완료: {len(summary)}개 성공, {len(failed)}개 실패")
+    if failed:      # 읽다 만 문서의 앞쪽 쪽만 남은 채 다음 단계로 넘어가지 않게 한다
+        sys.exit(1)
 
 
 if __name__ == "__main__":
