@@ -17,4 +17,5 @@
 - 같은 문서 안에서 글이 똑같은 청크는 하나로 합치고 합친 쪽을 `also_pages`·`also_spans`에 남겼다.
 - 쪽 번호는 원본 PDF 쪽 번호(1부터)다.
 - 코드: `src/chunking/` (chunk_baseline → chunk_structure → check_chunks, 공통 함수 chunk_common).
+- 다른 폴더에 쓰기: `run_pipeline.py --chunk-dir <폴더>`. 청크 버전 폴더에 바로 쓰거나 시험 청크를 따로 둘 때 쓴다. 다른 파싱 최종본으로 만들려면 `--final-dir <최종본 폴더> --chunk-dir <폴더>`를 함께 준다(기준 청크가 있는 `data/processed/`에는 쓰지 못한다).
 - 한계: 검색 성능 미측정. 제목 경로·요구사항 인식은 글 모양으로 추정한 값이라 정확도를 재지 않았다. 일반 표는 칸 수가 같고 머리 행이 다시 나오지 않을 때만 쪽을 넘어 잇고, 잘못 잇는 곳이 있을 수 있다. 자세한 것은 `chunk_validation.md`.

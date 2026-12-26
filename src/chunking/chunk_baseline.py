@@ -5,8 +5,8 @@
 - 긴 문단은 줄 > <br> > 빈칸 경계에서 자른다.
 - 표를 따로 다루지 않는다. 표가 잘리는 정도는 check_chunks.py 가 잰다. (비교용이며 검색에는 structure_chunks.jsonl 을 쓴다)
 
-사용: python -I -X utf8 src/chunking/chunk_baseline.py <프로젝트 루트> [SIZE] [OVERLAP]
-출력: data/processed/baseline_<SIZE>_<OVERLAP>.jsonl
+사용: python -I -X utf8 src/chunking/chunk_baseline.py <데이터 폴더> [SIZE] [OVERLAP] [--final-dir 폴더] [--chunk-dir 폴더]
+출력: data/processed/baseline_<SIZE>_<OVERLAP>.jsonl (--chunk-dir 를 주면 그 폴더)
 """
 import sys
 from pathlib import Path
@@ -74,12 +74,13 @@ def chunk_doc(info: dict, pages: dict, limit: int, overlap: int) -> list:
     return chunks
 
 
-def main(root: Path, limit: int = 1000, overlap: int = 200) -> Path:
-    path = root / "data" / "processed" / f"baseline_{limit}_{overlap}.jsonl"
-    print(C.write(path, [c for info, pages in C.load(root) for c in chunk_doc(info, pages, limit, overlap)]))
+def main(root: Path, limit: int = 1000, overlap: int = 200, final: Path | None = None, out: Path | None = None) -> Path:
+    """final = 읽을 파싱 최종본 폴더, out = 쓸 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다."""
+    path = root / (out or C.OUT) / f"baseline_{limit}_{overlap}.jsonl"
+    print(C.write(path, [c for info, pages in C.load(root, final) for c in chunk_doc(info, pages, limit, overlap)]))
     return path
 
 
 if __name__ == "__main__":
-    a = sys.argv
-    main(Path(a[1]), *map(int, a[2:4]))
+    a = C.arguments(__doc__, "limit", "overlap")
+    main(a.root, *C.given(a.limit, a.overlap), final=a.final_dir, out=a.chunk_dir)

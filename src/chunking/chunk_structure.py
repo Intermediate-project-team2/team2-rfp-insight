@@ -7,8 +7,8 @@
 - 상한보다 긴 표·요구사항은 행 단위로 나누고 조각마다 머리 행(표 첫 행 / 요구사항 번호·명칭 행)을 반복한다.
   한 행이 상한보다 길면 그 행 안에서 자르고 앞쪽 칸(항목 이름)을 반복한다. 조각은 parent_id 로 묶는다.
 
-사용: python -I -X utf8 src/chunking/chunk_structure.py <프로젝트 루트> [MAX=1000] [MAX_REQ=1800]
-출력: data/processed/structure_chunks.jsonl
+사용: python -I -X utf8 src/chunking/chunk_structure.py <데이터 폴더> [MAX=1000] [MAX_REQ=1800] [--final-dir 폴더] [--chunk-dir 폴더]
+출력: data/processed/structure_chunks.jsonl (--chunk-dir 를 주면 그 폴더)
 """
 import re
 import sys
@@ -533,9 +533,11 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
     return to_chunks(info, pages, pieces)
 
 
-def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool = True, override_file: Path | None = None) -> Path:
-    """기본은 판정 파일이 필수: 못 찾으면 FileNotFoundError(판정 없이 다른 청크가 조용히 만들어지는 것을 막는다). 판정 없는 실험 실행은 require_overrides=False 를 명시할 때만."""
-    path = root / "data" / "processed" / "structure_chunks.jsonl"
+def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool = True, override_file: Path | None = None,
+         final: Path | None = None, out: Path | None = None) -> Path:
+    """기본은 판정 파일이 필수: 못 찾으면 FileNotFoundError(판정 없이 다른 청크가 조용히 만들어지는 것을 막는다). 판정 없는 실험 실행은 require_overrides=False 를 명시할 때만.
+    final = 읽을 파싱 최종본 폴더, out = 쓸 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다."""
+    path = root / (out or C.OUT) / "structure_chunks.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     BOUNDARY_LOG.clear()
     OVERRIDES.clear()
@@ -544,10 +546,10 @@ def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool
         raise FileNotFoundError("boundary_overrides.csv 를 찾지 못함: docs/chunking/ 확인(다른 파일을 쓰려면 RFP_OVERRIDE_FILE)")
     OVERRIDES.update(load_overrides(found) if found else {})
     print("검수 판정 파일:", found.name if found else "없음", "| 판정", len(OVERRIDES), "건")
-    chunks = [c for info, pages in C.load(root) for c in chunk_doc(info, pages, mx, mx_req)]
+    chunks = [c for info, pages in C.load(root, final) for c in chunk_doc(info, pages, mx, mx_req)]
     print(C.write(path, chunks), "| 유형", dict(Counter(c["chunk_type"] for c in chunks)))
     import csv
-    log = root / "data" / "processed" / "chunk_table_boundary_log.csv"
+    log = path.parent / "chunk_table_boundary_log.csv"
     with open(log, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["doc_id", "next_page", "auto", "decision", "source", "reason", "auto_reason", "input_sha256"])
         w.writeheader()
@@ -557,8 +559,8 @@ def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool
 
 
 if __name__ == "__main__":
-    a = sys.argv
+    a = C.arguments(__doc__, "mx", "mx_req")
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from src.config import load_override_file  # noqa: E402  (설정은 진입점에서만 읽는다)
 
-    main(Path(a[1]), *map(int, a[2:4]), override_file=load_override_file())
+    main(a.root, *C.given(a.mx, a.mx_req), override_file=load_override_file(), final=a.final_dir, out=a.chunk_dir)

@@ -11,6 +11,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src" / "chunking"))
 
+import check_chunks as CC  # noqa: E402
+import chunk_baseline as CB  # noqa: E402
 import chunk_common as C  # noqa: E402
 import chunk_structure as CS  # noqa: E402
 
@@ -203,6 +205,35 @@ def test_chunk_file_uses_same_line_ending_on_every_os(tmp_path):
     assert (tmp_path / "a.jsonl").read_bytes().endswith(b"}\r\n")
 
 
+# ---------- 읽는 폴더와 쓰는 폴더 ----------
+
+def _data_folder(root: Path, final: str = C.INPUT) -> None:
+    """문서 한 개(T001, 한 쪽)짜리 데이터 폴더. final = 최종본 파일을 둘 곳."""
+    _write(root / C.META, "doc_id,file_name,agency,project_name,duplicate_file_names\nT001,t.pdf,시험기관,시험사업,\n")
+    _write(root / final, json.dumps({"doc_id": "T001", "doc": "t.pdf", "page": 1, "text": "1. 개요\n본문입니다.", "tables": []},
+                                    ensure_ascii=False) + "\n")
+
+
+def test_chunking_reads_and_writes_the_default_folders(tmp_path, monkeypatch):
+    _data_folder(tmp_path)
+    assert CB.main(tmp_path) == tmp_path / "data" / "processed" / "baseline_1000_200.jsonl"
+    assert CS.main(tmp_path, require_overrides=False) == tmp_path / "data" / "processed" / "structure_chunks.jsonl"
+    assert (tmp_path / "data" / "processed" / "chunk_table_boundary_log.csv").exists()
+    assert CC.main(tmp_path)["구조 기반"]["누락 글자"] == 0
+    assert (tmp_path / "data" / "processed" / "chunk_check.json").exists()
+
+
+def test_chunking_reads_another_final_folder_and_writes_another_folder(tmp_path):
+    _data_folder(tmp_path, "trial/rfp_parsed_final.jsonl")             # 기준 최종본은 없다
+    final, out = Path("trial"), Path("data/processed/chunks/trial")
+    assert CB.main(tmp_path, final=final, out=out) == tmp_path / out / "baseline_1000_200.jsonl"
+    assert CS.main(tmp_path, require_overrides=False, final=final, out=out) == tmp_path / out / "structure_chunks.jsonl"
+    assert CC.main(tmp_path, final=final, out=out)["기준(1000/200)"]["청크"] == 1
+    assert sorted(f.name for f in (tmp_path / out).iterdir()) == [
+        "baseline_1000_200.jsonl", "chunk_check.json", "chunk_table_boundary_log.csv", "structure_chunks.jsonl"]
+    assert not (tmp_path / "data" / "processed" / "structure_chunks.jsonl").exists()
+
+
 # ---------- 실행기 ----------
 
 def _runner():
@@ -239,6 +270,27 @@ def test_runner_refuses_final_folder_without_reparse(tmp_path):
     with pytest.raises(SystemExit) as e:
         _runner().main(["--root", str(tmp_path), "--final-dir", "trial"])
     assert "--reparse" in str(e.value.code)
+
+
+def test_runner_refuses_to_write_trial_chunks_over_the_baseline(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        _runner().main(["--root", str(tmp_path), "--final-dir", "trial", "--chunk-dir", "data/processed"])
+    assert "기준 청크" in str(e.value.code)
+
+
+def test_runner_passes_final_and_chunk_folders_to_the_chunking_scripts(tmp_path, monkeypatch):
+    R = _runner()
+    called = []
+    monkeypatch.setattr(R, "run", lambda root, script, *a: called.append((script.stem, a)))
+    with pytest.raises(FileNotFoundError):                # 청크 파일이 없으니 해시를 찍다 멈춘다
+        R.chunk(tmp_path, tmp_path / "trial", tmp_path / "out")
+    assert called == [(s, ("--final-dir", tmp_path / "trial", "--chunk-dir", tmp_path / "out"))
+                      for s in ("chunk_baseline", "chunk_structure", "check_chunks")]
+    called.clear()
+    with pytest.raises(FileNotFoundError):
+        R.chunk(tmp_path)
+    assert [a for _, a in called] == [(), (), ()]         # 인자를 주지 않으면 기준 폴더를 읽고 쓴다
+    assert R.CHUNKS == C.OUT                               # 두 곳에 따로 적힌 값이 어긋나지 않게
 
 
 def test_runner_calls_only_existing_scripts_and_stops_at_first_failure(tmp_path, monkeypatch):
