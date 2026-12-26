@@ -33,6 +33,7 @@ import re
 import sys
 import unicodedata
 from collections import Counter
+from functools import partial
 from pathlib import Path
 
 import pymupdf
@@ -815,99 +816,96 @@ def one_doc(hwp):
     return [c for c in cols if len(c) >= 2], known, sources, [x for x in pairs if sum(x[1].values()) >= 6], [rows_of(c) for c in order], nested
 
 
-def main(root: Path, pdfs: Path) -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+def load_hwp(root: Path) -> dict:
+    """원본(HWP)에서 읽어 둔 표: {문서: 표 목록}"""
     hwp = {}
     with open(root / P.HWP_REFERENCE, encoding="utf-8") as f:
         for line in f:
             r = json.loads(line)
             hwp[unicodedata.normalize("NFC", r["doc"])] = r["tables"]
-    pc, tc = root / P.PAGES_CLEAN, root / P.TABLES
-    pages = [json.loads(l) for l in pc.open(encoding="utf-8")]
-    tables = [json.loads(l) for l in tc.open(encoding="utf-8")]
-    where = {(unicodedata.normalize("NFC", p["doc"]), p["page"]): p for p in pages}
-    paths = {unicodedata.normalize("NFC", p.stem): p for p in pdfs.glob("*.pdf")}
-    log, ready = [], {}                              # 기록: (표, 고친 뒤 행 수, 내용)
-    for t in tables:
-        doc = unicodedata.normalize("NFC", t["doc"])
-        if doc not in hwp:
-            continue
-        if doc not in ready:
-            ready[doc] = one_doc(hwp[doc])
-        cols, known, sources = ready[doc][:3]
-        html, done = split_html(t["html"], cols, known)
-        page = where[(doc, t["page"])]
-        if not done:
-            cells = adopt(t["html"], sources)
-            if cells is None:
-                continue
-            html, lines, nr, nc = lay_out(cells)
-            text = swap_lines(page["text"], cells_of(t["html"]), lines)
-            if text is None:
-                log.append((t, 0, "본문에서 같은 표를 찾지 못해 두었음"))
-                continue
-            if Counter(bare(html)) != Counter(bare(t["html"])):
-                raise ValueError(f"{t['table_id']}: 글자가 달라짐")
-            log.append((t, nr, f"원본의 칸 배치 {t['n_rows']}×{t['n_cols']}→{nr}×{nc}"))
-            page["text"], t["html"], t["text"], t["n_rows"], t["n_cols"] = text, html, html_text(html), nr, nc
-            continue
-        text = split_lines(page["text"], done)
-        if text is None:                        # 본문과 HTML 이 달라지지 않게 둘 다 고칠 수 있을 때만
-            log.append((t, 0, "본문에서 같은 행을 찾지 못해 두었음"))
-            continue
-        if keys(html) != keys(t["html"]) and sorted(keys(html)) != sorted(keys(t["html"])):
-            raise ValueError(f"{t['table_id']}: 글자가 달라짐")
-        page["text"], t["html"], t["text"] = text, html, html_text(html)
-        t["n_rows"] += sum(d[1] - 1 for d in done)
-        log.append((t, sum(d[1] for d in done), " / ".join(f"1행→{d[1]}행" for d in done)))
+    return hwp
 
-    by_page, by_doc, out = {}, {}, []
-    for t in tables:
-        by_page.setdefault((unicodedata.normalize("NFC", t["doc"]), t["page"]), []).append(t)
-        by_doc.setdefault(unicodedata.normalize("NFC", t["doc"]), []).append(t)
-    names = {doc: openers(own) for doc, own in by_doc.items() if doc not in hwp}
-    opened = [None, None]                            # 열어 둔 PDF 는 하나만
+
+def adopt_layout(t, page, sources, log) -> None:
+    """뭉친 행을 나눌 수 없는 표에 원본의 칸 배치를 쓴다. 본문에서 같은 표를 찾았을 때만."""
+    cells = adopt(t["html"], sources)
+    if cells is None:
+        return
+    html, lines, nr, nc = lay_out(cells)
+    text = swap_lines(page["text"], cells_of(t["html"]), lines)
+    if text is None:
+        log.append((t, 0, "본문에서 같은 표를 찾지 못해 두었음"))
+        return
+    if Counter(bare(html)) != Counter(bare(t["html"])):
+        raise ValueError(f"{t['table_id']}: 글자가 달라짐")
+    log.append((t, nr, f"원본의 칸 배치 {t['n_rows']}×{t['n_cols']}→{nr}×{nc}"))
+    page["text"], t["html"], t["text"], t["n_rows"], t["n_cols"] = text, html, html_text(html), nr, nc
+
+
+def fix_rows(t, page, layout, log) -> None:
+    """표 하나의 뭉친 행을 나눈다. 나눌 행이 없으면 원본의 칸 배치를 써 본다. layout: one_doc 의 결과"""
+    cols, known, sources = layout[:3]
+    html, done = split_html(t["html"], cols, known)
+    if not done:
+        adopt_layout(t, page, sources, log)
+        return
+    text = split_lines(page["text"], done)
+    if text is None:                        # 본문과 HTML 이 달라지지 않게 둘 다 고칠 수 있을 때만
+        log.append((t, 0, "본문에서 같은 행을 찾지 못해 두었음"))
+        return
+    if keys(html) != keys(t["html"]) and sorted(keys(html)) != sorted(keys(t["html"])):
+        raise ValueError(f"{t['table_id']}: 글자가 달라짐")
+    page["text"], t["html"], t["text"] = text, html, html_text(html)
+    t["n_rows"] += sum(d[1] - 1 for d in done)
+    log.append((t, sum(d[1] for d in done), " / ".join(f"1행→{d[1]}행" for d in done)))
+
+
+def char_reader(paths: dict):
+    """(문서, 쪽 번호)의 글자를 읽는 함수를 돌려준다. 열어 둔 PDF 는 하나만"""
+    opened = [None, None]
 
     def chars_of(doc, no):
         if opened[0] != doc:
             opened[:] = [doc, pymupdf.open(paths[doc])]
         return page_chars(opened[1][no - 1])
 
-    number, agreed = {}, 0
-    for p in pages:
-        doc = unicodedata.normalize("NFC", p["doc"])
-        own = by_page.get((doc, p["page"]), [])
-        number.setdefault(doc, len(number) + 1)
-        if doc in hwp and doc not in ready:
-            ready[doc] = one_doc(hwp[doc])
-        for t in list(own):
-            cuts = seams(cells_of(t["html"]), ready[doc][4]) if doc in hwp else seams_by_name(cells_of(t["html"]), names[doc])
-            parts = cuts and part_table(t, p, cuts, chars_of(doc, p["page"]))
-            if parts:
-                recount(p, own, [t], len(parts))
-                spot = next(k for k, x in enumerate(own) if x is t)
-                own[spot:spot + 1] = parts
-                bring_up(p, own, spot, len(parts))
-                log.append((parts[0], t["n_rows"], f"맞붙은 표를 {len(parts)}개로 나눔: " + " + ".join(f"{x['n_rows']}×{x['n_cols']}" for x in parts)))
-            elif cuts:
-                log.append((t, 0, "맞붙은 표로 보이나 자리를 찾지 못해 두었음"))
-            parts = not cuts and doc in hwp and take_out(t, p, ready[doc][5], lambda: chars_of(doc, p["page"]))
-            if parts:
-                spot = next(k for k, x in enumerate(own) if x is t)
-                own[spot:spot + 1] = parts
-                log.append((parts[0], parts[1]["n_rows"], "안쪽 표를 떼어 냄: " + " + ".join(f"{x['n_rows']}×{x['n_cols']}" for x in parts)))
-        if doc in hwp:
-            for new, cells, part in lift(p, own, ready[doc][3], lambda: chars_of(doc, p["page"])):
-                n = sum(b[3] is not None for b in part)
-                note = f"흩어진 표 되돌림: 본문 {sum(b[3] is None for b in part)}줄" + (f"과 표 조각 {n}개" if n else "")
-                log.append((new or {"table_id": "", "doc": p["doc"], "page": p["page"]}, new["n_rows"] if new else 0,
-                            note if new else "쪽에서 한자리에 모여 있지 않아 두었음"))
-        if any(not t["table_id"] for t in own):      # 표가 새로 생기거나 합쳐진 쪽은 번호를 다시 매긴다
-            for k, t in enumerate(own, 1):
-                t["table_id"] = f"{number[doc]:03d}_p{p['page']:03d}_t{k:02d}"
-        out += own
-        agreed += agree(p, own, doc in hwp)
-    for path, rows in ((pc, pages), (tc, out)):
+    return chars_of
+
+
+def divide_tables(p, own, layout, names, chars, log) -> None:
+    """쪽의 표마다 맞붙은 표를 나누고 안쪽 표를 떼어 낸다. own 을 그 자리에서 고친다.
+    layout: 원본이 있는 문서의 one_doc 결과(없으면 None), names: 원본이 없는 문서의 표 머리글,
+    chars: 이 쪽의 글자를 읽는 함수"""
+    for t in list(own):
+        cuts = seams(cells_of(t["html"]), layout[4]) if layout is not None else seams_by_name(cells_of(t["html"]), names)
+        parts = cuts and part_table(t, p, cuts, chars())
+        if parts:
+            recount(p, own, [t], len(parts))
+            spot = next(k for k, x in enumerate(own) if x is t)
+            own[spot:spot + 1] = parts
+            bring_up(p, own, spot, len(parts))
+            log.append((parts[0], t["n_rows"], f"맞붙은 표를 {len(parts)}개로 나눔: " + " + ".join(f"{x['n_rows']}×{x['n_cols']}" for x in parts)))
+        elif cuts:
+            log.append((t, 0, "맞붙은 표로 보이나 자리를 찾지 못해 두었음"))
+        parts = not cuts and layout is not None and take_out(t, p, layout[5], chars)
+        if parts:
+            spot = next(k for k, x in enumerate(own) if x is t)
+            own[spot:spot + 1] = parts
+            log.append((parts[0], parts[1]["n_rows"], "안쪽 표를 떼어 냄: " + " + ".join(f"{x['n_rows']}×{x['n_cols']}" for x in parts)))
+
+
+def restore_scattered(p, own, layout, chars, log) -> None:
+    """원본에서는 표인데 본문 줄과 표 조각으로 흩어진 곳을 표로 되돌린다."""
+    for new, cells, part in lift(p, own, layout[3], chars):
+        n = sum(b[3] is not None for b in part)
+        note = f"흩어진 표 되돌림: 본문 {sum(b[3] is None for b in part)}줄" + (f"과 표 조각 {n}개" if n else "")
+        log.append((new or {"table_id": "", "doc": p["doc"], "page": p["page"]}, new["n_rows"] if new else 0,
+                    note if new else "쪽에서 한자리에 모여 있지 않아 두었음"))
+
+
+def write_results(root: Path, pages: list, tables: list, log: list, number: dict, agreed: int) -> None:
+    """고친 본문·표와 기록(hwp_cell_layout.csv)을 쓰고 요약을 찍는다. log: [(표, 고친 뒤 행 수, 내용)]"""
+    for path, rows in ((root / P.PAGES_CLEAN, pages), (root / P.TABLES, tables)):
         with path.open("w", encoding="utf-8") as f:
             for r in rows:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
@@ -919,6 +917,48 @@ def main(root: Path, pdfs: Path) -> None:
           f" 흩어진 표를 되돌린 곳 {kinds['흩어진 표 ']}개, 맞붙은 표를 나눈 곳 {kinds['맞붙은 표를']}개,"
           f" 안쪽 표를 떼어 낸 곳 {kinds['안쪽 표를 ']}개, 찾지 못해 둔 곳 {kinds['두었음']}개,"
           f" 본문과 표 파일의 줄바꿈·띄어쓰기를 맞춘 표 {agreed}개")
+
+
+def main(root: Path, pdfs: Path) -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    hwp = load_hwp(root)
+    pages = [json.loads(l) for l in (root / P.PAGES_CLEAN).open(encoding="utf-8")]
+    tables = [json.loads(l) for l in (root / P.TABLES).open(encoding="utf-8")]
+    where = {(unicodedata.normalize("NFC", p["doc"]), p["page"]): p for p in pages}
+    paths = {unicodedata.normalize("NFC", p.stem): p for p in pdfs.glob("*.pdf")}
+    log, ready = [], {}                              # 기록: (표, 고친 뒤 행 수, 내용)
+    for t in tables:
+        doc = unicodedata.normalize("NFC", t["doc"])
+        if doc not in hwp:
+            continue
+        if doc not in ready:
+            ready[doc] = one_doc(hwp[doc])
+        fix_rows(t, where[(doc, t["page"])], ready[doc], log)
+
+    by_page, by_doc, out = {}, {}, []
+    for t in tables:
+        by_page.setdefault((unicodedata.normalize("NFC", t["doc"]), t["page"]), []).append(t)
+        by_doc.setdefault(unicodedata.normalize("NFC", t["doc"]), []).append(t)
+    names = {doc: openers(own) for doc, own in by_doc.items() if doc not in hwp}
+    chars_of = char_reader(paths)
+    number, agreed = {}, 0
+    for p in pages:
+        doc = unicodedata.normalize("NFC", p["doc"])
+        own = by_page.get((doc, p["page"]), [])
+        number.setdefault(doc, len(number) + 1)
+        if doc in hwp and doc not in ready:
+            ready[doc] = one_doc(hwp[doc])
+        layout = ready[doc] if doc in hwp else None
+        chars = partial(chars_of, doc, p["page"])
+        divide_tables(p, own, layout, names.get(doc), chars, log)
+        if layout is not None:
+            restore_scattered(p, own, layout, chars, log)
+        if any(not t["table_id"] for t in own):      # 표가 새로 생기거나 합쳐진 쪽은 번호를 다시 매긴다
+            for k, t in enumerate(own, 1):
+                t["table_id"] = f"{number[doc]:03d}_p{p['page']:03d}_t{k:02d}"
+        out += own
+        agreed += agree(p, own, doc in hwp)
+    write_results(root, pages, out, log, number, agreed)
 
 
 if __name__ == "__main__":
