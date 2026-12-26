@@ -129,6 +129,8 @@ def readme_text(n_page: int, n_docs: int, n_tab: int, duplicate_of: dict, restor
 
 def main(root: Path, out: Path | None = None) -> None:
     out = root / (out or P.FINAL)
+    if out.resolve() == (root / P.PARSED).resolve():    # 중간 결과(tables.jsonl)를 읽으면서 같은 파일에 덮어쓰게 된다
+        sys.exit(f"최종본을 중간 결과 폴더({P.PARSED})에 쓸 수 없다. 그 아래의 다른 폴더를 준다.")
     out.mkdir(parents=True, exist_ok=True)
     tables, n_tab = read_tables(root)
     doc_ids = read_doc_ids(root)

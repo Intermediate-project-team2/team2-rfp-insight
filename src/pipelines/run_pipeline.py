@@ -96,6 +96,13 @@ def has_files(folder: Path) -> bool:
     return folder.is_dir() and any(folder.iterdir())
 
 
+def empty_inputs(root: Path) -> list[str]:
+    """다시 파싱할 문서가 하나도 없는 입력 폴더. 폴더만 있고 비어 있으면(.gitkeep 뿐이면) 빈 결과로 기존 결과를 덮어쓰게 된다."""
+    pdfs = any((root / P.PDF).glob("*.pdf"))
+    originals = any(p.is_file() and not p.name.startswith(".") for p in (root / P.ORIGINALS).iterdir())
+    return [f"{name}({what})" for name, what, found in ((P.PDF, "*.pdf", pdfs), (P.ORIGINALS, "원본 파일", originals)) if not found]
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description="파싱·청킹 실행기(설명은 이 파일 맨 위)")
     ap.add_argument("--root", default=str(SRC.parent), help="데이터 폴더(기본: 저장소 루트)")
@@ -123,6 +130,8 @@ def main(argv=None) -> None:
     missing = [n for n in need if not (root / n).exists()]
     if missing:
         sys.exit(f"데이터 폴더에 입력이 없다: {', '.join(missing)}")
+    if a.reparse and empty_inputs(root):                             # 어느 단계도 돌기 전에 멈춘다
+        sys.exit(f"다시 파싱할 문서가 없다: {', '.join(empty_inputs(root))}. 기존 결과는 그대로 두었다.")
     if parse_only:
         print(f"청킹 버전(--chunk-version)이 없어 파싱까지만 한다. 최종본: {final}", flush=True)
     if a.reparse:

@@ -1,5 +1,7 @@
 """파싱 규칙의 합성 데이터 테스트. 실제 RFP 원문은 쓰지 않는다."""
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -144,6 +146,37 @@ def test_build_final_writes_to_the_given_folder_and_leaves_the_default_alone(tmp
 
     assert len(read_jsonl(tmp_path / "trial" / P.FINAL_PAGES)) == 4
     assert not (root / P.FINAL).exists()
+
+
+def test_build_final_refuses_the_folder_it_reads_from(tmp_path):
+    root = final_root(tmp_path)
+    before = (root / P.TABLES).read_bytes()
+    with pytest.raises(SystemExit) as e:
+        build_final.main(root, Path(P.PARSED))             # 중간 결과의 tables.jsonl 을 읽으면서 덮어쓰게 되는 폴더
+    assert P.PARSED in str(e.value.code)
+    assert (root / P.TABLES).read_bytes() == before
+
+
+@pytest.mark.parametrize("path, ignored", [
+    ("exp/data/raw/PDF/a.pdf", True),                      # 저장소 안 다른 곳에 만든 데이터 폴더(--root)
+    ("exp/data/raw/originals/a.pdf", True),
+    ("exp/data/raw/document_list.csv", True),
+    ("exp/data/parsed/pages.jsonl", True),
+    ("exp/data/parsed/p2/rfp_parsed_final.jsonl", True),
+    ("exp/data/processed/chunks/p2-structure-v3/structure_chunks.jsonl", True),
+    ("data/parsed/p2/rfp_parsed_final.jsonl", True),
+    ("exp/PDF/a.pdf", True),                               # 옛 폴더 이름
+    ("exp/parsed/pages.jsonl", True),
+    ("exp/data/raw/PDF/.gitkeep", False),                  # 폴더 구조는 올린다
+    ("data/parsed/final/.gitkeep", False),
+    ("src/parsers/data_paths.py", False),
+])
+def test_gitignore_keeps_rfp_data_out_wherever_the_data_folder_is(path, ignored):
+    repo = Path(__file__).resolve().parents[1]
+    if shutil.which("git") is None or not (repo / ".git").exists():
+        pytest.skip("git 저장소가 아니다")
+    done = subprocess.run(["git", "check-ignore", "-q", "--no-index", path], cwd=repo)
+    assert done.returncode in (0, 1) and (done.returncode == 0) == ignored
 
 
 def test_chunking_reads_the_files_parsing_writes(monkeypatch, tmp_path):

@@ -336,11 +336,31 @@ def test_runner_does_not_write_into_an_existing_version_folder(tmp_path):
     assert "이미 있는 버전 폴더" in str(e.value.code) and "structure-v3" in str(e.value.code)
 
 
+def _raw_folders(root: Path, documents: bool) -> None:
+    """다시 파싱할 때의 입력 폴더. documents=False 면 저장소에 올라 있는 모습 그대로(.gitkeep 뿐)."""
+    for name, doc in ((C.P.PDF, "a.pdf"), (C.P.ORIGINALS, "a.hwp")):
+        _write(root / name / (doc if documents else ".gitkeep"), "")
+    _write(root / C.P.DOCUMENT_LIST, "x")
+
+
+def test_runner_does_not_reparse_when_the_input_folders_hold_no_documents(tmp_path, monkeypatch):
+    R = _runner()
+    _raw_folders(tmp_path, documents=False)
+    _write(tmp_path / R.P.PAGES, "기존 결과\n")
+    monkeypatch.setattr(R, "parse", lambda *a: pytest.fail("문서가 없는데 파싱을 시작했다"))
+    with pytest.raises(SystemExit) as e:
+        R.main(["--root", str(tmp_path), "--reparse", "--ocr-lib", "lib"])
+    assert "다시 파싱할 문서가 없다" in str(e.value.code) and R.P.PDF in str(e.value.code) and R.P.ORIGINALS in str(e.value.code)
+    assert (tmp_path / R.P.PAGES).read_text(encoding="utf-8") == "기존 결과\n"
+    _write(tmp_path / R.P.PDF / "a.pdf", "")                # PDF 만 있고 원본이 없어도 멈춘다
+    with pytest.raises(SystemExit) as e:
+        R.main(["--root", str(tmp_path), "--reparse", "--ocr-lib", "lib"])
+    assert R.P.ORIGINALS in str(e.value.code) and R.P.PDF not in str(e.value.code)
+
+
 def test_runner_parses_only_when_a_parse_version_has_no_chunk_version(tmp_path, monkeypatch):
     R = _runner()
-    for name in (R.P.PDF, R.P.ORIGINALS):
-        (tmp_path / name).mkdir(parents=True)
-    _write(tmp_path / R.P.DOCUMENT_LIST, "x")
+    _raw_folders(tmp_path, documents=True)
     parsed, chunked = [], []
     monkeypatch.setattr(R, "parse", lambda root, lib, final, min_chars: parsed.append(final))
     monkeypatch.setattr(R, "chunk", lambda *a: chunked.append(a))
