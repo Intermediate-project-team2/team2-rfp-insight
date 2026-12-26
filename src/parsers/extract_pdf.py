@@ -8,7 +8,6 @@
 """
 import csv
 import json
-import os
 import re
 import sys
 import unicodedata
@@ -564,7 +563,7 @@ def xy_cut(items: list, gap_y: float = 8.0, gap_x: float = 10.0) -> list:
         return list(items)
     for axis, gap in ((1, gap_y), (0, gap_x)):       # 1: 세로로 자르기(띠), 0: 가로로 자르기(칸)
         lo, hi = (1, 3) if axis == 1 else (0, 2)
-        order = sorted(items, key=lambda it: (it[lo], it[3 - lo] if False else it[hi]))
+        order = sorted(items, key=lambda it: (it[lo], it[hi]))
         groups, cur, reach = [], [order[0]], order[0][hi]
         for it in order[1:]:
             if it[lo] > reach + gap:

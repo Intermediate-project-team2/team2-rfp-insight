@@ -1588,7 +1588,6 @@ def fill_grid(page, tb, chars, found, loose=(), inner_tables=()):
         for rr in range(r0, r0 + rs):
             for cc in range(c0, c0 + cs):
                 occ.add((rr, cc))
-    filled_holes = 0
     inner = [c for x in (xs[0], xs[-1]) for c in astride(chars, x, ys[0], ys[-1])]      # 표 가장자리를 가로지르는 낱말은 표 밖의 글이다
     chars = [c for c in chars if c not in inner] if inner else chars
     for r in range(nr):
@@ -1607,7 +1606,6 @@ def fill_grid(page, tb, chars, found, loose=(), inner_tables=()):
             if t:
                 place[(r, c)] = (r1 - r, c1 - c, t)
                 texts.append(t)
-                filled_holes += 1
     marks = mark_fills(page, tb, xs, ys, place)
     if marks:
         texts = [v[2] for v in place.values()]
