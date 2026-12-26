@@ -6,6 +6,9 @@
   python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더>             # 저장된 파싱 최종본 -> 청킹 -> 검사
   python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse   # 원본 HWP·PDF 부터 전부 다시(약 1시간)
   --ocr-lib <폴더>  rapidocr 패키지가 들어 있는 폴더. 생략하면 지금 파이썬에 설치된 것을 쓴다
+  --ocr-min-chars <수>  글자가 이보다 적은 쪽에 OCR 을 쓴다. 생략하면 30
+  --final-dir <폴더>  파싱 최종본을 쓸 폴더(--reparse 와 함께). 기준 최종본을 덮어쓰지 않고 파싱만 다시 해 볼 때 쓴다.
+                     메타데이터와 청킹은 기준 최종본만 읽으므로, 이 값을 주면 최종본까지만 만들고 멈춘다
 
 데이터 폴더 안의 폴더·파일 이름은 src/parsers/data_paths.py 에 모여 있다.
 
@@ -44,20 +47,26 @@ def find_ocr_lib() -> str:
     return str(Path(spec.origin).parents[1])
 
 
-def parse(root: Path, lib: str) -> None:
-    """원본 HWP·PDF -> 파싱 최종본과 메타데이터."""
+def parse(root: Path, lib: str, final: Path | None = None, min_chars: int | None = None) -> None:
+    """원본 HWP·PDF -> 파싱 최종본과 메타데이터.
+
+    final: 최종본을 쓸 다른 폴더. 주면 최종본까지만 만든다. min_chars: OCR 을 쓸 쪽의 글자 수 기준(없으면 스크립트 기본값)."""
     run(root, PARSERS / "extract_pdf.py")
     run(root, PARSERS / "clean_pages.py")
-    run(root, PARSERS / "ocr_empty_pages.py", lib)
+    run(root, PARSERS / "ocr_empty_pages.py", lib, *([] if min_chars is None else [min_chars]))
     for start in range(1, 101, 8):                       # 표는 문서 8개씩(메모리)
         run(root, PARSERS / "build_tables_html.py", start, min(start + 7, 100))
     run(root, PARSERS / "audit_graphics.py")             # OCR 할 그림 쪽 목록을 만든다
     run(root, PARSERS / "ocr_figures.py", lib)
     for now, kept in ((P.PAGES_CLEAN, P.PAGES_CLEAN_PDF_ONLY), (P.TABLES, P.TABLES_PDF_ONLY)):   # HWP 로 고치기 전 결과를 따로 남긴다
         shutil.copy2(root / now, root / kept)
-    for script in ("hwp_reference", "restore_spacing", "split_rows", "validate_schema", "make_doc_ids", "build_final",
-                   "build_metadata", "apply_team_decisions"):
+    for script in ("hwp_reference", "restore_spacing", "split_rows", "validate_schema", "make_doc_ids"):
         run(root, PARSERS / f"{script}.py")
+    run(root, PARSERS / "build_final.py", *([final] if final else []))
+    if final:                                            # 기준이 아닌 최종본으로 기준 메타데이터를 덮어쓰지 않는다
+        return
+    run(root, PARSERS / "build_metadata.py")
+    run(root, PARSERS / "apply_team_decisions.py")
 
 
 def chunk(root: Path) -> None:
@@ -74,14 +83,22 @@ def main(argv=None) -> None:
     ap.add_argument("--root", default=str(SRC.parent), help="데이터 폴더(기본: 저장소 루트)")
     ap.add_argument("--reparse", action="store_true", help="원본 HWP·PDF 부터 다시 파싱")
     ap.add_argument("--ocr-lib", default="", help="rapidocr 패키지가 들어 있는 폴더")
+    ap.add_argument("--ocr-min-chars", type=int, help="글자가 이보다 적은 쪽에 OCR 을 쓴다(기본 30)")
+    ap.add_argument("--final-dir", default="", help="파싱 최종본을 쓸 폴더. 주면 최종본까지만 만든다(--reparse 와 함께)")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
+    if a.final_dir and not a.reparse:
+        sys.exit("--final-dir 은 --reparse 와 함께 쓴다. 메타데이터와 청킹은 기준 최종본 폴더만 읽는다.")
     need = [P.PDF, P.ORIGINALS, P.DOCUMENT_LIST] if a.reparse else [f"{P.FINAL}/{P.FINAL_PAGES}", P.METADATA_98]
     missing = [n for n in need if not (root / n).exists()]
     if missing:
         sys.exit(f"데이터 폴더에 입력이 없다: {', '.join(missing)}")
     if a.reparse:
-        parse(root, str(Path(a.ocr_lib).resolve()) if a.ocr_lib else find_ocr_lib())
+        final = root / a.final_dir if a.final_dir else None
+        parse(root, str(Path(a.ocr_lib).resolve()) if a.ocr_lib else find_ocr_lib(), final, a.ocr_min_chars)
+        if final:
+            print(f"파싱 최종본을 {final} 에 썼다. 메타데이터와 청킹은 하지 않았다.")
+            return
     chunk(root)
 
 

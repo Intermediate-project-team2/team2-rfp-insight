@@ -137,6 +137,15 @@ def test_build_final_attaches_tables_and_marks_duplicates(tmp_path):
     assert "PDF만 읽은 결과다" in readme                      # 보정 전 글(pages_clean_pdf_only)이 없으면
 
 
+def test_build_final_writes_to_the_given_folder_and_leaves_the_default_alone(tmp_path):
+    root = final_root(tmp_path)
+
+    build_final.main(root, tmp_path / "trial")
+
+    assert len(read_jsonl(tmp_path / "trial" / P.FINAL_PAGES)) == 4
+    assert not (root / P.FINAL).exists()
+
+
 def test_chunking_reads_the_files_parsing_writes(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "src" / "chunking"))
     import chunk_common as C

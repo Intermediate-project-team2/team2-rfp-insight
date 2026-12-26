@@ -195,6 +195,28 @@ def test_runner_stops_when_input_is_missing(tmp_path, argv, word):
     assert word in str(e.value.code)
 
 
+def test_runner_passes_final_folder_and_ocr_threshold_to_the_scripts(tmp_path, monkeypatch):
+    R = _runner()
+    called = []
+    monkeypatch.setattr(R, "run", lambda root, script, *a: called.append((script.stem, a)))
+    monkeypatch.setattr(R.shutil, "copy2", lambda *a: None)
+    R.parse(tmp_path, "lib", tmp_path / "trial", 20)
+    args = dict(called)
+    assert args["ocr_empty_pages"] == ("lib", 20)
+    assert args["build_final"] == (tmp_path / "trial",)
+    assert "build_metadata" not in args                      # 기준이 아닌 최종본으로는 기준 메타데이터를 덮어쓰지 않는다
+    called.clear()
+    R.parse(tmp_path, "lib")
+    args = dict(called)
+    assert args["ocr_empty_pages"] == ("lib",) and args["build_final"] == () and "apply_team_decisions" in args
+
+
+def test_runner_refuses_final_folder_without_reparse(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        _runner().main(["--root", str(tmp_path), "--final-dir", "trial"])
+    assert "--reparse" in str(e.value.code)
+
+
 def test_runner_calls_only_existing_scripts_and_stops_at_first_failure(tmp_path, monkeypatch):
     R = _runner()
     called = []

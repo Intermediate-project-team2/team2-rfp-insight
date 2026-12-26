@@ -42,7 +42,7 @@ METADATA_100 = f"{METADATA}/metadata_100.csv"       # build_metadata 결과 (문
 METADATA_FINAL = f"{METADATA}/final"                # 팀 결정을 반영한 최종 메타데이터 폴더
 METADATA_98 = f"{METADATA_FINAL}/metadata_98.csv"   # 글이 같은 문서를 합친 98건. 청킹이 읽는다
 
-# 파싱 최종본
+# 파싱 최종본 (실행기의 --final-dir 로 다른 폴더를 줄 수 있다)
 FINAL = "data/processed/parsed_final"
 FINAL_PAGES = "rfp_parsed_final.jsonl"              # 최종본 폴더 안의 메인 파일. 청킹이 읽는다
 FINAL_TABLES = "tables.jsonl"
