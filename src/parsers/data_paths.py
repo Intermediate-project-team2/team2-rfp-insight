@@ -7,6 +7,9 @@
 ORIGINALS = "data/raw/originals"                    # 원본 HWP·PDF
 PDF = "data/raw/PDF"                                # 변환한 PDF. 서버가 읽는 곳(RFP_DATA_DIR 의 raw/PDF)과 같다
 DOCUMENT_LIST = "data/raw/document_list.csv"        # 받은 문서 목록(발주기관·사업명)
+KEYWORDS = "data/raw/keywords_100.csv"              # 없어도 됨: 사람·LLM 이 적은 키워드
+G2B_VALUES = "data/raw/g2b_values.csv"              # 없어도 됨: 나라장터 조회 값
+CORRECTIONS = "data/raw/corrections.csv"            # 없어도 됨: 원문을 읽고 고친 값
 
 # 중간 결과 (단계마다 만들고 고친다)
 PARSED = "data/parsed"
@@ -32,17 +35,12 @@ HWP_CELL_LAYOUT = f"{PARSED}/hwp_cell_layout.csv"
 SCHEMA_VALIDATION = f"{PARSED}/schema_validation.md"
 SCHEMA_FAILURES = f"{PARSED}/schema_failures.csv"
 
-# 문서 번호와 메타데이터
-METADATA = "data/metadata"
-DOC_IDS = f"{METADATA}/doc_ids.csv"                 # 문서 번호 대조표. 한 번 매긴 번호를 지킨다
-KEYWORDS = f"{METADATA}/keywords_100.csv"           # 입력(없어도 됨): 사람·LLM 이 적은 키워드
-G2B_VALUES = f"{METADATA}/g2b_values.csv"           # 입력(없어도 됨): 나라장터 조회 값
-CORRECTIONS = f"{METADATA}/corrections.csv"         # 입력(없어도 됨): 원문을 읽고 고친 값
-METADATA_100 = f"{METADATA}/metadata_100.csv"       # build_metadata 결과 (문서 100건)
-METADATA_FINAL = f"{METADATA}/final"                # 팀 결정을 반영한 최종 메타데이터 폴더
-METADATA_98 = f"{METADATA_FINAL}/metadata_98.csv"   # 글이 같은 문서를 합친 98건. 청킹이 읽는다
-
-# 파싱 최종본 (실행기의 --final-dir 로 다른 폴더를 줄 수 있다)
-FINAL = "data/processed/parsed_final"
+# 결과 (다음 단계가 읽는다)
+PROCESSED = "data/processed"
+DOC_IDS = f"{PROCESSED}/doc_ids.csv"                # 문서 번호 대조표. 한 번 매긴 번호를 지킨다
+METADATA_DRAFT = f"{PROCESSED}/metadata_draft.csv"  # build_metadata 결과(100건). 사람이 verified 를 채운 행은 다시 만들 때 지킨다
+METADATA_100 = f"{PROCESSED}/metadata_100.csv"      # 팀 결정을 반영한 100건
+METADATA_98 = f"{PROCESSED}/metadata_98.csv"        # 글이 같은 문서를 합친 98건. 청킹이 읽는다
+FINAL = f"{PROCESSED}/parsed_final"                 # 파싱 최종본 폴더. 실행기의 --final-dir 로 다른 폴더를 줄 수 있다
 FINAL_PAGES = "rfp_parsed_final.jsonl"              # 최종본 폴더 안의 메인 파일. 청킹이 읽는다
 FINAL_TABLES = "tables.jsonl"

@@ -11,20 +11,19 @@ HWP·PDF 공고문에서 쪽별 본문과 HTML 표를 뽑고, 형식을 검사�
 
 ## 데이터 폴더
 
-데이터는 모두 데이터 폴더의 `data/` 아래에 둡니다. 데이터 폴더는 실행기의 `--root`이고, 생략하면 저장소 루트입니다. 폴더 구조는 `.gitkeep`으로 저장소에 올라가 있고, 내용은 Git에서 제외됩니다. 폴더·파일 이름은 [`data_paths.py`](data_paths.py) 한 곳에 있습니다.
+데이터는 모두 데이터 폴더의 `data/` 아래에 둡니다. 데이터 폴더는 실행기의 `--root`이고, 생략하면 저장소 루트입니다. 놓는 곳은 세 군데입니다.
 
 ```
 <데이터 폴더>/data/
-├─ raw/
-│  ├─ originals/          HWP·PDF 원본 (사람이 둔다)
-│  ├─ PDF/                변환한 PDF (사람이 둔다. 서버가 읽는 raw/PDF/ 와 같은 곳)
-│  └─ document_list.csv   받은 문서 목록 (사람이 둔다)
-├─ parsed/                중간 결과 (자동 생성)
-├─ metadata/              doc_id 대조표, 메타데이터와 그 입력 파일
-│  └─ final/              팀 결정을 반영한 메타데이터 (자동 생성)
-└─ processed/
-   ├─ parsed_final/       파싱 최종본 (자동 생성)
-   └─ *.jsonl             청크 (자동 생성)
+├─ raw/          입력. 사람이 둔다
+│  ├─ originals/    HWP·PDF 원본
+│  ├─ PDF/          변환한 PDF (서버도 여기서 읽는다)
+│  └─ *.csv         문서 목록 document_list.csv. 있으면 쓰는 keywords_100.csv, g2b_values.csv, corrections.csv
+├─ parsed/       파싱의 중간 결과와 기록. 자동 생성되고, 지워도 다시 만들어진다
+└─ processed/    결과. 다음 단계가 읽는다
+   ├─ parsed_final/   파싱 최종본 (rfp_parsed_final.jsonl 과 근거 파일)
+   ├─ *.csv, *.xlsx   문서 번호 doc_ids.csv, 메타데이터 metadata_98, metadata_100, metadata_draft
+   └─ *.jsonl         청크
 ```
 
 2026-12-26 이전에는 폴더·파일 이름이 한글이었습니다. 옛 이름으로 받은 자료는 아래 표대로 옮깁니다. 내용은 그대로이고 이름만 다릅니다.
@@ -35,16 +34,16 @@ HWP·PDF 공고문에서 쪽별 본문과 HTML 표를 뽑고, 형식을 검사�
 | `PDF/` | `data/raw/PDF/` |
 | `문서목록_메타데이터.csv` | `data/raw/document_list.csv` |
 | `parsed/` | `data/parsed/` |
-| `공유자료/`, `공유자료/최종/` | `data/metadata/`, `data/metadata/final/` |
+| `공유자료/doc_id_대조표.csv` | `data/processed/doc_ids.csv` |
+| `공유자료/키워드_100건.csv`, `g2b_값.csv`, `교정_값.csv` | `data/raw/keywords_100.csv`, `g2b_values.csv`, `corrections.csv` |
+| `공유자료/메타데이터_100건.csv` | `data/processed/metadata_draft.csv` |
+| `공유자료/최종/메타데이터_98건.csv`, `메타데이터_100건.csv` (`.xlsx` 포함) | `data/processed/metadata_98.csv`, `metadata_100.csv` |
 | `파싱_최종본/` | `data/processed/parsed_final/` |
 | `추출요약.csv`, `추출실패.csv` | `extract_summary.csv`, `extract_failures.csv` |
 | `정제_제거줄.csv`, `정제_삭제상세.csv` | `removed_lines.csv`, `removed_lines_detail.csv` |
 | `OCR_적용쪽.csv`, `OCR_그림쪽.csv`, `그림도형쪽_목록.csv` | `ocr_pages.csv`, `ocr_figure_pages.csv`, `graphic_pages.csv` |
 | `띄어쓰기_복원.csv`, `원본_칸배치.csv` | `spacing_restored.csv`, `hwp_cell_layout.csv` |
 | `스키마검증.md`, `스키마_실패.csv` | `schema_validation.md`, `schema_failures.csv` |
-| `doc_id_대조표.csv` | `doc_ids.csv` |
-| `키워드_100건.csv`, `g2b_값.csv`, `교정_값.csv` | `keywords_100.csv`, `g2b_values.csv`, `corrections.csv` |
-| `메타데이터_100건.csv`, `메타데이터_98건.csv` (`.xlsx` 포함) | `metadata_100.csv`, `metadata_98.csv` |
 
 ## 실행
 

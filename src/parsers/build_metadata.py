@@ -1,7 +1,7 @@
 """파싱 최종본에서 공고 단위 메타데이터 표를 만든다 (규칙 추출, API 없음).
 
 사용: python -I -X utf8 src/parsers/build_metadata.py <데이터 폴더>
-- 결과: data/metadata/metadata_100.csv. 값마다 근거 쪽(PDF 쪽)과 원문을 함께 남긴다.
+- 결과: data/processed/metadata_draft.csv. 값마다 근거 쪽(PDF 쪽)과 원문을 함께 남긴다.
 - 못 찾은 값은 비워 둔다. 추측하지 않는다.
 """
 import csv
@@ -269,7 +269,7 @@ def main():
         for f in csv.DictReader(open(fix_file, encoding="utf-8-sig")):
             byid[f["doc_id"].zfill(3)][f["field"]] = f["value"]
 
-    out = root / P.METADATA_100
+    out = root / P.METADATA_DRAFT
     if out.exists():   # verified 칸을 채운 행은 사람이 고친 값이므로 덮어쓰지 않는다
         prev = {r["doc_id"].zfill(3): r for r in csv.DictReader(open(out, encoding="utf-8-sig")) if r.get("verified", "").strip()}
         rows = [{**r, **{k: v for k, v in prev[r["doc_id"]].items() if k in r}} if r["doc_id"] in prev else r for r in rows]
