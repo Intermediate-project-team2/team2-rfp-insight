@@ -1,6 +1,6 @@
 """팀 결정(2026-12-16 노션 토론)을 메타데이터 공유본에 반영한다.
 
-사용: python -I -X utf8 src/parsers/apply_team_decisions.py <프로젝트 루트>
+사용: python -I -X utf8 src/parsers/apply_team_decisions.py <데이터 폴더>
 - 입력: 공유자료/메타데이터_100건.csv (build_metadata.py 결과, 고치지 않는다)
 - 출력: 공유자료/최종/메타데이터_98건.csv, .xlsx
 - 결정: doc_id 는 R023 형식 / 같은 문서(006=075, 017=098)는 한 줄로 합침 / 사업기간은 일 단위

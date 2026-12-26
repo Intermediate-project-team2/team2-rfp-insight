@@ -1,6 +1,6 @@
 """PDF 의 표를 원본 셀 좌표 기준 HTML(rowspan/colspan)로 저장한다. 셀 내용을 복제하지 않는다.
 
-사용: python -I src/parsers/build_tables_html.py <프로젝트 폴더>
+사용: python -I -X utf8 src/parsers/build_tables_html.py <데이터 폴더>
 출력: parsed/tables.jsonl  (표 1개 = 1줄: table_id, doc, page, bbox, n_rows, n_cols, html, text)
 """
 import bisect
@@ -1658,10 +1658,10 @@ def table_markdown(page, g):
     return "\n".join("| " + " | ".join(row) + " |" for r, row in enumerate(grid) if r in fresh)
 
 
-def main(project: Path, start: int = 1, end: int = 10**6) -> None:
+def main(root: Path, start: int = 1, end: int = 10**6) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    pdfs = sorted(((unicodedata.normalize("NFC", p.stem), p) for p in (project / "PDF").glob("*.pdf")))
-    out = project / "parsed" / "tables.jsonl"
+    pdfs = sorted(((unicodedata.normalize("NFC", p.stem), p) for p in (root / "PDF").glob("*.pdf")))
+    out = root / "parsed" / "tables.jsonl"
     n = 0
     # 이어쓰기: 시작 문서 번호 이상의 기존 줄은 지우고 그 뒤에 덧붙인다 (메모리 때문에 문서 묶음별로 나눠 실행)
     keep = []

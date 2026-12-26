@@ -8,7 +8,7 @@
 분류(kind): 이미지 / 일정표(간트)후보 / 이미지+일정표(간트)후보. 해당 없으면 목록에서 뺀다.
 (색칠·도형만으로는 정보 손실 여부를 구분할 수 없어 목록에서 제외했다. 눈으로 확인한 결과 대부분 정상 양식이었다.)
 
-사용법: python audit_graphics.py <프로젝트 폴더>   ->   parsed/그림도형쪽_목록.csv
+사용: python -I -X utf8 src/parsers/audit_graphics.py <데이터 폴더>   ->   parsed/그림도형쪽_목록.csv
 """
 import csv
 import re
@@ -27,9 +27,9 @@ def lum(c) -> float:
     return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
 
 
-def main(project: Path) -> None:
+def main(root: Path) -> None:
     rows = []
-    for pdf in sorted((project / "PDF").glob("*.pdf")):
+    for pdf in sorted((root / "PDF").glob("*.pdf")):
         name = unicodedata.normalize("NFC", pdf.stem)
         doc = pymupdf.open(stream=pdf.read_bytes(), filetype="pdf")
         for i, page in enumerate(doc, 1):
@@ -49,7 +49,7 @@ def main(project: Path) -> None:
                 kinds.append("일정표(간트)후보")
             if kinds:
                 rows.append([name, i, "+".join(kinds), round(img), dark, shapes, len(page.get_text().strip())])
-    with open(project / "parsed" / "그림도형쪽_목록.csv", "w", newline="", encoding="utf-8-sig") as f:
+    with open(root / "parsed" / "그림도형쪽_목록.csv", "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(["문서", "쪽", "종류", "그림 면적(%)", "어두운 칠 사각형", "도형 수", "글자 수"])
         w.writerows(rows)

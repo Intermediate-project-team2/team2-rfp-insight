@@ -1,6 +1,6 @@
 """문서 번호(doc_id) 대조표를 만들고, 산출물과 1:1로 맞는지 검사한다.
 
-사용: python -I -X utf8 src/parsers/make_doc_ids.py <프로젝트 루트>
+사용: python -I -X utf8 src/parsers/make_doc_ids.py <데이터 폴더>
 - 이미 있는 번호는 절대 다시 매기지 않는다. 새 문서만 다음 번호를 받는다.
 - 검사: 원본↔PDF↔pages↔tables 대응, 중복·누락, table_id 앞 번호 일치, 파일 내용 변경(해시).
 """

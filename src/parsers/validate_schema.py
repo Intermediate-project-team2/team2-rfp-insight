@@ -1,6 +1,6 @@
 """파싱 결과 JSONL 스키마 검증 (Pydantic).
 
-사용: python -I -X utf8 src/parsers/validate_schema.py <프로젝트 루트>
+사용: python -I -X utf8 src/parsers/validate_schema.py <데이터 폴더>
 대상: parsed/pages.jsonl, parsed/pages_clean.jsonl, parsed/tables.jsonl
 출력: parsed/스키마검증.md (요약), parsed/스키마_실패.csv (실패 레코드)
 주의: 스키마 통과는 '형식이 맞다'는 뜻이지 '원본과 내용이 같다'는 뜻이 아니다.
@@ -101,8 +101,7 @@ def read_jsonl(path):
                 yield no, None, f"JSON 문법 오류: {e}"
 
 
-def main(root):
-    root = Path(root)
+def main(root: Path) -> None:
     fails = []  # (파일, 줄, 키, 사유)
     summary = []
 
@@ -195,4 +194,4 @@ def main(root):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(Path(sys.argv[1]))

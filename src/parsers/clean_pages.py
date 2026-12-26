@@ -4,7 +4,7 @@
 - 표 줄('|' 시작), 금액·비율·점수가 든 줄(1,000원, 30%, 5점)은 지우지 않는다. (숫자·단위·표 머리글 보존)
 - 입력: parsed/pages.jsonl -> 출력: parsed/pages_clean.jsonl, parsed/정제_제거줄.csv (확인용)
 
-사용법: python clean_pages.py <프로젝트 폴더>
+사용: python -I -X utf8 src/parsers/clean_pages.py <데이터 폴더>
 """
 import csv
 import json
@@ -36,13 +36,13 @@ def removable(line: str) -> bool:
             and "요구사항 " not in s)
 
 
-def main(project: Path) -> None:
+def main(root: Path) -> None:
     docs: dict[str, list[dict]] = {}
-    for line in open(project / "parsed" / "pages.jsonl", encoding="utf-8"):
+    for line in open(root / "parsed" / "pages.jsonl", encoding="utf-8"):
         r = json.loads(line)
         docs.setdefault(r["doc"], []).append(r)
     removed_log, total_removed, detail = [], 0, []
-    with open(project / "parsed" / "pages_clean.jsonl", "w", encoding="utf-8") as out:
+    with open(root / "parsed" / "pages_clean.jsonl", "w", encoding="utf-8") as out:
         for doc, pages in docs.items():
             repeated = set()
             if len(pages) >= MIN_PAGES:
@@ -73,9 +73,9 @@ def main(project: Path) -> None:
                 text = re.sub(r"[·․⋯.]{5,}", " … ", text)   # 목차의 점선(······) 정리
                 text = re.sub(r"[ \t]{2,}", " ", re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", text))
                 out.write(json.dumps({"doc": doc, "page": p["page"], "text": text}, ensure_ascii=False) + "\n")
-    with open(project / "parsed" / "정제_제거줄.csv", "w", newline="", encoding="utf-8-sig") as f:
+    with open(root / "parsed" / "정제_제거줄.csv", "w", newline="", encoding="utf-8-sig") as f:
         csv.writer(f).writerows([["문서", "제거한 반복 줄(숫자는 #)"]] + removed_log)
-    with open(project / "parsed" / "정제_삭제상세.csv", "w", newline="", encoding="utf-8-sig") as f:
+    with open(root / "parsed" / "정제_삭제상세.csv", "w", newline="", encoding="utf-8-sig") as f:
         csv.writer(f).writerows([["문서", "쪽", "줄 번호", "쪽 전체 줄 수", "삭제한 줄", "이유"]] + detail)
     print(f"반복 줄 종류 {len(removed_log)}개, 제거한 줄 {total_removed}개")
 

@@ -1,6 +1,6 @@
 """파싱 최종본에서 공고 단위 메타데이터 표를 만든다 (규칙 추출, API 없음).
 
-사용: python -I -X utf8 src/parsers/build_metadata.py <프로젝트 루트>
+사용: python -I -X utf8 src/parsers/build_metadata.py <데이터 폴더>
 - 결과: 공유자료/메타데이터_100건.csv. 값마다 근거 쪽(PDF 쪽)과 원문을 함께 남긴다.
 - 못 찾은 값은 비워 둔다. 추측하지 않는다.
 """

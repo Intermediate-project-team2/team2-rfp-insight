@@ -3,7 +3,7 @@
 - 본문은 일반 추출, 표는 find_tables 로 뽑아 마크다운 표로 바꿔 제자리에 끼워 넣는다.
 - 결과: parsed/pages.jsonl (문서, 쪽, 텍스트) + parsed/추출요약.csv
 
-사용법: python extract_pdf.py <프로젝트 폴더>
+사용: python -I -X utf8 src/parsers/extract_pdf.py <데이터 폴더>
   <프로젝트 폴더>/PDF/*.pdf 를 읽어 <프로젝트 폴더>/parsed/ 에 저장한다.
 """
 import csv
@@ -27,7 +27,7 @@ PAGE_NUM = re.compile(r"^\s*-\s*\d+\s*-\s*$")   # "- 22 -" 같은 쪽번호 줄
 # 표 격자와 표 글자는 build_tables_html.py 한 곳에서 만든다 (HTML 표와 본문 표가 서로 다르지 않도록)
 
 
-def _N(s: str) -> str:
+def hangul_alnum(s: str) -> str:
     return re.sub(r"[^가-힣A-Za-z0-9]", "", s)
 
 
@@ -195,7 +195,7 @@ def columns(page, blocks, cards, tables):
     """글이 좌우 두 단으로 짜인 곳: [(위, 아래, 가운데 빈 띠의 x)]. 한 단을 끝까지 읽은 뒤 다음 단을 읽어야 한다.
     ① 쪽 번호가 나란히 두 개인 쪽(042번: 한 장에 두 쪽을 인쇄) ② 양쪽 모두 긴 줄이 5개 이상인 쪽(061번 49쪽)
     ③ 양쪽이 같은 종류의 글머리표·번호로 된 목록(040번 8쪽, 077번 68쪽 제안서 목차)."""
-    W = page.rect.width
+    page_width = page.rect.width
     lines = [(0, line_text(ln).strip(), ln["bbox"]) for b in blocks for ln in b]
     lines = [(b, t) for _, t, b in attach_marks(page, [q for q in lines if q[1]])]
     boxes = [tuple(b) for b in tables]
@@ -223,7 +223,7 @@ def columns(page, blocks, cards, tables):
 
     found = []
     for rows, test in ((lines, "글"), (loose, "목록")):
-        for x in range(int(0.25 * W), int(0.75 * W), 3):
+        for x in range(int(0.25 * page_width), int(0.75 * page_width), 3):
             for left, right in bands(x, rows):
                 if min(len(left), len(right)) < (6 if test == "글" else 4):
                     continue
@@ -462,7 +462,7 @@ def dedup_blocks(page, blocks, bands=(), tol: float = 4.0):
             # 겹쳐 그려진 장식: 같은 글이 같은 자리에 있거나(먼저 나온 것만 남김), 더 긴 줄 안에 글·좌표가 모두 포함됨
             # 괄호·공백 종류가 달라도('｢' 와 '「') 같은 글로 보도록 한글·영문·숫자만 비교하고,
             # 위치는 '완전히 안에 있음' 대신 '면적의 절반 이상이 겹침'으로 본다 (조각이 조금 어긋나 그려진 장식 대응)
-            nt, nu = _N(t), _N(u)
+            nt, nu = hangul_alnum(t), hangul_alnum(u)
             ov = _overlap(bb, cb)
             if not nt:
                 if nu and t.strip() in u and ov >= 0.5:        # 그림자 글에서 따로 떨어진 '.' (033번 4쪽)
@@ -588,12 +588,12 @@ def xy_cut(items: list, gap_y: float = 8.0, gap_x: float = 10.0) -> list:
     return [it for row in rows for it in sorted(row, key=lambda it: it[0])]
 
 
-def main(project: Path) -> None:
-    out_dir = project / "parsed"
+def main(root: Path) -> None:
+    out_dir = root / "parsed"
     out_dir.mkdir(exist_ok=True)
     summary, failed = [], []
     with open(out_dir / "pages.jsonl", "w", encoding="utf-8") as jf:
-        for pdf in sorted((project / "PDF").glob("*.pdf")):
+        for pdf in sorted((root / "PDF").glob("*.pdf")):
             name = unicodedata.normalize("NFC", pdf.stem)   # 파일명 자모 분리 -> 정상 한글
             try:
                 doc = pymupdf.open(stream=pdf.read_bytes(), filetype="pdf")

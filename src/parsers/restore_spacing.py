@@ -22,7 +22,7 @@ PDF 에는 문단 정보가 없어, 폭이 모자라 넘어간 줄과 진짜 줄
 HWP 가 없는 문서(013, 026, 040, 042)는 PDF 의 띄어쓰기를 그대로 두고, 다음 줄로 넘어가며 붙은 두 낱말만 다른 문서들의 띄어쓰기를 보고
 띄운다(part_wraps). 두 낱말이 나란히 적힌 적도 한 낱말로 적힌 적도 없으면 앞뒤 두세 글자 사이의 빈칸을 본다(side_gaps).
 
-사용: python -I -X utf8 src/parsers/restore_spacing.py <프로젝트 루트> [PDF 폴더]
+사용: python -I -X utf8 src/parsers/restore_spacing.py <데이터 폴더> [PDF 폴더]
 입력·갱신: parsed/pages_clean.jsonl, parsed/tables.jsonl / 기록: parsed/띄어쓰기_복원.csv
 """
 import csv

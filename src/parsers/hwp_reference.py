@@ -1,7 +1,7 @@
 """HWP 5.0 원본에서 문단 글과 표(셀 행·열·병합·글)를 꺼내 parsed/hwp_reference.jsonl 로 저장한다.
 
 PDF 파싱의 정답 대조와 띄어쓰기 복원(restore_spacing.py)에 쓴다. HWP 파일 구조는 olefile 로 읽어 리눅스에서도 돈다.
-사용: python -I -X utf8 src/parsers/hwp_reference.py <프로젝트 루트>
+사용: python -I -X utf8 src/parsers/hwp_reference.py <데이터 폴더>
 """
 import json
 import struct

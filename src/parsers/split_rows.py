@@ -23,7 +23,7 @@ PDF 에 가로선이 없으면 여러 행이 한 행으로 뭉쳐 '가<br>나<br
 원본에 더 가까워(어긋난 자리 80 대 1,607) 본문의 줄을 표 파일의 글로 다시 적고, 원본이 없는 문서에서는 넘어간 줄을 이어 놓은 본문의
 글을 표 파일에 적는다. 글자는 바꾸지 않는다.
 
-사용: python -I -X utf8 src/parsers/split_rows.py <프로젝트 루트> [PDF 폴더]      (restore_spacing.py 다음에)
+사용: python -I -X utf8 src/parsers/split_rows.py <데이터 폴더> [PDF 폴더]      (restore_spacing.py 다음에)
 입력·갱신: parsed/pages_clean.jsonl, parsed/tables.jsonl / 기록: parsed/원본_칸배치.csv
 """
 import csv
@@ -38,14 +38,13 @@ from pathlib import Path
 import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_tables_html import FILL_MAX, NESTED  # noqa: E402
 from glyphs import page_chars, plain  # noqa: E402
 from restore_spacing import html_text  # noqa: E402
 
 CELL = re.compile(r"<td([^>]*)>(.*?)</td>", re.S)
-NESTED = "[표 안의 표]"
 LONE = re.compile(r"[:()\[\]{}~]+")          # 이 기호만 든 칸이 있는 원본 표는 쓰지 않는다 ('소속' | ':' 처럼 한 낱말을 잘게 나눈 서식, 분수의 괄호)
 ARROWS = set("→➜➝➔➨⇒⇨▶▸►↓⇩▼↔")             # PDF 에서는 그림으로 그려져 글자로 남지 않기도 하는 화살표
-FILL_MAX = 30      # 합쳐진 칸의 값을 빈 자리에 되풀이하는 최대 글자 수 (build_tables_html 과 같다)
 
 
 def bare(t):

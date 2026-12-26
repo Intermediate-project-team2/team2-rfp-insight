@@ -1,6 +1,6 @@
 """파싱 최종본을 한 폴더(파싱_최종본/)에 모은다.
 
-사용: python -I -X utf8 src/parsers/build_final.py <프로젝트 루트>
+사용: python -I -X utf8 src/parsers/build_final.py <데이터 폴더>
 - rfp_parsed_final.jsonl : 쪽 1개 = 1줄. 정제 글(text) + 그 쪽의 HTML 표(tables)
 - 문서 번호는 팀 결정대로 R001 형식으로 쓴다 (대조표의 001 과 같은 번호). 표 번호도 R001_p001_t01 로 쓴다.
   parsed/ 의 중간 결과는 001 그대로 둔다
