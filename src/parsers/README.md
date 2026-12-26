@@ -59,8 +59,9 @@ python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse
 - 결과: `data/parsed/final/rfp_parsed_final.jsonl` (1줄 = 1쪽: `doc_id`, `doc`, `page`, `text`, `tables`)
 - OCR은 설치된 `rapidocr`를 씀. 다른 폴더의 것을 쓰려면 `--ocr-lib <폴더>`
 - `--ocr-min-chars <수>`: 글자가 이보다 적은 쪽에 OCR을 씀. 생략하면 30
-- `--final-dir <폴더>`: 파싱 최종본을 다른 폴더에 씀. 기준 최종본을 덮어쓰지 않고 파싱을 다시 해 볼 때 씀. 이 값만 주면 최종본까지만 만들고 멈춤
-- `--chunk-dir <폴더>`: 청크와 검사 결과를 다른 폴더에 씀. `--final-dir`과 함께 주면 그 최종본으로 청킹까지 함. 메타데이터는 언제나 기준 폴더의 것을 읽음
+- `--parse-version <이름>`: 파싱본의 버전. 최종본을 `data/parsed/<이름>/`에 쓰고 청킹은 거기서 읽음. 기준 최종본(`data/parsed/final/`)을 덮어쓰지 않고 파싱을 바꿔 볼 때 씀. 이 값만 주면 최종본까지만 만들고, 시작할 때 그렇게 알림
+- `--chunk-version <이름>`: 청크의 버전. 청크와 검사 결과를 `data/processed/chunks/<이름>/`에 씀. `--parse-version`과 함께 주면 폴더 이름이 `<파싱 버전>-<청킹 버전>`이 됨(예: `p2-structure-v3`)
+- 버전을 주지 않으면 기준 자리를 읽고 씀. 이미 파일이 있는 버전 폴더에는 쓰지 않고 멈춤. 메타데이터는 언제나 기준 폴더의 것을 읽음. 폴더 규칙은 `data_paths.py`의 `final_dir`, `chunk_dir`
 
 ## 산출물
 

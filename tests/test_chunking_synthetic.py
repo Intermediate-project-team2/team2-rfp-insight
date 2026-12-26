@@ -234,7 +234,7 @@ def test_chunk_file_uses_same_line_ending_on_every_os(tmp_path):
     assert (tmp_path / "a.jsonl").read_bytes().endswith(b"}\r\n")
 
 
-# ---------- 읽는 폴더와 쓰는 폴더 ----------
+# ---------- 읽는 폴더와 쓰는 폴더 (버전) ----------
 
 def _data_folder(root: Path, final: str = C.INPUT) -> None:
     """문서 한 개(T001, 한 쪽)짜리 데이터 폴더. final = 최종본 파일을 둘 곳."""
@@ -252,15 +252,36 @@ def test_chunking_reads_and_writes_the_default_folders(tmp_path, monkeypatch):
     assert (tmp_path / "data" / "processed" / "chunk_check.json").exists()
 
 
-def test_chunking_reads_another_final_folder_and_writes_another_folder(tmp_path):
-    _data_folder(tmp_path, "trial/rfp_parsed_final.jsonl")             # 기준 최종본은 없다
-    final, out = Path("trial"), Path("data/processed/chunks/trial")
-    assert CB.main(tmp_path, final=final, out=out) == tmp_path / out / "baseline_1000_200.jsonl"
-    assert CS.main(tmp_path, require_overrides=False, final=final, out=out) == tmp_path / out / "structure_chunks.jsonl"
-    assert CC.main(tmp_path, final=final, out=out)["기준(1000/200)"]["청크"] == 1
-    assert sorted(f.name for f in (tmp_path / out).iterdir()) == [
+def test_chunking_reads_a_parse_version_and_writes_a_chunk_version_folder(tmp_path):
+    _data_folder(tmp_path, "data/parsed/p2/rfp_parsed_final.jsonl")    # 기준 최종본은 없다
+    out = tmp_path / "data" / "processed" / "chunks" / "p2-structure-v3"
+    where = {"parse_version": "p2", "chunk_version": "structure-v3"}
+    assert CB.main(tmp_path, **where) == out / "baseline_1000_200.jsonl"
+    assert CS.main(tmp_path, require_overrides=False, **where) == out / "structure_chunks.jsonl"
+    assert CC.main(tmp_path, **where)["기준(1000/200)"]["청크"] == 1
+    assert sorted(f.name for f in out.iterdir()) == [
         "baseline_1000_200.jsonl", "chunk_check.json", "chunk_table_boundary_log.csv", "structure_chunks.jsonl"]
     assert not (tmp_path / "data" / "processed" / "structure_chunks.jsonl").exists()
+
+
+def test_version_names_decide_the_folders():
+    P = C.P
+    assert (P.final_dir(), P.chunk_dir()) == ("data/parsed/final", "data/processed")              # 기준 자리
+    assert P.final_dir("p2") == "data/parsed/p2"
+    assert P.chunk_dir(None, "structure-v3") == "data/processed/chunks/structure-v3"              # 기준 파싱본의 청크
+    assert P.chunk_dir("p2", "structure-v3") == "data/processed/chunks/p2-structure-v3"           # 이름에 파싱 버전을 남긴다
+
+
+@pytest.mark.parametrize("parse_version, chunk_version, word", [
+    ("p2", None, "기준 청크"),                 # 기준이 아닌 파싱본의 청크는 기준 자리에 쓰지 못한다
+    ("final", "structure-v3", "기준 파싱본"),   # 기준 폴더 이름은 버전 이름으로 못 쓴다
+    ("P2", "structure-v3", "영문 소문자"),
+    (None, "../밖", "영문 소문자"),             # 폴더 밖으로 나가는 이름
+    (None, "a/b", "영문 소문자"),
+])
+def test_bad_version_names_are_refused(parse_version, chunk_version, word):
+    with pytest.raises(ValueError, match=word):
+        C.P.chunk_dir(parse_version, chunk_version)
 
 
 # ---------- 실행기 ----------
@@ -295,30 +316,53 @@ def test_runner_passes_final_folder_and_ocr_threshold_to_the_scripts(tmp_path, m
     assert args["ocr_empty_pages"] == ("lib",) and args["build_final"] == () and "apply_team_decisions" in args
 
 
-def test_runner_refuses_final_folder_without_reparse(tmp_path):
+def test_runner_needs_more_than_a_parse_version(tmp_path):
     with pytest.raises(SystemExit) as e:
-        _runner().main(["--root", str(tmp_path), "--final-dir", "trial"])
-    assert "--reparse" in str(e.value.code)
+        _runner().main(["--root", str(tmp_path), "--parse-version", "p2"])
+    assert "--chunk-version" in str(e.value.code) and "--reparse" in str(e.value.code)
 
 
-def test_runner_refuses_to_write_trial_chunks_over_the_baseline(tmp_path):
+def test_runner_refuses_bad_version_names(tmp_path):
     with pytest.raises(SystemExit) as e:
-        _runner().main(["--root", str(tmp_path), "--final-dir", "trial", "--chunk-dir", "data/processed"])
-    assert "기준 청크" in str(e.value.code)
+        _runner().main(["--root", str(tmp_path), "--chunk-version", "../밖"])
+    assert "영문 소문자" in str(e.value.code)
 
 
-def test_runner_passes_final_and_chunk_folders_to_the_chunking_scripts(tmp_path, monkeypatch):
+def test_runner_does_not_write_into_an_existing_version_folder(tmp_path):
+    _data_folder(tmp_path)
+    _write(tmp_path / "data" / "processed" / "chunks" / "structure-v3" / "structure_chunks.jsonl", "{}\n")
+    with pytest.raises(SystemExit) as e:
+        _runner().main(["--root", str(tmp_path), "--chunk-version", "structure-v3"])
+    assert "이미 있는 버전 폴더" in str(e.value.code) and "structure-v3" in str(e.value.code)
+
+
+def test_runner_parses_only_when_a_parse_version_has_no_chunk_version(tmp_path, monkeypatch):
+    R = _runner()
+    for name in (R.P.PDF, R.P.ORIGINALS):
+        (tmp_path / name).mkdir(parents=True)
+    _write(tmp_path / R.P.DOCUMENT_LIST, "x")
+    parsed, chunked = [], []
+    monkeypatch.setattr(R, "parse", lambda root, lib, final, min_chars: parsed.append(final))
+    monkeypatch.setattr(R, "chunk", lambda *a: chunked.append(a))
+    R.main(["--root", str(tmp_path), "--reparse", "--ocr-lib", "lib", "--parse-version", "p2"])
+    assert parsed == [tmp_path.resolve() / "data" / "parsed" / "p2"] and chunked == []
+    _write(tmp_path / C.META, "x")                         # 청킹까지 갈 때는 기준 메타데이터가 있어야 한다
+    R.main(["--root", str(tmp_path), "--reparse", "--ocr-lib", "lib", "--parse-version", "p2", "--chunk-version", "structure-v3"])
+    assert chunked == [(tmp_path.resolve(), "p2", "structure-v3")]
+
+
+def test_runner_passes_version_names_to_the_chunking_scripts(tmp_path, monkeypatch):
     R = _runner()
     called = []
     monkeypatch.setattr(R, "run", lambda root, script, *a: called.append((script.stem, a)))
     with pytest.raises(FileNotFoundError):                # 청크 파일이 없으니 해시를 찍다 멈춘다
-        R.chunk(tmp_path, tmp_path / "trial", tmp_path / "out")
-    assert called == [(s, ("--final-dir", tmp_path / "trial", "--chunk-dir", tmp_path / "out"))
+        R.chunk(tmp_path, "p2", "structure-v3")
+    assert called == [(s, ("--parse-version", "p2", "--chunk-version", "structure-v3"))
                       for s in ("chunk_baseline", "chunk_structure", "check_chunks")]
     called.clear()
     with pytest.raises(FileNotFoundError):
         R.chunk(tmp_path)
-    assert [a for _, a in called] == [(), (), ()]         # 인자를 주지 않으면 기준 폴더를 읽고 쓴다
+    assert [a for _, a in called] == [(), (), ()]         # 버전을 주지 않으면 기준 폴더를 읽고 쓴다
     assert R.P is C.P                                      # 실행기와 청킹이 같은 경로 파일(data_paths)을 읽는다
     assert C.P.BASELINE_CHUNKS == f"baseline_{CB.SIZE}_{CB.OVERLAP}.jsonl"    # 이름의 숫자는 기준선 청킹의 길이 값
 

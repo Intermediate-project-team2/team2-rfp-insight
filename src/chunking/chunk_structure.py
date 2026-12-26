@@ -7,8 +7,8 @@
 - 상한보다 긴 표·요구사항은 행 단위로 나누고 조각마다 머리 행(표 첫 행 / 요구사항 번호·명칭 행)을 반복한다.
   한 행이 상한보다 길면 그 행 안에서 자르고 앞쪽 칸(항목 이름)을 반복한다. 조각은 parent_id 로 묶는다.
 
-사용: python -I -X utf8 src/chunking/chunk_structure.py <데이터 폴더> [MAX=1000] [MAX_REQ=1800] [--final-dir 폴더] [--chunk-dir 폴더]
-출력: data/processed/structure_chunks.jsonl (--chunk-dir 를 주면 그 폴더)
+사용: python -I -X utf8 src/chunking/chunk_structure.py <데이터 폴더> [MAX=1000] [MAX_REQ=1800] [--parse-version 이름] [--chunk-version 이름]
+출력: data/processed/structure_chunks.jsonl (--chunk-version 을 주면 data/processed/chunks/<버전>/)
 """
 import csv
 import hashlib
@@ -567,14 +567,14 @@ def chunk_doc(info: dict, pages: dict, mx: int = MAX, mx_req: int = MAX_REQ, rul
 
 
 def main(root: Path, mx: int = MAX, mx_req: int = MAX_REQ, require_overrides: bool = True, override_file: Path | None = None,
-         final: Path | None = None, out: Path | None = None) -> Path:
+         parse_version: str | None = None, chunk_version: str | None = None) -> Path:
     """판정 파일은 load_rules 가 찾는다(기본은 필수, 없으면 FileNotFoundError).
-    final = 읽을 파싱 최종본 폴더, out = 쓸 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다."""
-    path = C.out_dir(root, out) / C.P.STRUCTURE_CHUNKS
+    parse_version = 읽을 파싱본, chunk_version = 쓸 버전 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다."""
+    path = C.out_dir(root, parse_version, chunk_version) / C.P.STRUCTURE_CHUNKS
     path.parent.mkdir(parents=True, exist_ok=True)
     rules = load_rules(override_file, require_overrides)
     print("검수 판정 파일:", rules.file.name if rules.file else "없음", "| 판정", len(rules.overrides), "건")
-    chunks = [c for info, pages in C.load(root, final) for c in chunk_doc(info, pages, mx, mx_req, rules)]
+    chunks = [c for info, pages in C.load(root, parse_version) for c in chunk_doc(info, pages, mx, mx_req, rules)]
     print(C.write(path, chunks), "| 유형", dict(Counter(c["chunk_type"] for c in chunks)))
     write_boundary_log(path.parent / C.P.BOUNDARY_LOG, rules.log)
     print("표 경계 판정", len(rules.log), dict(Counter((r["decision"], r["source"]) for r in rules.log)))
@@ -583,4 +583,4 @@ def main(root: Path, mx: int = MAX, mx_req: int = MAX_REQ, require_overrides: bo
 
 if __name__ == "__main__":
     a = C.arguments(__doc__, "mx", "mx_req")
-    main(a.root, *C.given(a.mx, a.mx_req), override_file=configured_override_file(), final=a.final_dir, out=a.chunk_dir)
+    main(a.root, *C.given(a.mx, a.mx_req), override_file=configured_override_file(), parse_version=a.parse_version, chunk_version=a.chunk_version)

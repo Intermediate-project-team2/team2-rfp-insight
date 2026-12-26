@@ -152,8 +152,8 @@ def test_chunking_reads_the_files_parsing_writes(monkeypatch, tmp_path):
 
     assert Path(C.P.__file__) == Path(P.__file__)         # 청킹은 경로를 따로 적지 않고 같은 파일(data_paths)을 읽는다
     assert C.final_file(tmp_path) == tmp_path / P.FINAL / P.FINAL_PAGES == tmp_path / C.INPUT
-    assert C.final_file(tmp_path, Path("trial")) == tmp_path / "trial" / P.FINAL_PAGES
-    assert C.out_dir(tmp_path) == tmp_path / P.CHUNKS and C.out_dir(tmp_path, Path("out")) == tmp_path / "out"
+    assert C.final_file(tmp_path, "p2") == tmp_path / P.final_dir("p2") / P.FINAL_PAGES
+    assert C.out_dir(tmp_path) == tmp_path / P.CHUNKS and C.out_dir(tmp_path, "p2", "v3") == tmp_path / P.chunk_dir("p2", "v3")
     assert C.META == P.METADATA_98
 
 

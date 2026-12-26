@@ -1,8 +1,8 @@
 """청크 검사: 길이 상한, 누락, 원문에 없는 글, 중복, 쪽 번호, 문서 번호, 표·요구사항 잘림.
 
 원문(파싱 최종본)을 다시 읽어, 청크에 적힌 위치(spans)와 대조한다. 검색 성능은 재지 않는다.
-사용: python -I -X utf8 src/chunking/check_chunks.py <데이터 폴더> [--final-dir 폴더] [--chunk-dir 폴더]
-출력: data/processed/chunk_check.json (원문 인용 없음. --chunk-dir 를 주면 그 폴더)
+사용: python -I -X utf8 src/chunking/check_chunks.py <데이터 폴더> [--parse-version 이름] [--chunk-version 이름]
+출력: data/processed/chunk_check.json (원문 인용 없음. --chunk-version 을 주면 data/processed/chunks/<버전>/)
 """
 import json
 import statistics
@@ -173,10 +173,10 @@ def check(docs, chunks, limit, rules: CS.Rules | None = None):
     return out
 
 
-def main(root: Path, final: Path | None = None, out: Path | None = None, override_file: Path | None = None) -> dict:
-    """final = 청킹이 읽은 파싱 최종본 폴더, out = 청크가 있는 폴더, override_file = 판정 파일. 청킹에 준 것과 같아야 한다."""
-    docs = C.load(root, final)
-    folder = C.out_dir(root, out)
+def main(root: Path, parse_version: str | None = None, chunk_version: str | None = None, override_file: Path | None = None) -> dict:
+    """parse_version = 청킹이 읽은 파싱본, chunk_version = 청크가 있는 버전 폴더, override_file = 판정 파일. 청킹에 준 것과 같아야 한다."""
+    docs = C.load(root, parse_version)
+    folder = C.out_dir(root, parse_version, chunk_version)
     rules = CS.load_rules(override_file, require_overrides=False)
     result = {}
     for name, (file, limit) in METHODS.items():
@@ -193,4 +193,4 @@ def main(root: Path, final: Path | None = None, out: Path | None = None, overrid
 
 if __name__ == "__main__":
     a = C.arguments(__doc__)
-    main(a.root, final=a.final_dir, out=a.chunk_dir, override_file=CS.configured_override_file())
+    main(a.root, parse_version=a.parse_version, chunk_version=a.chunk_version, override_file=CS.configured_override_file())

@@ -2,7 +2,7 @@
 
 - 입력: data/parsed/final/ 의 rfp_parsed_final.jsonl, metadata_98.csv. 출력: data/processed/
   폴더·파일 이름은 src/parsers/data_paths.py 에서 읽는다(P). 여기에 경로를 따로 적지 않는다.
-- 다른 최종본을 읽거나 다른 폴더에 쓰려면 --final-dir, --chunk-dir. 데이터 폴더 기준 상대경로나 절대경로 (arguments, final_file, out_dir)
+- 다른 파싱본을 읽거나 청크를 버전 폴더에 쓰려면 --parse-version, --chunk-version (arguments). 버전 이름이 어느 폴더가 되는지는 data_paths 가 정한다.
 - duplicate_of 가 있는 문서(R075, R098)는 청크를 만들지 않고, 원본 문서의 청크에 중복 번호·파일명을 남긴다.
 - 청크 글은 원문 조각(span)을 이어 붙여 만든다. span = (앞 구분자, 쪽, 시작, 끝)
   그래서 검사 스크립트가 청크 글이 원문 어디에서 왔는지 그대로 확인할 수 있다.
@@ -24,26 +24,31 @@ INPUT = f"{P.FINAL}/{P.FINAL_PAGES}"                    # 기준 최종본
 META = P.METADATA_98
 
 
-def final_file(root: Path, final: Path | None = None) -> Path:
-    """읽을 파싱 최종본 파일. final = 최종본 폴더(없으면 기준 폴더)."""
-    return root / (final or P.FINAL) / P.FINAL_PAGES
+def final_file(root: Path, parse_version: str | None = None) -> Path:
+    """읽을 파싱 최종본 파일. 파싱 버전을 주지 않으면 기준 최종본."""
+    return root / P.final_dir(parse_version) / P.FINAL_PAGES
 
 
-def out_dir(root: Path, out: Path | None = None) -> Path:
-    """청크와 검사 결과를 쓸 폴더. out 이 없으면 data/processed."""
-    return root / (out or P.CHUNKS)
+def out_dir(root: Path, parse_version: str | None = None, chunk_version: str | None = None) -> Path:
+    """청크와 검사 결과를 쓸 폴더. 버전을 주지 않으면 기준 폴더(data/processed)."""
+    return root / P.chunk_dir(parse_version, chunk_version)
 
 
 def arguments(usage: str, *numbers: str) -> argparse.Namespace:
-    """청킹 스크립트가 함께 쓰는 명령줄 인자: <데이터 폴더> [숫자 …] [--final-dir 폴더] [--chunk-dir 폴더].
-    numbers = 데이터 폴더 뒤에 차례로 받는 정수 인자의 이름. 주지 않은 값은 None."""
+    """청킹 스크립트가 함께 쓰는 명령줄 인자: <데이터 폴더> [숫자 …] [--parse-version 이름] [--chunk-version 이름].
+    numbers = 데이터 폴더 뒤에 차례로 받는 정수 인자의 이름. 주지 않은 값은 None. 실행기(run_pipeline.py)의 두 인자와 이름·뜻이 같다."""
     ap = argparse.ArgumentParser(description=usage, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("root", type=Path, help="데이터 폴더")
     for name in numbers:
         ap.add_argument(name, type=int, nargs="?")
-    ap.add_argument("--final-dir", type=Path, help=f"읽을 파싱 최종본 폴더. 생략하면 {P.FINAL}")
-    ap.add_argument("--chunk-dir", type=Path, help=f"청크와 검사 결과를 쓸 폴더. 생략하면 {P.CHUNKS}")
-    return ap.parse_args()
+    ap.add_argument("--parse-version", help=f"읽을 파싱본의 버전. 생략하면 기준({P.FINAL})")
+    ap.add_argument("--chunk-version", help=f"청크를 쓸 버전 폴더({P.CHUNK_VERSIONS}/ 아래). 생략하면 기준({P.CHUNKS})")
+    a = ap.parse_args()
+    try:
+        P.chunk_dir(a.parse_version, a.chunk_version)             # 버전 이름과 조합을 먼저 본다
+    except ValueError as e:
+        ap.error(str(e))
+    return a
 
 
 def given(*values) -> list:
@@ -51,15 +56,15 @@ def given(*values) -> list:
     return [v for v in values if v is not None]
 
 
-def load(root: Path, final: Path | None = None):
+def load(root: Path, parse_version: str | None = None):
     """[(문서 정보, {쪽: 쪽 기록})] — 중복 문서는 뺀다.
 
-    final = 읽을 파싱 최종본 폴더(없으면 기준 최종본). 메타데이터는 언제나 기준 폴더의 것을 읽는다:
+    parse_version = 읽을 파싱본의 버전(없으면 기준 최종본). 메타데이터는 언제나 기준 폴더의 것을 읽는다:
     청킹이 쓰는 값(기관명·사업명·파일 이름)은 문서 단위 정보라 파싱을 다시 해도 같다."""
     with open(root / META, encoding="utf-8-sig", newline="") as f:
         meta = {r["doc_id"]: r for r in csv.DictReader(f)}
     docs, alias = {}, {}
-    with open(final_file(root, final), encoding="utf-8") as f:
+    with open(final_file(root, parse_version), encoding="utf-8") as f:
         for r in map(json.loads, f):
             if r.get("duplicate_of"):
                 alias.setdefault(r["duplicate_of"], {})[r["doc_id"]] = r["doc"]
