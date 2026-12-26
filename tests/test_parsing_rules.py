@@ -148,6 +148,18 @@ def test_build_final_writes_to_the_given_folder_and_leaves_the_default_alone(tmp
     assert not (root / P.FINAL).exists()
 
 
+def test_find_duplicates_keeps_the_pairs_the_team_decided_even_when_the_text_differs(tmp_path, monkeypatch, capsys):
+    """메타데이터는 팀이 정한 쌍을 빼므로, 새 파싱본에서 글이 달라져도 최종본이 그 문서를 중복으로 적어야 청킹이 멈추지 않는다."""
+    root = final_root(tmp_path)
+    doc_ids = build_final.read_doc_ids(root)
+    capsys.readouterr()                                                         # 준비 단계가 찍은 글은 버린다
+    assert build_final.find_duplicates(root, doc_ids) == {"R003": "R001"}      # 정한 쌍(R075, R098)의 문서가 없으면 글로만 본다
+    assert capsys.readouterr().out == ""
+    monkeypatch.setattr(build_final, "DUPLICATES", {"002": "001", "099": "001"})
+    assert build_final.find_duplicates(root, doc_ids) == {"R003": "R001", "R002": "R001"}
+    assert "R002" in capsys.readouterr().out                                    # 글이 다른데 중복으로 적었다고 알린다
+
+
 def test_build_final_refuses_the_folder_it_reads_from(tmp_path):
     root = final_root(tmp_path)
     before = (root / P.TABLES).read_bytes()

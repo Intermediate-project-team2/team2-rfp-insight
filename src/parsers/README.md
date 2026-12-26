@@ -61,6 +61,7 @@ python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse
 - `--ocr-min-chars <수>`: 글자가 이보다 적은 쪽에 OCR을 씀. 생략하면 30
 - `--parse-version <이름>`: 파싱본의 버전. 최종본을 `data/parsed/<이름>/`에 쓰고 청킹은 거기서 읽음. 기준 최종본(`data/parsed/final/`)을 덮어쓰지 않고 파싱을 바꿔 볼 때 씀. 이 값만 주면 최종본까지만 만들고, 시작할 때 그렇게 알림
 - `--chunk-version <이름>`: 청크의 버전. 청크와 검사 결과를 `data/processed/chunks/<이름>/`에 씀. `--parse-version`과 함께 주면 폴더 이름이 `<파싱 버전>-<청킹 버전>`이 됨(예: `p2-structure-v3`)
+- `--chunk-max <MAX> [MAX_REQ]`: 구조 기반 청크의 길이 상한(일반 청크, 요구사항 청크). 생략하면 1000, 1800. 청킹과 검사에 같은 값을 넘김. `--chunk-version`과 함께만 받음(기준 청크는 기본 길이로만 만듦)
 - 버전을 주지 않으면 기준 자리를 읽고 씀. 이미 파일이 있는 버전 폴더에는 쓰지 않고 멈춤. 메타데이터는 언제나 기준 폴더의 것을 읽음. 폴더 규칙은 `data_paths.py`의 `final_dir`, `chunk_dir`
 
 ## 산출물

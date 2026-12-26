@@ -112,7 +112,7 @@ def test_check_counts_table_units_with_the_rules_given_to_chunking():
     row = {"doc_id": "T001", "next_page": "2", "decision": "join", "input_sha256": CS.boundary_hash(pages, tbl, HEAD), "reason": "시험"}
     joined = CS.Rules(overrides={("T001", 2): row})
     chunks = CS.chunk_doc(INFO, pages, rules=joined)
-    limit = CC.METHODS["구조 기반"][1]
+    limit = CC.methods()["구조 기반"][1]
     assert CC.check([(INFO, pages)], chunks, limit, joined)["표 단위(이은 표 전체)"] == 1
     assert CC.check([(INFO, pages)], chunks, limit)["표 단위(이은 표 전체)"] == 2          # 판정 없이 세면 두 표로 본다
 
@@ -264,6 +264,34 @@ def test_chunking_reads_a_parse_version_and_writes_a_chunk_version_folder(tmp_pa
     assert not (tmp_path / "data" / "processed" / "structure_chunks.jsonl").exists()
 
 
+def test_chunking_scripts_do_not_overwrite_an_existing_chunk_version(tmp_path):
+    """실행기를 거치지 않고 스크립트를 직접 불러도, 이미 만든 버전은 바뀌지 않는다."""
+    _data_folder(tmp_path)
+    made = {CB: CB.main(tmp_path, chunk_version="structure-v3"),            # 같은 버전 폴더에 두 스크립트가 차례로 쓴다
+            CS: CS.main(tmp_path, require_overrides=False, chunk_version="structure-v3")}
+    for script, sizes in ((CB, ()), (CS, (600, 600))):                        # 기준선 청크는 길이가 파일 이름에 들어 있어 같은 길이로 다시 부른다
+        before = made[script].read_bytes()
+        with pytest.raises(SystemExit) as e:
+            script.main(tmp_path, *sizes, chunk_version="structure-v3")
+        assert "덮어쓰지 않는다" in str(e.value.code) and made[script].read_bytes() == before
+    CS.main(tmp_path, require_overrides=False)
+    CS.main(tmp_path, require_overrides=False)                              # 기준 자리는 다시 만들 수 있다
+
+
+def test_check_uses_the_lengths_given_to_chunking(tmp_path):
+    text = {"chunk_type": "text"}
+    assert CC.methods()["구조 기반"][1](text) == CS.MAX and CC.methods()["구조 기반"][1]({"chunk_type": "requirement"}) == CS.MAX_REQ
+    assert CC.methods(1500, 2400)["구조 기반"][1](text) == 1500 and CC.methods(1500, 2400)["구조 기반"][1]({"chunk_type": "requirement"}) == 2400
+    _write(tmp_path / C.META, "doc_id,file_name,agency,project_name,duplicate_file_names\nT001,t.pdf,시험기관,시험사업,\n")
+    _write(tmp_path / C.INPUT, json.dumps({"doc_id": "T001", "doc": "t.pdf", "page": 1, "text": "1. 개요\n" + "가나다라 " * 280, "tables": []},
+                                           ensure_ascii=False) + "\n")
+    CB.main(tmp_path, chunk_version="long")
+    path = CS.main(tmp_path, 1500, require_overrides=False, chunk_version="long")
+    assert max(c["n_chars"] for c in C.read_jsonl(path)) > CS.MAX            # 기본 상한보다 긴, 정상인 청크
+    assert CC.main(tmp_path, chunk_version="long", mx=1500)["구조 기반"]["길이 상한 초과"] == 0
+    assert CC.main(tmp_path, chunk_version="long")["구조 기반"]["길이 상한 초과"] > 0     # 길이를 넘기지 않으면 오류로 센다
+
+
 def test_version_names_decide_the_folders():
     P = C.P
     assert (P.final_dir(), P.chunk_dir()) == ("data/parsed/final", "data/processed")              # 기준 자리
@@ -368,7 +396,21 @@ def test_runner_parses_only_when_a_parse_version_has_no_chunk_version(tmp_path, 
     assert parsed == [tmp_path.resolve() / "data" / "parsed" / "p2"] and chunked == []
     _write(tmp_path / C.META, "x")                         # 청킹까지 갈 때는 기준 메타데이터가 있어야 한다
     R.main(["--root", str(tmp_path), "--reparse", "--ocr-lib", "lib", "--parse-version", "p2", "--chunk-version", "structure-v3"])
-    assert chunked == [(tmp_path.resolve(), "p2", "structure-v3")]
+    assert chunked == [(tmp_path.resolve(), "p2", "structure-v3", None)]
+
+
+def test_runner_passes_chunk_lengths_to_the_script_that_makes_and_the_one_that_checks(tmp_path, monkeypatch):
+    R = _runner()
+    called = []
+    monkeypatch.setattr(R, "run", lambda root, script, *a: called.append((script.stem, a)))
+    with pytest.raises(FileNotFoundError):
+        R.chunk(tmp_path, None, "long", [1500, 2400])
+    where = ("--chunk-version", "long")
+    assert called == [("chunk_baseline", where), ("chunk_structure", (1500, 2400, *where)), ("check_chunks", (1500, 2400, *where))]
+    for argv in (["--chunk-max", "1500"], ["--chunk-max", "1", "2", "3", "--chunk-version", "long"]):   # 기준 청크는 기본 길이로만
+        with pytest.raises(SystemExit) as e:
+            R.main(["--root", str(tmp_path), *argv])
+        assert "--chunk-version" in str(e.value.code)
 
 
 def test_runner_passes_version_names_to_the_chunking_scripts(tmp_path, monkeypatch):

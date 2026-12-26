@@ -42,8 +42,12 @@ def read_doc_ids(root: Path) -> dict:
         return {r["doc"]: f"R{int(r['doc_id']):03d}" for r in csv.DictReader(f)}
 
 
+DUPLICATES = {"075": "006", "098": "017"}   # 팀이 같은 문서로 정한 쌍: 없앨 번호 -> 남길 번호 (공백 뺀 본문이 같음). 메타데이터(apply_team_decisions)도 이 목록으로 합친다
+
+
 def find_duplicates(root: Path, doc_ids: dict) -> dict:
-    """글이 똑같은 문서 찾기: 빈칸을 뺀 문서 전체의 글을 견준다. {뒤 번호: 앞 번호} 를 돌려준다."""
+    """글이 똑같은 문서 찾기: 빈칸을 뺀 문서 전체의 글을 견준다. {뒤 번호: 앞 번호} 를 돌려준다.
+    팀이 같은 문서로 정한 쌍(DUPLICATES)은 글이 달라져도 중복으로 적는다. 메타데이터가 그 문서를 빼므로, 여기서 빼지 않으면 청킹이 메타데이터에 없는 문서를 만난다."""
     digest = defaultdict(hashlib.sha256)
     with open(root / P.PAGES_CLEAN, encoding="utf-8") as f:
         for p in map(json.loads, f):
@@ -53,6 +57,10 @@ def find_duplicates(root: Path, doc_ids: dict) -> dict:
         original = first.setdefault(digest[doc_id].hexdigest(), doc_id)
         if original != doc_id:
             duplicate_of[doc_id] = original
+    for gone, keep in ((f"R{a}", f"R{b}") for a, b in sorted(DUPLICATES.items())):
+        if gone in digest and keep in digest and duplicate_of.get(gone) != keep:
+            print(f"경고: {gone} 과 {keep} 은 팀이 같은 문서로 정했는데 이 파싱본에서는 글이 다르다. {gone} 을 {keep} 의 중복으로 적는다.")
+            duplicate_of[gone] = keep
     return duplicate_of
 
 

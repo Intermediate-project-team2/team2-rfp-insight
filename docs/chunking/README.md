@@ -18,4 +18,5 @@
 - 쪽 번호는 원본 PDF 쪽 번호(1부터)다.
 - 코드: `src/chunking/` (chunk_baseline → chunk_structure → check_chunks, 공통 함수 chunk_common).
 - 버전 폴더에 쓰기: `run_pipeline.py --chunk-version structure-v3` → `data/processed/chunks/structure-v3/`. 다른 파싱본으로 만들려면 `--parse-version p2 --chunk-version structure-v3` → `data/processed/chunks/p2-structure-v3/`. 버전을 주지 않으면 기준 자리(`data/processed/`)에 쓴다. 이미 있는 버전 폴더에는 쓰지 않는다.
+- 길이를 바꿔 만들기: `run_pipeline.py --chunk-version structure-1500 --chunk-max 1500`. 검사도 같은 길이로 본다. 청킹 스크립트를 직접 불러도 이미 있는 버전의 파일은 덮어쓰지 않는다.
 - 한계: 검색 성능 미측정. 제목 경로·요구사항 인식은 글 모양으로 추정한 값이라 정확도를 재지 않았다. 일반 표는 칸 수가 같고 머리 행이 다시 나오지 않을 때만 쪽을 넘어 잇고, 잘못 잇는 곳이 있을 수 있다. 자세한 것은 `chunk_validation.md`.

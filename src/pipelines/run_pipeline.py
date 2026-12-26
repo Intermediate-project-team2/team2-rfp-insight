@@ -11,6 +11,8 @@
                          생략하면 기준(data/parsed/final). 기준 최종본을 덮어쓰지 않고 파싱을 바꿔 볼 때 쓴다
   --chunk-version <이름>  청크의 버전. 청크와 검사 결과를 data/processed/chunks/<이름>/ 에 쓴다.
                          --parse-version 과 함께 주면 폴더 이름이 <파싱 버전>-<청킹 버전> 이 된다. 생략하면 기준(data/processed)
+  --chunk-max <MAX> [MAX_REQ]  구조 기반 청크의 길이 상한(일반 청크, 요구사항 청크). 생략하면 1000, 1800.
+                         청킹과 검사에 같은 값을 넘긴다. --chunk-version 과 함께만 받는다(기준 청크는 기본 길이로만 만든다)
 
   예) --reparse --parse-version p2 --chunk-version structure-v3
       -> data/parsed/p2/ 에 최종본, data/processed/chunks/p2-structure-v3/ 에 청크
@@ -80,13 +82,15 @@ def parse(root: Path, lib: str, final: Path | None = None, min_chars: int | None
     run(root, PARSERS / "apply_team_decisions.py")
 
 
-def chunk(root: Path, parse_version: str | None = None, chunk_version: str | None = None) -> None:
+def chunk(root: Path, parse_version: str | None = None, chunk_version: str | None = None, sizes: list[int] | None = None) -> None:
     """파싱 최종본 + 메타데이터 -> 청크 2종과 검사 결과.
 
-    parse_version: 읽을 파싱본(없으면 기준 최종본). chunk_version: 쓸 버전 폴더(없으면 data/processed). 청킹 스크립트에 같은 이름의 인자로 넘긴다."""
+    parse_version: 읽을 파싱본(없으면 기준 최종본). chunk_version: 쓸 버전 폴더(없으면 data/processed). 청킹 스크립트에 같은 이름의 인자로 넘긴다.
+    sizes: 구조 기반 청크의 길이 상한 [MAX] 또는 [MAX, MAX_REQ]. 만드는 스크립트와 검사하는 스크립트에 같은 값을 넘긴다. 기준선 청크는 비교용이라 그대로다."""
     where = [*(["--parse-version", parse_version] if parse_version else []), *(["--chunk-version", chunk_version] if chunk_version else [])]
-    for script in ("chunk_baseline", "chunk_structure", "check_chunks"):
-        run(root, CHUNKING / f"{script}.py", *where)
+    run(root, CHUNKING / "chunk_baseline.py", *where)
+    for script in ("chunk_structure", "check_chunks"):
+        run(root, CHUNKING / f"{script}.py", *(sizes or []), *where)
     for name in (P.BASELINE_CHUNKS, P.STRUCTURE_CHUNKS):
         data = (root / P.chunk_dir(parse_version, chunk_version) / name).read_bytes()
         print(f"{name}: 줄 {data.count(b'\n'):,} · 해시 {hashlib.sha256(data).hexdigest()[:16]}")
@@ -111,8 +115,11 @@ def main(argv=None) -> None:
     ap.add_argument("--ocr-min-chars", type=int, help="글자가 이보다 적은 쪽에 OCR 을 쓴다(기본 30)")
     ap.add_argument("--parse-version", help=f"파싱본의 버전. {P.PARSED}/<이름>/ 에 쓰고 읽는다(기본: 기준 {P.FINAL})")
     ap.add_argument("--chunk-version", help=f"청크의 버전. {P.CHUNK_VERSIONS}/<이름>/ 에 쓴다(기본: 기준 {P.CHUNKS})")
+    ap.add_argument("--chunk-max", type=int, nargs="+", metavar=("MAX", "MAX_REQ"), help="구조 기반 청크의 길이 상한(기본 1000 1800). --chunk-version 과 함께")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
+    if a.chunk_max and (len(a.chunk_max) > 2 or not a.chunk_version):
+        sys.exit("--chunk-max 는 값 하나(MAX)나 둘(MAX MAX_REQ)을 --chunk-version 과 함께 준다. 기준 청크는 기본 길이로만 만든다.")
     parse_only = bool(a.parse_version and not a.chunk_version)       # 기준이 아닌 파싱본의 청크는 버전 폴더에만 쓴다
     try:
         final = P.final_dir(a.parse_version)
@@ -138,7 +145,7 @@ def main(argv=None) -> None:
         lib = str(Path(a.ocr_lib).resolve()) if a.ocr_lib else find_ocr_lib()
         parse(root, lib, root / final if a.parse_version else None, a.ocr_min_chars)
     if not parse_only:
-        chunk(root, a.parse_version, a.chunk_version)
+        chunk(root, a.parse_version, a.chunk_version, a.chunk_max)
 
 
 if __name__ == "__main__":

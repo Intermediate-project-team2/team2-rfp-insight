@@ -51,6 +51,13 @@ def arguments(usage: str, *numbers: str) -> argparse.Namespace:
     return a
 
 
+def keep_existing(path: Path, chunk_version: str | None) -> None:
+    """버전 폴더에 쓸 파일이 이미 있으면 멈춘다: 버전은 한 번 만들면 바꾸지 않는다. 기준 자리(버전 없음)는 다시 만들 수 있다.
+    폴더가 아니라 파일을 본다. 같은 버전 폴더에 청킹 스크립트 둘이 차례로 쓰기 때문이다."""
+    if chunk_version and path.exists():
+        sys.exit(f"이미 있는 청크 버전은 덮어쓰지 않는다: {path}. 다른 버전 이름을 준다.")
+
+
 def given(*values) -> list:
     """명령줄에서 준 값만. 주지 않은 숫자 인자(None)는 함수의 기본값이 쓰이게 뺀다."""
     return [v for v in values if v is not None]

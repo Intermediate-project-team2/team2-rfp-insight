@@ -15,8 +15,8 @@ from openpyxl.styles import Alignment, Font
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data_paths as P  # noqa: E402
+from build_final import DUPLICATES  # noqa: E402    없앨 번호 -> 남길 번호. 최종본(build_final)과 같은 목록을 쓴다
 
-DUPLICATES = {"075": "006", "098": "017"}   # 없앨 번호 -> 남길 번호 (공백 뺀 본문이 같음)
 DAYS = {"일": 1, "개월": 30, "년": 365}
 INTS = {"budget_krw", "budget_page", "duration_days", "duration_page", "deadline_page", "g2b_budget_krw"}
 MERGED_ONLY = ("duplicate_doc_ids", "duplicate_file_names")   # 합친 98건에만 있는 열

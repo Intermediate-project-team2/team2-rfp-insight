@@ -571,6 +571,7 @@ def main(root: Path, mx: int = MAX, mx_req: int = MAX_REQ, require_overrides: bo
     """판정 파일은 load_rules 가 찾는다(기본은 필수, 없으면 FileNotFoundError).
     parse_version = 읽을 파싱본, chunk_version = 쓸 버전 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다."""
     path = C.out_dir(root, parse_version, chunk_version) / C.P.STRUCTURE_CHUNKS
+    C.keep_existing(path, chunk_version)
     path.parent.mkdir(parents=True, exist_ok=True)
     rules = load_rules(override_file, require_overrides)
     print("검수 판정 파일:", rules.file.name if rules.file else "없음", "| 판정", len(rules.overrides), "건")

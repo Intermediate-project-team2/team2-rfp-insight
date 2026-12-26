@@ -1,7 +1,8 @@
 """청크 검사: 길이 상한, 누락, 원문에 없는 글, 중복, 쪽 번호, 문서 번호, 표·요구사항 잘림.
 
 원문(파싱 최종본)을 다시 읽어, 청크에 적힌 위치(spans)와 대조한다. 검색 성능은 재지 않는다.
-사용: python -I -X utf8 src/chunking/check_chunks.py <데이터 폴더> [--parse-version 이름] [--chunk-version 이름]
+사용: python -I -X utf8 src/chunking/check_chunks.py <데이터 폴더> [MAX=1000] [MAX_REQ=1800] [--parse-version 이름] [--chunk-version 이름]
+      MAX, MAX_REQ 는 chunk_structure.py 에 준 값과 같아야 한다(다르면 정상 청크가 '길이 상한 초과'로 세어진다)
 출력: data/processed/chunk_check.json (원문 인용 없음. --chunk-version 을 주면 data/processed/chunks/<버전>/)
 """
 import json
@@ -16,9 +17,14 @@ import chunk_common as C  # noqa: E402
 from chunk_structure import codes_in  # noqa: E402
 import chunk_structure as CS  # noqa: E402
 
-# 방식 이름 -> (청크 파일, 청크 하나의 길이 상한). 길이 값은 청킹 스크립트의 것을 그대로 읽는다
-METHODS = {f"기준({CB.SIZE}/{CB.OVERLAP})": (C.P.BASELINE_CHUNKS, lambda c: CB.SIZE),
-           "구조 기반": (C.P.STRUCTURE_CHUNKS, lambda c: CS.MAX_REQ if c["chunk_type"] == "requirement" else CS.MAX)}
+
+def methods(mx: int = CS.MAX, mx_req: int = CS.MAX_REQ) -> dict:
+    """방식 이름 -> (청크 파일, 청크 하나의 길이 상한). mx, mx_req = 구조 기반 청킹에 준 길이(기본은 청킹 스크립트의 상수).
+    기준선 청크는 비교용이라 길이가 고정이다."""
+    return {f"기준({CB.SIZE}/{CB.OVERLAP})": (C.P.BASELINE_CHUNKS, lambda c: CB.SIZE),
+            "구조 기반": (C.P.STRUCTURE_CHUNKS, lambda c: mx_req if c["chunk_type"] == "requirement" else mx)}
+
+
 squeeze = lambda s: "".join(s.split())
 
 
@@ -173,13 +179,15 @@ def check(docs, chunks, limit, rules: CS.Rules | None = None):
     return out
 
 
-def main(root: Path, parse_version: str | None = None, chunk_version: str | None = None, override_file: Path | None = None) -> dict:
-    """parse_version = 청킹이 읽은 파싱본, chunk_version = 청크가 있는 버전 폴더, override_file = 판정 파일. 청킹에 준 것과 같아야 한다."""
+def main(root: Path, parse_version: str | None = None, chunk_version: str | None = None, override_file: Path | None = None,
+         mx: int = CS.MAX, mx_req: int = CS.MAX_REQ) -> dict:
+    """parse_version = 청킹이 읽은 파싱본, chunk_version = 청크가 있는 버전 폴더, override_file = 판정 파일,
+    mx, mx_req = 구조 기반 청크의 길이 상한. 모두 청킹에 준 것과 같아야 한다."""
     docs = C.load(root, parse_version)
     folder = C.out_dir(root, parse_version, chunk_version)
     rules = CS.load_rules(override_file, require_overrides=False)
     result = {}
-    for name, (file, limit) in METHODS.items():
+    for name, (file, limit) in methods(mx, mx_req).items():
         with open(folder / file, encoding="utf-8") as f:
             chunks = [json.loads(line) for line in f]
             result[name] = check(docs, chunks, limit, rules)
@@ -192,5 +200,6 @@ def main(root: Path, parse_version: str | None = None, chunk_version: str | None
 
 
 if __name__ == "__main__":
-    a = C.arguments(__doc__)
-    main(a.root, parse_version=a.parse_version, chunk_version=a.chunk_version, override_file=CS.configured_override_file())
+    a = C.arguments(__doc__, "mx", "mx_req")
+    main(a.root, parse_version=a.parse_version, chunk_version=a.chunk_version, override_file=CS.configured_override_file(),
+         **{k: v for k, v in (("mx", a.mx), ("mx_req", a.mx_req)) if v is not None})
