@@ -561,70 +561,62 @@ def in_order(stream, units, src, at, idx, words, decided, count):
     return [p for p, _ in known], [n for _, n in known], n_split
 
 
-def whole(stream, units, idx, words, decided, count, known):
-    """2) 문단 전체가 이어진 글로 있는 곳, 3) 이웃한 두 문단이 한 줄로 붙어 있는 곳. 나눈 줄 수를 돌려준다.
-    known: 1)에서 짝지은 (우리 자리들, 원본 문단 번호들)"""
-    s = "".join(stream.chars)
-    gaps = stream.gaps
-    inside = [False] * len(gaps)       # 문단 전체를 찾은 곳의 안쪽. 띄어쓰기를 못 정했어도 줄은 나누지 않는다
-    n_split = 0
-    variants = {}
-    for n, (c, sp) in enumerate(units):
-        variants.setdefault(c, []).append((n, sp))
+def whole_places(s, gaps, c, toc):
+    """문단 c 가 이어진 글로 통째로 놓인 자리들. toc: 목차 줄('1. 사업개요 1')인지"""
+    where, k = [], s.find(c)
+    while k >= 0:
+        ok = all(soft(gaps[j]) for j in range(k + 1, k + len(c)))
+        end = gaps[k + len(c)] if k + len(c) < len(gaps) else "\n"
+        at_end = hard_edge(end) or s[k + len(c):k + len(c) + 1] == "\x00"
+        if ok and len(c) < WHOLE:
+            ok = (hard_edge(gaps[k]) or k == 0 or s[k - 1] == "\x00") and at_end
+        if ok and toc:       # '1. 사업개요 1' 이 본문의 '1. 사업개요' 와 다음 줄 '1) …' 에 걸쳐 맞는 것을 막는다
+            ok = at_end and not any(broken(gaps[j]) for j in range(k + 1, k + len(c)))
+        if ok:
+            where.append(k)
+        k = s.find(c, k + (len(c) if ok else 1))
+    return where
 
-    def about(k):
-        """자리 k 가 원본의 몇 번째 문단쯤인지"""
-        i = bisect_left(known[0], k)
-        return known[1][min(i, len(known[1]) - 1)] if known[1] else 0
 
-    start_at = {}      # 문단이 시작하는 자리 -> 문단 길이 (3단계용)
-    end_at = set()     # 10글자가 넘는 문단이 끝난 바로 뒤의 자리
-    for c in sorted(variants, key=len, reverse=True):
-        if len(c) < 2:
+def closest_spacing(c, kinds, gaps, k, near):
+    """글자는 같고 띄어쓰기가 다른 문단들 가운데 자리 k 에 쓸 것. kinds: [(문단 번호, 띄어쓰기)],
+    near: 자리 k 가 원본의 몇 번째 문단쯤인지"""
+    def far(kind):
+        """지금 놓인 빈칸과 다른 수, 자리의 거리"""
+        u = kind[1]
+        return (sum((gaps[k + j] == " ") != (u[j] % 2 == 1) for j in range(1, len(c)) if gaps[k + j] in ("", " ") and u[j] < FORCED),
+                abs(kind[0] - near))
+
+    return min(kinds, key=far)[1]
+
+
+def fill_whole(c, sp, k, gaps, decided, inside, words, count):
+    """자리 k 에 놓인 문단 c 의 글자 사이를 띄어쓰기 sp 대로 적는다."""
+    # 이미 정한 띄어쓰기와 어긋나는 문단이면 나뉜 줄을 잇지 않는다 ('입 찰 공 고<br>번 호' 와 '입찰공고번호')
+    fits = all(sp[j] >= FORCED or (gaps[k + j] == " ") == (sp[j] == 1) for j in range(1, len(c)) if decided[k + j] and not broken(gaps[k + j]))
+    for j in range(1, len(c)):
+        pos = k + j
+        inside[pos] = True
+        if decided[pos] or broken(gaps[pos]) and not fits:
             continue
-        kinds = variants[c]
-        uniq = {sp for _, sp in kinds}
-        toc = all(TOC.search(spaced((c, sp))) for sp in uniq)
-        where, k = [], s.find(c)
-        while k >= 0:
-            ok = all(soft(gaps[j]) for j in range(k + 1, k + len(c)))
-            end = gaps[k + len(c)] if k + len(c) < len(gaps) else "\n"
-            at_end = hard_edge(end) or s[k + len(c):k + len(c) + 1] == "\x00"
-            if ok and len(c) < WHOLE:
-                ok = (hard_edge(gaps[k]) or k == 0 or s[k - 1] == "\x00") and at_end
-            if ok and toc:       # '1. 사업개요 1' 이 본문의 '1. 사업개요' 와 다음 줄 '1) …' 에 걸쳐 맞는 것을 막는다
-                ok = at_end and not any(broken(gaps[j]) for j in range(k + 1, k + len(c)))
-            if ok:
-                where.append(k)
-            k = s.find(c, k + (len(c) if ok else 1))
-        for k in where:
-            sp = kinds[0][1]
-            if len(uniq) > 1:
-                def far(kind):
-                    """지금 놓인 빈칸과 다른 수, 자리의 거리"""
-                    u = kind[1]
-                    return (sum((gaps[k + j] == " ") != (u[j] % 2 == 1) for j in range(1, len(c)) if gaps[k + j] in ("", " ") and u[j] < FORCED),
-                            abs(kind[0] - about(k)))
-                sp = min(kinds, key=far)[1]
-            if len(c) >= WHOLE:
-                start_at.setdefault(k, len(c))
-            if len(c) >= 10:
-                end_at.add(k + len(c))
-            # 이미 정한 띄어쓰기와 어긋나는 문단이면 나뉜 줄을 잇지 않는다 ('입 찰 공 고<br>번 호' 와 '입찰공고번호')
-            fits = all(sp[j] >= FORCED or (gaps[k + j] == " ") == (sp[j] == 1) for j in range(1, len(c)) if decided[k + j] and not broken(gaps[k + j]))
-            for j in range(1, len(c)):
-                pos = k + j
-                inside[pos] = True
-                if decided[pos] or broken(gaps[pos]) and not fits:
-                    continue
-                decided[pos] = True
-                put(gaps, pos, sp[j], *(word_at((c, sp), j) if sp[j] == FORCED else ("", "")), words, count)
-    # 원본에서 떨어져 있는 두 문단이 빈칸도 없이 붙어 있다 (087번 92쪽에 모아 찍은 메모 글 '…')
+        decided[pos] = True
+        put(gaps, pos, sp[j], *(word_at((c, sp), j) if sp[j] == FORCED else ("", "")), words, count)
+
+
+def split_stuck(s, gaps, decided, inside, start_at, end_at):
+    """원본에서 떨어져 있는 두 문단이 빈칸도 없이 붙어 있는 곳을 나눈다 (087번 92쪽에 모아 찍은 메모 글 '…').
+    나눈 줄 수를 돌려준다."""
+    n_split = 0
     for k in start_at.keys() & end_at:
         if gaps[k] == "" and not decided[k] and not inside[k] and start_at[k] >= 10 and re.fullmatch("[가-힣A-Za-z0-9]{2}", s[k - 1:k + 1]):
             gaps[k], decided[k] = "\r", True
             n_split += 1
-    # 3) 이웃한 두 문단이 한 줄로 붙어 있는 곳
+    return n_split
+
+
+def join_neighbors(s, gaps, units, idx, words, decided, inside, start_at, count):
+    """3) 이웃한 두 문단이 한 줄로 붙어 있는 곳. 나눈 줄 수를 돌려준다."""
+    n_split = 0
     follow = {}
     for a, b in zip(units, units[1:]):
         if min(len(a[0]), len(b[0])) >= 2 and len(a[0]) + len(b[0]) >= WHOLE:
@@ -656,6 +648,40 @@ def whole(stream, units, idx, words, decided, count, known):
                 break
             k = s.find(tail, k + 1)
     return n_split
+
+
+def whole(stream, units, idx, words, decided, count, known):
+    """2) 문단 전체가 이어진 글로 있는 곳, 3) 이웃한 두 문단이 한 줄로 붙어 있는 곳. 나눈 줄 수를 돌려준다.
+    known: 1)에서 짝지은 (우리 자리들, 원본 문단 번호들)"""
+    s = "".join(stream.chars)
+    gaps = stream.gaps
+    inside = [False] * len(gaps)       # 문단 전체를 찾은 곳의 안쪽. 띄어쓰기를 못 정했어도 줄은 나누지 않는다
+    variants = {}
+    for n, (c, sp) in enumerate(units):
+        variants.setdefault(c, []).append((n, sp))
+
+    def about(k):
+        """자리 k 가 원본의 몇 번째 문단쯤인지"""
+        i = bisect_left(known[0], k)
+        return known[1][min(i, len(known[1]) - 1)] if known[1] else 0
+
+    start_at = {}      # 문단이 시작하는 자리 -> 문단 길이 (3단계용)
+    end_at = set()     # 10글자가 넘는 문단이 끝난 바로 뒤의 자리
+    for c in sorted(variants, key=len, reverse=True):
+        if len(c) < 2:
+            continue
+        kinds = variants[c]
+        uniq = {sp for _, sp in kinds}
+        toc = all(TOC.search(spaced((c, sp))) for sp in uniq)
+        for k in whole_places(s, gaps, c, toc):
+            sp = closest_spacing(c, kinds, gaps, k, about(k)) if len(uniq) > 1 else kinds[0][1]
+            if len(c) >= WHOLE:
+                start_at.setdefault(k, len(c))
+            if len(c) >= 10:
+                end_at.add(k + len(c))
+            fill_whole(c, sp, k, gaps, decided, inside, words, count)
+    n_split = split_stuck(s, gaps, decided, inside, start_at, end_at)
+    return n_split + join_neighbors(s, gaps, units, idx, words, decided, inside, start_at, count)
 
 
 def build_index(units):
