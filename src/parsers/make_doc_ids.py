@@ -11,60 +11,92 @@ import sys
 import unicodedata
 from pathlib import Path
 
-root = Path(sys.argv[1])
-MAP = root / "공유자료" / "doc_id_대조표.csv"
-NFC = lambda s: unicodedata.normalize("NFC", s)
-sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+FIELDS = ["doc_id", "doc", "original_file", "original_sha256", "pdf_sha256"]
 
-pdfs = {NFC(p.stem): p for p in (root / "PDF").glob("*.pdf")}
-originals = {NFC(p.stem): p for p in (root / "원본").iterdir() if p.is_file()}
-old = {}
-if MAP.exists():
-    with open(MAP, encoding="utf-8-sig", newline="") as f:
-        old = {r["doc"]: r for r in csv.DictReader(f)}
 
-errors = []
-nxt = max((int(r["doc_id"]) for r in old.values()), default=0)
-rows = []
-for doc in sorted(pdfs):
-    if doc not in originals:
-        errors.append(f"원본 없음: {doc}")
-        continue
-    prev = old.get(doc)
-    if prev:
-        did = prev["doc_id"]
-    else:
-        nxt += 1
-        did = f"{nxt:03d}"
-    row = {"doc_id": did, "doc": doc, "original_file": NFC(originals[doc].name),
-           "original_sha256": sha(originals[doc]), "pdf_sha256": sha(pdfs[doc])}
-    if prev and prev["original_sha256"] != row["original_sha256"]:
-        errors.append(f"원본 내용이 바뀜: {did} {doc}")
-    rows.append(row)
-errors += [f"대조표에는 있는데 PDF 없음: {d}" for d in old if d not in pdfs]
-errors += [f"PDF 없는 원본: {d}" for d in originals if d not in pdfs]
+def nfc(s: str) -> str:
+    return unicodedata.normalize("NFC", s)
 
-ids = {r["doc"]: r["doc_id"] for r in rows}
-if len(set(ids.values())) != len(rows):
-    errors.append("doc_id 중복")
 
-page_docs = {NFC(json.loads(l)["doc"]) for l in open(root / "parsed/pages_clean.jsonl", encoding="utf-8")}
-errors += [f"pages 에 없음: {d}" for d in ids if d not in page_docs]
-errors += [f"대조표에 없는 문서가 pages 에 있음: {d}" for d in page_docs if d not in ids]
-n_tab = 0
-for l in open(root / "parsed/tables.jsonl", encoding="utf-8"):
-    t = json.loads(l)
-    n_tab += 1
-    if ids.get(NFC(t["doc"])) != t["table_id"][:3]:
-        errors.append(f"table_id 번호 불일치: {t['table_id']} {t['doc']}")
+def sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
-MAP.parent.mkdir(exist_ok=True)
-with open(MAP, "w", encoding="utf-8-sig", newline="") as f:
-    w = csv.DictWriter(f, fieldnames=["doc_id", "doc", "original_file", "original_sha256", "pdf_sha256"])
-    w.writeheader()
-    w.writerows(sorted(rows, key=lambda r: r["doc_id"]))
 
-print(f"문서 {len(rows)} / 쪽 있는 문서 {len(page_docs)} / 표 {n_tab} / 오류 {len(errors)}")
-for e in errors[:20]:
-    print(" ", e)
-sys.exit(1 if errors else 0)
+def load_map(path: Path) -> dict:
+    """기존 대조표를 {문서 이름: 행}으로 읽는다. 없으면 빈 dict."""
+    if not path.exists():
+        return {}
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return {r["doc"]: r for r in csv.DictReader(f)}
+
+
+def assign(pdfs: dict, originals: dict, old: dict) -> tuple[list, list]:
+    """PDF 마다 번호를 매긴다. pdfs·originals 는 {문서 이름: 파일 경로}, old 는 기존 대조표.
+
+    기존 번호는 그대로 두고 새 문서만 가장 큰 번호 다음을 받는다. (대조표 행, 오류 글) 을 돌려준다."""
+    errors = []
+    nxt = max((int(r["doc_id"]) for r in old.values()), default=0)
+    rows = []
+    for doc in sorted(pdfs):
+        if doc not in originals:
+            errors.append(f"원본 없음: {doc}")
+            continue
+        prev = old.get(doc)
+        if prev:
+            did = prev["doc_id"]
+        else:
+            nxt += 1
+            did = f"{nxt:03d}"
+        row = {"doc_id": did, "doc": doc, "original_file": nfc(originals[doc].name),
+               "original_sha256": sha(originals[doc]), "pdf_sha256": sha(pdfs[doc])}
+        if prev and prev["original_sha256"] != row["original_sha256"]:
+            errors.append(f"원본 내용이 바뀜: {did} {doc}")
+        rows.append(row)
+    errors += [f"대조표에는 있는데 PDF 없음: {d}" for d in old if d not in pdfs]
+    errors += [f"PDF 없는 원본: {d}" for d in originals if d not in pdfs]
+    if len({r["doc_id"] for r in rows}) != len(rows):
+        errors.append("doc_id 중복")
+    return rows, errors
+
+
+def check_outputs(root: Path, ids: dict) -> tuple[list, int, int]:
+    """쪽·표 파일이 대조표(ids: {문서 이름: 번호})와 맞는지 본다. (오류 글, 쪽이 있는 문서 수, 표 수) 를 돌려준다."""
+    with open(root / "parsed/pages_clean.jsonl", encoding="utf-8") as f:
+        page_docs = {nfc(json.loads(l)["doc"]) for l in f}
+    errors = [f"pages 에 없음: {d}" for d in ids if d not in page_docs]
+    errors += [f"대조표에 없는 문서가 pages 에 있음: {d}" for d in page_docs if d not in ids]
+    n_tab = 0
+    with open(root / "parsed/tables.jsonl", encoding="utf-8") as f:
+        for l in f:
+            t = json.loads(l)
+            n_tab += 1
+            if ids.get(nfc(t["doc"])) != t["table_id"][:3]:
+                errors.append(f"table_id 번호 불일치: {t['table_id']} {t['doc']}")
+    return errors, len(page_docs), n_tab
+
+
+def save_map(path: Path, rows: list) -> None:
+    path.parent.mkdir(exist_ok=True)
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS)
+        w.writeheader()
+        w.writerows(sorted(rows, key=lambda r: r["doc_id"]))
+
+
+def main(root: Path) -> int:
+    """대조표를 만들어 저장하고 오류가 있으면 1 을 돌려준다. 오류가 있어도 대조표는 저장한다."""
+    path = root / "공유자료" / "doc_id_대조표.csv"
+    pdfs = {nfc(p.stem): p for p in (root / "PDF").glob("*.pdf")}
+    originals = {nfc(p.stem): p for p in (root / "원본").iterdir() if p.is_file()}
+    rows, errors = assign(pdfs, originals, load_map(path))
+    found, n_page_docs, n_tab = check_outputs(root, {r["doc"]: r["doc_id"] for r in rows})
+    errors += found
+    save_map(path, rows)
+    print(f"문서 {len(rows)} / 쪽 있는 문서 {n_page_docs} / 표 {n_tab} / 오류 {len(errors)}")
+    for e in errors[:20]:
+        print(" ", e)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(Path(sys.argv[1])))
