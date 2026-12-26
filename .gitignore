@@ -248,6 +248,8 @@ secrets/
 !/data/evaluation/v1/v1_questions_50.json
 !/data/evaluation/v1/README.md
 !/data/evaluation/v0/v0_questions_50.json
+!/data/evaluation/v0/v0_questions_50.sha256
+!/data/evaluation/v0/v0_retrieval_labels.json
 !/data/evaluation/v0/README.md
 
 # Model weights and checkpoints
