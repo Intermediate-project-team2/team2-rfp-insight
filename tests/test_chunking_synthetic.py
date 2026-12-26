@@ -333,8 +333,10 @@ def test_runner_passes_final_folder_and_ocr_threshold_to_the_scripts(tmp_path, m
     called = []
     monkeypatch.setattr(R, "run", lambda root, script, *a: called.append((script.stem, a)))
     monkeypatch.setattr(R.shutil, "copy2", lambda *a: None)
+    _raw_folders(tmp_path, R, monkeypatch)
     R.parse(tmp_path, "lib", tmp_path / "trial", 20)
     args = dict(called)
+    assert args["build_tables_html"] == (1, 1) and args["make_doc_ids"] == ("--check",)      # 번호표의 끝 번호까지. 번호는 매기지 않고 대조만
     assert args["ocr_empty_pages"] == ("lib", 20)
     assert args["build_final"] == (tmp_path / "trial",)
     assert "build_metadata" not in args                      # 기준이 아닌 최종본으로는 기준 메타데이터를 덮어쓰지 않는다
@@ -364,31 +366,37 @@ def test_runner_does_not_write_into_an_existing_version_folder(tmp_path):
     assert "이미 있는 버전 폴더" in str(e.value.code) and "structure-v3" in str(e.value.code)
 
 
-def _raw_folders(root: Path, documents: bool) -> None:
-    """다시 파싱할 때의 입력 폴더. documents=False 면 저장소에 올라 있는 모습 그대로(.gitkeep 뿐)."""
-    for name, doc in ((C.P.PDF, "a.pdf"), (C.P.ORIGINALS, "a.hwp")):
-        _write(root / name / (doc if documents else ".gitkeep"), "")
-    _write(root / C.P.DOCUMENT_LIST, "x")
+def _raw_folders(root: Path, R, monkeypatch) -> None:
+    """다시 파싱할 수 있는 입력: 문서 하나(원본·PDF)와 그 문서가 적힌 번호표."""
+    import make_doc_ids as M
+    for name, doc in ((R.P.PDF, "a.pdf"), (R.P.ORIGINALS, "a.hwp")):
+        _write(root / name / doc, doc)
+    _write(root / R.P.DOCUMENT_LIST, "x")
+    M.save_rows(root / R.P.DOC_IDS, [{"doc_id": "001", "doc": "a", "original_file": "a.hwp", "original_sha256": M.sha(root / R.P.ORIGINALS / "a.hwp")}])
+    monkeypatch.setattr(R.P, "DOC_IDS_SHA256", M.sha(root / R.P.DOC_IDS))
 
 
-def test_runner_does_not_reparse_when_the_input_folders_hold_no_documents(tmp_path, monkeypatch):
+@pytest.mark.parametrize("broken, said", [
+    (lambda root, P: (root / P.PDF / "a.pdf").rename(root / P.PDF / ".gitkeep"), "PDF 없음: 001 a"),       # 저장소에 올라 있는 빈 폴더와 같은 모습
+    (lambda root, P: _write(root / P.ORIGINALS / "a.hwp", "다른 내용"), "원본 내용이 번호표와 다름: 001 a"),
+    (lambda root, P: (root / P.DOC_IDS).unlink(), "문서 번호표가 없음"),
+    (lambda root, P: _write(root / P.DOC_IDS, "doc_id,doc,original_file,original_sha256\n"), "팀이 정한 것과 다름"),
+])
+def test_runner_does_not_reparse_when_the_inputs_do_not_match_the_number_table(tmp_path, monkeypatch, broken, said):
     R = _runner()
-    _raw_folders(tmp_path, documents=False)
+    _raw_folders(tmp_path, R, monkeypatch)
+    broken(tmp_path, R.P)
     _write(tmp_path / R.P.PAGES, "기존 결과\n")
-    monkeypatch.setattr(R, "parse", lambda *a: pytest.fail("문서가 없는데 파싱을 시작했다"))
+    monkeypatch.setattr(R, "parse", lambda *a: pytest.fail("입력이 맞지 않는데 파싱을 시작했다"))
     with pytest.raises(SystemExit) as e:
         R.main(["--root", str(tmp_path), "--reparse", "--ocr-lib", "lib"])
-    assert "다시 파싱할 문서가 없다" in str(e.value.code) and R.P.PDF in str(e.value.code) and R.P.ORIGINALS in str(e.value.code)
+    assert said in str(e.value.code)
     assert (tmp_path / R.P.PAGES).read_text(encoding="utf-8") == "기존 결과\n"
-    _write(tmp_path / R.P.PDF / "a.pdf", "")                # PDF 만 있고 원본이 없어도 멈춘다
-    with pytest.raises(SystemExit) as e:
-        R.main(["--root", str(tmp_path), "--reparse", "--ocr-lib", "lib"])
-    assert R.P.ORIGINALS in str(e.value.code) and R.P.PDF not in str(e.value.code)
 
 
 def test_runner_parses_only_when_a_parse_version_has_no_chunk_version(tmp_path, monkeypatch):
     R = _runner()
-    _raw_folders(tmp_path, documents=True)
+    _raw_folders(tmp_path, R, monkeypatch)
     parsed, chunked = [], []
     monkeypatch.setattr(R, "parse", lambda root, lib, final, min_chars: parsed.append(final))
     monkeypatch.setattr(R, "chunk", lambda *a: chunked.append(a))
@@ -434,6 +442,7 @@ def test_runner_calls_only_existing_scripts_and_stops_at_first_failure(tmp_path,
     called = []
     monkeypatch.setattr(R, "run", lambda root, script, *a: called.append(script))
     monkeypatch.setattr(R.shutil, "copy2", lambda *a: None)
+    _raw_folders(tmp_path, R, monkeypatch)
     R.parse(tmp_path, "lib")
     with pytest.raises(FileNotFoundError):                # 청크 파일이 없으니 해시를 찍다 멈춘다
         R.chunk(tmp_path)

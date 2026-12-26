@@ -21,6 +21,7 @@
 - 버전을 주지 않으면 기준 자리(data/parsed/final, data/processed)를 읽고 쓴다.
 - --parse-version 만 주면 청킹을 하지 않는다(--reparse 와 함께: 파싱까지만). 기준이 아닌 파싱본의 청크를 기준 자리에 쓰지 않기 위해서다.
 - 이미 파일이 있는 버전 폴더에는 쓰지 않고 시작할 때 멈춘다. 다른 이름을 주거나 폴더를 지운다. 기준 자리는 다시 만들 수 있다.
+- --reparse 는 번호표(data/raw/doc_ids.csv)가 팀이 정한 것이고 목록의 원본·PDF 가 모두 있을 때만 시작한다. 번호는 새로 매기지 않는다.
 - 메타데이터는 언제나 기준 폴더의 것을 읽는다. 버전 이름은 영문 소문자·숫자와 하이픈으로 짓는다.
 
 데이터 폴더 안의 폴더·파일 이름은 src/parsers/data_paths.py 에 모여 있다.
@@ -41,6 +42,7 @@ PARSERS, CHUNKING = SRC / "parsers", SRC / "chunking"
 
 sys.path.insert(0, str(PARSERS))
 import data_paths as P  # noqa: E402  (데이터 폴더 안의 이름. 파싱·청킹 스크립트와 같은 파일을 읽는다)
+from make_doc_ids import input_problems, read_rows  # noqa: E402
 
 
 def run(root: Path, script: Path, *args) -> None:
@@ -67,14 +69,16 @@ def parse(root: Path, lib: str, final: Path | None = None, min_chars: int | None
     run(root, PARSERS / "extract_pdf.py")
     run(root, PARSERS / "clean_pages.py")
     run(root, PARSERS / "ocr_empty_pages.py", lib, *([] if min_chars is None else [min_chars]))
-    for start in range(1, 101, 8):                       # 표는 문서 8개씩(메모리)
-        run(root, PARSERS / "build_tables_html.py", start, min(start + 7, 100))
+    last = max(int(r["doc_id"]) for r in read_rows(root))
+    for start in range(1, last + 1, 8):                  # 표는 문서 8개씩(메모리)
+        run(root, PARSERS / "build_tables_html.py", start, min(start + 7, last))
     run(root, PARSERS / "audit_graphics.py")             # OCR 할 그림 쪽 목록을 만든다
     run(root, PARSERS / "ocr_figures.py", lib)
     for now, kept in ((P.PAGES_CLEAN, P.PAGES_CLEAN_PDF_ONLY), (P.TABLES, P.TABLES_PDF_ONLY)):   # HWP 로 고치기 전 결과를 따로 남긴다
         shutil.copy2(root / now, root / kept)
-    for script in ("hwp_reference", "restore_spacing", "split_rows", "validate_schema", "make_doc_ids"):
+    for script in ("hwp_reference", "restore_spacing", "split_rows", "validate_schema"):
         run(root, PARSERS / f"{script}.py")
+    run(root, PARSERS / "make_doc_ids.py", "--check")    # 쪽·표의 번호가 번호표와 맞는지. 번호는 매기지 않는다
     run(root, PARSERS / "build_final.py", *([final] if final else []))
     if final:                                            # 기준이 아닌 최종본으로 기준 메타데이터를 덮어쓰지 않는다
         return
@@ -98,13 +102,6 @@ def chunk(root: Path, parse_version: str | None = None, chunk_version: str | Non
 
 def has_files(folder: Path) -> bool:
     return folder.is_dir() and any(folder.iterdir())
-
-
-def empty_inputs(root: Path) -> list[str]:
-    """다시 파싱할 문서가 하나도 없는 입력 폴더. 폴더만 있고 비어 있으면(.gitkeep 뿐이면) 빈 결과로 기존 결과를 덮어쓰게 된다."""
-    pdfs = any((root / P.PDF).glob("*.pdf"))
-    originals = any(p.is_file() and not p.name.startswith(".") for p in (root / P.ORIGINALS).iterdir())
-    return [f"{name}({what})" for name, what, found in ((P.PDF, "*.pdf", pdfs), (P.ORIGINALS, "원본 파일", originals)) if not found]
 
 
 def main(argv=None) -> None:
@@ -137,8 +134,10 @@ def main(argv=None) -> None:
     missing = [n for n in need if not (root / n).exists()]
     if missing:
         sys.exit(f"데이터 폴더에 입력이 없다: {', '.join(missing)}")
-    if a.reparse and empty_inputs(root):                             # 어느 단계도 돌기 전에 멈춘다
-        sys.exit(f"다시 파싱할 문서가 없다: {', '.join(empty_inputs(root))}. 기존 결과는 그대로 두었다.")
+    problems = input_problems(root) if a.reparse else []             # 어느 단계도 돌기 전에 멈춘다
+    if problems:
+        more = f"\n  … 모두 {len(problems)}건" if len(problems) > 10 else ""
+        sys.exit("다시 파싱할 수 없다. 입력이 문서 번호표와 맞지 않는다(기존 결과는 그대로 두었다):\n  " + "\n  ".join(problems[:10]) + more)
     if parse_only:
         print(f"청킹 버전(--chunk-version)이 없어 파싱까지만 한다. 최종본: {final}", flush=True)
     if a.reparse:

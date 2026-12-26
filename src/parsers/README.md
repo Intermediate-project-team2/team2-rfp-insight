@@ -18,10 +18,10 @@ HWP·PDF 공고문에서 쪽별 본문과 HTML 표를 뽑고, 형식을 검사�
 ├─ raw/          입력. 사람이 둔다
 │  ├─ originals/    HWP·PDF 원본
 │  ├─ PDF/          변환한 PDF (서버도 여기서 읽는다)
-│  └─ *.csv         문서 목록 document_list.csv. 있으면 쓰는 keywords_100.csv, g2b_values.csv, corrections.csv
+│  └─ *.csv         문서 번호표 doc_ids.csv, 문서 목록 document_list.csv. 있으면 쓰는 keywords_100.csv, g2b_values.csv, corrections.csv
 ├─ parsed/       파싱이 만든 것 전부
 │  ├─ final/        다음 단계가 읽는 결과 (최종본, 메타데이터)
-│  └─ …             중간 결과, 기록, 문서 번호표
+│  └─ …             중간 결과, 기록
 └─ processed/    청킹이 만든 것 전부 (청크, 검사 결과)
 ```
 
@@ -35,7 +35,7 @@ HWP·PDF 공고문에서 쪽별 본문과 HTML 표를 뽑고, 형식을 검사�
 | `PDF/` | `data/raw/PDF/` |
 | `문서목록_메타데이터.csv` | `data/raw/document_list.csv` |
 | `parsed/` | `data/parsed/` |
-| `공유자료/doc_id_대조표.csv` | `data/parsed/doc_ids.csv` |
+| `공유자료/doc_id_대조표.csv` | 옮기지 않음. 공유받은 `data/raw/doc_ids.csv`를 씀 (아래 [문서 번호표](#문서-번호표)) |
 | `공유자료/키워드_100건.csv`, `g2b_값.csv`, `교정_값.csv` | `data/raw/keywords_100.csv`, `g2b_values.csv`, `corrections.csv` |
 | `공유자료/메타데이터_100건.csv` | `data/parsed/metadata_draft.csv` |
 | `공유자료/최종/메타데이터_98건.csv`, `메타데이터_100건.csv` (`.xlsx` 포함) | `data/parsed/final/metadata_98.csv`, `metadata_100.csv` |
@@ -45,6 +45,19 @@ HWP·PDF 공고문에서 쪽별 본문과 HTML 표를 뽑고, 형식을 검사�
 | `OCR_적용쪽.csv`, `OCR_그림쪽.csv`, `그림도형쪽_목록.csv` | `ocr_pages.csv`, `ocr_figure_pages.csv`, `graphic_pages.csv` |
 | `띄어쓰기_복원.csv`, `원본_칸배치.csv` | `spacing_restored.csv`, `hwp_cell_layout.csv` |
 | `스키마검증.md`, `스키마_실패.csv` | `schema_validation.md`, `schema_failures.csv` |
+
+## 문서 번호표
+
+문서 번호(`doc_id`)와 표 번호(`table_id`)는 `data/raw/doc_ids.csv`에 적힌 번호를 씁니다. 평가 정답과 서버 DB가 이 번호로 문서를 찾으므로, 파싱은 번호를 매기지 않고 읽기만 합니다.
+
+- 데이터 담당자가 공유한 파일을 받아 그대로 둡니다. 엑셀로 열어 저장하면 내용이 달라져 쓸 수 없습니다.
+- `--reparse`는 번호표가 팀이 정한 것이고(`data_paths.py`의 `DOC_IDS_SHA256`), 목록의 원본과 PDF가 모두 있고, 원본이 그때 그 파일일 때만 시작합니다. 어긋나면 무엇이 다른지 알리고 멈춥니다.
+- 저장된 최종본으로 청킹만 할 때는 번호표가 없어도 됩니다.
+
+문서를 추가할 때(담당자):
+
+1. 원본을 `data/raw/originals/`에, PDF를 `data/raw/PDF/`에 넣고 `python -I -X utf8 src/parsers/make_doc_ids.py <데이터 폴더>`를 실행합니다. 새 문서만 다음 번호를 받습니다. 빠진 파일이 있거나 번호표가 팀이 정한 것(가장 최근 공유본)이 아니면 고치지 않습니다.
+2. 찍힌 해시를 `DOC_IDS_SHA256`에 적어 커밋하고, 새 번호표를 공유합니다.
 
 ## 실행
 
@@ -89,7 +102,6 @@ python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse
 | `tables.jsonl` | `build_tables_html.py` | HTML 표. 띄어쓰기 복원, 행 나누기가 이 파일을 고쳐 쓴다 | 최종본의 재료 |
 | `hwp_reference.jsonl` | `hwp_reference.py` | HWP 원본에서 꺼낸 글과 표 | 띄어쓰기 복원, 행 나누기의 기준 |
 | `graphic_pages.csv` | `audit_graphics.py` | 그림·도형이 있는 쪽 목록 | 그림 OCR의 입력 |
-| `doc_ids.csv` | `make_doc_ids.py` | 문서 이름과 번호 대조표. 다시 돌려도 한 번 매긴 번호를 지킨다 | 최종본, 메타데이터가 읽음 |
 | `metadata_draft.csv` | `build_metadata.py` | 문서에서 뽑은 메타데이터. 사람이 `verified`를 채운 행은 다시 만들 때 지킨다 | 팀 결정 반영의 입력 |
 | `pages_clean_pdf_only.jsonl`, `tables_pdf_only.jsonl` | `run_pipeline.py` | HWP로 고치기 전의 사본 | 고치기 전후 비교 |
 
@@ -127,7 +139,7 @@ python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse
 | `restore_spacing.py` | HWP 원본을 보고 띄어쓰기·줄바꿈·기호를 되돌림 |
 | `split_rows.py` | 선이 모자라 흐트러진 표를 HWP 원본을 보고 바로잡음 |
 | `validate_schema.py` | 결과의 형식을 검사함 |
-| `make_doc_ids.py` | 문서 번호 대조표를 만들고 검사함 |
+| `make_doc_ids.py` | 문서 번호표를 읽고, 쪽·표의 번호를 대조하고(`--check`), 새 문서에 번호를 줌 |
 | `build_final.py` | 최종본을 한 폴더에 모음 |
 | `build_metadata.py` | 최종본에서 공고 단위 메타데이터를 뽑음 |
 | `apply_team_decisions.py` | 팀 결정(중복 문서 합치기 등)을 메타데이터에 반영함 |

@@ -16,6 +16,8 @@ import re
 ORIGINALS = "data/raw/originals"                    # 원본 HWP·PDF
 PDF = "data/raw/PDF"                                # 변환한 PDF. 서버가 읽는 곳(RFP_DATA_DIR 의 raw/PDF)과 같다
 DOCUMENT_LIST = "data/raw/document_list.csv"        # 받은 문서 목록(발주기관·사업명)
+DOC_IDS = "data/raw/doc_ids.csv"                    # 문서 번호표. 데이터 담당자가 공유한다. 파싱은 읽기만 하고 번호를 매기지 않는다
+DOC_IDS_SHA256 = "fc9bff0e5c7af068c7aface2d240f12bb88fec94fa7cdec927f213efa98c22b2"    # 팀이 정한 번호표의 해시. 문서를 추가해 번호표가 바뀌면 함께 고친다(make_doc_ids.py 가 새 값을 찍는다)
 KEYWORDS = "data/raw/keywords_100.csv"              # 없어도 됨: 사람·LLM 이 적은 키워드
 G2B_VALUES = "data/raw/g2b_values.csv"              # 없어도 됨: 나라장터 조회 값
 CORRECTIONS = "data/raw/corrections.csv"            # 없어도 됨: 원문을 읽고 고친 값
@@ -44,8 +46,7 @@ HWP_CELL_LAYOUT = f"{PARSED}/hwp_cell_layout.csv"
 SCHEMA_VALIDATION = f"{PARSED}/schema_validation.md"
 SCHEMA_FAILURES = f"{PARSED}/schema_failures.csv"
 
-# 문서 번호와 메타데이터 초안 (파싱 안에서만 읽는다)
-DOC_IDS = f"{PARSED}/doc_ids.csv"                   # 문서 번호 대조표. 한 번 매긴 번호를 지킨다
+# 메타데이터 초안 (파싱 안에서만 읽는다)
 METADATA_DRAFT = f"{PARSED}/metadata_draft.csv"     # build_metadata 결과(100건). 사람이 verified 를 채운 행은 다시 만들 때 지킨다
 
 # 결과 (다음 단계가 읽는다)

@@ -12,13 +12,17 @@ import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data_paths as P  # noqa: E402
+from make_doc_ids import read_numbers  # noqa: E402
 from table_grid import page_tables, table_bbox  # noqa: E402
 from table_render import table_html  # noqa: E402
 
 
 def main(root: Path, start: int = 1, end: int = 10**6) -> None:
+    """start, end = 표를 뽑을 문서 번호의 범위(번호표의 번호)."""
     sys.stdout.reconfigure(encoding="utf-8")
-    pdfs = sorted(((unicodedata.normalize("NFC", p.stem), p) for p in (root / P.PDF).glob("*.pdf")))
+    paths = {unicodedata.normalize("NFC", p.stem): p for p in (root / P.PDF).glob("*.pdf")}
+    numbers = read_numbers(root, paths)
+    pdfs = sorted((int(numbers[doc]), doc, path) for doc, path in paths.items())
     out = root / P.TABLES
     n = 0
     # 이어쓰기: 시작 문서 번호 이상의 기존 줄은 지우고 그 뒤에 덧붙인다 (메모리 때문에 문서 묶음별로 나눠 실행)
@@ -27,7 +31,7 @@ def main(root: Path, start: int = 1, end: int = 10**6) -> None:
         keep = [l for l in out.open(encoding="utf-8") if int(json.loads(l)["table_id"][:3]) < start]
     with out.open("w", encoding="utf-8") as f:
         f.writelines(keep)
-        for no, (doc, path) in enumerate(pdfs, 1):
+        for no, doc, path in pdfs:
             if no < start or no > end:
                 continue
             d = pymupdf.open(stream=path.read_bytes(), filetype="pdf")

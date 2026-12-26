@@ -25,7 +25,7 @@ def test_to_won_reads_mixed_units(text, won):
     assert to_won(text) == won
 
 
-# ---- 문서 번호 대조표 (make_doc_ids) ----
+# ---- 문서 번호표 (make_doc_ids) ----
 
 def write_jsonl(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -46,66 +46,162 @@ def files(folder, names, suffix):
     return out
 
 
-def test_assign_keeps_existing_numbers_and_gives_new_docs_the_next_ones(tmp_path):
-    pdfs = files(tmp_path / P.PDF, ["가", "나", "다"], ".pdf")
-    originals = files(tmp_path / P.ORIGINALS, ["가", "나", "다"], ".hwp")
-    old = {"나": {"doc_id": "007", "doc": "나", "original_sha256": make_doc_ids.sha(originals["나"])}}
-
-    rows, errors = make_doc_ids.assign(pdfs, originals, old)
-
-    assert {r["doc"]: r["doc_id"] for r in rows} == {"가": "008", "나": "007", "다": "009"}
-    assert errors == []
+def number_table(root, docs):
+    """폴더에 있는 원본으로 번호표를 만든다. docs = 문서 이름(번호 순서대로)."""
+    _, originals = make_doc_ids.raw_files(root)
+    make_doc_ids.save_rows(root / P.DOC_IDS, [
+        {"doc_id": f"{n:03d}", "doc": d, "original_file": originals[d].name, "original_sha256": make_doc_ids.sha(originals[d])}
+        for n, d in enumerate(docs, 1)])
 
 
-def test_assign_reports_files_that_do_not_match(tmp_path):
-    pdfs = files(tmp_path / P.PDF, ["가", "나"], ".pdf")
-    originals = files(tmp_path / P.ORIGINALS, ["나", "다"], ".hwp")
-    old = {"나": {"doc_id": "001", "doc": "나", "original_sha256": "옛 해시"},
-           "라": {"doc_id": "002", "doc": "라", "original_sha256": "x"}}
-
-    rows, errors = make_doc_ids.assign(pdfs, originals, old)
-
-    assert [r["doc"] for r in rows] == ["나"]
-    assert errors == ["원본 없음: 가", "원본 내용이 바뀜: 001 나", "대조표에는 있는데 PDF 없음: 라", "PDF 없는 원본: 다"]
-
-
-def doc_id_root(tmp_path, table_id):
-    files(tmp_path / P.PDF, ["가"], ".pdf")
-    files(tmp_path / P.ORIGINALS, ["가"], ".hwp")
-    write_jsonl(tmp_path / P.PAGES_CLEAN, [{"doc": "가", "page": 1, "text": "글"}])
-    write_jsonl(tmp_path / P.TABLES, [{"table_id": table_id, "doc": "가", "page": 1}])
+def numbered_root(tmp_path, docs=("가", "나", "다"), monkeypatch=None):
+    """원본·PDF·번호표가 맞는 데이터 폴더. monkeypatch 를 주면 그 번호표를 '팀이 정한 것'으로 삼는다."""
+    files(tmp_path / P.PDF, docs, ".pdf")
+    files(tmp_path / P.ORIGINALS, docs, ".hwp")
+    number_table(tmp_path, docs)
+    if monkeypatch:
+        monkeypatch.setattr(make_doc_ids.P, "DOC_IDS_SHA256", make_doc_ids.sha(tmp_path / P.DOC_IDS))
     return tmp_path
 
 
-def test_make_doc_ids_passes_when_outputs_match_the_map(tmp_path, capsys):
-    root = doc_id_root(tmp_path, "001_p001_t01")
+def test_numbers_do_not_depend_on_which_files_are_in_the_folder(tmp_path, monkeypatch):
+    root = numbered_root(tmp_path, monkeypatch=monkeypatch)
+    before = make_doc_ids.read_numbers(root)
+    for f in (root / P.PDF / "가.pdf", root / P.ORIGINALS / "가.hwp"):
+        f.unlink()
 
-    assert make_doc_ids.main(root) == 0
-    assert "문서 1 / 쪽 있는 문서 1 / 표 1 / 오류 0" in capsys.readouterr().out
-    assert (root / P.DOC_IDS).exists()
-
-
-def test_make_doc_ids_fails_when_a_table_carries_another_number(tmp_path, capsys):
-    root = doc_id_root(tmp_path, "002_p001_t01")
-
-    assert make_doc_ids.main(root) == 1
-    assert "table_id 번호 불일치: 002_p001_t01 가" in capsys.readouterr().out
-    assert (root / P.DOC_IDS).exists()          # 오류가 있어도 대조표는 남긴다
+    assert make_doc_ids.read_numbers(root, ["나", "다"]) == before == {"가": "001", "나": "002", "다": "003"}
+    assert make_doc_ids.add_documents(root) == 1            # 빠진 문서가 있으면 번호표를 건드리지 않는다
+    assert make_doc_ids.read_numbers(root) == before
 
 
-def test_make_doc_ids_ignores_hidden_files_among_originals(tmp_path):
-    root = doc_id_root(tmp_path, "001_p001_t01")
+def test_read_numbers_stops_without_a_table_or_with_an_unknown_document(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        make_doc_ids.read_numbers(tmp_path)
+    assert P.DOC_IDS in str(e.value.code)
+    with pytest.raises(SystemExit) as e:
+        make_doc_ids.read_numbers(numbered_root(tmp_path), ["가", "처음 보는 문서"])
+    assert "처음 보는 문서" in str(e.value.code)
+
+
+def test_input_problems_is_empty_when_files_match_the_table(tmp_path, monkeypatch):
+    root = numbered_root(tmp_path, monkeypatch=monkeypatch)
     (root / P.ORIGINALS / ".gitkeep").write_bytes(b"")      # 폴더 구조를 저장소에 남기려고 둔 파일
 
-    assert make_doc_ids.main(root) == 0
+    assert make_doc_ids.input_problems(root) == []
+
+
+def test_input_problems_finds_missing_changed_and_extra_files(tmp_path, monkeypatch):
+    root = numbered_root(tmp_path, monkeypatch=monkeypatch)
+    (root / P.PDF / "가.pdf").unlink()
+    (root / P.ORIGINALS / "나.hwp").unlink()
+    (root / P.ORIGINALS / "다.hwp").write_bytes("다른 내용".encode())
+    files(root / P.PDF, ["라"], ".pdf")
+
+    assert make_doc_ids.input_problems(root) == [
+        "PDF 없음: 001 가", "원본 없음: 002 나", "원본 내용이 번호표와 다름: 003 다", "번호표에 없는 PDF: 라"]
+
+
+def test_input_problems_refuses_a_missing_or_different_table(tmp_path, monkeypatch):
+    root = numbered_root(tmp_path, monkeypatch=monkeypatch)
+    number_table(root, ["나", "가", "다"])                  # 파일은 그대로인데 번호만 다른 표
+
+    assert "팀이 정한 것과 다름" in make_doc_ids.input_problems(root)[0]
+    (root / P.DOC_IDS).unlink()
+    assert "번호표가 없음" in make_doc_ids.input_problems(root)[0]
+
+
+def test_add_documents_gives_the_next_number_and_keeps_the_old_ones(tmp_path, monkeypatch, capsys):
+    root = numbered_root(tmp_path, ("나", "다"), monkeypatch)
+    files(root / P.PDF, ["가"], ".pdf")
+    files(root / P.ORIGINALS, ["가"], ".hwp")
+
+    assert make_doc_ids.add_documents(root) == 0
+    assert make_doc_ids.read_numbers(root) == {"나": "001", "다": "002", "가": "003"}
+    new = make_doc_ids.sha(root / P.DOC_IDS)
+    assert new in capsys.readouterr().out                   # data_paths 에 적을 새 해시
+    monkeypatch.setattr(make_doc_ids.P, "DOC_IDS_SHA256", new)
+    assert make_doc_ids.add_documents(root) == 0 and make_doc_ids.sha(root / P.DOC_IDS) == new
+
+
+def test_add_documents_refuses_an_old_table(tmp_path, monkeypatch, capsys):
+    """옛 번호표에 더하면 그 뒤에 준 번호(여기서는 003)를 다른 문서에 다시 주게 된다."""
+    root = numbered_root(tmp_path, monkeypatch=monkeypatch)
+    number_table(root, ["가", "나"])
+    before = (root / P.DOC_IDS).read_bytes()
+
+    assert make_doc_ids.add_documents(root) == 1
+    assert "팀이 정한 것과 다름" in capsys.readouterr().out and (root / P.DOC_IDS).read_bytes() == before
+
+
+def test_add_documents_does_not_write_when_a_new_document_has_no_pdf(tmp_path, monkeypatch):
+    root = numbered_root(tmp_path, monkeypatch=monkeypatch)
+    before = (root / P.DOC_IDS).read_bytes()
+    files(root / P.ORIGINALS, ["라"], ".hwp")
+
+    assert make_doc_ids.add_documents(root) == 1
+    assert (root / P.DOC_IDS).read_bytes() == before
+
+
+@pytest.mark.parametrize("table_id, code, said", [
+    ("001_p001_t01", 0, "문서 1 / 쪽 있는 문서 1 / 표 1 / 오류 0"),
+    ("002_p001_t01", 1, "table_id 번호 불일치: 002_p001_t01 가"),
+])
+def test_check_compares_pages_and_tables_with_the_table_and_writes_nothing(tmp_path, capsys, table_id, code, said):
+    root = numbered_root(tmp_path, ("가",))
+    write_jsonl(root / P.PAGES_CLEAN, [{"doc": "가", "page": 1, "text": "글"}])
+    write_jsonl(root / P.TABLES, [{"table_id": table_id, "doc": "가", "page": 1}])
+    before = (root / P.DOC_IDS).read_bytes()
+
+    assert make_doc_ids.check(root) == code
+    assert said in capsys.readouterr().out
+    assert (root / P.DOC_IDS).read_bytes() == before
+
+
+def test_tables_take_their_number_from_the_table_not_from_the_file_order(tmp_path):
+    """앞 번호 문서의 PDF 가 폴더에 없어도 뒤 문서의 표 번호가 밀리지 않는다."""
+    pymupdf = pytest.importorskip("pymupdf")
+    from src.parsers import build_tables_html
+    root = numbered_root(tmp_path)
+    for name in ("가", "나"):
+        (root / P.PDF / f"{name}.pdf").unlink()
+    d = pymupdf.open()
+    page = d.new_page()
+    for i in range(3):
+        page.draw_line((100, 100 + 40 * i), (300, 100 + 40 * i))
+        page.draw_line((100 + 100 * i, 100), (100 + 100 * i, 180))
+    for n, at in enumerate(((110, 125), (210, 125), (110, 165), (210, 165))):
+        page.insert_text(at, f"cell{n}")
+    d.save(root / P.PDF / "다.pdf")
+    (root / P.PARSED).mkdir(parents=True)
+
+    build_tables_html.main(root, 1, 2)
+    assert read_jsonl(root / P.TABLES) == []                # 범위도 번호표의 번호로 본다
+    build_tables_html.main(root, 3, 3)
+    assert [t["table_id"] for t in read_jsonl(root / P.TABLES)] == ["003_p001_t01"]
+
+
+def test_split_rows_numbers_new_tables_with_the_number_table(tmp_path):
+    """행 나누기가 번호를 다시 매길 때도 번호표의 번호를 쓴다(쪽에 나온 순서가 아니다)."""
+    pymupdf = pytest.importorskip("pymupdf")
+    from src.parsers import split_rows
+    root = numbered_root(tmp_path)
+    d = pymupdf.open()
+    d.new_page().insert_text((100, 100), "text")
+    d.save(root / P.PDF / "다.pdf")
+    write_jsonl(root / P.PAGES_CLEAN, [{"doc": "다", "page": 1, "text": "글"}])
+    write_jsonl(root / P.TABLES, [{"table_id": "", "doc": "다", "page": 1, "html": "<table><tr><td>칸</td></tr></table>"}])
+    write_jsonl(root / P.HWP_REFERENCE, [])
+
+    split_rows.main(root, root / P.PDF)
+
+    assert [t["table_id"] for t in read_jsonl(root / P.TABLES)] == ["003_p001_t01"]
 
 
 # ---- 최종본 (build_final) ----
 
 def final_root(tmp_path):
-    root = doc_id_root(tmp_path, "001_p001_t01")
-    files(root / P.PDF, ["나", "다"], ".pdf")
-    files(root / P.ORIGINALS, ["나", "다"], ".hwp")
+    root = numbered_root(tmp_path)
     write_jsonl(root / P.PAGES_CLEAN, [
         {"doc": "가", "page": 1, "text": "같은 글  입니다"}, {"doc": "가", "page": 2, "text": "둘째 쪽"},
         {"doc": "나", "page": 1, "text": "다른 글"},
@@ -113,7 +209,7 @@ def final_root(tmp_path):
     write_jsonl(root / P.TABLES, [
         {"table_id": "001_p001_t01", "doc": "가", "page": 1, "bbox": [1, 2, 3, 4], "n_rows": 1, "n_cols": 1,
          "html": "<table><tr><td>칸</td></tr></table>", "text": "칸", "method": "m"}])
-    assert make_doc_ids.main(root) == 0
+    assert make_doc_ids.check(root) == 0
     return root
 
 

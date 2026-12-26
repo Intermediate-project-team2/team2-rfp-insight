@@ -3,12 +3,11 @@
 사용: python -I -X utf8 src/parsers/build_final.py <데이터 폴더> [최종본 폴더]
 - 최종본 폴더를 주면 거기에 쓴다(데이터 폴더 기준 상대경로나 절대경로). 기준 최종본을 덮어쓰지 않고 실험할 때 쓴다
 - rfp_parsed_final.jsonl : 쪽 1개 = 1줄. 정제 글(text) + 그 쪽의 HTML 표(tables)
-- 문서 번호는 팀 결정대로 R001 형식으로 쓴다 (대조표의 001 과 같은 번호). 표 번호도 R001_p001_t01 로 쓴다.
+- 문서 번호는 팀 결정대로 R001 형식으로 쓴다 (번호표의 001 과 같은 번호). 표 번호도 R001_p001_t01 로 쓴다.
   data/parsed/ 의 중간 결과는 001 그대로 둔다
 - 글이 똑같은 문서는 지우지 않고, 뒤 번호 문서의 duplicate_of 에 앞 번호를 적는다
 - 나머지는 근거·검증 파일 사본
 """
-import csv
 import hashlib
 import json
 import shutil
@@ -19,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data_paths as P  # noqa: E402
+from make_doc_ids import read_numbers  # noqa: E402
 
 EVIDENCE = [P.PAGES_CLEAN, P.SCHEMA_VALIDATION, P.OCR_PAGES, P.OCR_FIGURE_PAGES, P.REMOVED_LINES]
 
@@ -37,9 +37,8 @@ def read_tables(root: Path) -> tuple[dict, int]:
 
 
 def read_doc_ids(root: Path) -> dict:
-    """고정 문서 번호 (make_doc_ids.py 가 만든 대조표) 를 {문서 이름: R001} 로 읽는다. 없으면 여기서 멈춘다."""
-    with open(root / P.DOC_IDS, encoding="utf-8-sig", newline="") as f:
-        return {r["doc"]: f"R{int(r['doc_id']):03d}" for r in csv.DictReader(f)}
+    """고정 문서 번호(번호표)를 {문서 이름: R001} 로 읽는다. 없으면 여기서 멈춘다."""
+    return {doc: f"R{number}" for doc, number in read_numbers(root).items()}
 
 
 DUPLICATES = {"075": "006", "098": "017"}   # 팀이 같은 문서로 정한 쌍: 없앨 번호 -> 남길 번호 (공백 뺀 본문이 같음). 메타데이터(apply_team_decisions)도 이 목록으로 합친다

@@ -41,6 +41,7 @@ import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data_paths as P  # noqa: E402
 from glyphs import page_chars, plain  # noqa: E402
+from make_doc_ids import read_numbers  # noqa: E402
 from restore_spacing import html_text  # noqa: E402
 from table_grid import NESTED  # noqa: E402
 from table_render import FILL_MAX  # noqa: E402
@@ -904,13 +905,13 @@ def restore_scattered(p, own, layout, chars, log) -> None:
                     note if new else "쪽에서 한자리에 모여 있지 않아 두었음"))
 
 
-def write_results(root: Path, pages: list, tables: list, log: list, number: dict, agreed: int) -> None:
+def write_results(root: Path, pages: list, tables: list, log: list, numbers: dict, agreed: int) -> None:
     """고친 본문·표와 기록(hwp_cell_layout.csv)을 쓰고 요약을 찍는다. log: [(표, 고친 뒤 행 수, 내용)]"""
     for path, rows in ((root / P.PAGES_CLEAN, pages), (root / P.TABLES, tables)):
         with path.open("w", encoding="utf-8") as f:
             for r in rows:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    log.sort(key=lambda x: (number[unicodedata.normalize("NFC", x[0]["doc"])], x[0]["page"], x[0]["table_id"]))
+    log.sort(key=lambda x: (numbers[unicodedata.normalize("NFC", x[0]["doc"])], x[0]["page"], x[0]["table_id"]))
     with open(root / P.HWP_CELL_LAYOUT, "w", encoding="utf-8-sig", newline="") as f:
         csv.writer(f).writerows([["표", "문서", "쪽", "고친 뒤 행 수", "내용"]] + [[t["table_id"], unicodedata.normalize("NFC", t["doc"]), t["page"], n, w] for t, n, w in log])
     kinds = Counter("두었음" if n == 0 else w[:6] for _, n, w in log)
@@ -942,11 +943,10 @@ def main(root: Path, pdfs: Path) -> None:
         by_doc.setdefault(unicodedata.normalize("NFC", t["doc"]), []).append(t)
     names = {doc: openers(own) for doc, own in by_doc.items() if doc not in hwp}
     chars_of = char_reader(paths)
-    number, agreed = {}, 0
+    numbers, agreed = read_numbers(root, (doc for doc, _ in where)), 0
     for p in pages:
         doc = unicodedata.normalize("NFC", p["doc"])
         own = by_page.get((doc, p["page"]), [])
-        number.setdefault(doc, len(number) + 1)
         if doc in hwp and doc not in ready:
             ready[doc] = one_doc(hwp[doc])
         layout = ready[doc] if doc in hwp else None
@@ -956,10 +956,10 @@ def main(root: Path, pdfs: Path) -> None:
             restore_scattered(p, own, layout, chars, log)
         if any(not t["table_id"] for t in own):      # 표가 새로 생기거나 합쳐진 쪽은 번호를 다시 매긴다
             for k, t in enumerate(own, 1):
-                t["table_id"] = f"{number[doc]:03d}_p{p['page']:03d}_t{k:02d}"
+                t["table_id"] = f"{numbers[doc]}_p{p['page']:03d}_t{k:02d}"
         out += own
         agreed += agree(p, own, doc in hwp)
-    write_results(root, pages, out, log, number, agreed)
+    write_results(root, pages, out, log, numbers, agreed)
 
 
 if __name__ == "__main__":

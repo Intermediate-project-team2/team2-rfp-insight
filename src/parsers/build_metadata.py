@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data_paths as P  # noqa: E402
+from make_doc_ids import read_rows  # noqa: E402
 
 NFC = lambda s: unicodedata.normalize("NFC", s or "")
 
@@ -211,8 +212,8 @@ def main():
     root = Path(sys.argv[1])
     pages = defaultdict(list)
     for r in map(json.loads, open(root / P.FINAL / P.FINAL_PAGES, encoding="utf-8")):
-        pages[r["doc_id"].lstrip("R")].append((r["page"], re.sub(r"<br>|\|", " ", r["text"])))      # 최종본은 R001, 대조표는 001
-    ids = list(csv.DictReader(open(root / P.DOC_IDS, encoding="utf-8-sig")))
+        pages[r["doc_id"].lstrip("R")].append((r["page"], re.sub(r"<br>|\|", " ", r["text"])))      # 최종본은 R001, 번호표는 001
+    ids = read_rows(root)
     base = {NFC(x["파일명"]).rsplit(".", 1)[0].strip(): x
             for x in csv.DictReader(open(root / P.DOCUMENT_LIST, encoding="utf-8-sig"))}
 
