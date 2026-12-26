@@ -3,6 +3,7 @@ import csv
 import importlib.util
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -156,6 +157,29 @@ def requirement_units(pages):
 
 def pages_in(unit):
     return [row[0] for row in unit["rows"]]
+
+
+# ---------- 나눌 때 되풀이할 행, 조각을 묶는 부모 ID ----------
+
+def test_repeated_rows_are_header_for_table_and_code_and_name_for_requirement():
+    assert CS.repeated_rows({}, {"type": "table", "rows": [], "lead": False}) == [0]
+    assert CS.repeated_rows({}, {"type": "table", "rows": [], "lead": True}) == [0, 1]        # 표 위 안내 줄과 머리 행
+    lines = ["| 요구사항 분류 | 기능 |", "| 요구사항 고유번호 | SFR-001 |", "| 요구사항 명칭 | 검색 |", "| 상세 설명 | 내용 |"]
+    rows, at = [], 0
+    for line in lines:
+        rows.append((1, at, at + len(line), []))
+        at += len(line) + 1
+    assert CS.repeated_rows(pages_of("\n".join(lines)), {"type": "requirement", "rows": rows}) == [1, 2]
+
+
+def test_parent_id_numbers_repeated_requirements_and_split_units():
+    number = Counter()
+    req = {"type": "requirement", "codes": ["SFR-001"]}
+    assert CS.parent_of(INFO, req, 1, number) == "T001:SFR-001"
+    assert CS.parent_of(INFO, req, 1, number) == "T001:SFR-001~2"                   # 같은 번호가 또 나온 요구사항
+    assert CS.parent_of(INFO, {"type": "table", "codes": []}, 1, number) is None     # 나뉘지 않은 표
+    assert CS.parent_of(INFO, {"type": "table", "codes": []}, 3, number) == "T001:표0001"
+    assert CS.parent_of(INFO, {"type": "section", "codes": []}, 2, number) == "T001:본문0001"
 
 
 def test_rows_before_next_requirement_stay_with_previous_one():
