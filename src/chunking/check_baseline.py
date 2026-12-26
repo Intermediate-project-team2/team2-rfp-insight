@@ -1,6 +1,7 @@
 """기준 청크가 그대로 다시 만들어지는지 확인한다.
 
 기준 = 공유 색인이 쓰는 structure_chunks.jsonl. 입력과 출력의 해시는 docs/chunking/baseline.json 에 적혀 있다.
+기록에는 데이터 폴더 안의 경로를 적지 않고 항목 이름만 적는다. 경로는 chunk_common 의 INPUT, META 가 정한다.
 입력 3개(파싱 최종본, 메타데이터에서 청킹이 읽는 열, 검수 판정 파일)를 기록과 견주고,
 임시 폴더에서 청킹을 돌려 나온 청크 파일을 기록과 견준다. 데이터 폴더의 청크 파일은 건드리지 않는다.
 
@@ -21,7 +22,10 @@ import chunk_structure as CS  # noqa: E402
 
 LOCK = Path(__file__).resolve().parents[2] / "docs" / "chunking" / "baseline.json"
 META_COLUMNS = ("doc_id", "file_name", "agency", "project_name", "duplicate_file_names")     # chunk_common.load 가 읽는 열
-OUTPUT = "data/processed/structure_chunks.jsonl"
+OUTPUT = "data/processed/structure_chunks.jsonl"                                              # 청킹이 쓰는 곳(데이터 폴더 기준)
+# 기록(baseline.json)의 항목 이름과, 그 값을 재는 파일
+PAGES, METADATA, OVERRIDES, CHUNKS = "parsed_pages", "metadata_columns", "boundary_overrides", "structure_chunks"
+FILES = {PAGES: C.INPUT, METADATA: C.META, OVERRIDES: "docs/chunking/boundary_overrides.csv", CHUNKS: OUTPUT}
 
 
 def file_sha256(path: Path) -> str:
@@ -63,11 +67,11 @@ def measure(root: Path) -> dict:
         produced = {"sha256": file_sha256(out), "chunks": chunks}
     return {
         "inputs": {
-            C.INPUT: file_sha256(root / C.INPUT),
-            C.META: metadata_digest(root / C.META),
-            "docs/chunking/boundary_overrides.csv": text_sha256(CS.OVERRIDE_FILE),
+            PAGES: file_sha256(root / C.INPUT),
+            METADATA: metadata_digest(root / C.META),
+            OVERRIDES: text_sha256(CS.OVERRIDE_FILE),
         },
-        "output": {OUTPUT: produced},
+        "output": {CHUNKS: produced},
     }
 
 
@@ -75,8 +79,8 @@ def check(root: Path, lock: dict) -> list[tuple[str, str, str, bool]]:
     """[(항목, 기록한 값, 지금 값, 같은가)]"""
     now = measure(root)
     rows = [(name, want, now["inputs"][name], want == now["inputs"][name]) for name, want in lock["inputs"].items()]
-    want, got = lock["output"][OUTPUT], now["output"][OUTPUT]
-    rows.append((OUTPUT, want["sha256"], got["sha256"], want["sha256"] == got["sha256"]))
+    want, got = lock["output"][CHUNKS], now["output"][CHUNKS]
+    rows.append((CHUNKS, want["sha256"], got["sha256"], want["sha256"] == got["sha256"]))
     rows.append(("청크 수", str(want["chunks"]), str(got["chunks"]), want["chunks"] == got["chunks"]))
     return rows
 
@@ -85,7 +89,7 @@ def main(root: Path, lock_file: Path = LOCK) -> int:
     rows = check(root, read_lock(lock_file))
     print()
     for name, want, got, same in rows:
-        print(f"{'같음' if same else '다름'}  {name}")
+        print(f"{'같음' if same else '다름'}  {name}" + (f" ({FILES[name]})" if name in FILES else ""))
         if not same:
             print(f"      기록 {want[:24]}\n      지금 {got[:24]}")
     bad = [name for name, _, _, same in rows if not same]

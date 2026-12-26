@@ -1,13 +1,13 @@
 {
-  "note": "공유 색인(2026-12-22)이 쓰는 기준 청크. 이 값이 바뀌는 변경은 기준에 넣지 않고, 방식 이름(method)과 청크 파일을 따로 둔 실험으로 다룬다. 확인: python -I -X utf8 src/chunking/check_baseline.py <데이터 폴더>",
+  "note": "공유 색인(2026-12-22)이 쓰는 기준 청크. 이 값이 바뀌는 변경은 기준에 넣지 않고, 방식 이름(method)과 청크 파일을 따로 둔 실험으로 다룬다. 항목 이름이 가리키는 파일은 docs/chunking/README.md 의 '기준 청크 고정' 절에 있다. 확인: python -I -X utf8 src/chunking/check_baseline.py <데이터 폴더>",
   "method": "structure_v2",
   "inputs": {
-    "파싱_최종본/rfp_parsed_final.jsonl": "24938e41c30d3b7f78e7b2c34f50df82ce13c8d4eb42215fb8c82175977fb9b7",
-    "공유자료/최종/메타데이터_98건.csv": "bf6e26f55d6acb92a78f45d0d745909880f2c1c52c4c7d15096f8a23db53bb1b",
-    "docs/chunking/boundary_overrides.csv": "85ce57e2176aed7752439428f4f342181a1f2b828385f1e290f0346a39f14adb"
+    "parsed_pages": "24938e41c30d3b7f78e7b2c34f50df82ce13c8d4eb42215fb8c82175977fb9b7",
+    "metadata_columns": "bf6e26f55d6acb92a78f45d0d745909880f2c1c52c4c7d15096f8a23db53bb1b",
+    "boundary_overrides": "85ce57e2176aed7752439428f4f342181a1f2b828385f1e290f0346a39f14adb"
   },
   "output": {
-    "data/processed/structure_chunks.jsonl": {
+    "structure_chunks": {
       "sha256": "c6ee4e1aadbe277e214cc5802a89c45034996bcd62a11a7656fccc75365bdb29",
       "chunks": 14563
     }

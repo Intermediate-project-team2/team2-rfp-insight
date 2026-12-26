@@ -2,7 +2,7 @@
 
 입력은 `파싱_최종본/rfp_parsed_final.jsonl` (중복 문서 R075·R098 제외, 98개 문서). **원문이 들어 있어 GitHub에 올리지 않는다.** 팀원 확인 전.
 
-> **저장소에는 이 폴더의 `README.md`, `chunk_validation.md`, `chunk_evaluation_metrics.md`, `boundary_overrides.csv`, `baseline.json`만 올렸다.** 청크 파일은 `src/pipelines/run_pipeline.py`를 실행하면 데이터 폴더의 `data/processed/`에 만들어진다. `chunk_validation.md`, `chunk_evaluation_metrics.md`는 점검 스크립트를 빼기 전(커밋 `afef068`)의 코드로 만든 기록이다.
+> **저장소에는 이 폴더의 `README.md`, `chunk_validation.md`, `chunk_evaluation_metrics.md`, `boundary_overrides.csv`, `baseline.json`만 올렸다.** 청크 파일은 `src/pipelines/run_pipeline.py`를 실행하면 데이터 폴더의 `data/processed/` 바로 아래에 만들어진다. 서버·색인·평가는 설정의 `[chunking] path`에 적힌 청크 버전 폴더(`processed/chunks/{청크 버전}/`)에서 읽으므로, 만든 파일을 그 폴더로 옮겨 쓴다([실험 이름 규칙](../experiment-naming.md) 3절). `chunk_validation.md`, `chunk_evaluation_metrics.md`는 점검 스크립트를 빼기 전(커밋 `afef068`)의 코드로 만든 기록이다.
 
 | 파일 | 내용 |
 |---|---|
@@ -23,12 +23,14 @@
 
 공유 색인이 쓰는 `structure_chunks.jsonl`(14,563개, 방식 이름 `structure_v2`)을 기준으로 고정했다. 기준의 입력과 출력 해시는 [`baseline.json`](baseline.json)에 있다.
 
-| 기록한 것 | 내용 |
-|---|---|
-| `파싱_최종본/rfp_parsed_final.jsonl` | 파일 해시 |
-| `공유자료/최종/메타데이터_98건.csv` | 청킹이 읽는 열(doc_id, file_name, agency, project_name, duplicate_file_names)만의 해시. 다른 열이 바뀌어도 청크는 그대로다 |
-| `docs/chunking/boundary_overrides.csv` | 검수 판정 파일의 해시(줄바꿈은 LF로 맞춰 계산) |
-| `data/processed/structure_chunks.jsonl` | 출력 파일 해시와 청크 수. 해시 앞 24자가 공유 색인 이름의 끝 24자다 |
+| 기록의 항목 | 값을 재는 파일 | 기록한 값 |
+|---|---|---|
+| `parsed_pages` | 파싱 최종본의 쪽 파일 `rfp_parsed_final.jsonl` | 파일 해시 |
+| `metadata_columns` | 메타데이터 CSV(98건) | 청킹이 읽는 열(doc_id, file_name, agency, project_name, duplicate_file_names)만의 해시. 다른 열이 바뀌어도 청크는 그대로다 |
+| `boundary_overrides` | `docs/chunking/boundary_overrides.csv` | 검수 판정 파일의 해시(줄바꿈은 LF로 맞춰 계산) |
+| `structure_chunks` | 청킹이 만든 `structure_chunks.jsonl` | 출력 파일 해시와 청크 수. 해시 앞 24자가 공유 색인 이름의 끝 24자다 |
+
+기록에는 데이터 폴더 안의 경로를 적지 않았다. 앞의 두 파일이 데이터 폴더 어디에 있는지는 `src/chunking/chunk_common.py`의 `INPUT`, `META`가 정하고, 검사는 그 값을 읽는다. 폴더 이름이 바뀌어도 기록은 그대로다.
 
 기준이 그대로 다시 만들어지는지 확인하는 명령(데이터 폴더의 청크 파일은 건드리지 않고 임시 폴더에서 청킹한다):
 

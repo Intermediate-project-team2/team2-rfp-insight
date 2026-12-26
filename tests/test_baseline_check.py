@@ -51,15 +51,15 @@ def test_lock_file_matches_baseline_config_and_shared_index():
     lock = B.read_lock()
     config = tomllib.loads((ROOT / "configs" / "01-baseline.toml").read_text(encoding="utf-8"))
     assert lock["method"] == config["chunking"]["method"]
-    assert set(lock["inputs"]) == {C.INPUT, C.META, "docs/chunking/boundary_overrides.csv"}
-    digest = lock["output"][B.OUTPUT]["sha256"]
+    assert set(lock["inputs"]) == {B.PAGES, B.METADATA, B.OVERRIDES}
+    digest = lock["output"][B.CHUNKS]["sha256"]
     assert len(digest) == 64
     # 공유 색인의 이름 끝 24자가 청크 파일 해시의 앞 24자다
     assert digest[:24] in (ROOT / "docs" / "EXPERIMENT.md").read_text(encoding="utf-8")
 
 
 def test_lock_records_the_override_file_in_the_repository():
-    assert B.read_lock()["inputs"]["docs/chunking/boundary_overrides.csv"] == B.text_sha256(B.CS.OVERRIDE_FILE)
+    assert B.read_lock()["inputs"][B.OVERRIDES] == B.text_sha256(B.CS.OVERRIDE_FILE)
 
 
 def test_text_sha256_ignores_line_ending_style(tmp_path):
@@ -89,8 +89,8 @@ def test_check_fails_when_the_parsed_text_changes(data_root):
     lock = lock_of(data_root)
     write_pages(data_root, "1. 개요\n\n이 사업은 다른 문서를 다룬다.")
     rows = {name: same for name, _, _, same in B.check(data_root, lock)}
-    assert rows[C.INPUT] is False and rows[B.OUTPUT] is False
-    assert rows[C.META] is True
+    assert rows[B.PAGES] is False and rows[B.CHUNKS] is False
+    assert rows[B.METADATA] is True
 
 
 def test_check_fails_when_only_the_project_name_changes(data_root, tmp_path):
@@ -102,9 +102,9 @@ def test_check_fails_when_only_the_project_name_changes(data_root, tmp_path):
 
 def test_check_fails_when_the_recorded_output_differs(data_root):
     lock = lock_of(data_root)
-    lock["output"][B.OUTPUT]["sha256"] = "0" * 64
+    lock["output"][B.CHUNKS]["sha256"] = "0" * 64
     rows = {name: same for name, _, _, same in B.check(data_root, lock)}
-    assert rows[B.OUTPUT] is False and rows[C.INPUT] is True
+    assert rows[B.CHUNKS] is False and rows[B.PAGES] is True
 
 
 @pytest.mark.skipif(not os.environ.get("RFP_BASELINE_ROOT"), reason="기준 입력이 있는 데이터 폴더를 RFP_BASELINE_ROOT 로 지정할 때만 실행")
