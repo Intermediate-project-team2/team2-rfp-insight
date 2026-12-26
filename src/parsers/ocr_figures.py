@@ -13,6 +13,9 @@ import sys
 import unicodedata
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ocr_common import load_engine  # noqa: E402
+
 MARK = "[그림 속 글자(OCR)]"
 MIN_CONF = 0.6
 
@@ -22,13 +25,7 @@ def norm(s: str) -> str:
 
 
 def main(project: Path, lib: str) -> None:
-    sys.path.insert(0, lib)
-    sys.stdout.reconfigure(encoding="utf-8")
-    import pymupdf
-    from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
-
-    eng = RapidOCR(params={"Rec.lang_type": LangRec.KOREAN, "Rec.ocr_version": OCRVersion.PPOCRV5,
-                           "Rec.model_type": ModelType.MOBILE})
+    pymupdf, eng = load_engine(lib)
     files = {unicodedata.normalize("NFC", p.stem): p for p in (project / "PDF").glob("*.pdf")}
     want = {}
     for r in csv.DictReader((project / "parsed" / "그림도형쪽_목록.csv").open(encoding="utf-8-sig")):

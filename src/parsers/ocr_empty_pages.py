@@ -12,6 +12,9 @@ import sys
 import unicodedata
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ocr_common import load_engine  # noqa: E402
+
 MIN_CHARS = 30
 DPI = 150
 # '- 9 -' 같은 쪽 번호 줄. 세면 제목만 있는 쪽에서 OCR 글이 더 길어 보여, 맞는 제목이 잘못 읽은 글로 바뀐다 (006번 11쪽 '…' → '…', 18쪽)
@@ -19,13 +22,7 @@ PAGE_NUM = re.compile(r"\s*[-–]\s*\d+\s*[-–]\s*")
 
 
 def main(project: Path, lib: str) -> None:
-    sys.path.insert(0, lib)
-    sys.stdout.reconfigure(encoding="utf-8")
-    import pymupdf
-    from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
-
-    eng = RapidOCR(params={"Rec.lang_type": LangRec.KOREAN, "Rec.ocr_version": OCRVersion.PPOCRV5,
-                           "Rec.model_type": ModelType.MOBILE})
+    pymupdf, eng = load_engine(lib)
     files = {unicodedata.normalize("NFC", p.stem): p for p in (project / "PDF").glob("*.pdf")}
     src = project / "parsed" / "pages_clean.jsonl"
     rows = [json.loads(l) for l in src.open(encoding="utf-8")]
