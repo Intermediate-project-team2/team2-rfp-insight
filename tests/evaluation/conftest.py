@@ -21,7 +21,7 @@ def structure_path(tmp_path, monkeypatch, v1_dir):
         chunks.append(dict(chunk_id=f"{doc}#0000", doc_id=doc, org=org, biz="사업",
                            method="structure_v2", text=f"[{org}]\n{text}", pages=[1],
                            page_start=1, page_end=1, spans=[["", 1, 0, len(text)]]))
-    path = tmp_path / "inputs/processed/structure_chunks.jsonl"
+    path = tmp_path / "inputs/processed/chunks/test-v1/structure_chunks.jsonl"
     path.parent.mkdir(parents=True)
     labels_dir = tmp_path / "inputs/evaluation/v1"
     labels_dir.mkdir(parents=True)
@@ -59,7 +59,7 @@ def structure_path(tmp_path, monkeypatch, v1_dir):
     config_path.write_text(
         '[retrieval]\ntop_k = 9\nmetadata_similarity_threshold = 0.8\n'
         '[embedding]\nprovider = "openai"\nmodel = "test-model"\n'
-        '[chunking]\nmethod = "structure_v2"\n'
+        '[chunking]\nmethod = "structure_v2"\npath = "processed/chunks/test-v1/structure_chunks.jsonl"\n'
         '[vectorstore]\ncollection_name = "rfp-test"\n'
         '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds = 1\nmax_retries = 0\n'
         '[document_search]\nmin_name_similarity = 0.6\n'

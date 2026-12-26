@@ -212,26 +212,28 @@ SSH 터널링으로 연결했든 JupyterHub에 접속했든 상관없이 테스�
      ```
 2. 청크 파일 두기
    ```text
-     data/processed/structure_chunks.jsonl
+     data/processed/chunks/structure-v2/structure_chunks.jsonl
    ```
+   - 설정 파일의 `[chunking] path`가 가리키는 위치입니다. 위 경로는 `01-baseline`의 값입니다.
    - 내 PC: 청킹 담당자에게 받은 파일을 위 경로에 저장
-   - JupyterHub: 왼쪽 파일 목록에서 `team2-rfp-insight/data/processed/`로 이동 → 업로드 버튼(↑)
+   - JupyterHub: 왼쪽 파일 목록에서 `team2-rfp-insight/data/processed/chunks/structure-v2/`로 이동(폴더가 없으면 만들기) → 업로드 버튼(↑)
+   - 예전 위치(`data/processed/structure_chunks.jsonl`)에 있는 파일은 위 경로로 옮기면 됩니다. 색인은 그대로 씁니다.
 3. 청크 파일이 색인과 같은지 확인 (앞 24자가 컬렉션 이름 끝 24자와 같아야 함)
    - Mac
      ```bash
-     shasum -a 256 data/processed/structure_chunks.jsonl
+     shasum -a 256 data/processed/chunks/structure-v2/structure_chunks.jsonl
      ```
    - Linux/JupyterHub
      ```bash
-     sha256sum data/processed/structure_chunks.jsonl
+     sha256sum data/processed/chunks/structure-v2/structure_chunks.jsonl
      ```
    - Windows Powershell (대문자로 나옴)
      ```powershell
-     Get-FileHash data\processed\structure_chunks.jsonl
+     Get-FileHash data\processed\chunks\structure-v2\structure_chunks.jsonl
      ```
    - Windows cmd
      ```bat
-     certutil -hashfile data\processed\structure_chunks.jsonl SHA256
+     certutil -hashfile data\processed\chunks\structure-v2\structure_chunks.jsonl SHA256
      ```
    결과가 아래와 같으면 통과입니다.
      ```text
@@ -295,7 +297,8 @@ SSH 터널링으로 연결했든 JupyterHub에 접속했든 상관없이 테스�
 | `top_k`, 생성 모델 | 설정 파일 | 필요 없음 |
 | 프롬프트 | `evaluation/generation/baseline.py`의 `SYSTEM_PROMPT`와 `PROMPT_VERSION`을 함께 | 필요 없음 |
 | 검색 방식 (예: 앞 대화 반영, 문서별 검색) | 실험 노트북 안의 새 코드([아래 원칙](#새-코드는-노트북에만-둡니다)). 무엇을 바꿨는지 설정 파일 맨 위 주석에도 적기 | 대개 필요 없음 |
-| 임베딩 모델, 청크 | 설정 파일, 청크 파일 | **필요함. 먼저 팀과 정하기** |
+| 임베딩 모델 | 설정 파일의 `[embedding]` | **필요함. 먼저 팀과 정하기** |
+| 청크 | 새 청크 파일을 `data/processed/chunks/{청크 버전}/`에 두고, 설정 파일의 `[chunking] path`에 그 경로를 적기 | **필요함. 먼저 팀과 정하기** |
 
 - 새 색인은 전체 문서를 다시 임베딩하는 비용이 들고 공유 Chroma에 추가됩니다. 만드는 방법은 [임베딩과 저장](retrieval/embedding-indexing.md)에 있습니다.
 - 코드나 프롬프트를 바꿨다면 **커밋한 뒤에 실행합니다.** 결과에는 커밋 번호만 기록되므로, 커밋하지 않은 변경은 나중에 확인할 수 없습니다.
@@ -335,6 +338,7 @@ SSH 터널링으로 연결했든 JupyterHub에 접속했든 상관없이 테스�
 
 - **채점하기 전에 근거 Recall부터 봅니다.** 비용의 대부분은 채점에서 나오므로, 기준보다 떨어졌다면 채점까지 할지 다시 생각합니다. 설정만 바꾼 실험은 6장에서, 후속 질문이나 노트북에 새 코드를 쓴 실험은 답변을 만든 뒤 9장의 Recall 표에서 봅니다.
 - **결과가 나온 뒤에는 설정 파일을 고치지 않습니다.** 값을 바꾸려면 새 번호로 만듭니다.
+- **`01-baseline`, `02-top-k-9`의 예전 결과 폴더에는 이어서 실행하지 않습니다.** 2026-12-24에 두 설정 파일에 `[chunking] path`를 추가했습니다. 값은 그대로이고 같은 청크 파일을 가리키지만, 그 전에 만든 `runs/{실험 이름}/setting.toml`과 내용이 달라 그 폴더에서는 평가가 시작하지 않습니다. 다시 재려면 새 번호의 실험설정을 만듭니다.
 - **노트북에 새 코드를 쓴 실험은 6장과 7장 대신 직접 답변을 만듭니다.** 두 장은 저장소의 명령을 그대로 부르므로 노트북의 새 코드가 반영되지 않습니다. 50문항의 답변을 노트북에서 만들어 `runs/{실험 이름}/`에 아래처럼 저장하면 8장 채점과 9장 비교를 그대로 쓸 수 있습니다.
   - `generation/answers.jsonl`, `generation/run_info.json`: 형식은 [생성 평가 안내](../evaluation/generation/README.md#2-입력-파일-형식)를 따릅니다. 9장의 Recall 표에 나오려면 `run_info.json`에 `chunk_data.sha256`(청크 파일의 해시)도 넣습니다.
   - `setting.toml`: `runs.keep_setting(settings.config_file, EXP)`로 설정 파일의 사본을 남깁니다.

@@ -4,7 +4,7 @@
 
 ## 실행
 
-미리보기 외에는 [최초 색인](embedding-indexing.md)을 먼저 완료하고 같은 모델 옵션과 청크 파일을 사용한다. 프로젝트 루트에서 실행한다. `RFP_CONFIG_FILE`로 지정한 TOML의 `retrieval.top_k`를 사용하며, `--k`를 지정하면 해당 실행에서 우선 적용한다. 기본 청크 경로는 `RFP_DATA_DIR` 아래의 `processed/structure_chunks.jsonl`이다. `--structure 파일경로`로 다른 청크를 선택할 수 있다.
+미리보기 외에는 [최초 색인](embedding-indexing.md)을 먼저 완료하고 같은 모델 옵션과 청크 파일을 사용한다. 프로젝트 루트에서 실행한다. `RFP_CONFIG_FILE`로 지정한 TOML의 `retrieval.top_k`를 사용하며, `--k`를 지정하면 해당 실행에서 우선 적용한다. 청크 파일은 같은 TOML의 `[chunking] path`(`RFP_DATA_DIR` 기준)로 정한다.
 
 ```bash
 # 색인 없이 처음 세 청크 확인

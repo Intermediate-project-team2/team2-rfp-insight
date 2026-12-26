@@ -2,7 +2,7 @@
 
 [검색 흐름](retrieval.md) · [검색 평가](retrieval-evaluation.md)
 
-청킹 담당자가 전달한 `structure_v2` 파일을 `data/processed/structure_chunks.jsonl`에 둔다. 이미 분할된 청크의 **머리말과 본문 전체**를 임베딩한다.
+청킹 담당자가 전달한 `structure_v2` 파일을 설정 TOML의 `[chunking] path` 위치에 둔다. 경로는 `RFP_DATA_DIR` 기준이고, 기본 설정에서는 `data/processed/chunks/structure-v2/structure_chunks.jsonl`다. 이미 분할된 청크의 **머리말과 본문 전체**를 임베딩한다.
 
 실제 임베딩은 선택한 TOML의 `[embedding]`(`provider`, `model`)을 따른다. `provider`가 `openai`면 개인 `.env` 또는 프로세스 환경변수에 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_EMBEDDING_BASE_URL`(OpenAI 호환 로컬 임베딩 서버 주소)을 설정한다. 값이 없으면 색인 전에 오류가 표시된다. 로컬 데모에는 둘 다 필요 없다. 키는 TOML이나 평가 결과에 기록하지 않는다.
 
@@ -35,10 +35,10 @@ python -m src.pipelines.rag.build_index --configs-provider
 
 검색 확인(`src.pipelines.rag.search`), 검색 평가(`evaluation.retrieval.experiment`)도 같은 옵션을 받는다. `--openai`와 `--configs-provider`는 함께 쓸 수 없다.
 
-`--structure 파일경로`를 지정했다면 검색·평가에도 같은 파일과 모델 옵션을 사용한다. 기본 파일은 `RFP_DATA_DIR` 아래의 `processed/structure_chunks.jsonl`이다.
+청크 파일은 선택한 TOML의 `[chunking] path`로 정하고, 명령줄 옵션으로는 바꿀 수 없다. 색인, 검색 확인, 검색·생성 평가, API 서버가 같은 값을 읽으므로, 같은 TOML을 쓰면 같은 파일과 색인을 쓴다. 다른 청크 파일을 색인하려면 그 파일을 `processed/chunks/{청크 버전}/`에 두고 `path`에 적은 [실험설정](../experiment-naming.md)을 `RFP_CONFIG_FILE`로 선택한다.
 
 컬렉션 이름은 `vectorstore.collection_name` 접두사, 제공자, 모델명과 원본 파일의 해시로 결정된다. 같은 색인 명령을 반복하거나 K만 바꿀 때는 완료된 색인을 재사용한다. 검색·평가는 문서를 다시 임베딩하지 않는다. OpenAI 사용 시 질문 임베딩 비용은 발생한다.
 
-파일이나 모델을 바꾸면 새 색인 명령이 필요하며 이전 컬렉션은 보존한다. 색인이 중단되면 `building` 상태가 남는다. 진행 중인 작업이 없는지 확인한 뒤 다른 접두사로 새 색인을 만들 수 있다. 이미 임베딩한 청크에도 비용이 다시 발생할 수 있다. `ready` 상태, 모델, 파일 해시, 거리 기준, 저장 건수와 차원이 맞는 컬렉션만 사용한다.
+파일 내용이나 모델을 바꾸면 새 색인 명령이 필요하며 이전 컬렉션은 보존한다. 파일을 옮기거나 `path`만 고친 경우에는 해시가 같으므로 기존 색인을 재사용한다. 색인이 중단되면 `building` 상태가 남는다. 진행 중인 작업이 없는지 확인한 뒤 다른 접두사로 새 색인을 만들 수 있다. 이미 임베딩한 청크에도 비용이 다시 발생할 수 있다. `ready` 상태, 모델, 파일 해시, 거리 기준, 저장 건수와 차원이 맞는 컬렉션만 사용한다.
 
 데이터는 `chroma-data` 볼륨에 저장된다. `docker compose down`으로 종료해도 유지되지만 `docker compose down -v`는 PostgreSQL 데이터와 색인을 함께 삭제한다.

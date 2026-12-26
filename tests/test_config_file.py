@@ -18,12 +18,15 @@ LLM_SECTION = '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds
 SEARCH_SECTION = "[document_search]\nmin_name_similarity = 0.5\n"
 
 
+CHUNK_PATH = "processed/chunks/test-v1/chunks.jsonl"
+
+
 def valid_config(*, top_k=4, threshold="0.8", embedding='provider = "openai"\nmodel = "test-model"',
-                 llm=LLM_SECTION, search=SEARCH_SECTION):
+                 llm=LLM_SECTION, search=SEARCH_SECTION, chunk_path=f'path = "{CHUNK_PATH}"'):
     return (
         f"[retrieval]\ntop_k = {top_k}\nmetadata_similarity_threshold = {threshold}\n"
         f"[embedding]\n{embedding}\n"
-        '[chunking]\nmethod = "structure_v2"\n'
+        f'[chunking]\nmethod = "structure_v2"\n{chunk_path}\n'
         '[vectorstore]\ncollection_name = "rfp-test"\n'
         + llm + search
     )
@@ -123,6 +126,39 @@ def test_embedding_section_is_read(tmp_path):
 
 def test_baseline_embeds_with_openai(tmp_path):
     assert load_settings(env_file_with(tmp_path)).embedding.provider == "openai"
+
+
+def test_chunk_file_is_read_under_the_data_dir(tmp_path):
+    path = config_file_with(tmp_path, valid_config())
+    data_dir = tmp_path / "data"
+    settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={path}\nRFP_DATA_DIR={data_dir}\n"))
+    assert settings.chunking.path == CHUNK_PATH
+    assert settings.chunk_file == data_dir / CHUNK_PATH
+
+
+@pytest.mark.parametrize("name", ["01-baseline.toml", "02-top-k-9.toml"])
+def test_existing_experiments_read_the_structure_v2_chunk_file(tmp_path, name):
+    # 두 실험은 이 파일을 processed/ 바로 아래에 두고 실행했다. 파일을 옮긴 뒤에도 같은 파일을 가리킨다.
+    settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE=configs/{name}\n"))
+    assert settings.chunking.path == "processed/chunks/structure-v2/structure_chunks.jsonl"
+
+
+@pytest.mark.parametrize("line", [
+    "",                                         # 항목이 없음
+    'path = ""',
+    'path = "   "',
+    "path = 3",
+    'path = "/processed/chunks/a.jsonl"',       # 절대경로: RFP_DATA_DIR이 무시된다
+    "path = 'C:/data/a.jsonl'",
+    'path = "../a.jsonl"',                      # RFP_DATA_DIR 밖
+    'path = "processed/../../a.jsonl"',
+    "path = 'processed\\chunks\\a.jsonl'",      # Windows에서만 읽히는 구분자
+])
+def test_wrong_chunk_path_is_rejected(tmp_path, line):
+    path = config_file_with(tmp_path, valid_config(chunk_path=line))
+    with pytest.raises(ConfigurationError, match="chunking.path") as error:
+        load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={path}\n"))
+    assert "a.jsonl" not in str(error.value)
 
 
 def test_chroma_settings(tmp_path, monkeypatch):
