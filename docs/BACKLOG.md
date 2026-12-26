@@ -26,7 +26,7 @@ flowchart TB
   S10["<b>10. 대화 목록 조회</b><br/>"]:::done
   S11["<b>11. 공고 summary</b><br/><b>일정이 남으면 진행</b>"]
   S12["<b>12. 청크 파일을</b><br/><b>설정에서 선택</b>"]:::done
-  S13["<b>13. citation에</b><br/><b>인용문의 실제 page</b>"]
+  S13["<b>13. citation에</b><br/><b>인용문의 실제 page</b>"]:::done
   DATA[("데이터 파트<br/>metadata")]:::ext
   RAG[("검색 파트<br/>벡터 검색")]:::ext
 
@@ -68,7 +68,7 @@ flowchart TB
 | [10. 대화 목록 조회](#10-대화-목록-조회)                    | `GET /conversations`                                                                                 | M3        | 구현 완료                                      | 사이드바에서 지난 대화 열기                        |
 | [11. 공고 summary](#11-공고-summary)                | `GET /documents/{doc_id}/summary`                                                                    |           | 일정이 남으면 진행.<br/>그때까지 endpoint는 mock, 도구는 없음 | 공고의 핵심 항목 조회                           |
 | [12. 청크 파일을 설정에서 선택](#12-청크-파일을-설정에서-선택) |  |  | 구현 완료 | 실험마다 다른 청크 파일로 검색, 평가 |
-| [13. 인용문의 실제 page](#13-인용문의-실제-page) | `POST /conversations/{conversation_id}/messages` |  | 예정. 12단계 다음에 진행 | citation을 클릭하면 인용문이 있는 page가 열림 |
+| [13. 인용문의 실제 page](#13-인용문의-실제-page) | `POST /conversations/{conversation_id}/messages` |  | 구현 완료 | citation을 클릭하면 인용문이 있는 page가 열림 |
 
 
 ## 2. 단계별 상세
@@ -1055,11 +1055,11 @@ flowchart LR
 
 **완료 기준**
 
-- [ ] 검색 결과(`RetrievedChunk`)와 `Source`에 청크의 `spans`를 담는다. 12단계에서 고른 청크 파일에서 `chunk_id`로 찾는다.
-- [ ] `answer` node의 `build_citations`가 `quote`가 시작하는 span의 page를 citation `page`에 넣는다.
-- [ ] `quote`나 `spans`가 없거나 위치를 찾지 못하면 지금처럼 `page_start`를 쓴다.
-- [ ] metadata 답변(예산, 사업기간, 마감)의 page는 바뀌지 않는다.
-- [ ] LLM에 보내는 검색 결과와 API 응답 형식은 바뀌지 않는다.
+- [x] 검색 결과(`RetrievedChunk`)와 `Source`에 청크의 `spans`를 담는다. 12단계에서 고른 청크 파일에서 `chunk_id`로 찾는다.
+- [x] `answer` node의 `build_citations`가 `quote`가 시작하는 span의 page를 citation `page`에 넣는다.
+- [x] `quote`나 `spans`가 없거나 위치를 찾지 못하면 지금처럼 `page_start`를 쓴다.
+- [x] metadata 답변(예산, 사업기간, 마감)의 page는 바뀌지 않는다.
+- [x] LLM에 보내는 검색 결과와 API 응답 형식은 바뀌지 않는다.
 
 **page를 찾는 방법**
 
@@ -1078,6 +1078,11 @@ flowchart LR
 > - 같은 문구가 청크 안에 여러 번 나오면 처음 나온 page를, `quote`가 두 page에 걸치면 시작하는 page를 씁니다.
 > - Chroma 색인은 고치지 않습니다. 서버가 시작할 때 읽는 청크 파일에 `spans`가 있으므로 임베딩을 다시 하지 않습니다.
 > - 미리 시험한 결과(2026-12-24): 여러 쪽에 걸친 청크에서 10자 이상인 조각 51,622개를 `quote`로 넣었더니 50,925개(98.6%)는 맞는 page 하나로 정해졌고, 697개는 같은 문구가 여러 page에 있었습니다. 틀린 page를 찾은 경우는 없었습니다. LLM이 실제로 쓴 `quote`로 잰 값은 아닙니다.
+> - 구현한 함수로 다시 잰 결과(2026-12-25): 같은 조각 51,622개 중 51,248개는 그 조각의 page를, 374개는 같은 문구가 먼저 나온 앞쪽 page를 찾았습니다. 뒤쪽 page를 찾거나 못 찾은 경우는 없었습니다. 호출 한 번은 0.1ms 이하입니다.
+> - page를 찾는 함수(`_quote_page`)는 `src/agents/nodes.py`의 `build_citations` 옆에 둡니다. 부르는 곳이 여기 하나이고, `quote`가 chunk에 있는지 볼 때와 같은 공백 규칙(`_one_line`)을 써야 하기 때문입니다. `Source`는 checkpoint에 저장하는 dict라서 method로 둘 수 없습니다.
+> - `chunk_id → spans` 표는 서버가 시작할 때 `create_retriever`(`src/retrieval/factory.py`)가 이미 읽는 청크 파일로 만듭니다(14,563개 청크, 0.1초, 12MB). `spans` 형식이 틀리면 서버가 시작하지 않고, 색인에는 있는데 표에 없는 chunk가 검색되면 그 답변은 실패합니다. 청크 파일에 `spans`가 없는 청크는 `page_start`를 씁니다.
+> - 이 단계 전에 저장된 conversation의 출처에는 `spans`가 없습니다. 그 출처를 다시 인용하면 `page_start`를 씁니다.
+> - 검색 확인 CLI와 평가(`evaluation/`)는 `spans` 표를 넘기지 않아 검색 결과의 `spans`가 빈 리스트입니다. 평가 기록(`service_hits`)에도 넣지 않아 형식이 그대로입니다.
 
 ```mermaid
 ---
@@ -1109,8 +1114,28 @@ sequenceDiagram
 
 **테스트케이스**
 
+실제 LLM을 부르는 E2E는 Postman collection의 `6. 인용문의 실제 page` 폴더로 실행합니다. 이 폴더에는 아래 두 TC와, 근거가 두 쪽 이상 chunk의 뒤쪽 page에 있는 질문 9개가 더 있습니다. 같은 동작을 가짜 LLM으로 확인하는 자동 테스트는 `tests/test_graph.py`에 있습니다.
 
 | TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
 | --- | --- | --- | --- | --- | --- |
-| TC-CITE-01 | 정상 | login 상태, 실제 공고와 검색 연결, `R001`의 PDF가 있음 | 1. `R001`의 추진체계에서 사업 수행업체의 역할을 질문<br/>2. citation의 `page`로 PDF 열기 | 1. `R001#0003`의 6쪽 문장을 인용하면 citation `page`는 5가 아니라 6<br/>2. 열린 page에 `quote`가 있음 | - |
-| TC-CITE-02 | 정상 | login 상태, 실제 CSV 적재 | `R001`의 예산을 질문 | metadata로 답하면 citation `page`는 `budget_page`와 같은 4 | - |
+| TC-CITE-01 | 정상 | login 상태, 실제 공고와 검색 연결, `R001`의 PDF가 있음 | 1. `R001`의 추진체계에서 사업 수행업체의 역할을 질문<br/>2. citation의 `page`로 PDF 열기 | 1. `R001#0003`의 6쪽 문장을 인용하면 citation `page`는 5가 아니라 6<br/>2. 열린 page에 `quote`가 있음 | Pass |
+| TC-CITE-02 | 정상 | login 상태, 실제 CSV 적재 | `R001`의 예산을 질문 | metadata로 답하면 citation `page`는 `budget_page`와 같은 4 | Pass |
+
+**실제 LLM으로 실행한 결과 (2026-12-26)**
+
+Postman 폴더의 질문 11개를 실행하고, 답변의 citation 23개를 PDF의 그 page와 대조했습니다. 눈으로 한 번, PDF에서 뽑은 글자로 한 번 확인했습니다.
+
+- 23개 모두 `quote`가 citation의 `page`에 있었습니다. 20개는 PDF의 그 page 글자와 그대로 일치했습니다. 나머지 3개는 PDF에서 글자를 뽑을 때 칸 순서가 달라지는 표의 행 2개와, 글머리 기호 `❍`만 다른 문장 1개였습니다. 칸과 나머지 글자는 모두 그 page에 있었습니다.
+- 5개는 chunk의 시작 page가 아닌 page를 가리켰습니다. 이 단계 전에는 앞쪽 page가 나오던 citation입니다.
+
+  | 질문 | chunk | 시작 page | citation의 `page` |
+  | --- | --- | --- | --- |
+  | 품질검사 업무의 개선 (V1-S-05) | `R099#0012` | 12 | 13 |
+  | 공동수급 참여 조건 (V1-S-09) | `R084#0001` | 3 | 4 |
+  | 유사용역 수행실적의 배점 | `R002#0086` | 48 | 49 |
+  | 사업 수행실적의 평가 기준 | `R011#0086` | 54 | 55 |
+  | 입찰가격이 사업금액을 넘을 때 | `R004#0043` | 25 | 26 |
+
+- `TC-CITE-01`: LLM이 `R001#0003`이 아니라 6쪽에서 시작하는 한 쪽짜리 chunk `R001#0004`의 표를 인용했습니다. citation은 6쪽이고 그 page에 `quote`가 있었습니다. 시작 page가 아닌 page가 나오는 것은 위 표의 5개로 확인했습니다.
+- `TC-CITE-02`: 처음에는 본문을 검색해 `R001#0002`(4쪽)의 문장을 인용했습니다. 새 conversation에서 다시 물었을 때는 `find`만 거쳐 metadata로 답했고, citation은 4쪽, `quote`는 `budget_quote`와 같았습니다.
+- 나머지 18개는 한 쪽짜리 chunk이거나 여러 쪽 chunk의 첫 page에 있는 문장이었습니다. 질문 10개 중 4개(`R045`, `R073`, `R001`, `R025`)는 LLM이 노린 chunk가 아닌 다른 chunk를 인용했습니다.

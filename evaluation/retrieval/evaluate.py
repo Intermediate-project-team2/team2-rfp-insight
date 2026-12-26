@@ -37,7 +37,8 @@ async def _request(search, question, filters, purpose, k):
 
 
 def _sources(hits):
-    return [dict(rank=i, **hit.model_dump(exclude={"text"}))
+    # spans는 답변의 citation에만 쓴다. 평가 기록의 형식은 그대로 둔다.
+    return [dict(rank=i, **hit.model_dump(exclude={"text", "spans"}))
             for i, hit in enumerate(hits, 1)]
 
 

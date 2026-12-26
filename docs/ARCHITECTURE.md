@@ -574,8 +574,10 @@ flowchart TD
 | `source_id` | 가리키는 곳 | citation의 `page`, `quote` |
 | --- | --- | --- |
 | `R023:budget`, `R023:duration`, `R023:deadline` | metadata 값의 근거 위치 | `documents`의 page와 원문(`budget_quote` 등) |
-| `R023#0006` | 검색한 chunk | chunk의 시작 page, LLM이 고른 문장(chunk에 있을 때만) |
+| `R023#0006` | 검색한 chunk | LLM이 고른 문장(chunk에 있을 때만)과 그 문장이 있는 page. 문장이 없으면 chunk의 시작 page |
 | `R023` | 공고 자체 | 둘 다 `null` |
+
+chunk는 두 쪽 이상에 걸쳐있을 수 있습니다. 검색 결과에는 chunk를 이루는 조각마다 page를 적은 `spans`가 함께 오고, `answer` 노드가 이 값으로 `quote`가 시작하는 page를 찾습니다. 
 
 ### 7.2. 계획 (6, 7단계까지)
 

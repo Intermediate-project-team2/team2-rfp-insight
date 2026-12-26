@@ -43,6 +43,7 @@ def test_chunks_are_returned_with_title_and_page(call):
         "page": 31,
         "text": "보안 요구사항\n개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
         "quote_is_text": False,
+        "spans": [],
     }
 
 
@@ -73,6 +74,24 @@ def test_every_chunk_is_returned_however_low_its_score(call):
     content, sources = call(retriever=LowScores(), query="아무 질문")
     assert [chunk["source_id"] for chunk in content["chunks"]] == ["R923#0003"]
     assert len(sources) == 1
+
+
+def test_spans_go_to_the_source_but_not_to_the_model(call):
+    # spans는 answer node가 인용문이 있는 page를 찾을 때 쓴다. LLM이 읽는 도구 결과에는 넣지 않는다.
+    spans = [("\n\n", 5, 0, 2), ("\n\n", 6, 0, 2)]
+
+    class TwoPages:
+        async def retrieve(self, query, doc_ids=None, top_k=4):
+            return [
+                RetrievedChunk(
+                    chunk_id="R923#0003", doc_id="R923", text="제출\n\n방식", page_start=5, page_end=6, score=0.9, spans=spans
+                )
+            ]
+
+    content, sources = call(retriever=TwoPages(), query="제출방식")
+    assert set(content["chunks"][0]) == {"source_id", "doc_id", "project_name", "page_start", "page_end", "text"}
+    # page는 아직 quote가 없으므로 시작 page다.
+    assert (sources[0]["page"], sources[0]["spans"]) == (5, spans)
 
 
 def test_no_result_is_said_plainly(call):

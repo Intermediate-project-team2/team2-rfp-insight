@@ -27,7 +27,9 @@ CREATE_CLIENT = chroma.create_client
 ROWS = [
     dict(chunk_id="R006#0000", doc_id="R006", duplicate_doc_ids=["R075"], org="가온시청", biz="스마트 가로등 통합관제",
          method="structure_v2", text="[가온시청 | 스마트 가로등 통합관제]\n사업 예산은 3억 5천만 원이다.",
-         pages=[12, 13], page_start=12, page_end=13),
+         pages=[12, 13], page_start=12, page_end=13,
+         # 본문의 "사업 예산은"은 12쪽, "3억 5천만 원이다."는 13쪽이다.
+         spans=[["\n\n", 12, 40, 46], [" ", 13, 0, 11]]),
     dict(chunk_id="R947#0000", doc_id="R947", org="나래대학교", biz="학사정보시스템 고도화",
          method="structure_v2", text="[나래대학교 | 학사정보시스템 고도화]\n관리자 계정은 2단계 인증을 적용한다.",
          pages=[31], page_start=31, page_end=31),
@@ -87,6 +89,26 @@ def test_server_opens_the_index_made_by_the_cli(settings, indexed, embedded_mode
     assert hits[0].text == "관리자 계정은 2단계 인증을 적용한다."
     # 색인할 때와 서버가 열 때 모두 설정 파일의 모델을 쓴다.
     assert embedded_models == [settings.embedding.model] * 2
+
+
+def test_search_results_carry_the_spans_of_the_chunk_file(settings, indexed):
+    # 색인에는 spans가 없다. 서버가 시작할 때 읽은 청크 파일에서 chunk_id로 찾아 붙인다.
+    retriever = create_retriever(settings, indexed)
+
+    hits = asyncio.run(retriever.retrieve("사업 예산", doc_ids=["R006"], top_k=1))
+    assert hits[0].spans == [("\n\n", 12, 40, 46), (" ", 13, 0, 11)]
+    # 청크 파일에 spans가 없는 청크는 빈 리스트다.
+    hits = asyncio.run(retriever.retrieve("2단계 인증", doc_ids=["R947"], top_k=1))
+    assert hits[0].spans == []
+
+
+def test_malformed_spans_stop_the_server(settings, indexed):
+    # 색인 이름은 해시로 정하므로, 형식 검사가 색인을 열기 전에 실패하는지 본다.
+    rows = [dict(ROWS[0], spans=[["\n\n", "12쪽", 40, 46]]), ROWS[1]]
+    settings.chunk_file.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="R006#0000"):
+        create_retriever(settings, indexed)
 
 
 def test_duplicate_notice_id_finds_the_representative_chunks(settings, indexed):
