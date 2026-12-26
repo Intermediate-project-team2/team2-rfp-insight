@@ -1,6 +1,9 @@
 """파싱 규칙의 합성 데이터 테스트. 실제 RFP 원문은 쓰지 않는다."""
+import json
+
 import pytest
 
+from src.parsers import build_final, clean_pages, make_doc_ids
 from src.parsers.build_metadata import to_won
 
 
@@ -16,3 +19,206 @@ from src.parsers.build_metadata import to_won
 ])
 def test_to_won_reads_mixed_units(text, won):
     assert to_won(text) == won
+
+
+# ---- 문서 번호 대조표 (make_doc_ids) ----
+
+def write_jsonl(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+
+
+def read_jsonl(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def files(folder, names, suffix):
+    """이름마다 내용이 다른 가짜 파일을 만들고 {이름: 경로} 를 돌려준다."""
+    folder.mkdir(parents=True, exist_ok=True)
+    out = {}
+    for name in names:
+        out[name] = folder / f"{name}{suffix}"
+        out[name].write_bytes(f"{name}{suffix}".encode())
+    return out
+
+
+def test_assign_keeps_existing_numbers_and_gives_new_docs_the_next_ones(tmp_path):
+    pdfs = files(tmp_path / "PDF", ["가", "나", "다"], ".pdf")
+    originals = files(tmp_path / "원본", ["가", "나", "다"], ".hwp")
+    old = {"나": {"doc_id": "007", "doc": "나", "original_sha256": make_doc_ids.sha(originals["나"])}}
+
+    rows, errors = make_doc_ids.assign(pdfs, originals, old)
+
+    assert {r["doc"]: r["doc_id"] for r in rows} == {"가": "008", "나": "007", "다": "009"}
+    assert errors == []
+
+
+def test_assign_reports_files_that_do_not_match(tmp_path):
+    pdfs = files(tmp_path / "PDF", ["가", "나"], ".pdf")
+    originals = files(tmp_path / "원본", ["나", "다"], ".hwp")
+    old = {"나": {"doc_id": "001", "doc": "나", "original_sha256": "옛 해시"},
+           "라": {"doc_id": "002", "doc": "라", "original_sha256": "x"}}
+
+    rows, errors = make_doc_ids.assign(pdfs, originals, old)
+
+    assert [r["doc"] for r in rows] == ["나"]
+    assert errors == ["원본 없음: 가", "원본 내용이 바뀜: 001 나", "대조표에는 있는데 PDF 없음: 라", "PDF 없는 원본: 다"]
+
+
+def doc_id_root(tmp_path, table_id):
+    files(tmp_path / "PDF", ["가"], ".pdf")
+    files(tmp_path / "원본", ["가"], ".hwp")
+    write_jsonl(tmp_path / "parsed/pages_clean.jsonl", [{"doc": "가", "page": 1, "text": "글"}])
+    write_jsonl(tmp_path / "parsed/tables.jsonl", [{"table_id": table_id, "doc": "가", "page": 1}])
+    return tmp_path
+
+
+def test_make_doc_ids_passes_when_outputs_match_the_map(tmp_path, capsys):
+    root = doc_id_root(tmp_path, "001_p001_t01")
+
+    assert make_doc_ids.main(root) == 0
+    assert "문서 1 / 쪽 있는 문서 1 / 표 1 / 오류 0" in capsys.readouterr().out
+    assert (root / "공유자료/doc_id_대조표.csv").exists()
+
+
+def test_make_doc_ids_fails_when_a_table_carries_another_number(tmp_path, capsys):
+    root = doc_id_root(tmp_path, "002_p001_t01")
+
+    assert make_doc_ids.main(root) == 1
+    assert "table_id 번호 불일치: 002_p001_t01 가" in capsys.readouterr().out
+    assert (root / "공유자료/doc_id_대조표.csv").exists()          # 오류가 있어도 대조표는 남긴다
+
+
+# ---- 최종본 (build_final) ----
+
+def final_root(tmp_path):
+    root = doc_id_root(tmp_path, "001_p001_t01")
+    files(root / "PDF", ["나", "다"], ".pdf")
+    files(root / "원본", ["나", "다"], ".hwp")
+    write_jsonl(root / "parsed/pages_clean.jsonl", [
+        {"doc": "가", "page": 1, "text": "같은 글  입니다"}, {"doc": "가", "page": 2, "text": "둘째 쪽"},
+        {"doc": "나", "page": 1, "text": "다른 글"},
+        {"doc": "다", "page": 1, "text": "같은 글 입니다\n둘째쪽"}])
+    write_jsonl(root / "parsed/tables.jsonl", [
+        {"table_id": "001_p001_t01", "doc": "가", "page": 1, "bbox": [1, 2, 3, 4], "n_rows": 1, "n_cols": 1,
+         "html": "<table><tr><td>칸</td></tr></table>", "text": "칸", "method": "m"}])
+    assert make_doc_ids.main(root) == 0
+    return root
+
+
+def test_find_duplicates_compares_text_without_whitespace(tmp_path):
+    root = final_root(tmp_path)
+
+    assert build_final.find_duplicates(root, build_final.read_doc_ids(root)) == {"R003": "R001"}
+
+
+def test_build_final_attaches_tables_and_marks_duplicates(tmp_path):
+    root = final_root(tmp_path)
+
+    build_final.main(root)
+
+    pages = read_jsonl(root / "파싱_최종본/rfp_parsed_final.jsonl")
+    assert [(p["doc_id"], p["page"], p["duplicate_of"]) for p in pages] == [
+        ("R001", 1, None), ("R001", 2, None), ("R002", 1, None), ("R003", 1, "R001")]
+    assert [t["table_id"] for t in pages[0]["tables"]] == ["R001_p001_t01"]
+    assert set(pages[0]["tables"][0]) == {"table_id", "bbox", "n_rows", "n_cols", "html"}
+    assert read_jsonl(root / "파싱_최종본/tables.jsonl")[0]["table_id"] == "R001_p001_t01"
+    readme = (root / "파싱_최종본/README.md").read_text(encoding="utf-8")
+    assert "4쪽, 문서 3개" in readme and "글이 똑같은 문서: R001=R003" in readme
+    assert "PDF만 읽은 결과다" in readme                      # 보정 전 글(pages_clean_pdf_only)이 없으면
+
+
+# ---- 팀 결정 반영 (apply_team_decisions) ----
+
+def metadata_row(doc_id, **changed):
+    row = {"doc_id": doc_id, "file_name": f"{doc_id}.hwp", "project_name": f"사업 {doc_id}", "budget_krw": "1000",
+           "duration_value": "2", "duration_unit": "개월", "duration_text": "2개월", "deadline_time": "확인"}
+    return {**row, **changed}
+
+
+def test_team_decisions_merge_duplicates_and_convert_duration_to_days():
+    pytest.importorskip("openpyxl")
+    from src.parsers import apply_team_decisions as A
+
+    src = [metadata_row("005", duration_value="1", duration_unit="년"),
+           metadata_row("006", project_name="사업(2차)", budget_krw=""),
+           metadata_row("075", project_name="사업", budget_krw="7500", duration_value="", duration_unit="")]
+    cols = A.columns(src[0])
+    rows, differences = A.merged_rows(src, cols)
+    cols_all, everything = A.all_rows(src, rows, cols)
+
+    assert cols == ["doc_id", "duplicate_doc_ids", "duplicate_file_names", "file_name", "project_name", "budget_krw",
+                    "duration_days", "duration_text"]
+    assert [r["doc_id"] for r in rows] == ["R005", "R006"]
+    assert rows[0]["duration_days"] == 365 and rows[1]["duration_days"] == 60
+    assert rows[1]["duplicate_doc_ids"] == "R075" and rows[1]["duplicate_file_names"] == "075.hwp"
+    assert rows[1]["budget_krw"] == "7500"                   # 남긴 문서의 빈 값은 합친 문서의 값으로 채운다
+    assert rows[1]["project_name"] == "사업"                  # 006 의 사업명은 075 의 것을 쓴다
+    assert ("006", "075", "budget_krw", "", "7500") in differences
+    assert cols_all[:2] == ["doc_id", "duplicate_of"]
+    assert [(r["doc_id"], r["duplicate_of"], r["duration_days"]) for r in everything] == [
+        ("R005", "", 365), ("R006", "", 60), ("R075", "R006", "")]
+
+
+# ---- 머리말·꼬리말 제거 (clean_pages) ----
+
+def test_clean_pages_removes_repeated_header_and_page_number_but_keeps_amounts(tmp_path):
+    pages = [{"doc": "가", "page": n, "text": f"시험기관 제안요청서\n예산 1,000원\n별지 제{n}호 서식\n본문 {'가나다라마바'[n - 1]} 내용이다\n- {n} -"}
+             for n in range(1, 7)]
+    write_jsonl(tmp_path / "parsed/pages.jsonl", pages)
+
+    clean_pages.main(tmp_path)
+
+    cleaned = read_jsonl(tmp_path / "parsed/pages_clean.jsonl")
+    assert [p["text"] for p in cleaned][:2] == ["예산 1,000원\n별지 제1호 서식\n본문 가 내용이다",
+                                                 "예산 1,000원\n별지 제2호 서식\n본문 나 내용이다"]
+    assert all("제안요청서" not in p["text"] and "- " not in p["text"] for p in cleaned)
+
+
+# ---- 실패한 문서가 있으면 종료 코드 1 ----
+
+def test_extract_pdf_exits_with_1_when_a_pdf_cannot_be_read(tmp_path):
+    pymupdf = pytest.importorskip("pymupdf")
+    from src.parsers import extract_pdf
+
+    (tmp_path / "PDF").mkdir()
+    good = pymupdf.open()
+    good.new_page().insert_text((72, 72), "hello")
+    good.save(tmp_path / "PDF" / "a_good.pdf")
+    (tmp_path / "PDF" / "b_broken.pdf").write_bytes(b"this is not a pdf")
+
+    with pytest.raises(SystemExit) as stop:
+        extract_pdf.main(tmp_path)
+
+    assert stop.value.code == 1
+    assert [p["doc"] for p in read_jsonl(tmp_path / "parsed/pages.jsonl")] == ["a_good"]      # 읽은 문서는 그대로 남긴다
+    assert "b_broken" in (tmp_path / "parsed/추출실패.csv").read_text(encoding="utf-8-sig")
+
+
+def test_extract_pdf_finishes_normally_when_every_pdf_is_read(tmp_path):
+    pymupdf = pytest.importorskip("pymupdf")
+    from src.parsers import extract_pdf
+
+    (tmp_path / "PDF").mkdir()
+    good = pymupdf.open()
+    good.new_page().insert_text((72, 72), "hello")
+    good.save(tmp_path / "PDF" / "a_good.pdf")
+
+    extract_pdf.main(tmp_path)
+
+    assert not (tmp_path / "parsed/추출실패.csv").exists()
+
+
+def test_hwp_reference_exits_with_1_when_a_hwp_cannot_be_read(tmp_path, capsys):
+    pytest.importorskip("olefile")
+    from src.parsers import hwp_reference
+
+    (tmp_path / "원본").mkdir()
+    (tmp_path / "parsed").mkdir()
+    (tmp_path / "원본" / "broken.hwp").write_bytes(b"this is not a hwp")
+
+    with pytest.raises(SystemExit) as stop:
+        hwp_reference.main(tmp_path)
+
+    assert stop.value.code == 1
+    assert "실패: broken.hwp" in capsys.readouterr().out
