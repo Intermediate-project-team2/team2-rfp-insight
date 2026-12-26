@@ -82,7 +82,6 @@ def main():
 
 async def _run():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--structure", type=Path, help="구조 기반 청크 JSONL")
     add_embedding_options(parser)
     parser.add_argument("--question-set", choices=QUESTION_SETS, default="V0",
                         help="평가 질문셋 (기본 V0)")
@@ -98,7 +97,8 @@ async def _run():
         use_configured = uses_configured_embeddings(args, settings)
     except ConfigurationError as exc:
         parser.error(str(exc))
-    structure_path = args.structure or settings.data_dir / "processed/structure_chunks.jsonl"
+    # 청크 파일은 설정 파일의 [chunking] path만 정한다. 실험 폴더의 setting.toml과 실제로 쓴 파일이 달라지지 않는다.
+    structure_path = settings.chunk_file
     folder, files, load_cases = QUESTION_SETS[args.question_set]
     questions_dir = settings.data_dir / folder
     service_k = settings.retrieval.top_k

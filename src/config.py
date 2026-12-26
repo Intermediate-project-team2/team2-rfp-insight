@@ -3,11 +3,11 @@
 import os
 import tomllib
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Annotated, Literal
 
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, StringConstraints, field_validator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
@@ -38,6 +38,22 @@ class EmbeddingConfig(_FileSection):
 class ChunkingConfig(_FileSection):
     # 청크 파일의 각 행 method 값. 색인과 평가는 이 값의 청크만 받는다.
     method: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$")
+    # 색인, 서버, 평가가 읽는 청크 파일. RFP_DATA_DIR 기준 상대경로라서 PC와 컨테이너가 같은 설정을 쓴다.
+    path: str = Field(strict=True)
+
+    @field_validator("path")
+    @classmethod
+    def _inside_data_dir(cls, value: str) -> str:
+        # message에 값을 넣지 않는다(load_config_file).
+        if not value.strip():
+            raise ValueError("비어 있음")
+        if "\\" in value:
+            raise ValueError("폴더 구분은 /로 적음")
+        if PurePosixPath(value).is_absolute() or PureWindowsPath(value).drive:
+            raise ValueError("RFP_DATA_DIR 기준 상대경로로 적음(맨 앞에 /를 붙이지 않음)")
+        if ".." in PurePosixPath(value).parts:
+            raise ValueError("RFP_DATA_DIR 밖을 가리킬 수 없음(..)")
+        return value
 
 
 class VectorStoreConfig(_FileSection):
@@ -94,6 +110,11 @@ class Settings:
     # session cookie의 서명 key. 서버를 켤 때만 필요하다.
     session_secret: str | None = field(default=None, repr=False)
 
+    @property
+    def chunk_file(self) -> Path:
+        """설정 파일의 [chunking] path가 가리키는 청크 파일. 경로는 여기서만 만든다."""
+        return self.data_dir / self.chunking.path
+
 
 def _describe(error: dict) -> str:
     location = ".".join(str(part) for part in error["loc"])
@@ -120,6 +141,19 @@ def load_config_file(path: Path) -> FileConfig:
     except ValidationError as error:
         details = ", ".join(_describe(item) for item in error.errors())
         raise ConfigurationError(f"설정 파일({path.name})을 확인하세요: {details}") from None
+
+
+def require_chunk_file(settings: Settings) -> Path:
+    """설정 파일의 [chunking] path가 가리키는 청크 파일. 없으면 찾은 경로와 고칠 곳을 알려 준다.
+
+    색인 CLI, 검색 확인, 서버, 생성 평가가 같은 문구를 쓴다.
+    """
+    path = settings.chunk_file
+    if not path.is_file():
+        raise ConfigurationError(
+            f"구조 청크 파일이 없습니다: {path}. "
+            f"설정 파일({settings.config_file.name})의 [chunking] path는 RFP_DATA_DIR 기준 경로입니다. 그 위치에 파일을 두세요.")
+    return path
 
 
 def load_override_file(env_file: Path | None = None) -> Path | None:

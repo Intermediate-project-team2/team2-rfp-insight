@@ -333,10 +333,8 @@ def test_main_end_to_end(tmp_path, monkeypatch):
         encoding="utf-8",
     )
 
-    processed_dir = tmp_path / "processed"
-    processed_dir.mkdir()
-
-    chunk_path = processed_dir / "structure_chunks.jsonl"
+    chunk_path = tmp_path / "processed/chunks/test-v1/structure_chunks.jsonl"
+    chunk_path.parent.mkdir(parents=True)
 
     row = {
         "chunk_id": "CHUNK-01",
@@ -364,6 +362,7 @@ def test_main_end_to_end(tmp_path, monkeypatch):
         data_dir=tmp_path,
         config_file=config_path,
         chunking=SimpleNamespace(method="structure_v2"),
+        chunk_file=chunk_path,
         openai_api_key="test-key",
         local_llm_base_url=None,
         llm=LLMConfig(
@@ -607,14 +606,31 @@ def test_main_rejects_tracing(tmp_path, monkeypatch, variable, source):
 
 # 8. 스모크(--demo) 검증
 
+def test_missing_chunk_file_stops_with_the_path(tmp_path, monkeypatch, capsys):
+    question_path = tmp_path / "questions.json"
+    question_path.write_text(json.dumps([{"qid": "TEST-01", "version": "V0", "category": "F", "question": "질문"}]),
+                             encoding="utf-8")
+    monkeypatch.setenv("RFP_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("RFP_CONFIG_FILE", "configs/01-baseline.toml")
+
+    with pytest.raises(SystemExit) as error:
+        baseline.main(["--demo", "--changed", "스모크", "--questions", str(question_path)])
+
+    assert error.value.code == 2
+    # 설정 파일의 [chunking] path 위치를 알려 주고, 결과 폴더는 만들지 않는다.
+    assert str(tmp_path / "processed/chunks/structure-v2/structure_chunks.jsonl") in capsys.readouterr().err
+    assert not (tmp_path / "runs").exists()
+
+
 def test_demo_does_not_call_models(tmp_path, monkeypatch):
     questions = [{"qid": "TEST-01", "version": "V0", "category": "F", "question": "테스트 질문"}]
     question_path = tmp_path / "questions.json"
     question_path.write_text(json.dumps(questions), encoding="utf-8")
-    (tmp_path / "processed").mkdir()
+    chunk_path = tmp_path / "processed/chunks/structure-v2/structure_chunks.jsonl"
+    chunk_path.parent.mkdir(parents=True)
     row = {"chunk_id": "CHUNK-01", "doc_id": "R001", "method": "structure_v2", "org": "기관", "biz": "사업",
            "page_start": 1, "page_end": 1, "text": "[기관 | 사업]\n근거"}
-    (tmp_path / "processed/structure_chunks.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    chunk_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
     monkeypatch.setenv("RFP_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("RFP_CONFIG_FILE", "configs/01-baseline.toml")
 
