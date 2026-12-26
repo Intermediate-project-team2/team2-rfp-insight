@@ -1118,5 +1118,24 @@ sequenceDiagram
 
 | TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
 | --- | --- | --- | --- | --- | --- |
-| TC-CITE-01 | 정상 | login 상태, 실제 공고와 검색 연결, `R001`의 PDF가 있음 | 1. `R001`의 추진체계에서 사업 수행업체의 역할을 질문<br/>2. citation의 `page`로 PDF 열기 | 1. `R001#0003`의 6쪽 문장을 인용하면 citation `page`는 5가 아니라 6<br/>2. 열린 page에 `quote`가 있음 | - |
-| TC-CITE-02 | 정상 | login 상태, 실제 CSV 적재 | `R001`의 예산을 질문 | metadata로 답하면 citation `page`는 `budget_page`와 같은 4 | - |
+| TC-CITE-01 | 정상 | login 상태, 실제 공고와 검색 연결, `R001`의 PDF가 있음 | 1. `R001`의 추진체계에서 사업 수행업체의 역할을 질문<br/>2. citation의 `page`로 PDF 열기 | 1. `R001#0003`의 6쪽 문장을 인용하면 citation `page`는 5가 아니라 6<br/>2. 열린 page에 `quote`가 있음 | Pass |
+| TC-CITE-02 | 정상 | login 상태, 실제 CSV 적재 | `R001`의 예산을 질문 | metadata로 답하면 citation `page`는 `budget_page`와 같은 4 | Pass |
+
+**실제 LLM으로 실행한 결과 (2026-12-26)**
+
+Postman 폴더의 질문 11개를 실행하고, 답변의 citation 23개를 PDF의 그 page와 대조했습니다. 눈으로 한 번, PDF에서 뽑은 글자로 한 번 확인했습니다.
+
+- 23개 모두 `quote`가 citation의 `page`에 있었습니다. 20개는 PDF의 그 page 글자와 그대로 일치했습니다. 나머지 3개는 PDF에서 글자를 뽑을 때 칸 순서가 달라지는 표의 행 2개와, 글머리 기호 `❍`만 다른 문장 1개였습니다. 칸과 나머지 글자는 모두 그 page에 있었습니다.
+- 5개는 chunk의 시작 page가 아닌 page를 가리켰습니다. 이 단계 전에는 앞쪽 page가 나오던 citation입니다.
+
+  | 질문 | chunk | 시작 page | citation의 `page` |
+  | --- | --- | --- | --- |
+  | 품질검사 업무의 개선 (V1-S-05) | `R099#0012` | 12 | 13 |
+  | 공동수급 참여 조건 (V1-S-09) | `R084#0001` | 3 | 4 |
+  | 유사용역 수행실적의 배점 | `R002#0086` | 48 | 49 |
+  | 사업 수행실적의 평가 기준 | `R011#0086` | 54 | 55 |
+  | 입찰가격이 사업금액을 넘을 때 | `R004#0043` | 25 | 26 |
+
+- `TC-CITE-01`: LLM이 `R001#0003`이 아니라 6쪽에서 시작하는 한 쪽짜리 chunk `R001#0004`의 표를 인용했습니다. citation은 6쪽이고 그 page에 `quote`가 있었습니다. 시작 page가 아닌 page가 나오는 것은 위 표의 5개로 확인했습니다.
+- `TC-CITE-02`: 처음에는 본문을 검색해 `R001#0002`(4쪽)의 문장을 인용했습니다. 새 conversation에서 다시 물었을 때는 `find`만 거쳐 metadata로 답했고, citation은 4쪽, `quote`는 `budget_quote`와 같았습니다.
+- 나머지 18개는 한 쪽짜리 chunk이거나 여러 쪽 chunk의 첫 page에 있는 문장이었습니다. 질문 10개 중 4개(`R045`, `R073`, `R001`, `R025`)는 LLM이 노린 chunk가 아닌 다른 chunk를 인용했습니다.
