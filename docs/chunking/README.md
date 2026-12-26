@@ -2,7 +2,7 @@
 
 입력은 `파싱_최종본/rfp_parsed_final.jsonl` (중복 문서 R075·R098 제외, 98개 문서). **원문이 들어 있어 GitHub에 올리지 않는다.** 팀원 확인 전.
 
-> **저장소에는 이 폴더의 `README.md`, `chunk_validation.md`, `chunk_evaluation_metrics.md`, `boundary_overrides.csv`만 올렸다.** 청크 파일은 `src/pipelines/run_pipeline.py`를 실행하면 데이터 폴더의 `data/processed/`에 만들어진다. `chunk_validation.md`, `chunk_evaluation_metrics.md`는 점검 스크립트를 빼기 전(커밋 `afef068`)의 코드로 만든 기록이다.
+> **저장소에는 이 폴더의 `README.md`, `chunk_validation.md`, `chunk_evaluation_metrics.md`, `boundary_overrides.csv`, `baseline.json`만 올렸다.** 청크 파일은 `src/pipelines/run_pipeline.py`를 실행하면 데이터 폴더의 `data/processed/`에 만들어진다. `chunk_validation.md`, `chunk_evaluation_metrics.md`는 점검 스크립트를 빼기 전(커밋 `afef068`)의 코드로 만든 기록이다.
 
 | 파일 | 내용 |
 |---|---|
@@ -18,3 +18,24 @@
 - 쪽 번호는 원본 PDF 쪽 번호(1부터)다.
 - 코드: `src/chunking/` (chunk_baseline → chunk_structure → check_chunks, 공통 함수 chunk_common).
 - 한계: 검색 성능 미측정. 제목 경로·요구사항 인식은 글 모양으로 추정한 값이라 정확도를 재지 않았다. 일반 표는 칸 수가 같고 머리 행이 다시 나오지 않을 때만 쪽을 넘어 잇고, 잘못 잇는 곳이 있을 수 있다. 자세한 것은 `chunk_validation.md`.
+
+## 기준 청크 고정
+
+공유 색인이 쓰는 `structure_chunks.jsonl`(14,563개, 방식 이름 `structure_v2`)을 기준으로 고정했다. 기준의 입력과 출력 해시는 [`baseline.json`](baseline.json)에 있다.
+
+| 기록한 것 | 내용 |
+|---|---|
+| `파싱_최종본/rfp_parsed_final.jsonl` | 파일 해시 |
+| `공유자료/최종/메타데이터_98건.csv` | 청킹이 읽는 열(doc_id, file_name, agency, project_name, duplicate_file_names)만의 해시. 다른 열이 바뀌어도 청크는 그대로다 |
+| `docs/chunking/boundary_overrides.csv` | 검수 판정 파일의 해시(줄바꿈은 LF로 맞춰 계산) |
+| `data/processed/structure_chunks.jsonl` | 출력 파일 해시와 청크 수. 해시 앞 24자가 공유 색인 이름의 끝 24자다 |
+
+기준이 그대로 다시 만들어지는지 확인하는 명령(데이터 폴더의 청크 파일은 건드리지 않고 임시 폴더에서 청킹한다):
+
+```bash
+python -I -X utf8 src/chunking/check_baseline.py <데이터 폴더>
+```
+
+- 모두 같으면 종료 코드 0, 하나라도 다르면 어느 항목이 다른지 적고 종료 코드 1.
+- 사업명(`project_name`)은 빈칸 하나, 공고 접두어 하나까지 청크 머리에 들어간다. 사업명을 다듬은 CSV를 넣으면 기준과 다른 청크가 나온다.
+- 청킹 코드를 고친 뒤 이 검사가 통과하면 출력이 그대로인 변경이다. 통과하지 않는 변경(규칙을 바꾸는 실험)은 기준에 넣지 않고, 방식 이름(`method`)과 청크 파일을 따로 둔다.
