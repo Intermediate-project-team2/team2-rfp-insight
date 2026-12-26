@@ -78,7 +78,7 @@ def chunk_doc(info: dict, pages: dict, limit: int, overlap: int) -> list:
 
 def main(root: Path, limit: int = SIZE, overlap: int = OVERLAP, final: Path | None = None, out: Path | None = None) -> Path:
     """final = 읽을 파싱 최종본 폴더, out = 쓸 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다."""
-    path = root / (out or C.OUT) / f"baseline_{limit}_{overlap}.jsonl"
+    path = C.out_dir(root, out) / f"baseline_{limit}_{overlap}.jsonl"       # 기본값이면 data_paths 의 BASELINE_CHUNKS
     print(C.write(path, [c for info, pages in C.load(root, final) for c in chunk_doc(info, pages, limit, overlap)]))
     return path
 

@@ -319,7 +319,8 @@ def test_runner_passes_final_and_chunk_folders_to_the_chunking_scripts(tmp_path,
     with pytest.raises(FileNotFoundError):
         R.chunk(tmp_path)
     assert [a for _, a in called] == [(), (), ()]         # 인자를 주지 않으면 기준 폴더를 읽고 쓴다
-    assert R.CHUNKS == C.OUT                               # 두 곳에 따로 적힌 값이 어긋나지 않게
+    assert R.P is C.P                                      # 실행기와 청킹이 같은 경로 파일(data_paths)을 읽는다
+    assert C.P.BASELINE_CHUNKS == f"baseline_{CB.SIZE}_{CB.OVERLAP}.jsonl"    # 이름의 숫자는 기준선 청킹의 길이 값
 
 
 def test_runner_calls_only_existing_scripts_and_stops_at_first_failure(tmp_path, monkeypatch):

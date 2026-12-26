@@ -1,7 +1,8 @@
 """청킹 공통 부분: 입력 읽기, 문서 선택, 표 ID 연결, 원문 위치(span) 다루기, 저장.
 
-- 입력: data/parsed/final/rfp_parsed_final.jsonl, data/parsed/final/metadata_98.csv (src/parsers/data_paths.py 와 같은 값)
-- 출력: data/processed/. 다른 최종본을 읽거나 다른 폴더에 쓰려면 --final-dir, --chunk-dir (arguments 참고)
+- 입력: data/parsed/final/ 의 rfp_parsed_final.jsonl, metadata_98.csv. 출력: data/processed/
+  폴더·파일 이름은 src/parsers/data_paths.py 에서 읽는다(P). 여기에 경로를 따로 적지 않는다.
+- 다른 최종본을 읽거나 다른 폴더에 쓰려면 --final-dir, --chunk-dir. 데이터 폴더 기준 상대경로나 절대경로 (arguments, final_file, out_dir)
 - duplicate_of 가 있는 문서(R075, R098)는 청크를 만들지 않고, 원본 문서의 청크에 중복 번호·파일명을 남긴다.
 - 청크 글은 원문 조각(span)을 이어 붙여 만든다. span = (앞 구분자, 쪽, 시작, 끝)
   그래서 검사 스크립트가 청크 글이 원문 어디에서 왔는지 그대로 확인할 수 있다.
@@ -12,12 +13,25 @@ import json
 import re
 import statistics
 from difflib import SequenceMatcher
+import sys
 from collections import Counter
 from pathlib import Path
 
-INPUT = "data/parsed/final/rfp_parsed_final.jsonl"
-META = "data/parsed/final/metadata_98.csv"
-OUT = "data/processed"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "parsers"))
+import data_paths as P  # noqa: E402  (데이터 폴더 안의 이름. 파싱·실행기와 같은 파일을 읽는다)
+
+INPUT = f"{P.FINAL}/{P.FINAL_PAGES}"                    # 기준 최종본
+META = P.METADATA_98
+
+
+def final_file(root: Path, final: Path | None = None) -> Path:
+    """읽을 파싱 최종본 파일. final = 최종본 폴더(없으면 기준 폴더)."""
+    return root / (final or P.FINAL) / P.FINAL_PAGES
+
+
+def out_dir(root: Path, out: Path | None = None) -> Path:
+    """청크와 검사 결과를 쓸 폴더. out 이 없으면 data/processed."""
+    return root / (out or P.CHUNKS)
 
 
 def arguments(usage: str, *numbers: str) -> argparse.Namespace:
@@ -27,8 +41,8 @@ def arguments(usage: str, *numbers: str) -> argparse.Namespace:
     ap.add_argument("root", type=Path, help="데이터 폴더")
     for name in numbers:
         ap.add_argument(name, type=int, nargs="?")
-    ap.add_argument("--final-dir", type=Path, help="읽을 파싱 최종본 폴더. 생략하면 data/parsed/final")
-    ap.add_argument("--chunk-dir", type=Path, help="청크와 검사 결과를 쓸 폴더. 생략하면 data/processed")
+    ap.add_argument("--final-dir", type=Path, help=f"읽을 파싱 최종본 폴더. 생략하면 {P.FINAL}")
+    ap.add_argument("--chunk-dir", type=Path, help=f"청크와 검사 결과를 쓸 폴더. 생략하면 {P.CHUNKS}")
     return ap.parse_args()
 
 
@@ -45,7 +59,7 @@ def load(root: Path, final: Path | None = None):
     with open(root / META, encoding="utf-8-sig", newline="") as f:
         meta = {r["doc_id"]: r for r in csv.DictReader(f)}
     docs, alias = {}, {}
-    with open(root / final / Path(INPUT).name if final else root / INPUT, encoding="utf-8") as f:
+    with open(final_file(root, final), encoding="utf-8") as f:
         for r in map(json.loads, f):
             if r.get("duplicate_of"):
                 alias.setdefault(r["duplicate_of"], {})[r["doc_id"]] = r["doc"]

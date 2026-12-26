@@ -1,8 +1,8 @@
-"""데이터 폴더 안의 폴더·파일 이름. 파싱 단계가 읽고 쓰는 곳을 한곳에 둔다.
-입력은 data/raw/, 파싱이 만드는 것은 모두 data/parsed/ (다음 단계가 읽는 결과는 그 안의 final/) 에 있다.
+"""데이터 폴더 안의 폴더·파일 이름. 파싱과 청킹이 읽고 쓰는 곳을 한곳에 둔다.
+입력은 data/raw/, 파싱이 만드는 것은 모두 data/parsed/ (다음 단계가 읽는 결과는 그 안의 final/), 청킹이 만드는 것은 data/processed/ 에 있다.
 
 모두 데이터 폴더(실행기의 --root, 기본은 저장소 루트) 기준 상대경로다. 쓸 때는 root / PAGES 처럼 붙인다.
-청킹이 읽는 두 파일(FINAL/FINAL_PAGES, METADATA_98)은 src/chunking/chunk_common.py 의 INPUT, META 와 같은 값이어야 한다.
+실행기(src/pipelines/run_pipeline.py)와 청킹(src/chunking/chunk_common.py)도 이 파일의 이름을 읽는다. 경로를 다른 곳에 따로 적지 않는다.
 """
 # 입력 (사람이 둔다)
 ORIGINALS = "data/raw/originals"                    # 원본 HWP·PDF
@@ -46,3 +46,10 @@ FINAL_PAGES = "rfp_parsed_final.jsonl"              # 최종본. 청킹이 읽�
 FINAL_TABLES = "tables.jsonl"
 METADATA_98 = f"{FINAL}/metadata_98.csv"            # 글이 같은 문서를 합친 98건. 청킹이 읽는다
 METADATA_100 = f"{FINAL}/metadata_100.csv"          # 팀 결정을 반영한 100건
+
+# 청킹 결과 (src/chunking 이 쓴다)
+CHUNKS = "data/processed"                           # 청크 폴더. 실행기의 --chunk-dir 로 다른 폴더에 쓸 수 있다
+BASELINE_CHUNKS = "baseline_1000_200.jsonl"         # 기준선 청크(1000자, 겹침 200자). 이름의 숫자는 chunk_baseline 의 SIZE, OVERLAP
+STRUCTURE_CHUNKS = "structure_chunks.jsonl"         # 구조 기반 청크. 색인이 읽는다
+CHUNK_CHECK = "chunk_check.json"                    # 두 청크 파일을 원문과 대조한 수치
+BOUNDARY_LOG = "chunk_table_boundary_log.csv"       # 쪽을 넘는 표를 이었는지 나눴는지의 기록

@@ -31,9 +31,7 @@ SRC = Path(__file__).resolve().parents[1]
 PARSERS, CHUNKING = SRC / "parsers", SRC / "chunking"
 
 sys.path.insert(0, str(PARSERS))
-import data_paths as P  # noqa: E402
-
-CHUNKS = "data/processed"                                # 청킹이 쓰는 기본 폴더 (src/chunking/chunk_common.py 의 OUT 과 같은 값)
+import data_paths as P  # noqa: E402  (데이터 폴더 안의 이름. 파싱·청킹 스크립트와 같은 파일을 읽는다)
 
 
 def run(root: Path, script: Path, *args) -> None:
@@ -78,12 +76,12 @@ def parse(root: Path, lib: str, final: Path | None = None, min_chars: int | None
 def chunk(root: Path, final: Path | None = None, out: Path | None = None) -> None:
     """파싱 최종본 + 메타데이터 -> 청크 2종과 검사 결과.
 
-    final: 읽을 최종본 폴더(없으면 기준 최종본). out: 쓸 폴더(없으면 data/processed)."""
+    final: 읽을 최종본 폴더(없으면 기준 최종본). out: 쓸 폴더(없으면 data/processed). 청킹 스크립트의 --final-dir, --chunk-dir 로 그대로 넘긴다."""
     where = [*(["--final-dir", final] if final else []), *(["--chunk-dir", out] if out else [])]
     for script in ("chunk_baseline", "chunk_structure", "check_chunks"):
         run(root, CHUNKING / f"{script}.py", *where)
-    for name in ("baseline_1000_200.jsonl", "structure_chunks.jsonl"):
-        data = (out or root / CHUNKS).joinpath(name).read_bytes()
+    for name in (P.BASELINE_CHUNKS, P.STRUCTURE_CHUNKS):
+        data = (root / (out or P.CHUNKS) / name).read_bytes()
         print(f"{name}: 줄 {data.count(b'\n'):,} · 해시 {hashlib.sha256(data).hexdigest()[:16]}")
 
 
@@ -93,17 +91,17 @@ def main(argv=None) -> None:
     ap.add_argument("--reparse", action="store_true", help="원본 HWP·PDF 부터 다시 파싱")
     ap.add_argument("--ocr-lib", default="", help="rapidocr 패키지가 들어 있는 폴더")
     ap.add_argument("--ocr-min-chars", type=int, help="글자가 이보다 적은 쪽에 OCR 을 쓴다(기본 30)")
-    ap.add_argument("--final-dir", default="", help="기준이 아닌 파싱 최종본 폴더(--reparse 나 --chunk-dir 와 함께)")
-    ap.add_argument("--chunk-dir", default="", help="청크와 검사 결과를 쓸 폴더(기본 data/processed)")
+    ap.add_argument("--final-dir", type=Path, help=f"기준({P.FINAL})이 아닌 파싱 최종본 폴더(--reparse 나 --chunk-dir 와 함께)")
+    ap.add_argument("--chunk-dir", type=Path, help=f"청크와 검사 결과를 쓸 폴더(기본 {P.CHUNKS})")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
     final = root / a.final_dir if a.final_dir else None
     out = root / a.chunk_dir if a.chunk_dir else None
     if final and not (a.reparse or out):
         sys.exit("--final-dir 은 --reparse 나 --chunk-dir 와 함께 쓴다.")
-    if final and out and out.resolve() == (root / CHUNKS).resolve():
-        sys.exit(f"--final-dir 로 읽은 최종본의 청크는 {CHUNKS} 에 쓸 수 없다. 기준 청크가 있는 곳이다. --chunk-dir 에 다른 폴더를 준다.")
-    need = [P.PDF, P.ORIGINALS, P.DOCUMENT_LIST] if a.reparse else [final / P.FINAL_PAGES if final else f"{P.FINAL}/{P.FINAL_PAGES}"]
+    if final and out and out.resolve() == (root / P.CHUNKS).resolve():
+        sys.exit(f"--final-dir 로 읽은 최종본의 청크는 {P.CHUNKS} 에 쓸 수 없다. 기준 청크가 있는 곳이다. --chunk-dir 에 다른 폴더를 준다.")
+    need = [P.PDF, P.ORIGINALS, P.DOCUMENT_LIST] if a.reparse else [Path(final or P.FINAL) / P.FINAL_PAGES]
     need += [P.METADATA_98] if out or not a.reparse else []      # 기준 폴더를 다시 파싱할 때는 메타데이터도 새로 만든다
     missing = [str(n) for n in need if not (root / n).exists()]
     if missing:

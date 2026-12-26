@@ -570,13 +570,13 @@ def main(root: Path, mx: int = MAX, mx_req: int = MAX_REQ, require_overrides: bo
          final: Path | None = None, out: Path | None = None) -> Path:
     """판정 파일은 load_rules 가 찾는다(기본은 필수, 없으면 FileNotFoundError).
     final = 읽을 파싱 최종본 폴더, out = 쓸 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다."""
-    path = root / (out or C.OUT) / "structure_chunks.jsonl"
+    path = C.out_dir(root, out) / C.P.STRUCTURE_CHUNKS
     path.parent.mkdir(parents=True, exist_ok=True)
     rules = load_rules(override_file, require_overrides)
     print("검수 판정 파일:", rules.file.name if rules.file else "없음", "| 판정", len(rules.overrides), "건")
     chunks = [c for info, pages in C.load(root, final) for c in chunk_doc(info, pages, mx, mx_req, rules)]
     print(C.write(path, chunks), "| 유형", dict(Counter(c["chunk_type"] for c in chunks)))
-    write_boundary_log(path.parent / "chunk_table_boundary_log.csv", rules.log)
+    write_boundary_log(path.parent / C.P.BOUNDARY_LOG, rules.log)
     print("표 경계 판정", len(rules.log), dict(Counter((r["decision"], r["source"]) for r in rules.log)))
     return path
 

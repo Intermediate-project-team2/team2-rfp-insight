@@ -17,8 +17,8 @@ from chunk_structure import codes_in  # noqa: E402
 import chunk_structure as CS  # noqa: E402
 
 # 방식 이름 -> (청크 파일, 청크 하나의 길이 상한). 길이 값은 청킹 스크립트의 것을 그대로 읽는다
-METHODS = {f"기준({CB.SIZE}/{CB.OVERLAP})": (f"baseline_{CB.SIZE}_{CB.OVERLAP}.jsonl", lambda c: CB.SIZE),
-           "구조 기반": ("structure_chunks.jsonl", lambda c: CS.MAX_REQ if c["chunk_type"] == "requirement" else CS.MAX)}
+METHODS = {f"기준({CB.SIZE}/{CB.OVERLAP})": (C.P.BASELINE_CHUNKS, lambda c: CB.SIZE),
+           "구조 기반": (C.P.STRUCTURE_CHUNKS, lambda c: CS.MAX_REQ if c["chunk_type"] == "requirement" else CS.MAX)}
 squeeze = lambda s: "".join(s.split())
 
 
@@ -176,14 +176,14 @@ def check(docs, chunks, limit, rules: CS.Rules | None = None):
 def main(root: Path, final: Path | None = None, out: Path | None = None, override_file: Path | None = None) -> dict:
     """final = 청킹이 읽은 파싱 최종본 폴더, out = 청크가 있는 폴더, override_file = 판정 파일. 청킹에 준 것과 같아야 한다."""
     docs = C.load(root, final)
-    folder = root / (out or C.OUT)
+    folder = C.out_dir(root, out)
     rules = CS.load_rules(override_file, require_overrides=False)
     result = {}
     for name, (file, limit) in METHODS.items():
         with open(folder / file, encoding="utf-8") as f:
             chunks = [json.loads(line) for line in f]
             result[name] = check(docs, chunks, limit, rules)
-    (folder / "chunk_check.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    (folder / C.P.CHUNK_CHECK).write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     keys = list(dict.fromkeys(k for v in result.values() for k in v))
     print("항목 |", " | ".join(result))
     for k in keys:
