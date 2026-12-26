@@ -7,7 +7,7 @@
   python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse   # 원본 HWP·PDF 부터 전부 다시(약 1시간)
   --ocr-lib <폴더>  rapidocr 패키지가 들어 있는 폴더. 생략하면 지금 파이썬에 설치된 것을 쓴다
   --ocr-min-chars <수>  글자가 이보다 적은 쪽에 OCR 을 쓴다. 생략하면 30
-  --parse-version <이름>  파싱본의 버전. 최종본을 data/parsed/<이름>/ 에 쓰고(--reparse), 청킹은 거기서 읽는다.
+  --parse-version <이름>  파싱본의 버전. 최종본과 메타데이터를 data/parsed/<이름>/ 에 쓰고(--reparse), 청킹은 거기서 읽는다.
                          생략하면 기준(data/parsed/final). 기준 최종본을 덮어쓰지 않고 파싱을 바꿔 볼 때 쓴다
   --chunk-version <이름>  청크의 버전. 청크와 검사 결과를 data/processed/chunks/<이름>/ 에 쓴다.
                          --parse-version 과 함께 주면 폴더 이름이 <파싱 버전>-<청킹 버전> 이 된다. 생략하면 기준(data/processed)
@@ -15,14 +15,16 @@
                          청킹과 검사에 같은 값을 넘긴다. --chunk-version 과 함께만 받는다(기준 청크는 기본 길이로만 만든다)
 
   예) --reparse --parse-version p2 --chunk-version structure-v3
-      -> data/parsed/p2/ 에 최종본, data/processed/chunks/p2-structure-v3/ 에 청크
+      -> data/parsed/p2/ 에 최종본과 메타데이터, data/processed/chunks/p2-structure-v3/ 에 청크
 
 규칙:
 - 버전을 주지 않으면 기준 자리(data/parsed/final, data/processed)를 읽고 쓴다.
 - --parse-version 만 주면 청킹을 하지 않는다(--reparse 와 함께: 파싱까지만). 기준이 아닌 파싱본의 청크를 기준 자리에 쓰지 않기 위해서다.
 - 이미 파일이 있는 버전 폴더에는 쓰지 않고 시작할 때 멈춘다. 다른 이름을 주거나 폴더를 지운다. 기준 자리는 다시 만들 수 있다.
 - --reparse 는 번호표(data/raw/doc_ids.csv)가 팀이 정한 것이고 목록의 원본·PDF 가 모두 있을 때만 시작한다. 번호는 새로 매기지 않는다.
-- 메타데이터는 언제나 기준 폴더의 것을 읽는다. 버전 이름은 영문 소문자·숫자와 하이픈으로 짓는다.
+- 메타데이터는 최종본과 같은 폴더에 만들고 거기서 읽는다. 서버 DB 에 넣는 것은 그 폴더의 metadata_100.csv 다.
+- 키워드·나라장터·교정 값 CSV(data/raw)가 없으면 메타데이터의 그 값이 빈다. --reparse 를 시작할 때 알린다.
+- 버전 이름은 영문 소문자·숫자와 하이픈으로 짓는다.
 
 데이터 폴더 안의 폴더·파일 이름은 src/parsers/data_paths.py 에 모여 있다.
 
@@ -42,6 +44,7 @@ PARSERS, CHUNKING = SRC / "parsers", SRC / "chunking"
 
 sys.path.insert(0, str(PARSERS))
 import data_paths as P  # noqa: E402  (데이터 폴더 안의 이름. 파싱·청킹 스크립트와 같은 파일을 읽는다)
+from build_metadata import warn_missing_sources  # noqa: E402
 from make_doc_ids import input_problems, read_rows  # noqa: E402
 
 
@@ -65,7 +68,7 @@ def find_ocr_lib() -> str:
 def parse(root: Path, lib: str, final: Path | None = None, min_chars: int | None = None) -> None:
     """원본 HWP·PDF -> 파싱 최종본과 메타데이터.
 
-    final: 최종본을 쓸 다른 폴더. 주면 최종본까지만 만든다. min_chars: OCR 을 쓸 쪽의 글자 수 기준(없으면 스크립트 기본값)."""
+    final: 최종본과 메타데이터를 쓸 다른 폴더(없으면 기준). min_chars: OCR 을 쓸 쪽의 글자 수 기준(없으면 스크립트 기본값)."""
     run(root, PARSERS / "extract_pdf.py")
     run(root, PARSERS / "clean_pages.py")
     run(root, PARSERS / "ocr_empty_pages.py", lib, *([] if min_chars is None else [min_chars]))
@@ -79,11 +82,8 @@ def parse(root: Path, lib: str, final: Path | None = None, min_chars: int | None
     for script in ("hwp_reference", "restore_spacing", "split_rows", "validate_schema"):
         run(root, PARSERS / f"{script}.py")
     run(root, PARSERS / "make_doc_ids.py", "--check")    # 쪽·표의 번호가 번호표와 맞는지. 번호는 매기지 않는다
-    run(root, PARSERS / "build_final.py", *([final] if final else []))
-    if final:                                            # 기준이 아닌 최종본으로 기준 메타데이터를 덮어쓰지 않는다
-        return
-    run(root, PARSERS / "build_metadata.py")
-    run(root, PARSERS / "apply_team_decisions.py")
+    for script in ("build_final", "build_metadata", "apply_team_decisions"):     # 셋이 같은 폴더를 읽고 쓴다
+        run(root, PARSERS / f"{script}.py", *([final] if final else []))
 
 
 def chunk(root: Path, parse_version: str | None = None, chunk_version: str | None = None, sizes: list[int] | None = None) -> None:
@@ -128,9 +128,7 @@ def main(argv=None) -> None:
     taken = [n for n in ([final] if a.reparse and a.parse_version else []) + ([out] if a.chunk_version else []) if has_files(root / n)]
     if taken:
         sys.exit(f"이미 있는 버전 폴더에는 쓰지 않는다: {', '.join(taken)}. 다른 버전 이름을 주거나 폴더를 지운다.")
-    rebuilds_metadata = a.reparse and not a.parse_version            # 기준 폴더를 다시 파싱할 때만 메타데이터를 새로 만든다
-    need = [P.PDF, P.ORIGINALS, P.DOCUMENT_LIST] if a.reparse else [f"{final}/{P.FINAL_PAGES}"]
-    need += [] if parse_only or rebuilds_metadata else [P.METADATA_98]
+    need = [P.PDF, P.ORIGINALS, P.DOCUMENT_LIST] if a.reparse else [f"{final}/{P.FINAL_PAGES}", f"{final}/{P.FINAL_METADATA}"]
     missing = [n for n in need if not (root / n).exists()]
     if missing:
         sys.exit(f"데이터 폴더에 입력이 없다: {', '.join(missing)}")
@@ -139,8 +137,9 @@ def main(argv=None) -> None:
         more = f"\n  … 모두 {len(problems)}건" if len(problems) > 10 else ""
         sys.exit("다시 파싱할 수 없다. 입력이 문서 번호표와 맞지 않는다(기존 결과는 그대로 두었다):\n  " + "\n  ".join(problems[:10]) + more)
     if parse_only:
-        print(f"청킹 버전(--chunk-version)이 없어 파싱까지만 한다. 최종본: {final}", flush=True)
+        print(f"청킹 버전(--chunk-version)이 없어 파싱까지만 한다. 최종본과 메타데이터: {final}", flush=True)
     if a.reparse:
+        warn_missing_sources(root)                                   # 오래 걸리므로 시작할 때도 알린다(메타데이터를 만들 때 한 번 더)
         lib = str(Path(a.ocr_lib).resolve()) if a.ocr_lib else find_ocr_lib()
         parse(root, lib, root / final if a.parse_version else None, a.ocr_min_chars)
     if not parse_only:

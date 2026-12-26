@@ -236,10 +236,10 @@ def test_chunk_file_uses_same_line_ending_on_every_os(tmp_path):
 
 # ---------- 읽는 폴더와 쓰는 폴더 (버전) ----------
 
-def _data_folder(root: Path, final: str = C.INPUT) -> None:
-    """문서 한 개(T001, 한 쪽)짜리 데이터 폴더. final = 최종본 파일을 둘 곳."""
-    _write(root / C.META, "doc_id,file_name,agency,project_name,duplicate_file_names\nT001,t.pdf,시험기관,시험사업,\n")
-    _write(root / final, json.dumps({"doc_id": "T001", "doc": "t.pdf", "page": 1, "text": "1. 개요\n본문입니다.", "tables": []},
+def _data_folder(root: Path, final: str = C.P.FINAL) -> None:
+    """문서 한 개(T001, 한 쪽)짜리 데이터 폴더. final = 최종본과 메타데이터를 둘 폴더."""
+    _write(root / final / C.P.FINAL_METADATA, "doc_id,file_name,agency,project_name,duplicate_file_names\nT001,t.pdf,시험기관,시험사업,\n")
+    _write(root / final / C.P.FINAL_PAGES, json.dumps({"doc_id": "T001", "doc": "t.pdf", "page": 1, "text": "1. 개요\n본문입니다.", "tables": []},
                                     ensure_ascii=False) + "\n")
 
 
@@ -253,7 +253,7 @@ def test_chunking_reads_and_writes_the_default_folders(tmp_path, monkeypatch):
 
 
 def test_chunking_reads_a_parse_version_and_writes_a_chunk_version_folder(tmp_path):
-    _data_folder(tmp_path, "data/parsed/p2/rfp_parsed_final.jsonl")    # 기준 최종본은 없다
+    _data_folder(tmp_path, "data/parsed/p2")                # 기준 최종본도 기준 메타데이터도 없다
     out = tmp_path / "data" / "processed" / "chunks" / "p2-structure-v3"
     where = {"parse_version": "p2", "chunk_version": "structure-v3"}
     assert CB.main(tmp_path, **where) == out / "baseline_1000_200.jsonl"
@@ -282,7 +282,7 @@ def test_check_uses_the_lengths_given_to_chunking(tmp_path):
     text = {"chunk_type": "text"}
     assert CC.methods()["구조 기반"][1](text) == CS.MAX and CC.methods()["구조 기반"][1]({"chunk_type": "requirement"}) == CS.MAX_REQ
     assert CC.methods(1500, 2400)["구조 기반"][1](text) == 1500 and CC.methods(1500, 2400)["구조 기반"][1]({"chunk_type": "requirement"}) == 2400
-    _write(tmp_path / C.META, "doc_id,file_name,agency,project_name,duplicate_file_names\nT001,t.pdf,시험기관,시험사업,\n")
+    _write(tmp_path / C.P.METADATA_98, "doc_id,file_name,agency,project_name,duplicate_file_names\nT001,t.pdf,시험기관,시험사업,\n")
     _write(tmp_path / C.INPUT, json.dumps({"doc_id": "T001", "doc": "t.pdf", "page": 1, "text": "1. 개요\n" + "가나다라 " * 280, "tables": []},
                                            ensure_ascii=False) + "\n")
     CB.main(tmp_path, chunk_version="long")
@@ -339,11 +339,11 @@ def test_runner_passes_final_folder_and_ocr_threshold_to_the_scripts(tmp_path, m
     assert args["build_tables_html"] == (1, 1) and args["make_doc_ids"] == ("--check",)      # 번호표의 끝 번호까지. 번호는 매기지 않고 대조만
     assert args["ocr_empty_pages"] == ("lib", 20)
     assert args["build_final"] == (tmp_path / "trial",)
-    assert "build_metadata" not in args                      # 기준이 아닌 최종본으로는 기준 메타데이터를 덮어쓰지 않는다
+    assert args["build_metadata"] == args["apply_team_decisions"] == (tmp_path / "trial",)   # 그 최종본의 메타데이터를 같은 폴더에. 기준 메타데이터는 덮어쓰지 않는다
     called.clear()
     R.parse(tmp_path, "lib")
     args = dict(called)
-    assert args["ocr_empty_pages"] == ("lib",) and args["build_final"] == () and "apply_team_decisions" in args
+    assert args["ocr_empty_pages"] == ("lib",) and args["build_final"] == args["build_metadata"] == args["apply_team_decisions"] == ()
 
 
 def test_runner_needs_more_than_a_parse_version(tmp_path):
@@ -402,9 +402,33 @@ def test_runner_parses_only_when_a_parse_version_has_no_chunk_version(tmp_path, 
     monkeypatch.setattr(R, "chunk", lambda *a: chunked.append(a))
     R.main(["--root", str(tmp_path), "--reparse", "--ocr-lib", "lib", "--parse-version", "p2"])
     assert parsed == [tmp_path.resolve() / "data" / "parsed" / "p2"] and chunked == []
-    _write(tmp_path / C.META, "x")                         # 청킹까지 갈 때는 기준 메타데이터가 있어야 한다
     R.main(["--root", str(tmp_path), "--reparse", "--ocr-lib", "lib", "--parse-version", "p2", "--chunk-version", "structure-v3"])
     assert chunked == [(tmp_path.resolve(), "p2", "structure-v3", None)]
+
+
+def test_runner_needs_the_metadata_of_the_parse_version_it_chunks(tmp_path, monkeypatch):
+    R = _runner()
+    monkeypatch.setattr(R, "chunk", lambda *a: pytest.fail("메타데이터가 없는데 청킹을 시작했다"))
+    _data_folder(tmp_path)                                 # 기준 폴더에는 다 있다
+    _write(tmp_path / "data/parsed/p2" / R.P.FINAL_PAGES, "{}\n")
+    with pytest.raises(SystemExit) as e:
+        R.main(["--root", str(tmp_path), "--parse-version", "p2", "--chunk-version", "structure-v3"])
+    assert "data/parsed/p2/metadata_98.csv" in str(e.value.code)
+
+
+def test_runner_warns_when_reparsing_without_the_files_that_fill_the_metadata(tmp_path, monkeypatch, capsys):
+    R = _runner()
+    _raw_folders(tmp_path, R, monkeypatch)
+    monkeypatch.setattr(R, "parse", lambda *a: None)
+    argv = ["--root", str(tmp_path), "--reparse", "--ocr-lib", "lib", "--parse-version", "p2"]
+    _write(tmp_path / R.P.KEYWORDS, "x")
+    R.main(argv)
+    said = capsys.readouterr().out
+    assert "경고" in said and R.P.G2B_VALUES in said and R.P.CORRECTIONS in said and R.P.KEYWORDS not in said
+    for name in (R.P.G2B_VALUES, R.P.CORRECTIONS):
+        _write(tmp_path / name, "x")
+    R.main(argv)
+    assert "경고" not in capsys.readouterr().out
 
 
 def test_runner_passes_chunk_lengths_to_the_script_that_makes_and_the_one_that_checks(tmp_path, monkeypatch):

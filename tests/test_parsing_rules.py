@@ -1,4 +1,5 @@
 """파싱 규칙의 합성 데이터 테스트. 실제 RFP 원문은 쓰지 않는다."""
+import csv
 import json
 import shutil
 import subprocess
@@ -295,7 +296,8 @@ def test_chunking_reads_the_files_parsing_writes(monkeypatch, tmp_path):
     assert C.final_file(tmp_path) == tmp_path / P.FINAL / P.FINAL_PAGES == tmp_path / C.INPUT
     assert C.final_file(tmp_path, "p2") == tmp_path / P.final_dir("p2") / P.FINAL_PAGES
     assert C.out_dir(tmp_path) == tmp_path / P.CHUNKS and C.out_dir(tmp_path, "p2", "v3") == tmp_path / P.chunk_dir("p2", "v3")
-    assert C.META == P.METADATA_98
+    assert C.metadata_file(tmp_path) == tmp_path / P.METADATA_98
+    assert C.metadata_file(tmp_path, "p2") == tmp_path / "data/parsed/p2/metadata_98.csv"
 
 
 # ---- 팀 결정 반영 (apply_team_decisions) ----
@@ -328,6 +330,74 @@ def test_team_decisions_merge_duplicates_and_convert_duration_to_days():
     assert cols_all[:2] == ["doc_id", "duplicate_of"]
     assert [(r["doc_id"], r["duplicate_of"], r["duration_days"]) for r in everything] == [
         ("R005", "", 365), ("R006", "", 60), ("R075", "R006", "")]
+
+
+# ---- 파싱 버전의 메타데이터 (build_metadata, apply_team_decisions) ----
+
+def read_csv(path):
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return {r["doc_id"]: r for r in csv.DictReader(f)}
+
+
+def make_metadata(root, final=None):
+    from src.parsers import apply_team_decisions, build_metadata
+    build_metadata.main(root, final)
+    apply_team_decisions.main(root, final)
+
+
+def budgets(folder):
+    return {name: {k: r["budget_krw"] for k, r in read_csv(folder / name).items()} for name in (P.FINAL_METADATA, P.FINAL_METADATA_ALL)}
+
+
+def metadata_root(tmp_path, monkeypatch):
+    """문서 둘의 기준 최종본(예산 1억 원)과, 가의 예산만 2억 원으로 읽은 p2."""
+    pytest.importorskip("openpyxl")
+    from src.parsers import apply_team_decisions
+    monkeypatch.setattr(apply_team_decisions, "DUPLICATES", {})      # 문서가 둘뿐이라 팀이 정한 쌍이 없다
+    root = numbered_root(tmp_path, ("가", "나"))
+    (root / P.DOCUMENT_LIST).write_text("파일명,발주기관,사업명,예산(추출값)\n", encoding="utf-8")
+    for folder, won in ((P.FINAL, "100,000,000"), (P.final_dir("p2"), "200,000,000")):
+        write_jsonl(root / folder / P.FINAL_PAGES, [{"doc_id": "R001", "page": 1, "text": f"사업예산 : {won}원"},
+                                                    {"doc_id": "R002", "page": 1, "text": "사업예산 : 300,000,000원"}])
+    return root
+
+
+def test_metadata_of_a_parse_version_comes_from_its_own_pages(tmp_path, monkeypatch, capsys):
+    root = metadata_root(tmp_path, monkeypatch)
+    make_metadata(root)
+    assert P.G2B_VALUES in capsys.readouterr().out                    # 채울 입력이 없으면 스크립트를 직접 돌려도 알린다
+    baseline = {f: f.read_bytes() for f in (root / P.METADATA_DRAFT, *(root / P.FINAL).iterdir())}
+    p2 = root / P.final_dir("p2")
+    make_metadata(root, p2)
+
+    assert set(budgets(root / P.FINAL)[P.FINAL_METADATA].items()) == {("R001", "100000000"), ("R002", "300000000")}
+    assert all(b == {"R001": "200000000", "R002": "300000000"} for b in budgets(p2).values())
+    assert (p2 / "metadata_draft.csv").exists()
+    assert {f: f.read_bytes() for f in baseline} == baseline          # 기준 폴더와 기준 초안은 그대로다
+
+
+def test_a_new_parse_version_takes_the_rows_people_confirmed(tmp_path, monkeypatch):
+    root = metadata_root(tmp_path, monkeypatch)
+    make_metadata(root)
+    draft = root / P.METADATA_DRAFT
+    rows = list(read_csv(draft).values())
+    rows[1].update(budget_krw="333", verified="확인")                 # 사람이 나 의 예산을 고쳤다
+
+    def save(path, rows):
+        with open(path, "w", encoding="utf-8-sig", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+    save(draft, rows)
+    p2 = root / P.final_dir("p2")
+    make_metadata(root, p2)
+    assert budgets(p2)[P.FINAL_METADATA] == {"R001": "200000000", "R002": "333"}
+
+    rows = list(read_csv(p2 / draft.name).values())
+    rows[1]["budget_krw"] = "444"                                     # p2 초안이 생긴 뒤에는 p2 에서 고친 값을 지킨다
+    save(p2 / draft.name, rows)
+    make_metadata(root, p2)
+    assert budgets(p2)[P.FINAL_METADATA]["R002"] == "444"
 
 
 # ---- 머리말·꼬리말 제거 (clean_pages) ----

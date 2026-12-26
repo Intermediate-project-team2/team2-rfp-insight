@@ -72,10 +72,26 @@ python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse
 - 결과: `data/parsed/final/rfp_parsed_final.jsonl` (1줄 = 1쪽: `doc_id`, `doc`, `page`, `text`, `tables`)
 - OCR은 설치된 `rapidocr`를 씀. 다른 폴더의 것을 쓰려면 `--ocr-lib <폴더>`
 - `--ocr-min-chars <수>`: 글자가 이보다 적은 쪽에 OCR을 씀. 생략하면 30
-- `--parse-version <이름>`: 파싱본의 버전. 최종본을 `data/parsed/<이름>/`에 쓰고 청킹은 거기서 읽음. 기준 최종본(`data/parsed/final/`)을 덮어쓰지 않고 파싱을 바꿔 볼 때 씀. 이 값만 주면 최종본까지만 만들고, 시작할 때 그렇게 알림
+- `--parse-version <이름>`: 파싱본의 버전. 최종본과 거기서 뽑은 메타데이터를 `data/parsed/<이름>/`에 쓰고 청킹은 거기서 읽음. 기준 최종본(`data/parsed/final/`)을 덮어쓰지 않고 파싱을 바꿔 볼 때 씀. 이 값만 주면 메타데이터까지만 만들고 청킹은 하지 않음. 시작할 때 그렇게 알림
 - `--chunk-version <이름>`: 청크의 버전. 청크와 검사 결과를 `data/processed/chunks/<이름>/`에 씀. `--parse-version`과 함께 주면 폴더 이름이 `<파싱 버전>-<청킹 버전>`이 됨(예: `p2-structure-v3`)
 - `--chunk-max <MAX> [MAX_REQ]`: 구조 기반 청크의 길이 상한(일반 청크, 요구사항 청크). 생략하면 1000, 1800. 청킹과 검사에 같은 값을 넘김. `--chunk-version`과 함께만 받음(기준 청크는 기본 길이로만 만듦)
-- 버전을 주지 않으면 기준 자리를 읽고 씀. 이미 파일이 있는 버전 폴더에는 쓰지 않고 멈춤. 메타데이터는 언제나 기준 폴더의 것을 읽음. 폴더 규칙은 `data_paths.py`의 `final_dir`, `chunk_dir`
+- 버전을 주지 않으면 기준 자리를 읽고 씀. 이미 파일이 있는 버전 폴더에는 쓰지 않고 멈춤. 폴더 규칙은 `data_paths.py`의 `final_dir`, `chunk_dir`
+
+### 파싱 버전의 메타데이터
+
+`--reparse --parse-version p2`는 `data/parsed/p2/`에 `metadata_draft.csv`, `metadata_98.csv`, `metadata_100.csv`도 만듭니다. 새 파싱본을 서버에 쓰려면 이 폴더의 `metadata_100.csv`를 적재합니다.
+
+- 기준 초안(`data/parsed/metadata_draft.csv`)에서 사람이 `verified`를 채운 행은 새 버전으로 가져옵니다. 행 전체를 지키므로 그 문서는 새로 읽은 값으로 바뀌지 않습니다.
+- `keywords_100.csv`, `g2b_values.csv`, `corrections.csv`가 `data/raw/`에 없으면 키워드, 공고 번호, 입찰 마감일 같은 값이 비고, 시작할 때와 메타데이터를 만들 때 경고합니다. 서버에 넣을 메타데이터는 세 파일을 받아 둔 뒤 만듭니다.
+- 파싱은 다시 하지 않고 메타데이터만 다시 만들 때(세 파일을 나중에 받았거나 `verified`를 채웠을 때). 기관명·사업명은 청크에도 들어가므로, 이 둘을 고쳤으면 새 청킹 버전으로 청킹도 다시 합니다:
+
+```bash
+python -I -X utf8 src/parsers/build_metadata.py <데이터 폴더> data/parsed/p2
+```
+
+```bash
+python -I -X utf8 src/parsers/apply_team_decisions.py <데이터 폴더> data/parsed/p2
+```
 
 ## 산출물
 
@@ -102,7 +118,7 @@ python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse
 | `tables.jsonl` | `build_tables_html.py` | HTML 표. 띄어쓰기 복원, 행 나누기가 이 파일을 고쳐 쓴다 | 최종본의 재료 |
 | `hwp_reference.jsonl` | `hwp_reference.py` | HWP 원본에서 꺼낸 글과 표 | 띄어쓰기 복원, 행 나누기의 기준 |
 | `graphic_pages.csv` | `audit_graphics.py` | 그림·도형이 있는 쪽 목록 | 그림 OCR의 입력 |
-| `metadata_draft.csv` | `build_metadata.py` | 문서에서 뽑은 메타데이터. 사람이 `verified`를 채운 행은 다시 만들 때 지킨다 | 팀 결정 반영의 입력 |
+| `metadata_draft.csv` | `build_metadata.py` | 문서에서 뽑은 메타데이터. 사람이 `verified`를 채운 행은 다시 만들 때 지킨다. 다른 파싱 버전의 것은 그 버전 폴더에 있다 | 팀 결정 반영의 입력 |
 | `pages_clean_pdf_only.jsonl`, `tables_pdf_only.jsonl` | `run_pipeline.py` | HWP로 고치기 전의 사본 | 고치기 전후 비교 |
 
 **`data/parsed/` — 기록** (코드는 읽지 않는다. 사람이 결과를 확인할 때 본다)

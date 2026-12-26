@@ -1,8 +1,9 @@
 """팀 결정(2026-12-16 노션 토론)을 메타데이터 공유본에 반영한다.
 
-사용: python -I -X utf8 src/parsers/apply_team_decisions.py <데이터 폴더>
+사용: python -I -X utf8 src/parsers/apply_team_decisions.py <데이터 폴더> [최종본 폴더]
+- 최종본 폴더를 주면 그 폴더의 초안을 읽고 그 폴더에 쓴다(build_final.py 와 같은 인자). 생략하면 기준
 - 입력: data/parsed/metadata_draft.csv (build_metadata.py 결과, 고치지 않는다)
-- 출력: data/parsed/final/metadata_98.csv, .xlsx
+- 출력: data/parsed/final/metadata_98.csv, metadata_100.csv 와 같은 내용의 .xlsx
 - 결정: doc_id 는 R023 형식 / 같은 문서(006=075, 017=098)는 한 줄로 합침 / 사업기간은 일 단위
 - 기간 환산: 1개월=30일, 1년=365일 (원문 표현은 duration_text 에 그대로 남는다)
 """
@@ -111,16 +112,16 @@ def save(dest: Path, name: str, header: list, data: list) -> None:
     wb.save(dest / f"{name}.xlsx")
 
 
-def main(root: Path) -> None:
-    with open(root / P.METADATA_DRAFT, encoding="utf-8-sig", newline="") as f:
+def main(root: Path, final: Path | None = None) -> None:
+    with open(P.metadata_draft(root, final), encoding="utf-8-sig", newline="") as f:
         src = list(csv.DictReader(f))
     cols = columns(src[0])
     rows, differences = merged_rows(src, cols)
-    dest = root / P.FINAL
+    dest = root / (final or P.FINAL)
     dest.mkdir(parents=True, exist_ok=True)
     cols_all, everything = all_rows(src, rows, cols)
-    save(dest, Path(P.METADATA_98).stem, cols, rows)
-    save(dest, Path(P.METADATA_100).stem, cols_all, everything)
+    save(dest, Path(P.FINAL_METADATA).stem, cols, rows)
+    save(dest, Path(P.FINAL_METADATA_ALL).stem, cols_all, everything)
     print(f"전체 {len(everything)}행 / doc_id 중복 {len(everything) - len({r['doc_id'] for r in everything})}")
 
     print(f"행 {len(rows)} / 열 {len(cols)} / 기간(일) 채움 {sum(1 for r in rows if r['duration_days'] != '')}")
@@ -131,4 +132,4 @@ def main(root: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None)

@@ -21,12 +21,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "parsers"))
 import data_paths as P  # noqa: E402  (데이터 폴더 안의 이름. 파싱·실행기와 같은 파일을 읽는다)
 
 INPUT = f"{P.FINAL}/{P.FINAL_PAGES}"                    # 기준 최종본
-META = P.METADATA_98
+META = P.METADATA_98                                    # 기준 메타데이터
 
 
 def final_file(root: Path, parse_version: str | None = None) -> Path:
     """읽을 파싱 최종본 파일. 파싱 버전을 주지 않으면 기준 최종본."""
     return root / P.final_dir(parse_version) / P.FINAL_PAGES
+
+
+def metadata_file(root: Path, parse_version: str | None = None) -> Path:
+    """최종본과 같은 폴더에 있는 문서 목록. 파싱 버전을 주지 않으면 기준 메타데이터."""
+    return root / P.final_dir(parse_version) / P.FINAL_METADATA
 
 
 def out_dir(root: Path, parse_version: str | None = None, chunk_version: str | None = None) -> Path:
@@ -66,9 +71,8 @@ def given(*values) -> list:
 def load(root: Path, parse_version: str | None = None):
     """[(문서 정보, {쪽: 쪽 기록})] — 중복 문서는 뺀다.
 
-    parse_version = 읽을 파싱본의 버전(없으면 기준 최종본). 메타데이터는 언제나 기준 폴더의 것을 읽는다:
-    청킹이 쓰는 값(기관명·사업명·파일 이름)은 문서 단위 정보라 파싱을 다시 해도 같다."""
-    with open(root / META, encoding="utf-8-sig", newline="") as f:
+    parse_version = 읽을 파싱본의 버전(없으면 기준 최종본). 메타데이터(기관명·사업명·파일 이름)도 같은 폴더의 것을 읽는다."""
+    with open(metadata_file(root, parse_version), encoding="utf-8-sig", newline="") as f:
         meta = {r["doc_id"]: r for r in csv.DictReader(f)}
     docs, alias = {}, {}
     with open(final_file(root, parse_version), encoding="utf-8") as f:

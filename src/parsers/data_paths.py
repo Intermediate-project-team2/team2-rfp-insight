@@ -5,12 +5,13 @@
 실행기(src/pipelines/run_pipeline.py)와 청킹(src/chunking/chunk_common.py)도 이 파일의 이름을 읽는다. 경로를 다른 곳에 따로 적지 않는다.
 
 버전: 기준 결과는 data/parsed/final/ 과 data/processed/ 에 있다. 파싱이나 청킹을 바꿔 볼 때는 버전 이름을 주어 다른 폴더에 만든다.
-  파싱 버전 p2                         -> data/parsed/p2/
+  파싱 버전 p2                         -> data/parsed/p2/                         (최종본과 거기서 뽑은 메타데이터)
   청킹 버전 structure-v3               -> data/processed/chunks/structure-v3/     (기준 파싱본으로 만든 청크)
   파싱 버전 p2 + 청킹 버전 structure-v3 -> data/processed/chunks/p2-structure-v3/  (이름에 어느 파싱본의 청크인지 남긴다)
-폴더를 정하는 곳은 아래 final_dir, chunk_dir 둘뿐이다.
+폴더를 정하는 곳은 아래 final_dir, chunk_dir 둘뿐이다. 메타데이터 초안의 자리는 metadata_draft 가 정한다.
 """
 import re
+from pathlib import Path
 
 # 입력 (사람이 둔다)
 ORIGINALS = "data/raw/originals"                    # 원본 HWP·PDF
@@ -47,14 +48,16 @@ SCHEMA_VALIDATION = f"{PARSED}/schema_validation.md"
 SCHEMA_FAILURES = f"{PARSED}/schema_failures.csv"
 
 # 메타데이터 초안 (파싱 안에서만 읽는다)
-METADATA_DRAFT = f"{PARSED}/metadata_draft.csv"     # build_metadata 결과(100건). 사람이 verified 를 채운 행은 다시 만들 때 지킨다
+METADATA_DRAFT = f"{PARSED}/metadata_draft.csv"     # build_metadata 결과(100건). 사람이 verified 를 채운 행은 다시 만들 때 지킨다. 다른 파싱 버전의 것은 metadata_draft 가 정한다
 
 # 결과 (다음 단계가 읽는다)
 FINAL = f"{PARSED}/final"                           # 기준 결과 폴더. 다른 파싱 버전의 최종본은 final_dir 이 정한다
 FINAL_PAGES = "rfp_parsed_final.jsonl"              # 최종본. 청킹이 읽는다
 FINAL_TABLES = "tables.jsonl"
-METADATA_98 = f"{FINAL}/metadata_98.csv"            # 글이 같은 문서를 합친 98건. 청킹이 읽는다
-METADATA_100 = f"{FINAL}/metadata_100.csv"          # 팀 결정을 반영한 100건
+FINAL_METADATA = "metadata_98.csv"                  # 글이 같은 문서를 합친 98건. 청킹이 읽는다
+FINAL_METADATA_ALL = "metadata_100.csv"             # 팀 결정을 반영한 100건. 서버 DB 에 넣는다
+METADATA_98 = f"{FINAL}/{FINAL_METADATA}"           # 기준 메타데이터
+METADATA_100 = f"{FINAL}/{FINAL_METADATA_ALL}"
 
 # 청킹 결과 (src/chunking 이 쓴다)
 CHUNKS = "data/processed"                           # 기준 청크 폴더. 다른 버전의 청크는 chunk_dir 이 정한다
@@ -84,6 +87,13 @@ def final_dir(parse_version: str | None = None) -> str:
     if parse_version == BASELINE_PARSE:
         raise ValueError(f"파싱 버전 이름으로 '{BASELINE_PARSE}' 은 쓸 수 없다. 기준 파싱본의 폴더 이름이다. 기준을 쓰려면 버전을 주지 않는다.")
     return f"{PARSED}/{check_version(parse_version, '파싱')}"
+
+
+def metadata_draft(root: Path, final: Path | None = None) -> Path:
+    """최종본 폴더(final)에서 뽑은 메타데이터 초안의 자리. 기준 초안은 중간 결과 폴더에, 다른 버전의 초안은 그 버전 폴더 안에 둔다."""
+    if final is None or (root / final).resolve() == (root / FINAL).resolve():
+        return root / METADATA_DRAFT
+    return root / final / Path(METADATA_DRAFT).name
 
 
 def chunk_dir(parse_version: str | None = None, chunk_version: str | None = None) -> str:
