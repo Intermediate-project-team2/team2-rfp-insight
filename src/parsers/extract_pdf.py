@@ -1,10 +1,10 @@
 """PDF -> 쪽 단위 텍스트 추출 (PyMuPDF).
 
 - 본문은 일반 추출, 표는 find_tables 로 뽑아 마크다운 표로 바꿔 제자리에 끼워 넣는다.
-- 결과: parsed/pages.jsonl (문서, 쪽, 텍스트) + parsed/추출요약.csv
+- 결과: data/parsed/pages.jsonl (문서, 쪽, 텍스트) + data/parsed/extract_summary.csv
 
 사용: python -I -X utf8 src/parsers/extract_pdf.py <데이터 폴더>
-  <프로젝트 폴더>/PDF/*.pdf 를 읽어 <프로젝트 폴더>/parsed/ 에 저장한다.
+  <데이터 폴더>/data/raw/PDF/*.pdf 를 읽어 <데이터 폴더>/data/parsed/ 에 저장한다.
 """
 import csv
 import json
@@ -18,6 +18,7 @@ import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_tables_html as BT  # noqa: E402
+import data_paths as P  # noqa: E402
 from glyphs import line_text, page_blocks, page_numbers  # noqa: E402
 
 MIN_CHARS = 30           # 이보다 짧은 쪽은 '글자 거의 없음'으로 표시 (그림만 있는 쪽 후보)
@@ -589,11 +590,10 @@ def xy_cut(items: list, gap_y: float = 8.0, gap_x: float = 10.0) -> list:
 
 
 def main(root: Path) -> None:
-    out_dir = root / "parsed"
-    out_dir.mkdir(exist_ok=True)
+    (root / P.PARSED).mkdir(parents=True, exist_ok=True)
     summary, failed = [], []
-    with open(out_dir / "pages.jsonl", "w", encoding="utf-8") as jf:
-        for pdf in sorted((root / "PDF").glob("*.pdf")):
+    with open(root / P.PAGES, "w", encoding="utf-8") as jf:
+        for pdf in sorted((root / P.PDF).glob("*.pdf")):
             name = unicodedata.normalize("NFC", pdf.stem)   # 파일명 자모 분리 -> 정상 한글
             try:
                 doc = pymupdf.open(stream=pdf.read_bytes(), filetype="pdf")
@@ -608,12 +608,12 @@ def main(root: Path) -> None:
             except Exception as e:  # 실패한 문서는 목록에 남기고 계속 진행. 끝에서 종료 코드 1 로 알린다
                 failed.append([name, str(e)])
                 print("실패:", name, e)
-    with open(out_dir / "추출요약.csv", "w", newline="", encoding="utf-8-sig") as f:
+    with open(root / P.EXTRACT_SUMMARY, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(["문서", "쪽수", "글자수", "표 개수", "글자 거의 없는 쪽"])
         w.writerows(summary)
     if failed:
-        with open(out_dir / "추출실패.csv", "w", newline="", encoding="utf-8-sig") as f:
+        with open(root / P.EXTRACT_FAILURES, "w", newline="", encoding="utf-8-sig") as f:
             csv.writer(f).writerows([["문서", "오류"]] + failed)
     print(f"완료: {len(summary)}개 성공, {len(failed)}개 실패")
     if failed:      # 읽다 만 문서의 앞쪽 쪽만 남은 채 다음 단계로 넘어가지 않게 한다

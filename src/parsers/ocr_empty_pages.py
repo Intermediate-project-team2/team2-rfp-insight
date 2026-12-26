@@ -2,7 +2,7 @@
 
 사용: python -I -X utf8 src/parsers/ocr_empty_pages.py <데이터 폴더> <rapidocr 설치 폴더>
 - 대상: 정제 글자 수가 MIN_CHARS 미만인 쪽
-- OCR 결과(쪽 번호 줄은 뺀다)가 더 길면 텍스트를 '[OCR]' 표시와 함께 교체하고, 대상 목록을 parsed/OCR_적용쪽.csv 에 남긴다
+- OCR 결과(쪽 번호 줄은 뺀다)가 더 길면 텍스트를 '[OCR]' 표시와 함께 교체하고, 대상 목록을 data/parsed/ocr_pages.csv 에 남긴다
 - 주의: clean_pages.py 를 다시 돌리면 pages_clean.jsonl 이 새로 만들어지므로, 그 뒤에 이 스크립트를 다시 실행한다
 """
 import csv
@@ -13,6 +13,7 @@ import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_paths as P  # noqa: E402
 from ocr_common import load_engine  # noqa: E402
 
 MIN_CHARS = 30
@@ -28,14 +29,14 @@ def only_alnum(s: str) -> str:
 
 def main(root: Path, lib: str) -> None:
     pymupdf, eng = load_engine(lib)
-    files = {unicodedata.normalize("NFC", p.stem): p for p in (root / "PDF").glob("*.pdf")}
-    src = root / "parsed" / "pages_clean.jsonl"
+    files = {unicodedata.normalize("NFC", p.stem): p for p in (root / P.PDF).glob("*.pdf")}
+    src = root / P.PAGES_CLEAN
     rows = [json.loads(l) for l in src.open(encoding="utf-8")]
     todo = [r for r in rows if len(r["text"].strip()) < MIN_CHARS and not r["text"].startswith("[OCR]")]
     print("OCR 대상", len(todo), "쪽")
     docs: dict[str, object] = {}
     log = [["문서", "쪽", "기존 글자수", "OCR 글자수", "평균 신뢰도", "적용", "기존 텍스트(원본 보존)"]]
-    raw_f = (root / "parsed" / "ocr_raw.jsonl").open("w", encoding="utf-8")
+    raw_f = (root / P.OCR_RAW).open("w", encoding="utf-8")
     for r in todo:
         if r["doc"] not in docs:
             docs[r["doc"]] = pymupdf.open(stream=files[r["doc"]].read_bytes(), filetype="pdf")
@@ -57,7 +58,7 @@ def main(root: Path, lib: str) -> None:
     with src.open("w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    with (root / "parsed" / "OCR_적용쪽.csv").open("w", encoding="utf-8-sig", newline="") as f:
+    with (root / P.OCR_PAGES).open("w", encoding="utf-8-sig", newline="") as f:
         csv.writer(f).writerows(log)
     print("적용", sum(1 for x in log[1:] if x[5] == "예"), "쪽 / 대상", len(todo))
 

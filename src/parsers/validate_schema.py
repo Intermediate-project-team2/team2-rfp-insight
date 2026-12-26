@@ -1,8 +1,8 @@
 """파싱 결과 JSONL 스키마 검증 (Pydantic).
 
 사용: python -I -X utf8 src/parsers/validate_schema.py <데이터 폴더>
-대상: parsed/pages.jsonl, parsed/pages_clean.jsonl, parsed/tables.jsonl
-출력: parsed/스키마검증.md (요약), parsed/스키마_실패.csv (실패 레코드)
+대상: data/parsed/pages.jsonl, data/parsed/pages_clean.jsonl, data/parsed/tables.jsonl
+출력: data/parsed/schema_validation.md (요약), data/parsed/schema_failures.csv (실패 레코드)
 주의: 스키마 통과는 '형식이 맞다'는 뜻이지 '원본과 내용이 같다'는 뜻이 아니다.
       내용 정확성은 원본 PDF 대조로 따로 확인한다.
 """
@@ -16,6 +16,9 @@ from pathlib import Path
 from typing import List
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_paths as P  # noqa: E402
 
 CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 TABLE_ID = re.compile(r"^\d{3}_p\d{3,4}_t\d{2,3}$")
@@ -108,7 +111,7 @@ def main(root: Path) -> None:
     def check_model(name, model):
         n = ok = 0
         recs = []
-        for no, d, err in read_jsonl(root / "parsed" / name):
+        for no, d, err in read_jsonl(root / P.PARSED / name):
             n += 1
             if err:
                 fails.append((name, no, "", err))
@@ -168,7 +171,7 @@ def main(root: Path) -> None:
             fails.append(("tables.jsonl", no, t.table_id, f"<tr> {tc.tr}개와 n_rows {t.n_rows}가 맞지 않음"))
 
     # 저장
-    out_csv = root / "parsed" / "스키마_실패.csv"
+    out_csv = root / P.SCHEMA_FAILURES
     with open(out_csv, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(["파일", "줄", "문서|쪽 또는 id", "사유"])
@@ -180,7 +183,7 @@ def main(root: Path) -> None:
              "| 파일 | 레코드 | 형식 통과 |", "|---|---|---|"]
     for name, n, ok in summary:
         lines.append(f"| {name} | {n:,} | {ok:,} |")
-    lines += ["", f"교차 검사 포함 실패 항목: **{len(fails):,}건** (`parsed/스키마_실패.csv`)", ""]
+    lines += ["", f"교차 검사 포함 실패 항목: **{len(fails):,}건** (`{P.SCHEMA_FAILURES}`)", ""]
     if kinds:
         lines += ["| 파일 | 사유(숫자는 N으로 묶음) | 건수 |", "|---|---|---|"]
         for (a, d), c in kinds.most_common():
@@ -189,7 +192,7 @@ def main(root: Path) -> None:
               "(doc,page) 유일, pages와 pages_clean 쪽 집합 동일, 정제본 제어문자 없음(원본은 허용), table_id 형식·유일,",
               "bbox 좌표 순서, 표가 가리키는 쪽 존재, HTML 태그 짝, `<tr>` 수 ≤ n_rows(적으면 rowspan 필요).",
               "", "검사하지 않은 것: 청크 파일(현재 범위 밖), OCR 글자의 정확성, 원본 대조."]
-    (root / "parsed" / "스키마검증.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (root / P.SCHEMA_VALIDATION).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 
 

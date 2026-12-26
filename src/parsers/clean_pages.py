@@ -2,7 +2,7 @@
 
 - 한 문서에서 전체 쪽의 REPEAT_RATIO 이상에 나오는 짧은 줄(숫자는 #로 보고 비교)을 반복 줄로 본다.
 - 표 줄('|' 시작), 금액·비율·점수가 든 줄(1,000원, 30%, 5점)은 지우지 않는다. (숫자·단위·표 머리글 보존)
-- 입력: parsed/pages.jsonl -> 출력: parsed/pages_clean.jsonl, parsed/정제_제거줄.csv (확인용)
+- 입력: data/parsed/pages.jsonl -> 출력: data/parsed/pages_clean.jsonl, data/parsed/removed_lines.csv (확인용)
 
 사용: python -I -X utf8 src/parsers/clean_pages.py <데이터 폴더>
 """
@@ -12,6 +12,9 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_paths as P  # noqa: E402
 
 REPEAT_RATIO = 0.30   # 쪽의 30% 이상에 반복되면 머리말·꼬리말로 본다
 MIN_PAGES = 5         # 이보다 짧은 문서는 정제하지 않는다
@@ -38,11 +41,11 @@ def removable(line: str) -> bool:
 
 def main(root: Path) -> None:
     docs: dict[str, list[dict]] = {}
-    for line in open(root / "parsed" / "pages.jsonl", encoding="utf-8"):
+    for line in open(root / P.PAGES, encoding="utf-8"):
         r = json.loads(line)
         docs.setdefault(r["doc"], []).append(r)
     removed_log, total_removed, detail = [], 0, []
-    with open(root / "parsed" / "pages_clean.jsonl", "w", encoding="utf-8") as out:
+    with open(root / P.PAGES_CLEAN, "w", encoding="utf-8") as out:
         for doc, pages in docs.items():
             repeated = set()
             if len(pages) >= MIN_PAGES:
@@ -73,9 +76,9 @@ def main(root: Path) -> None:
                 text = re.sub(r"[·․⋯.]{5,}", " … ", text)   # 목차의 점선(······) 정리
                 text = re.sub(r"[ \t]{2,}", " ", re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", text))
                 out.write(json.dumps({"doc": doc, "page": p["page"], "text": text}, ensure_ascii=False) + "\n")
-    with open(root / "parsed" / "정제_제거줄.csv", "w", newline="", encoding="utf-8-sig") as f:
+    with open(root / P.REMOVED_LINES, "w", newline="", encoding="utf-8-sig") as f:
         csv.writer(f).writerows([["문서", "제거한 반복 줄(숫자는 #)"]] + removed_log)
-    with open(root / "parsed" / "정제_삭제상세.csv", "w", newline="", encoding="utf-8-sig") as f:
+    with open(root / P.REMOVED_LINES_DETAIL, "w", newline="", encoding="utf-8-sig") as f:
         csv.writer(f).writerows([["문서", "쪽", "줄 번호", "쪽 전체 줄 수", "삭제한 줄", "이유"]] + detail)
     print(f"반복 줄 종류 {len(removed_log)}개, 제거한 줄 {total_removed}개")
 

@@ -23,7 +23,7 @@ HWP 가 없는 문서(013, 026, 040, 042)는 PDF 의 띄어쓰기를 그대로 �
 띄운다(part_wraps). 두 낱말이 나란히 적힌 적도 한 낱말로 적힌 적도 없으면 앞뒤 두세 글자 사이의 빈칸을 본다(side_gaps).
 
 사용: python -I -X utf8 src/parsers/restore_spacing.py <데이터 폴더> [PDF 폴더]
-입력·갱신: parsed/pages_clean.jsonl, parsed/tables.jsonl / 기록: parsed/띄어쓰기_복원.csv
+입력·갱신: data/parsed/pages_clean.jsonl, data/parsed/tables.jsonl / 기록: data/parsed/spacing_restored.csv
 """
 import csv
 import html as H
@@ -37,6 +37,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_paths as P  # noqa: E402
 from glyphs import OLD_HANGUL, UNKNOWN, join_old, plain  # noqa: E402
 
 CONTEXT = 5        # 3)에서 경계 앞뒤로 비교하는 글자 수
@@ -830,11 +831,11 @@ def html_text(html):
 def main(root: Path, pdfs: Path) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     refs = {}
-    with open(root / "parsed/hwp_reference.jsonl", encoding="utf-8") as f:
+    with open(root / P.HWP_REFERENCE, encoding="utf-8") as f:
         for line in f:
             r = json.loads(line)
             refs[r["doc"]] = r["paras"]
-    pc, tc = root / "parsed/pages_clean.jsonl", root / "parsed/tables.jsonl"
+    pc, tc = root / P.PAGES_CLEAN, root / P.TABLES
     pages = [json.loads(l) for l in pc.open(encoding="utf-8")]
     tables = [json.loads(l) for l in tc.open(encoding="utf-8")]
     by_doc = {}
@@ -844,9 +845,9 @@ def main(root: Path, pdfs: Path) -> None:
         by_doc[unicodedata.normalize("NFC", r["doc"])][1].append(i)
     paths = {unicodedata.normalize("NFC", p.stem): str(p) for p in pdfs.glob("*.pdf")}
     jobs = [(d, refs.get(d, []), [pages[i]["text"] for i in a], [tables[i]["html"] for i in b],
-             ([pages[i]["page"] for i in a], [tables[i]["page"] for i in b]), paths.get(d), root / "parsed/hwp_reference.jsonl") for d, (a, b) in by_doc.items()]
+             ([pages[i]["page"] for i in a], [tables[i]["page"] for i in b]), paths.get(d), root / P.HWP_REFERENCE) for d, (a, b) in by_doc.items()]
     log = []
-    with ProcessPoolExecutor(6, initializer=load_words, initargs=(root / "parsed/hwp_reference.jsonl",)) as ex:
+    with ProcessPoolExecutor(6, initializer=load_words, initargs=(root / P.HWP_REFERENCE,)) as ex:
         for doc, texts, htmls, n1, n2 in ex.map(one, jobs):
             a, b = by_doc[doc]
             for i, t in zip(a, texts):
@@ -860,7 +861,7 @@ def main(root: Path, pdfs: Path) -> None:
         with path.open("w", encoding="utf-8") as f:
             for r in rows:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    with open(root / "parsed/띄어쓰기_복원.csv", "w", encoding="utf-8-sig", newline="") as f:
+    with open(root / P.SPACING_RESTORED, "w", encoding="utf-8-sig", newline="") as f:
         csv.writer(f).writerows([["대상", "문서", "고친 빈칸", "이은 줄", "나눈 줄", "원본에서 찾은 기호", "자리로 정한 기호", "되돌린 깨진 글", "채운 줄 끝"]] + log)
     for kind in ("본문", "표"):
         rows = [r for r in log if r[0] == kind]
@@ -871,4 +872,4 @@ def main(root: Path, pdfs: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else Path(sys.argv[1]) / "PDF")
+    main(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else Path(sys.argv[1]) / P.PDF)

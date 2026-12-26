@@ -1,7 +1,7 @@
 """파싱 최종본에서 공고 단위 메타데이터 표를 만든다 (규칙 추출, API 없음).
 
 사용: python -I -X utf8 src/parsers/build_metadata.py <데이터 폴더>
-- 결과: 공유자료/메타데이터_100건.csv. 값마다 근거 쪽(PDF 쪽)과 원문을 함께 남긴다.
+- 결과: data/metadata/metadata_100.csv. 값마다 근거 쪽(PDF 쪽)과 원문을 함께 남긴다.
 - 못 찾은 값은 비워 둔다. 추측하지 않는다.
 """
 import csv
@@ -11,6 +11,9 @@ import sys
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_paths as P  # noqa: E402
 
 NFC = lambda s: unicodedata.normalize("NFC", s or "")
 
@@ -207,13 +210,13 @@ def merge_g2b(r, g):
 def main():
     root = Path(sys.argv[1])
     pages = defaultdict(list)
-    for r in map(json.loads, open(root / "파싱_최종본/rfp_parsed_final.jsonl", encoding="utf-8")):
+    for r in map(json.loads, open(root / P.FINAL / P.FINAL_PAGES, encoding="utf-8")):
         pages[r["doc_id"].lstrip("R")].append((r["page"], re.sub(r"<br>|\|", " ", r["text"])))      # 최종본은 R001, 대조표는 001
-    ids = list(csv.DictReader(open(root / "공유자료/doc_id_대조표.csv", encoding="utf-8-sig")))
+    ids = list(csv.DictReader(open(root / P.DOC_IDS, encoding="utf-8-sig")))
     base = {NFC(x["파일명"]).rsplit(".", 1)[0].strip(): x
-            for x in csv.DictReader(open(root / "문서목록_메타데이터.csv", encoding="utf-8-sig"))}
+            for x in csv.DictReader(open(root / P.DOCUMENT_LIST, encoding="utf-8-sig"))}
 
-    kw_file = root / "공유자료/키워드_100건.csv"   # 사람/LLM 이 작성해 둔 키워드
+    kw_file = root / P.KEYWORDS   # 사람/LLM 이 작성해 둔 키워드
     kw = {r["doc_id"].zfill(3): r["keywords"] for r in csv.DictReader(open(kw_file, encoding="utf-8-sig"))} if kw_file.exists() else {}
     cat = {r["doc_id"].zfill(3): r["category"] for r in csv.DictReader(open(kw_file, encoding="utf-8-sig")) if r.get("category")} if kw_file.exists() else {}
     tag = {r["doc_id"].zfill(3): r for r in csv.DictReader(open(kw_file, encoding="utf-8-sig"))} if kw_file.exists() else {}
@@ -254,19 +257,19 @@ def main():
     for r in rows:
         r.update(deadline_source="문서" if r["bid_deadline"] else "", other_notices="", g2b_budget_krw="")
 
-    g2b_file = root / "공유자료/g2b_값.csv"   # 나라장터 공고 조회 결과. 문서에 있는 값은 덮지 않는다
+    g2b_file = root / P.G2B_VALUES   # 나라장터 공고 조회 결과. 문서에 있는 값은 덮지 않는다
     if g2b_file.exists():
         byid = {r["doc_id"]: r for r in rows}
         for g in csv.DictReader(open(g2b_file, encoding="utf-8-sig")):
             merge_g2b(byid[g["doc_id"].zfill(3)], g)
 
-    fix_file = root / "공유자료/교정_값.csv"   # 원문을 읽고 고친 값 (근거 포함)
+    fix_file = root / P.CORRECTIONS   # 원문을 읽고 고친 값 (근거 포함)
     if fix_file.exists():
         byid = {r["doc_id"]: r for r in rows}
         for f in csv.DictReader(open(fix_file, encoding="utf-8-sig")):
             byid[f["doc_id"].zfill(3)][f["field"]] = f["value"]
 
-    out = root / "공유자료/메타데이터_100건.csv"
+    out = root / P.METADATA_100
     if out.exists():   # verified 칸을 채운 행은 사람이 고친 값이므로 덮어쓰지 않는다
         prev = {r["doc_id"].zfill(3): r for r in csv.DictReader(open(out, encoding="utf-8-sig")) if r.get("verified", "").strip()}
         rows = [{**r, **{k: v for k, v in prev[r["doc_id"]].items() if k in r}} if r["doc_id"] in prev else r for r in rows]

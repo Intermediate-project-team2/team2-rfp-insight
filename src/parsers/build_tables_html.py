@@ -1,7 +1,7 @@
 """PDF 의 표를 원본 셀 좌표 기준 HTML(rowspan/colspan)로 저장한다. 셀 내용을 복제하지 않는다.
 
 사용: python -I -X utf8 src/parsers/build_tables_html.py <데이터 폴더>
-출력: parsed/tables.jsonl  (표 1개 = 1줄: table_id, doc, page, bbox, n_rows, n_cols, html, text)
+출력: data/parsed/tables.jsonl  (표 1개 = 1줄: table_id, doc, page, bbox, n_rows, n_cols, html, text)
 """
 import bisect
 import html as H
@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_paths as P  # noqa: E402
 from glyphs import drawings, fixed_points, line_text, page_blocks, page_chars  # noqa: E402,F401
 
 TOL = 2.0   # 가장자리 좌표를 같은 선으로 보는 허용 오차(pt)
@@ -1660,8 +1661,8 @@ def table_markdown(page, g):
 
 def main(root: Path, start: int = 1, end: int = 10**6) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    pdfs = sorted(((unicodedata.normalize("NFC", p.stem), p) for p in (root / "PDF").glob("*.pdf")))
-    out = root / "parsed" / "tables.jsonl"
+    pdfs = sorted(((unicodedata.normalize("NFC", p.stem), p) for p in (root / P.PDF).glob("*.pdf")))
+    out = root / P.TABLES
     n = 0
     # 이어쓰기: 시작 문서 번호 이상의 기존 줄은 지우고 그 뒤에 덧붙인다 (메모리 때문에 문서 묶음별로 나눠 실행)
     keep = []

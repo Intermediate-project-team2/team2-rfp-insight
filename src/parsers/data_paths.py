@@ -1,0 +1,48 @@
+"""데이터 폴더 안의 폴더·파일 이름. 파싱 단계가 읽고 쓰는 곳을 한곳에 둔다.
+
+모두 데이터 폴더(실행기의 --root, 기본은 저장소 루트) 기준 상대경로다. 쓸 때는 root / PAGES 처럼 붙인다.
+청킹이 읽는 두 파일(FINAL/FINAL_PAGES, METADATA_98)은 src/chunking/chunk_common.py 의 INPUT, META 와 같은 값이어야 한다.
+"""
+# 입력 (사람이 둔다)
+ORIGINALS = "data/raw/originals"                    # 원본 HWP·PDF
+PDF = "data/raw/PDF"                                # 변환한 PDF. 서버가 읽는 곳(RFP_DATA_DIR 의 raw/PDF)과 같다
+DOCUMENT_LIST = "data/raw/document_list.csv"        # 받은 문서 목록(발주기관·사업명)
+
+# 중간 결과 (단계마다 만들고 고친다)
+PARSED = "data/parsed"
+PAGES = f"{PARSED}/pages.jsonl"                     # 쪽별 본문
+PAGES_CLEAN = f"{PARSED}/pages_clean.jsonl"         # 머리말·꼬리말을 뺀 본문. 뒤 단계가 이 파일을 고쳐 쓴다
+TABLES = f"{PARSED}/tables.jsonl"                   # HTML 표
+HWP_REFERENCE = f"{PARSED}/hwp_reference.jsonl"     # HWP 원본에서 꺼낸 글과 표
+PAGES_CLEAN_PDF_ONLY = f"{PARSED}/pages_clean_pdf_only.jsonl"   # HWP 로 고치기 전의 사본(실행기가 남긴다)
+TABLES_PDF_ONLY = f"{PARSED}/tables_pdf_only.jsonl"
+OCR_RAW = f"{PARSED}/ocr_raw.jsonl"                 # 빈 쪽 OCR 원문
+OCR_FIGURES_RAW = f"{PARSED}/ocr_figures_raw.jsonl"  # 그림 쪽 OCR 원문
+
+# 중간 결과의 기록 (사람이 확인하는 파일)
+EXTRACT_SUMMARY = f"{PARSED}/extract_summary.csv"
+EXTRACT_FAILURES = f"{PARSED}/extract_failures.csv"
+REMOVED_LINES = f"{PARSED}/removed_lines.csv"
+REMOVED_LINES_DETAIL = f"{PARSED}/removed_lines_detail.csv"
+OCR_PAGES = f"{PARSED}/ocr_pages.csv"
+OCR_FIGURE_PAGES = f"{PARSED}/ocr_figure_pages.csv"
+GRAPHIC_PAGES = f"{PARSED}/graphic_pages.csv"
+SPACING_RESTORED = f"{PARSED}/spacing_restored.csv"
+HWP_CELL_LAYOUT = f"{PARSED}/hwp_cell_layout.csv"
+SCHEMA_VALIDATION = f"{PARSED}/schema_validation.md"
+SCHEMA_FAILURES = f"{PARSED}/schema_failures.csv"
+
+# 문서 번호와 메타데이터
+METADATA = "data/metadata"
+DOC_IDS = f"{METADATA}/doc_ids.csv"                 # 문서 번호 대조표. 한 번 매긴 번호를 지킨다
+KEYWORDS = f"{METADATA}/keywords_100.csv"           # 입력(없어도 됨): 사람·LLM 이 적은 키워드
+G2B_VALUES = f"{METADATA}/g2b_values.csv"           # 입력(없어도 됨): 나라장터 조회 값
+CORRECTIONS = f"{METADATA}/corrections.csv"         # 입력(없어도 됨): 원문을 읽고 고친 값
+METADATA_100 = f"{METADATA}/metadata_100.csv"       # build_metadata 결과 (문서 100건)
+METADATA_FINAL = f"{METADATA}/final"                # 팀 결정을 반영한 최종 메타데이터 폴더
+METADATA_98 = f"{METADATA_FINAL}/metadata_98.csv"   # 글이 같은 문서를 합친 98건. 청킹이 읽는다
+
+# 파싱 최종본
+FINAL = "data/processed/parsed_final"
+FINAL_PAGES = "rfp_parsed_final.jsonl"              # 최종본 폴더 안의 메인 파일. 청킹이 읽는다
+FINAL_TABLES = "tables.jsonl"

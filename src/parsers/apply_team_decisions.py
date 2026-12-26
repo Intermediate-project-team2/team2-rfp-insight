@@ -1,8 +1,8 @@
 """팀 결정(2026-12-16 노션 토론)을 메타데이터 공유본에 반영한다.
 
 사용: python -I -X utf8 src/parsers/apply_team_decisions.py <데이터 폴더>
-- 입력: 공유자료/메타데이터_100건.csv (build_metadata.py 결과, 고치지 않는다)
-- 출력: 공유자료/최종/메타데이터_98건.csv, .xlsx
+- 입력: data/metadata/metadata_100.csv (build_metadata.py 결과, 고치지 않는다)
+- 출력: data/metadata/final/metadata_98.csv, .xlsx
 - 결정: doc_id 는 R023 형식 / 같은 문서(006=075, 017=098)는 한 줄로 합침 / 사업기간은 일 단위
 - 기간 환산: 1개월=30일, 1년=365일 (원문 표현은 duration_text 에 그대로 남는다)
 """
@@ -12,6 +12,9 @@ from pathlib import Path
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_paths as P  # noqa: E402
 
 DUPLICATES = {"075": "006", "098": "017"}   # 없앨 번호 -> 남길 번호 (공백 뺀 본문이 같음)
 DAYS = {"일": 1, "개월": 30, "년": 365}
@@ -109,15 +112,15 @@ def save(dest: Path, name: str, header: list, data: list) -> None:
 
 
 def main(root: Path) -> None:
-    with open(root / "공유자료/메타데이터_100건.csv", encoding="utf-8-sig", newline="") as f:
+    with open(root / P.METADATA_100, encoding="utf-8-sig", newline="") as f:
         src = list(csv.DictReader(f))
     cols = columns(src[0])
     rows, differences = merged_rows(src, cols)
-    dest = root / "공유자료/최종"
+    dest = root / P.METADATA_FINAL
     dest.mkdir(parents=True, exist_ok=True)
     cols_all, everything = all_rows(src, rows, cols)
-    save(dest, "메타데이터_98건", cols, rows)
-    save(dest, "메타데이터_100건", cols_all, everything)
+    save(dest, Path(P.METADATA_98).stem, cols, rows)
+    save(dest, Path(P.METADATA_100).stem, cols_all, everything)
     print(f"전체 {len(everything)}행 / doc_id 중복 {len(everything) - len({r['doc_id'] for r in everything})}")
 
     print(f"행 {len(rows)} / 열 {len(cols)} / 기간(일) 채움 {sum(1 for r in rows if r['duration_days'] != '')}")

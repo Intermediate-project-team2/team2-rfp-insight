@@ -11,6 +11,9 @@ import sys
 import unicodedata
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_paths as P  # noqa: E402
+
 FIELDS = ["doc_id", "doc", "original_file", "original_sha256", "pdf_sha256"]
 
 
@@ -61,12 +64,12 @@ def assign(pdfs: dict, originals: dict, old: dict) -> tuple[list, list]:
 
 def check_outputs(root: Path, ids: dict) -> tuple[list, int, int]:
     """쪽·표 파일이 대조표(ids: {문서 이름: 번호})와 맞는지 본다. (오류 글, 쪽이 있는 문서 수, 표 수) 를 돌려준다."""
-    with open(root / "parsed/pages_clean.jsonl", encoding="utf-8") as f:
+    with open(root / P.PAGES_CLEAN, encoding="utf-8") as f:
         page_docs = {nfc(json.loads(l)["doc"]) for l in f}
     errors = [f"pages 에 없음: {d}" for d in ids if d not in page_docs]
     errors += [f"대조표에 없는 문서가 pages 에 있음: {d}" for d in page_docs if d not in ids]
     n_tab = 0
-    with open(root / "parsed/tables.jsonl", encoding="utf-8") as f:
+    with open(root / P.TABLES, encoding="utf-8") as f:
         for l in f:
             t = json.loads(l)
             n_tab += 1
@@ -76,7 +79,7 @@ def check_outputs(root: Path, ids: dict) -> tuple[list, int, int]:
 
 
 def save_map(path: Path, rows: list) -> None:
-    path.parent.mkdir(exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()
@@ -85,9 +88,9 @@ def save_map(path: Path, rows: list) -> None:
 
 def main(root: Path) -> int:
     """대조표를 만들어 저장하고 오류가 있으면 1 을 돌려준다. 오류가 있어도 대조표는 저장한다."""
-    path = root / "공유자료" / "doc_id_대조표.csv"
-    pdfs = {nfc(p.stem): p for p in (root / "PDF").glob("*.pdf")}
-    originals = {nfc(p.stem): p for p in (root / "원본").iterdir() if p.is_file()}
+    path = root / P.DOC_IDS
+    pdfs = {nfc(p.stem): p for p in (root / P.PDF).glob("*.pdf")}
+    originals = {nfc(p.stem): p for p in (root / P.ORIGINALS).iterdir() if p.is_file() and not p.name.startswith(".")}   # .gitkeep 같은 숨은 파일은 원본이 아니다
     rows, errors = assign(pdfs, originals, load_map(path))
     found, n_page_docs, n_tab = check_outputs(root, {r["doc"]: r["doc_id"] for r in rows})
     errors += found

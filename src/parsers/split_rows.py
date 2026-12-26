@@ -24,7 +24,7 @@ PDF 에 가로선이 없으면 여러 행이 한 행으로 뭉쳐 '가<br>나<br
 글을 표 파일에 적는다. 글자는 바꾸지 않는다.
 
 사용: python -I -X utf8 src/parsers/split_rows.py <데이터 폴더> [PDF 폴더]      (restore_spacing.py 다음에)
-입력·갱신: parsed/pages_clean.jsonl, parsed/tables.jsonl / 기록: parsed/원본_칸배치.csv
+입력·갱신: data/parsed/pages_clean.jsonl, data/parsed/tables.jsonl / 기록: data/parsed/hwp_cell_layout.csv
 """
 import csv
 import html as H
@@ -38,6 +38,7 @@ from pathlib import Path
 import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_paths as P  # noqa: E402
 from build_tables_html import FILL_MAX, NESTED  # noqa: E402
 from glyphs import page_chars, plain  # noqa: E402
 from restore_spacing import html_text  # noqa: E402
@@ -817,11 +818,11 @@ def one_doc(hwp):
 def main(root: Path, pdfs: Path) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     hwp = {}
-    with open(root / "parsed/hwp_reference.jsonl", encoding="utf-8") as f:
+    with open(root / P.HWP_REFERENCE, encoding="utf-8") as f:
         for line in f:
             r = json.loads(line)
             hwp[unicodedata.normalize("NFC", r["doc"])] = r["tables"]
-    pc, tc = root / "parsed/pages_clean.jsonl", root / "parsed/tables.jsonl"
+    pc, tc = root / P.PAGES_CLEAN, root / P.TABLES
     pages = [json.loads(l) for l in pc.open(encoding="utf-8")]
     tables = [json.loads(l) for l in tc.open(encoding="utf-8")]
     where = {(unicodedata.normalize("NFC", p["doc"]), p["page"]): p for p in pages}
@@ -911,7 +912,7 @@ def main(root: Path, pdfs: Path) -> None:
             for r in rows:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
     log.sort(key=lambda x: (number[unicodedata.normalize("NFC", x[0]["doc"])], x[0]["page"], x[0]["table_id"]))
-    with open(root / "parsed/원본_칸배치.csv", "w", encoding="utf-8-sig", newline="") as f:
+    with open(root / P.HWP_CELL_LAYOUT, "w", encoding="utf-8-sig", newline="") as f:
         csv.writer(f).writerows([["표", "문서", "쪽", "고친 뒤 행 수", "내용"]] + [[t["table_id"], unicodedata.normalize("NFC", t["doc"]), t["page"], n, w] for t, n, w in log])
     kinds = Counter("두었음" if n == 0 else w[:6] for _, n, w in log)
     print(f"뭉친 행을 나눈 표 {sum(v for k, v in kinds.items() if k.startswith('1행'))}개, 원본의 칸 배치를 쓴 표 {kinds['원본의 칸 ']}개,"
@@ -921,4 +922,4 @@ def main(root: Path, pdfs: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else Path(sys.argv[1]) / "PDF")
+    main(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else Path(sys.argv[1]) / P.PDF)

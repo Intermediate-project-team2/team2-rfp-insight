@@ -188,7 +188,7 @@ def _runner():
     return m
 
 
-@pytest.mark.parametrize("argv, word", [([], "rfp_parsed_final.jsonl"), (["--reparse"], "원본")])
+@pytest.mark.parametrize("argv, word", [([], "rfp_parsed_final.jsonl"), (["--reparse"], "originals")])
 def test_runner_stops_when_input_is_missing(tmp_path, argv, word):
     with pytest.raises(SystemExit) as e:
         _runner().main(["--root", str(tmp_path), *argv])

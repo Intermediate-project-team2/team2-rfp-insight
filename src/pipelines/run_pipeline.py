@@ -7,6 +7,8 @@
   python -X utf8 src/pipelines/run_pipeline.py --root <데이터 폴더> --reparse   # 원본 HWP·PDF 부터 전부 다시(약 1시간)
   --ocr-lib <폴더>  rapidocr 패키지가 들어 있는 폴더. 생략하면 지금 파이썬에 설치된 것을 쓴다
 
+데이터 폴더 안의 폴더·파일 이름은 src/parsers/data_paths.py 에 모여 있다.
+
 새 프로세스로 나누는 이유: PDF 라이브러리(PyMuPDF)의 메모리가 쌓이지 않게 하고, 실패한 단계가 바로 드러나게 하려는 것이다.
 """
 import argparse
@@ -20,6 +22,9 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1]
 PARSERS, CHUNKING = SRC / "parsers", SRC / "chunking"
+
+sys.path.insert(0, str(PARSERS))
+import data_paths as P  # noqa: E402
 
 
 def run(root: Path, script: Path, *args) -> None:
@@ -40,7 +45,7 @@ def find_ocr_lib() -> str:
 
 
 def parse(root: Path, lib: str) -> None:
-    """원본 HWP·PDF -> 파싱_최종본/ 과 메타데이터."""
+    """원본 HWP·PDF -> 파싱 최종본과 메타데이터."""
     run(root, PARSERS / "extract_pdf.py")
     run(root, PARSERS / "clean_pages.py")
     run(root, PARSERS / "ocr_empty_pages.py", lib)
@@ -48,15 +53,15 @@ def parse(root: Path, lib: str) -> None:
         run(root, PARSERS / "build_tables_html.py", start, min(start + 7, 100))
     run(root, PARSERS / "audit_graphics.py")             # OCR 할 그림 쪽 목록을 만든다
     run(root, PARSERS / "ocr_figures.py", lib)
-    for name in ("pages_clean", "tables"):               # HWP 로 고치기 전 결과를 따로 남긴다
-        shutil.copy2(root / f"parsed/{name}.jsonl", root / f"parsed/{name}_pdf_only.jsonl")
+    for now, kept in ((P.PAGES_CLEAN, P.PAGES_CLEAN_PDF_ONLY), (P.TABLES, P.TABLES_PDF_ONLY)):   # HWP 로 고치기 전 결과를 따로 남긴다
+        shutil.copy2(root / now, root / kept)
     for script in ("hwp_reference", "restore_spacing", "split_rows", "validate_schema", "make_doc_ids", "build_final",
                    "build_metadata", "apply_team_decisions"):
         run(root, PARSERS / f"{script}.py")
 
 
 def chunk(root: Path) -> None:
-    """파싱_최종본/ + 메타데이터 -> data/processed/ 의 청크 2종과 검사 결과."""
+    """파싱 최종본 + 메타데이터 -> data/processed/ 의 청크 2종과 검사 결과."""
     for script in ("chunk_baseline", "chunk_structure", "check_chunks"):
         run(root, CHUNKING / f"{script}.py")
     for name in ("baseline_1000_200.jsonl", "structure_chunks.jsonl"):
@@ -71,7 +76,7 @@ def main(argv=None) -> None:
     ap.add_argument("--ocr-lib", default="", help="rapidocr 패키지가 들어 있는 폴더")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
-    need = ["PDF", "원본", "문서목록_메타데이터.csv"] if a.reparse else ["파싱_최종본/rfp_parsed_final.jsonl", "공유자료/최종/메타데이터_98건.csv"]
+    need = [P.PDF, P.ORIGINALS, P.DOCUMENT_LIST] if a.reparse else [f"{P.FINAL}/{P.FINAL_PAGES}", P.METADATA_98]
     missing = [n for n in need if not (root / n).exists()]
     if missing:
         sys.exit(f"데이터 폴더에 입력이 없다: {', '.join(missing)}")
