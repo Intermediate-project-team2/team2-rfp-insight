@@ -11,12 +11,14 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chunk_baseline as CB  # noqa: E402
 import chunk_common as C  # noqa: E402
 from chunk_structure import codes_in  # noqa: E402
 import chunk_structure as CS  # noqa: E402
 
-METHODS = {"기준(1000/200)": ("baseline_1000_200.jsonl", lambda c: 1000),
-           "구조 기반": ("structure_chunks.jsonl", lambda c: 1800 if c["chunk_type"] == "requirement" else 1000)}
+# 방식 이름 -> (청크 파일, 청크 하나의 길이 상한). 길이 값은 청킹 스크립트의 것을 그대로 읽는다
+METHODS = {f"기준({CB.SIZE}/{CB.OVERLAP})": (f"baseline_{CB.SIZE}_{CB.OVERLAP}.jsonl", lambda c: CB.SIZE),
+           "구조 기반": ("structure_chunks.jsonl", lambda c: CS.MAX_REQ if c["chunk_type"] == "requirement" else CS.MAX)}
 squeeze = lambda s: "".join(s.split())
 
 
@@ -135,8 +137,9 @@ def check_table_units(r: Counter, pages: dict, mine: list, where: dict, units: l
             r["그중 머리 행이 250자 이하인데 없는 조각"] += not has and b0 - a0 <= 250
 
 
-def check(docs, chunks, limit):
-    """청크 파일 하나를 원문과 대조한 결과. limit = 청크 하나의 길이 상한을 돌려주는 함수."""
+def check(docs, chunks, limit, rules: CS.Rules | None = None):
+    """청크 파일 하나를 원문과 대조한 결과. limit = 청크 하나의 길이 상한을 돌려주는 함수.
+    rules = 표 단위를 셀 때 쓰는 표 경계 판정. 청킹에 쓴 것과 같아야 같은 표 덩어리로 센다."""
     by_doc = defaultdict(list)
     for c in chunks:
         by_doc[c["doc_id"]].append(c)
@@ -149,7 +152,7 @@ def check(docs, chunks, limit):
         mine = by_doc[info["doc_id"]]
         covered, where = check_records(r, info, pages, mine, limit)
         check_pages(r, pages, mine, covered, where)
-        check_table_units(r, pages, mine, where, CS.collect(pages, info["doc_id"]))
+        check_table_units(r, pages, mine, where, CS.collect(pages, info["doc_id"], rules))
         for c in mine:                                # 요구사항 조각마다 번호가 있는가
             if c.get("chunk_type") == "requirement" and c["n_parts"]:
                 r["나뉜 요구사항 조각"] += 1
@@ -170,15 +173,16 @@ def check(docs, chunks, limit):
     return out
 
 
-def main(root: Path, final: Path | None = None, out: Path | None = None) -> dict:
-    """final = 청킹이 읽은 파싱 최종본 폴더, out = 청크가 있는 폴더. 청킹에 준 것과 같아야 한다."""
+def main(root: Path, final: Path | None = None, out: Path | None = None, override_file: Path | None = None) -> dict:
+    """final = 청킹이 읽은 파싱 최종본 폴더, out = 청크가 있는 폴더, override_file = 판정 파일. 청킹에 준 것과 같아야 한다."""
     docs = C.load(root, final)
     folder = root / (out or C.OUT)
+    rules = CS.load_rules(override_file, require_overrides=False)
     result = {}
     for name, (file, limit) in METHODS.items():
         with open(folder / file, encoding="utf-8") as f:
             chunks = [json.loads(line) for line in f]
-            result[name] = check(docs, chunks, limit)
+            result[name] = check(docs, chunks, limit, rules)
     (folder / "chunk_check.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     keys = list(dict.fromkeys(k for v in result.values() for k in v))
     print("항목 |", " | ".join(result))
@@ -189,4 +193,4 @@ def main(root: Path, final: Path | None = None, out: Path | None = None) -> dict
 
 if __name__ == "__main__":
     a = C.arguments(__doc__)
-    main(a.root, final=a.final_dir, out=a.chunk_dir)
+    main(a.root, final=a.final_dir, out=a.chunk_dir, override_file=CS.configured_override_file())

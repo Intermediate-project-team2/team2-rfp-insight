@@ -10,9 +10,12 @@
 사용: python -I -X utf8 src/chunking/chunk_structure.py <데이터 폴더> [MAX=1000] [MAX_REQ=1800] [--final-dir 폴더] [--chunk-dir 폴더]
 출력: data/processed/structure_chunks.jsonl (--chunk-dir 를 주면 그 폴더)
 """
+import csv
+import hashlib
 import re
 import sys
 from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -133,8 +136,16 @@ def last_row(pages: dict, u: dict) -> str:
     return pages[p]["text"][s:e]
 
 
-BOUNDARY_LOG: list[dict] = []          # 쪽을 넘는 일반 표 경계마다 판정(이음·분리)과 이유를 쌓는다. 실행기가 파일로 쓴다
 OVERRIDE_FILE = Path(__file__).resolve().parents[2] / "docs" / "chunking" / "boundary_overrides.csv"
+LOG_COLUMNS = ["doc_id", "next_page", "auto", "decision", "source", "reason", "auto_reason", "input_sha256"]
+
+
+@dataclass
+class Rules:
+    """쪽을 넘는 표 경계를 판정할 때 읽고 쓰는 것. 청킹과 검사가 같은 것을 넘겨받아야 같은 표 덩어리가 나온다."""
+    overrides: dict = field(default_factory=dict)       # 검수로 확정한 판정: (문서 번호, 다음 쪽) -> 판정 파일의 한 줄
+    log: list = field(default_factory=list)             # 경계마다 내린 판정(이음·분리)과 이유. 실행기가 파일로 쓴다
+    file: Path | None = None                            # 판정을 읽은 파일(없으면 None)
 
 
 def find_override_file(explicit: Path | None = None) -> Path | None:
@@ -151,24 +162,43 @@ def find_override_file(explicit: Path | None = None) -> Path | None:
 
 def load_overrides(path: Path = OVERRIDE_FILE) -> dict:
     """검수로 확정한 경계 판정. 열: doc_id, next_page, decision(join|split), input_sha256, reason. 파일이 없으면 비어 있다(기본)."""
-    import csv
     if not path.exists():
         return {}
     with open(path, encoding="utf-8-sig", newline="") as f:
         return {(r["doc_id"], int(r["next_page"])): r for r in csv.DictReader(f)}
 
 
-OVERRIDES = load_overrides()
+def load_rules(override_file: Path | None = None, require_overrides: bool = True) -> Rules:
+    """판정 파일을 찾아 읽는다. 기본은 판정 파일이 필수: 못 찾으면 FileNotFoundError(판정 없이 다른 청크가 조용히 만들어지는 것을 막는다).
+    판정 없는 실험 실행은 require_overrides=False 를 명시할 때만."""
+    found = find_override_file(override_file)
+    if found is None and require_overrides:
+        raise FileNotFoundError("boundary_overrides.csv 를 찾지 못함: docs/chunking/ 확인(다른 파일을 쓰려면 RFP_OVERRIDE_FILE)")
+    return Rules(overrides=load_overrides(found) if found else {}, file=found)
+
+
+def configured_override_file() -> Path | None:
+    """설정(RFP_OVERRIDE_FILE)으로 지정한 판정 파일. 없으면 None. 설정은 스크립트로 실행할 때만 읽는다."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from src.config import load_override_file
+
+    return load_override_file()
+
+
+def write_boundary_log(path: Path, log: list) -> None:
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=LOG_COLUMNS)
+        w.writeheader()
+        w.writerows(log)
 
 
 def boundary_hash(pages: dict, tbl: dict, first: str) -> str:
     """검수한 두 행(앞 표 마지막 행, 다음 쪽 첫 행)의 글이 바뀌면 달라지는 값. 입력 판본이 바뀐 판정을 걸러낸다."""
-    import hashlib
     return hashlib.sha256((last_row(pages, tbl) + "\n" + first).encode("utf-8")).hexdigest()[:16]
 
 
-def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, page: int, doc_id: str) -> str:
-    """쪽을 넘는 표 경계의 판정: 'join'(이음) 또는 'split'(분리). 근거는 BOUNDARY_LOG 에 남긴다.
+def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, page: int, doc_id: str, rules: Rules) -> str:
+    """쪽을 넘는 표 경계의 판정: 'join'(이음) 또는 'split'(분리). 근거는 rules.log 에 남긴다.
     ① 검수 판정(boundary_overrides.csv)이 있고 입력 해시가 같으면 그대로 따른다 ② 해시가 다르면 무시하고 재검수 대상으로 적는다
     ③ 없으면 자동 규칙: 칸 수가 다르면 분리, 새 표 시작 신호가 있으면 분리, 아니면 이음."""
     same_cols = first.count("|") == last_row(pages, tbl).count("|")
@@ -177,14 +207,14 @@ def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, p
     why = auto_why = "칸 수 다름" if not same_cols else (reason or "새 표 신호 없음")      # auto_why = 규칙이 판정한 이유(검수 판정이 덮어써도 남는다)
     digest = boundary_hash(pages, tbl, first)
     decision, source = auto, "자동"
-    ov = OVERRIDES.get((doc_id, page))
+    ov = rules.overrides.get((doc_id, page))
     if ov:
         if ov["input_sha256"] == digest:
             decision, source, why = ov["decision"], "검수", ov.get("reason", "")
         else:
             source = "재검수 필요(입력 바뀜)"
-    BOUNDARY_LOG.append({"doc_id": doc_id, "next_page": page, "auto": auto, "decision": decision,
-                         "source": source, "reason": why, "auto_reason": auto_why, "input_sha256": digest})
+    rules.log.append({"doc_id": doc_id, "next_page": page, "auto": auto, "decision": decision,
+                      "source": source, "reason": why, "auto_reason": auto_why, "input_sha256": digest})
     return decision
 
 
@@ -194,8 +224,8 @@ UNIT_NOTE = re.compile(r"단위\s*[:：]|\(\s*단위|VAT|부가가치세|부가�
 class Collector:
     """문서를 읽는 순서대로 덩어리를 모으는 동안 들고 다니는 상태."""
 
-    def __init__(self, pages: dict, doc_id: str):
-        self.pages, self.doc_id = pages, doc_id
+    def __init__(self, pages: dict, doc_id: str, rules: Rules):
+        self.pages, self.doc_id, self.rules = pages, doc_id, rules
         self.units, self.path, self.section = [], [], []
         self.req, self.open_page = None, None          # 쪽 끝까지 이어진 요구사항 표와 그 쪽
         self.tbl, self.tbl_page = None, None           # 쪽 끝까지 이어진 일반 표와 그 쪽
@@ -226,7 +256,7 @@ class Collector:
         elif continued:
             self.req["rows"] += rows                    # 쪽을 넘어간 요구사항 표의 나머지
         elif (self.tbl is not None and at_top and self.tbl_page == p - 1
-              and decide_table_boundary(self.pages, self.tbl, first, self.seen_first, p, self.doc_id) == "join"):
+              and decide_table_boundary(self.pages, self.tbl, first, self.seen_first, p, self.doc_id, self.rules) == "join"):
             self.tbl["rows"] += rows                    # 쪽을 넘어간 일반 표: 칸 수가 같고 새 표의 시작처럼 보이지 않으면 같은 표로 본다
         else:
             self.flush()
@@ -256,9 +286,9 @@ class Collector:
         self.section.append((p, lines[0][0], lines[-1][1], []))
 
 
-def collect(pages: dict, doc_id: str = "") -> list[dict]:
-    """문서를 읽는 순서대로 덩어리(문단 묶음, 표, 요구사항)로 만든다."""
-    c = Collector(pages, doc_id)
+def collect(pages: dict, doc_id: str = "", rules: Rules | None = None) -> list[dict]:
+    """문서를 읽는 순서대로 덩어리(문단 묶음, 표, 요구사항)로 만든다. rules 를 주지 않으면 검수 판정 없이 자동 규칙만 쓴다."""
+    c = Collector(pages, doc_id, rules or Rules())
     for p, page in pages.items():
         text = page["text"]
         blocks = C.blocks_of(text)
@@ -275,7 +305,9 @@ def collect(pages: dict, doc_id: str = "") -> list[dict]:
     return c.units
 
 
-SMALL = 200                                             # 본문이 이보다 짧은 꼬리 조각은 앞 조각과 길이를 맞춘다
+MAX = 1000                                              # 청크 길이 상한(머리 포함)
+MAX_REQ = 1800                                          # 요구사항 청크의 길이 상한(머리 포함)
+SMALL = 200                                             # 본문이 이보다 짧은 조각은 이웃 청크에 붙인다(attach_small)
 
 
 def balanced(weights: list, cap: int, groups: int) -> list:
@@ -414,7 +446,7 @@ def header(info: dict, path: list, codes: list) -> str:
     return head.replace("\n", " ") + "]"
 
 
-def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 200) -> list:
+def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = SMALL) -> list:
     """제목·도입 문장처럼 본문이 짧은 조각은 뒤(안 되면 앞) 청크에 붙인다. 붙인 뒤에도 상한을 지킨다."""
     def join(first: dict, second: dict, host: dict) -> dict | None:
         cap = mx_req if host["type"] == "requirement" else mx
@@ -525,42 +557,30 @@ def to_chunks(info: dict, pages: dict, pieces: list) -> list:
     return chunks
 
 
-def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> list:
-    """문서 하나를 청크로: 덩어리 만들기 -> 상한에 맞춰 나누기 -> 작은 조각 합치기 -> 청크 기록."""
-    pieces = cut_units(info, pages, collect(pages, info["doc_id"]), mx, mx_req)
+def chunk_doc(info: dict, pages: dict, mx: int = MAX, mx_req: int = MAX_REQ, rules: Rules | None = None) -> list:
+    """문서 하나를 청크로: 덩어리 만들기 -> 상한에 맞춰 나누기 -> 작은 조각 합치기 -> 청크 기록.
+    rules 를 주지 않으면 검수 판정 없이 자동 규칙만 쓴다. 기준 청크와 같게 만들려면 load_rules() 를 넘긴다."""
+    pieces = cut_units(info, pages, collect(pages, info["doc_id"], rules), mx, mx_req)
     pieces = merge_neighbors(info, pieces, mx)
     pieces = attach_small(info, pieces, mx, mx_req)
     return to_chunks(info, pages, pieces)
 
 
-def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool = True, override_file: Path | None = None,
+def main(root: Path, mx: int = MAX, mx_req: int = MAX_REQ, require_overrides: bool = True, override_file: Path | None = None,
          final: Path | None = None, out: Path | None = None) -> Path:
-    """기본은 판정 파일이 필수: 못 찾으면 FileNotFoundError(판정 없이 다른 청크가 조용히 만들어지는 것을 막는다). 판정 없는 실험 실행은 require_overrides=False 를 명시할 때만.
+    """판정 파일은 load_rules 가 찾는다(기본은 필수, 없으면 FileNotFoundError).
     final = 읽을 파싱 최종본 폴더, out = 쓸 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다."""
     path = root / (out or C.OUT) / "structure_chunks.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    BOUNDARY_LOG.clear()
-    OVERRIDES.clear()
-    found = find_override_file(override_file)
-    if found is None and require_overrides:
-        raise FileNotFoundError("boundary_overrides.csv 를 찾지 못함: docs/chunking/ 확인(다른 파일을 쓰려면 RFP_OVERRIDE_FILE)")
-    OVERRIDES.update(load_overrides(found) if found else {})
-    print("검수 판정 파일:", found.name if found else "없음", "| 판정", len(OVERRIDES), "건")
-    chunks = [c for info, pages in C.load(root, final) for c in chunk_doc(info, pages, mx, mx_req)]
+    rules = load_rules(override_file, require_overrides)
+    print("검수 판정 파일:", rules.file.name if rules.file else "없음", "| 판정", len(rules.overrides), "건")
+    chunks = [c for info, pages in C.load(root, final) for c in chunk_doc(info, pages, mx, mx_req, rules)]
     print(C.write(path, chunks), "| 유형", dict(Counter(c["chunk_type"] for c in chunks)))
-    import csv
-    log = path.parent / "chunk_table_boundary_log.csv"
-    with open(log, "w", encoding="utf-8-sig", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["doc_id", "next_page", "auto", "decision", "source", "reason", "auto_reason", "input_sha256"])
-        w.writeheader()
-        w.writerows(BOUNDARY_LOG)
-    print("표 경계 판정", len(BOUNDARY_LOG), dict(Counter((r["decision"], r["source"]) for r in BOUNDARY_LOG)))
+    write_boundary_log(path.parent / "chunk_table_boundary_log.csv", rules.log)
+    print("표 경계 판정", len(rules.log), dict(Counter((r["decision"], r["source"]) for r in rules.log)))
     return path
 
 
 if __name__ == "__main__":
     a = C.arguments(__doc__, "mx", "mx_req")
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from src.config import load_override_file  # noqa: E402  (설정은 진입점에서만 읽는다)
-
-    main(a.root, *C.given(a.mx, a.mx_req), override_file=load_override_file(), final=a.final_dir, out=a.chunk_dir)
+    main(a.root, *C.given(a.mx, a.mx_req), override_file=configured_override_file(), final=a.final_dir, out=a.chunk_dir)

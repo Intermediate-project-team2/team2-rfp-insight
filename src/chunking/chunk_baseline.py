@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chunk_common as C  # noqa: E402
 
 SEP = "\n\n"
+SIZE = 1000                                             # 청크 길이 상한
+OVERLAP = 200                                           # 앞 청크와 겹치는 길이의 상한
 
 
 def tail(pages: dict, segs: list, n: int) -> list:
@@ -74,7 +76,7 @@ def chunk_doc(info: dict, pages: dict, limit: int, overlap: int) -> list:
     return chunks
 
 
-def main(root: Path, limit: int = 1000, overlap: int = 200, final: Path | None = None, out: Path | None = None) -> Path:
+def main(root: Path, limit: int = SIZE, overlap: int = OVERLAP, final: Path | None = None, out: Path | None = None) -> Path:
     """final = 읽을 파싱 최종본 폴더, out = 쓸 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다."""
     path = root / (out or C.OUT) / f"baseline_{limit}_{overlap}.jsonl"
     print(C.write(path, [c for info, pages in C.load(root, final) for c in chunk_doc(info, pages, limit, overlap)]))
