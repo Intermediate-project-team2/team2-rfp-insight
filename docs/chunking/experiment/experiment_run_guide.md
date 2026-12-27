@@ -1,8 +1,57 @@
-# 데이터셋별 청킹 실험 실행 가이드
+# 청킹 실험 실행 가이드
 
-[03-chunk-e0-run-all.ipynb](../../../notebooks/03-chunk-e0-run-all.ipynb)의 **0-1 첫 코드 셀에서 세 줄만 바꾸고 Run All**을 누른다. GROUP_A와 GROUP_B 목록은 그대로 둔다. 데이터셋을 바꿀 때도 처음부터 실행한다. `01-baseline.toml`은 수정하지 않는다.
+[03-chunk-e0-run-all.ipynb](../../../notebooks/03-chunk-e0-run-all.ipynb)를 열고 **0-1 첫 코드 셀의 마지막 세 줄만 바꾼 뒤 Run All**을 누른다. `GROUP_A`와 `GROUP_B` 목록, `01-baseline.toml`은 그대로 둔다.
 
-## 샘플 청크 5개로 바로 확인
+**팀 데이터로 처음 비교하려면** 다음 설정으로 Run All을 실행한다. 3-1에서 품질 검사 다섯 항목이 모두 통과했는지 확인한다.
+
+```python
+DATASET = "V0"  # V1로 바꾸려면 "V1"
+EXPERIMENT_IDS = ["E0", "A-R00"]
+RUN_MODE = "dry_run"
+```
+
+[빠른 시작](#2-빠른-시작) · [조건표](#직접-검색-조건-16개) · [Parent-Child](#5-parent-child-실험) · [오류 대응](#7-오류-대응과-재실행) · [담당자 준비](#부록-a-최초-준비-담당자)
+
+## 1. 실험 개요
+
+분할기, 겹침 비율, 요구사항 길이 상한을 바꿔 검색 상위 4개 청크에 정답 근거가 얼마나 포함되는지 비교한다. 그룹별로 선정한 조건은 Parent-Child 검색으로 한 번 더 평가한다.
+
+```mermaid
+flowchart LR
+    A["dry_run<br/>청크 품질 확인"] --> B["full<br/>검색·채점"]
+    B --> C["collect<br/>그룹별 선정"]
+    C --> D["PC dry_run<br/>Parent 확인"]
+    D --> E["PC full<br/>검색·채점"]
+    E --> F["collect<br/>최종 비교"]
+```
+
+## 2. 빠른 시작
+
+### 실행 환경 확인
+
+- [ ] VS Code 또는 Jupyter에서 Python 3.12 프로젝트 커널을 선택한다. 작업 폴더는 저장소 루트 또는 `notebooks/`로 둔다.
+- [ ] 팀원과 같은 Git 커밋과 실험 설정을 사용한다. 같은 조건을 두 사람이 동시에 실행하지 않는다.
+- [ ] V0·V1 실험은 [공통 입력 파일](#부록-b-데이터-처리와-경로)과 E0 기준 기록을 준비한다. 아직 준비되지 않았다면 [담당자 절차](#부록-a-최초-준비-담당자)를 먼저 확인한다.
+
+<details>
+<summary>처음 환경을 만드는 경우</summary>
+
+저장소 루트에서 다음 명령을 실행하고 `.venv`를 커널로 선택한다.
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+```
+
+첫 토큰 계산에는 tiktoken의 `cl100k_base` 사전이 필요하다. 오프라인에서는 커널을 시작하기 전에 `TIKTOKEN_CACHE_DIR`을 미리 받은 캐시 폴더로 지정한다.
+
+</details>
+
+### 첫 실행 선택
+
+**입력 파일 없이 설치만 확인하려면** `RUN_MODE = "test"`로 Run All을 실행한다. 노트북 부록 B 마지막에 Git SHA 검증 통과가 나오면 성공이다.
+
+**샘플 청크 5개로 무료 검색을 해보려면** 다음 세 줄을 사용한다.
 
 ```python
 DATASET = "SAMPLE"
@@ -10,30 +59,26 @@ EXPERIMENT_IDS = ["E0"]
 RUN_MODE = "full"
 ```
 
-- `data/processed/chunks/sample-v0-structure-v2/structure_chunks.jsonl`이 필요하다. Git에 포함되지 않으므로 팀원에게 파일을 별도로 공유한다.
-- 1단계에서 **문서 5건 · 청크 5개**와 로컬 검색 결과 ID가 출력되면 성공이다. 샘플은 V0의 근거 인용문으로 만든 예시다. `E0`는 입력 파일을 그대로 읽는 용도로만 쓴다.
-- `dry_run`은 ID, 길이, 페이지, 머리말 등 형식을 검사한다. `full`은 DemoEmbeddings와 임시 Chroma로 검색도 확인한다. OpenAI 키나 팀 서버 연결은 필요 없다. 임시 색인은 실행 후 삭제한다.
-- 파싱 원문과 평가 라벨이 없어 분할기 비교, 원문 복원 검사, 채점, `collect`는 지원하지 않는다. 다른 구조 청크를 확인하려면 0-2의 `DATASETS["SAMPLE"]`에서 data 기준 `chunk_path`와 검색어 `query`를 바꾼다.
+노트북 1단계에서 `문서 5건 · 청크 5개`와 검색 결과 ID를 확인한다. [샘플 JSONL 위치](#샘플-청크-확인)를 참고한다.
 
-## V0·V1 실험 설정
+## 3. 실험 설정
 
-```python
-DATASET = "V0"  # V1으로 바꾸려면 "V1"
-EXPERIMENT_IDS = ["E0", "A-R00"]
-RUN_MODE = "dry_run"
-```
+### RUN_MODE 선택
 
-| 구분 | V0 | V1 |
+| 값 | V0·V1에서 하는 일 | OpenAI 비용 |
 |---|---|---|
-| 검색 범위 | 지정 문서 10건 | 선택한 파싱본의 전체 색인 |
-| 준비할 파싱 원본 | `data/parsed/final/` | `data/parsed/final/` |
-| 청킹 입력 | `data/parsed/v0/` 자동 추출 | `final/` 직접 사용 |
-| E0 청크 폴더 | `data/processed/chunks/v0-structure-v2/` | `data/processed/chunks/v1-structure-v2/` |
-| 평가 자료 | `data/evaluation/v0/` | `data/evaluation/v1/` |
-| 실험별 설정 | `configs/` | `configs/chunking/v1/` |
-| 결과 루트 | `data/runs/` | `data/runs/v1/` |
+| `"test"` | 임시 문서와 모의 응답으로 구현 검사 | 없음 |
+| `"dry_run"` | 청크 생성, 품질 검사, 토큰 계산, 로컬 저장 | 없음 |
+| `"full"` | 청크 검사부터 색인, 검색, 채점, 저장까지 실행 | 승인 후 발생 가능 |
+| `"collect"` | 선택한 데이터셋의 저장 결과 전체 취합 및 그룹별 선정 | 없음 |
 
-위 설정·결과 경로는 이 노트북에서 데이터셋을 구분하는 방식이다. [팀 공통 실험 이름 규칙](../../experiment-naming.md)에 따라 정식 공유 전 번호와 이름을 확인한다. **같은 질문셋, 검색 범위, 모델로 실행한 결과끼리만 비교한다.**
+### DATASET 선택
+
+| 값 | 검색 범위 | 평가 대상 |
+|---|---|---|
+| `"V0"` | 전체 파싱본에서 자동 추출한 지정 문서 10건 | F·S·M 각 10문항 |
+| `"V1"` | 전체 파싱본의 대표 문서 | V1 로더가 평가 대상으로 분류한 baseline 문항 |
+| `"SAMPLE"` | 기존 청크 5개 | 로컬 검사와 검색만 지원 |
 
 ### 실험 ID 읽는 법
 
@@ -69,67 +114,37 @@ RUN_MODE = "dry_run"
 | 한 그룹의 직접 검색 8개 조건 전체 | `GROUP_A` 또는 `GROUP_B` |
 | 그룹별 선정 후 Parent-Child 검색 | `["A-PC"]` 또는 `["B-PC"]` |
 
-`PC`는 해당 그룹에서 선정한 청크를 Parent로 두고, 더 작은 Child로 검색해 Parent를 반환하는 방식이다. 직접 검색 조건과 별도로 실행한다. [Parent-Child 실험 방법](#parent-child-실험-방법)에서 실행 순서를 확인한다. 전체 조건은 [실험 매트릭스](../../../configs/chunking/experiment_matrix.toml)에서 확인할 수 있다.
+`PC`는 해당 그룹에서 선정한 청크를 Parent로 두고, 더 작은 Child로 검색해 Parent를 반환하는 방식이다. 직접 검색 조건과 별도로 실행한다. [Parent-Child 실험 방법](#5-parent-child-실험)에서 실행 순서를 확인한다. 전체 조건은 [실험 매트릭스](../../../configs/chunking/experiment_matrix.toml)에서 확인할 수 있다.
 
-### final에서 청킹까지
+## 4. 실험 실행
 
-1. 두 데이터셋 모두 `data/parsed/final/rfp_parsed_final.jsonl`과 `data/parsed/final/metadata_98.csv`를 준비한다. 원본은 변경하지 않는다. 실험별 설정과 평가 파일도 필요하다. 처음이라면 아래 **최초 준비 담당자만** 절차를 먼저 확인한다.
-2. **V0**의 `dry_run` 또는 `full`은 [V0_DOC_IDS](../../../evaluation/corpus.py)의 10개 문서에 해당하는 모든 페이지와 메타데이터 행을 추출한다. 원본을 다시 파싱하지 않는다. 두 파일은 `data/parsed/v0/`에 같은 이름으로 저장한다. 여기서 `metadata_98.csv`는 파일 이름을 유지하되 데이터 행은 10개다. 폴더를 미리 만들 필요가 없다.
-3. 1-1에서 `final → v0 최초 추출 10 건` 또는 `재사용`을 확인한다. 매 실행 시 final에서 다시 뽑은 두 파일과 기존 파일을 바이트 단위로 대조한다. 파일 누락이나 차이가 있으면 중단한다. 줄바꿈이나 CSV 인코딩 차이도 포함된다. 기존 폴더를 보존하고 팀과 원본 버전 및 E0 기준 기록을 확인한다.
-4. **V1**은 `parse_version=None`으로 final 전체를 읽는다. JSONL의 `duplicate_of`는 대표 문서와 연결하고 메타데이터는 대표 문서 기준으로 확인한다. `data/parsed/v1/`은 필요 없다. 팀 공통 `structure-v2/`와 겹치지 않도록 실험용 청크 버전에 `v1-`을 붙인다. 예전 `parsed/v1/` 입력으로 만든 기록은 이어 쓰지 않는다.
-5. 완료되지 않은 조건은 E0를 생성하거나 검증하고, 선택한 조건별 청크와 생성 기록을 자동 저장한다. 예를 들어 V0의 A-R00은 `data/processed/chunks/v0-structure-v6/structure_chunks.jsonl`에 저장된다. `test`는 임시 파일만 사용하고 `collect`는 파싱본을 추출하지 않는다.
+### 샘플 청크 확인
 
-| RUN_MODE | 실행 범위 | OpenAI 비용 |
+- `data/processed/chunks/sample-v0-structure-v2/structure_chunks.jsonl`이 필요하다. Git에 포함되지 않으므로 팀원에게 파일을 별도로 공유한다.
+- 1단계에서 **문서 5건 · 청크 5개**와 로컬 검색 결과 ID가 출력되면 성공이다. 샘플은 V0의 근거 인용문으로 만든 예시다. `E0`는 입력 파일을 그대로 읽는 용도로만 쓴다.
+- `dry_run`은 ID, 길이, 페이지, 머리말 등 형식을 검사한다. `full`은 DemoEmbeddings와 임시 Chroma로 검색도 확인한다. OpenAI 키나 팀 서버 연결은 필요 없다. 임시 색인은 실행 후 삭제한다.
+- 파싱 원문과 평가 라벨이 없어 분할기 비교, 원문 복원 검사, 채점, `collect`는 지원하지 않는다. 다른 구조 청크를 확인하려면 0-2의 `DATASETS["SAMPLE"]`에서 data 기준 `chunk_path`와 검색어 `query`를 바꾼다.
+
+### V0·V1 실행 순서
+
+조건을 바꿀 때마다 첫 코드 셀을 수정하고 Run All을 다시 누른다.
+
+| 순서 | 실행 모드 | 노트북에서 확인할 내용 |
 |---|---|---|
-| `test` (기본값) | 임시 문서와 모의 응답으로 구현 검사 | 없음 |
-| `dry_run` | 선택 조건의 청크 생성·품질 검사·토큰 계산·로컬 저장 | 없음 |
-| `full` | 청크 검사부터 색인·검색·채점·저장까지 | 승인 후 발생 가능 |
-| `collect` | 선택한 데이터셋의 전체 결과 비교와 그룹별 선정 | 없음 |
+| 1. 품질 확인 | `dry_run` | 3-1 품질 검사 통과, 3-2 청크 수와 색인 토큰, 4-1 평가 문항 수 |
+| 2. 유료 실행 | `full` | 1-1에서 데이터셋과 대상 조건을 확인하고 `FULL`을 한 번 입력 |
+| 3. 완료 확인 | 같은 실행의 4-5 | 각 조건의 상태가 `completed`이고 미평가 문항이 없음 |
+| 4. 결과 취합 | `collect` | 5-3에서 그룹별 선정 상태와 미완료 조건 확인 |
 
-## V0·V1 팀원 실행 순서
+> **비용 확인** — V0·V1의 `full`에는 팀 Chroma 서버 연결 정보와 OpenAI API 키가 필요하다. 신규 색인은 팀과 먼저 협의한다. `FULL`을 입력하면 문서와 질문 임베딩을 함께 승인한다. 빈칸이나 다른 값을 입력하면 청크 검사와 로컬 저장까지만 진행한다. 승인값과 키를 노트북에 저장하지 않는다.
 
-1. **환경 확인** — 기본값 `test`로 Run All을 실행한다. 부록 B 마지막의 Git SHA 검증 통과까지 확인한다. 합성 데이터는 임시 폴더에서만 사용한다.
-2. **청크 확인** — V0·V1 예시처럼 `dry_run`으로 실행한다. 3-1에서 품질 검사 다섯 항목이 모두 통과했는지, 3-2에서 청크 수와 색인 토큰을 확인한다. 4-1에서는 선택한 질문셋의 평가 대상 수를 확인한다.
-3. **본실험** — 팀과 신규 색인 생성을 협의한 뒤 같은 조건에서 `RUN_MODE = "full"`로 바꾸고 Run All을 누른다. 1-1에서 대상 목록을 확인하고 **FULL**을 한 번 입력한다. 이 승인으로 문서와 질문 임베딩을 모두 실행한다. 다른 입력이나 빈칸은 청크 검사와 로컬 저장까지만 진행한다. 승인값은 저장하지 않는다.
-4. **완료 확인** — 4-5에서 각 조건의 `completed`와 미평가 문항이 없는지 확인한다. 0점도 유효하다. 이미 완료한 조건은 다시 실행하지 않으며 모두 완료했으면 승인창도 뜨지 않는다.
-5. **비교** — `RUN_MODE = "collect"`로 바꿔 Run All을 누른다. test와 collect는 선택한 ID와 무관하게 전체를 검사하거나 취합한다.
+`test`와 `collect`는 `EXPERIMENT_IDS`로 범위를 제한하지 않는다. 두 조건만 비교한 뒤 취합해도 결과표는 확인할 수 있다. 그룹별 선정에는 해당 그룹 8개 조건의 품질 통과와 전체 채점 완료가 필요하다.
 
-중단되면 같은 커밋·입력·조건으로 full을 다시 실행한다. 성공한 검색은 복원하고 미실행 요청과 실패한 채점 요청만 재개한다. Top-50만 실패하면 자동 재진단하지 않는다. 해시 불일치나 불완전한 색인 오류가 나면 기존 파일과 컬렉션을 보존하고 담당자와 출처를 확인한다.
-
-## 실행 환경
-
-저장소 루트에서 Python 3.12로 아래 명령을 실행하고 VS Code 또는 Jupyter에서 이 가상환경을 커널로 선택한다. 작업 디렉터리는 저장소 루트 또는 notebooks로 둔다.
-
-```bash
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements-dev.txt
-```
-
-- 팀에서 확정한 같은 Git 커밋과 설정 파일을 사용한다. 같은 조건을 두 사람이 동시에 실행하지 않는다.
-- 첫 토큰 계산에는 tiktoken의 cl100k_base 사전이 필요하다. 오프라인에서는 커널을 시작하기 전에 TIKTOKEN_CACHE_DIR을 미리 받은 캐시 폴더로 지정한다.
-- 0-2의 `INPUT_ROOT = None`이면 저장소 아래 data를 쓴다. 별도 위치라면 data의 **상위 폴더**를 지정한다. 결과도 그 위치에 저장된다.
-- 평가 자료는 `dry_run`, `full`, `collect` 모두에 필요하다.
-- V0는 `v0_questions_50.json`에서 F·S·M 각 10문항을 평가한다.
-- V1은 `v1_questions_50.json`, `v1_retrieval_labels.json`, `v1_questions_50.sha256` 세 파일을 함께 준비한다. 질문 파일만 있으면 담당자에게 일치하는 라벨과 체크섬을 받는다. 기존 V1 로더가 제외한 문항을 뺀 baseline 문항 수로 완료를 판정한다.
-- V0·V1의 유료 색인과 검색에는 팀 Chroma 서버 연결 정보와 OpenAI API 키가 필요하다. 키는 노트북에 적지 않는다.
-
-## 최초 준비 담당자만
-
-1. 대상 DATASET을 선택하고 `RUN_MODE = "test"`로 Run All을 실행하고 부록 A에서 후보 18개의 이름과 버전을 팀 Drive 및 저장소와 대조한다. 이미 일치하면 생성은 생략한다.
-2. 확정 후 부록 A의 **정식 설정 생성** 셀에서만 `RUN = True`로 바꿔 해당 셀을 실행한다. 즉시 False로 복원하고 위 설정 폴더에 생성된 TOML과 공통 코드를 팀에 같은 커밋으로 공유한다.
-3. 데이터셋마다 최초 한 번, 확정한 커밋에서 `EXPERIMENT_IDS = ["E0"]`, `RUN_MODE = "dry_run"`, 0-2의 `INITIALIZE_E0 = True`로 Run All을 실행한다. E0 청크 폴더와 같은 상위 경로의 `_references/<E0 폴더명>.json`을 상대 경로 그대로 공유한다. 이후에는 초기화를 끈다. 기존 E0에 기준 기록이 없으면 담당자에게 원본 기록을 받아 복구한다.
-
-## 그룹 실험과 결과 공유
-
-- 데이터셋별 결과 루트 아래 `<실험 이름>/`의 설정 사본, quality.json, manifest.json, retrieval 폴더를 함께 보관한다. 담당자가 결과를 모을 때 같은 이름의 기록을 덮어쓰지 않는다.
-- `RUN_MODE = "collect"`로 설정하고 Run All을 실행한다. 5단계와 해당 결과 루트의 `chunking_comparison/summary.csv`에서 비교한다. 각 그룹 8조건 모두 품질 통과와 평가 대상 전체 채점이 끝나면 Recall@4, Hit Rate@4, MRR@4 순으로 높은 값을 비교하고 동점이면 색인 토큰이 적은 조건을 우선한다. 끝까지 동점이면 팀에서 검토한다.
-- 공유 전 RUN_MODE를 test로 되돌리고 노트북 출력을 지운다. 원문과 실행 결과는 Git에 올리지 않는다.
-
-## Parent-Child 실험 방법
+## 5. Parent-Child 실험
 
 **Parent를 연결하기 위해 TOML이나 선정 파일을 수정할 필요가 없다.** `collect`가 각 그룹의 직접 검색 결과에서 최적 조건을 선정한다. PC 실행 시 노트북이 해당 조건의 원본 청크를 Parent로 읽고, 더 짧은 Child를 만들어 검색한다. PC 설정의 청크 경로는 Child 저장 위치다.
 
-### 1. 그룹별 Parent 확인
+### 그룹별 Parent 확인
 
 노트북 5-3 출력 또는 데이터셋별 결과 루트의 `chunking_comparison/`에서 선정 결과를 확인한다. 아래 예시에서 실제 선정 ID는 실험 결과에 따라 달라진다.
 
@@ -142,9 +157,9 @@ python3.12 -m venv .venv
 - `incomplete`이면 `pending`에 표시된 조건의 품질 검사와 채점을 마친 뒤 다시 취합한다. `tie`이면 자동 선정이 보류되므로 팀에서 동점 조건을 검토한다.
 - 현재 노트북은 임의의 Parent 조건을 직접 지정하는 기능을 지원하지 않는다.
 
-### 2. 단계별 Run All
+### 단계별 Run All
 
-첫 코드 셀에서 `DATASET`은 직접 검색 때 사용한 V0 또는 V1으로 유지한다. 표의 각 행마다 설정을 바꾸고 Run All을 한 번 실행한다. 직접 검색 결과가 이미 있으면 3번부터 시작한다.
+첫 코드 셀에서 `DATASET`은 직접 검색 때 사용한 V0 또는 V1로 유지한다. 표의 각 행마다 설정을 바꾸고 Run All을 한 번 실행한다. 직접 검색 결과가 이미 있으면 3번부터 시작한다.
 
 | 순서 | `EXPERIMENT_IDS` | `RUN_MODE` | 확인할 내용 |
 |---|---|---|---|
@@ -157,6 +172,71 @@ python3.12 -m venv .venv
 
 **한 그룹만 선정됐다면** 해당 그룹만 진행한다. 예를 들어 A그룹만 준비됐다면 2번을 생략하고 4~5번에서 `["A-PC"]`를 쓴다. `["A-R20", "A-PC"]`처럼 직접 검색 조건과 PC 조건을 한 번에 넣으면 실행이 중단된다.
 
-### 3. 결과 해석
+### 결과 해석
 
 Child는 머리말을 제외한 본문 기준 최대 300자, 겹침 0%로 분할한다. 검색된 Child 후보 20개에서 같은 Parent가 여러 번 나오면 가장 높은 유사도만 반영한다. 고유 Parent를 최대 4개까지 반환하고 이 Parent를 기준으로 근거를 채점한다. 연결 관계는 Child 청크 폴더의 `child_to_parent.json`에서 확인할 수 있다.
+
+## 6. 결과 확인과 공유
+
+**같은 질문셋, 검색 범위, 모델로 실행한 결과끼리만 비교한다.** 결과 루트는 V0의 경우 `data/runs/`, V1의 경우 `data/runs/v1/`이다.
+
+| 결과 루트 아래 위치 | 용도 |
+|---|---|
+| `<실험 이름>/setting.toml`, `quality.json`, `manifest.json` | 실행 설정, 품질 검사, 진행 상태 확인 |
+| `<실험 이름>/retrieval/` | 요청 이력과 문항별 검색·채점 결과 확인 |
+| `chunking_comparison/summary.csv` | 조건별 점수와 색인 토큰 비교 |
+| `chunking_comparison/selection_A.json`, `selection_B.json` | 그룹별 선정 상태와 Parent 확인 |
+
+선정 시 Recall@4, Hit Rate@4, MRR@4 순으로 높은 값을 우선한다. 모두 같으면 색인 토큰이 적은 조건을 고른다. 0점도 유효한 채점 결과다.
+
+- [ ] 팀에 결과를 공유할 때 조건별 실행 폴더 전체를 같은 상대 경로에 둔다. 같은 이름의 기존 기록을 덮어쓰지 않는다.
+- [ ] 노트북을 공유하기 전에 `RUN_MODE`를 `"test"`로 되돌리고 출력을 지운다. 원문과 실험 결과는 Git에 올리지 않는다.
+
+## 7. 오류 대응과 재실행
+
+| 증상 | 조치 |
+|---|---|
+| 설정 파일 또는 E0 기준 기록 누락 | 담당자가 공유한 해당 데이터셋의 TOML과 기준 기록을 받는다. 기존 E0가 있으면 초기화를 켜지 않는다. |
+| V0 추출본 불일치 | 기존 폴더를 보존한다. 원본 버전, 줄바꿈, CSV 인코딩, E0 기준 기록을 확인한다. |
+| V1 평가 자료 누락 | 질문 파일에 맞는 라벨과 체크섬을 함께 받는다. |
+| `full`에서 승인창이 뜨지 않음 | 이미 완료한 조건은 건너뛴다. 모두 완료했다면 `collect`로 결과를 확인한다. SAMPLE은 승인 없이 로컬에서만 실행된다. |
+| 검색 중단 또는 미평가 문항 발생 | 같은 커밋·입력·조건으로 `full`을 다시 실행하고 승인한다. 성공한 요청은 복원하고 남은 요청과 실패한 채점 요청을 재개한다. |
+| Top-50 진단만 실패 | 자동으로 재진단하지 않는다. Top-4 채점이 완료되면 선정할 수 있다. |
+| 해시 불일치 또는 불완전한 색인 | 파일과 컬렉션을 보존하고 담당자와 데이터 출처 및 설정을 대조한다. |
+
+## 부록 A. 최초 준비 담당자
+
+일반 실험자는 공유받은 설정과 기준 기록을 사용한다. 담당자는 데이터셋마다 최초 한 번 아래 절차를 진행한다.
+
+1. 대상 `DATASET`을 선택하고 `RUN_MODE = "test"`로 Run All을 실행한다. 노트북 부록 A에서 후보 18개의 이름과 버전을 팀 Drive 및 저장소와 대조한다. 이미 일치하면 생성은 생략한다.
+2. 확정 후 노트북 부록 A의 **정식 설정 생성** 셀에서만 `RUN = True`로 바꿔 해당 셀을 실행한다. 즉시 False로 복원하고 [데이터셋별 설정 폴더](#부록-b-데이터-처리와-경로)에 생성된 TOML과 공통 코드를 팀에 같은 커밋으로 공유한다.
+3. 확정한 커밋에서 `EXPERIMENT_IDS = ["E0"]`, `RUN_MODE = "dry_run"`, 0-2의 `INITIALIZE_E0 = True`로 Run All을 실행한다. E0 청크 폴더와 같은 상위 경로의 `_references/<E0 폴더명>.json`을 상대 경로 그대로 공유한다. 이후에는 초기화를 끈다. 기존 E0에 기준 기록이 없으면 담당자에게 원본 기록을 받아 복구한다.
+
+## 부록 B. 데이터 처리와 경로
+
+0-2의 `INPUT_ROOT = None`이면 저장소의 `data/`를 사용한다. 별도 위치를 쓰면 `data/`의 **상위 폴더**를 지정한다. 결과도 그 위치에 저장된다.
+
+| 구분 | V0 | V1 |
+|---|---|---|
+| 검색 범위 | 지정 문서 10건 | 선택한 파싱본의 전체 색인 |
+| 준비할 파싱 원본 | `data/parsed/final/` | `data/parsed/final/` |
+| 청킹 입력 | `data/parsed/v0/` 자동 추출 | `final/` 직접 사용 |
+| E0 청크 폴더 | `data/processed/chunks/v0-structure-v2/` | `data/processed/chunks/v1-structure-v2/` |
+| 평가 자료 | `data/evaluation/v0/` | `data/evaluation/v1/` |
+| 실험별 설정 | `configs/` | `configs/chunking/v1/` |
+| 결과 루트 | `data/runs/` | `data/runs/v1/` |
+
+이 표는 이 노트북의 저장 경로를 기준으로 한다. 정식 공유 전 [팀 공통 실험 이름 규칙](../../experiment-naming.md)에 따라 번호와 이름을 확인한다.
+
+### 필요한 파일
+
+- `dry_run`과 `full`은 공통 원본 `data/parsed/final/rfp_parsed_final.jsonl`과 `data/parsed/final/metadata_98.csv`를 읽는다.
+- 평가 자료는 `dry_run`, `full`, `collect` 모두에 필요하다. V0는 `v0_questions_50.json`을 준비한다.
+- V1은 `v1_questions_50.json`, `v1_retrieval_labels.json`, `v1_questions_50.sha256`을 같은 버전으로 준비한다.
+
+### 파싱본에서 청크까지
+
+- **V0**는 [V0_DOC_IDS](../../../evaluation/corpus.py)의 10개 문서에 해당하는 모든 페이지와 메타데이터를 자동 추출한다. `data/parsed/v0/`에 원본과 같은 파일명으로 저장한다. `metadata_98.csv`에는 10건만 들어간다. 원본은 변경하지 않는다.
+- 1-1에서 `final → v0 최초 추출 10 건` 또는 `재사용`을 확인한다. 기존 추출본은 매번 원본에서 다시 추출한 두 파일과 바이트 단위로 비교한다. 누락이나 차이가 있으면 중단한다.
+- **V1**은 `parse_version=None`으로 final 전체를 직접 읽는다. `duplicate_of`로 중복 문서를 대표 문서와 연결한다. 팀 공통 `structure-v2/`를 보호하기 위해 청크 버전에 `v1-`을 붙인다. 예전 `parsed/v1/` 입력으로 만든 기록은 이어 쓰지 않는다.
+- 선택한 조건별로 청크와 생성 기록을 저장한다. 예를 들어 V0의 A-R00은 `data/processed/chunks/v0-structure-v6/structure_chunks.jsonl`에 저장된다. `test`와 `collect`는 실제 파싱본을 추출하지 않는다.
