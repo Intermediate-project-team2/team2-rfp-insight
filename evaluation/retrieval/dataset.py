@@ -1,12 +1,13 @@
 """평가 질문(V0, V1)과 검색 라벨을 문항 ID(qid)로 연결하고 검증한다.
 
-V1은 따로 만든 라벨 파일을 쓰고, V0는 라벨 파일이 없어 질문의 인용(evidence)으로 라벨을 만든다.
-라벨의 근거 참조를 검사하고, 검색 입력과 채점용 정답을 분리한다. 초기 평가 대상(F·S·M)과 평가 제외 사유를 제공한다. 파싱 원문과의 대조는 별도로 진행한다.
+질문셋마다 질문 파일, 검색 라벨 파일, 질문 파일의 해시가 있다. 라벨은 질문의 인용(evidence)을 순서로 가리킨다.
+질문 파일의 해시와 라벨의 근거 참조를 검사하고, 검색 입력과 채점용 정답을 분리한다. 초기 평가 대상(F·S·M)과 평가 제외 사유를 제공한다. 파싱 원문과의 대조는 별도로 진행한다.
 """
 
 import hashlib
 import json
 from collections import Counter
+from collections.abc import Set
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Annotated, Literal
@@ -132,14 +133,25 @@ def _combine(q: Question, label: Label) -> Case:
                 q.evidence, label, reason)
 
 
+def load_v0(directory: Path) -> Dataset:
+    """V0의 인용은 PDF에서 옮겨 적은 글자라서 청크의 표 표현 차이를 무시하고 비교한다."""
+    dataset = _load(directory, "v0")
+    return Dataset([replace(case, pdf_quotes=True) for case in dataset.cases])
+
+
 def load_v1(directory: Path) -> Dataset:
-    """원본 해시와 ID 집합을 검증하고 원본 문항 순서로 결합한다."""
-    raw = (directory / "v1_questions_50.json").read_bytes()
-    checksum = (directory / "v1_questions_50.sha256").read_text(encoding="utf-8").split()
-    if not checksum or hashlib.sha256(raw).hexdigest() != checksum[0]:
+    return _load(directory, "v1", no_retrieval={"V1-C-09"})
+
+
+def _load(directory: Path, name: str, no_retrieval: Set[str] = frozenset()) -> Dataset:
+    """원본 해시와 ID 집합을 검증하고 원본 문항 순서로 결합한다. no_retrieval은 검색이 필요 없는 문항이다."""
+    raw = (directory / f"{name}_questions_50.json").read_bytes()
+    checksum = (directory / f"{name}_questions_50.sha256").read_text(encoding="utf-8").split()
+    # Windows에서 Git이 줄바꿈을 CRLF로 바꿔 받아도 같은 파일로 본다
+    if not checksum or hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest() != checksum[0]:
         raise ValueError("원본 해시 불일치. 인용 순서를 재검토하세요.")
     questions = json.loads(raw)
-    labels = json.loads((directory / "v1_retrieval_labels.json").read_text(encoding="utf-8"))
+    labels = json.loads((directory / f"{name}_retrieval_labels.json").read_text(encoding="utf-8"))
     if not isinstance(questions, list) or not isinstance(labels, list):
         raise ValueError("질문과 라벨은 JSON 배열이어야 합니다.")
     by_id = {}
@@ -154,7 +166,7 @@ def load_v1(directory: Path) -> Dataset:
 
     cases = []
     seen = set()
-    expected = {f"V1-{key}-{i:02}": cat for key, cat in CATEGORIES.items()
+    expected = {f"{name.upper()}-{key}-{i:02}": cat for key, cat in CATEGORIES.items()
                 for i in range(1, 11)}
     for row in questions:
         q = Question.model_validate(row)
@@ -168,7 +180,7 @@ def load_v1(directory: Path) -> Dataset:
             q.category, "standard")
         if row.get("expected_behavior") == "no_answer":
             mode = "no_answer"
-        if q.qid == "V1-C-09":
+        if q.qid in no_retrieval:
             mode = "no_retrieval"
         if label.evaluation_mode != mode:
             raise ValueError(f"{q.qid} 평가 모드 불일치")
@@ -177,41 +189,5 @@ def load_v1(directory: Path) -> Dataset:
         except ValueError as exc:
             raise ValueError(f"{q.qid}: {exc}") from exc
     if seen != set(by_id) or seen != set(expected):
-        raise ValueError("V1 질문과 라벨의 qid 50개가 일치해야 합니다.")
+        raise ValueError(f"{name.upper()} 질문과 라벨의 qid 50개가 일치해야 합니다.")
     return Dataset(cases)
-
-
-def load_v0(directory: Path) -> Dataset:
-    """V0 질문의 인용마다 필수 근거 그룹을 하나씩 만들어 라벨로 쓴다."""
-    rows = json.loads((directory / "v0_questions_50.json").read_text(encoding="utf-8"))
-    if not isinstance(rows, list):
-        raise ValueError("V0 질문은 JSON 배열이어야 합니다.")
-    expected = {f"V0-{key}-{i:02}": cat for key, cat in CATEGORIES.items()
-                for i in range(1, 11)}
-    cases = {}
-    for row in rows:
-        q = Question.model_validate(row)
-        if q.qid in cases:
-            raise ValueError(f"질문 qid 중복 {q.qid}")
-        if expected.get(q.qid) != q.category:
-            raise ValueError(f"{q.qid} 유형 확인")
-        mode = {"multi_document": "multi_document", "follow_up": "conversational"}.get(
-            q.category, "standard")
-        if row.get("expected_behavior") == "no_answer":
-            mode = "no_answer"
-        if bool(q.evidence) == (mode == "no_answer"):
-            raise ValueError(f"{q.qid} 답변 가능 여부와 인용이 일치하지 않습니다.")
-        label = Label(
-            evaluation_mode=mode,
-            relevant_doc_ids=list(dict.fromkeys(e.doc_id for e in q.evidence)),
-            evidence_groups=[Group(group_id=f"G{i}", description="V0 인용", evidence_indices=[i],
-                                   match_type="all") for i in range(len(q.evidence))],
-            filters={}, filter_source=None, standalone_question=None, retrieval_tags=[],
-        )
-        try:
-            cases[q.qid] = replace(_combine(q, label), pdf_quotes=True)
-        except ValueError as exc:
-            raise ValueError(f"{q.qid}: {exc}") from exc
-    if set(cases) != set(expected):
-        raise ValueError("V0 질문은 유형별 10개씩 50개여야 합니다.")
-    return Dataset(list(cases.values()))
