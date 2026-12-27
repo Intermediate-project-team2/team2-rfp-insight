@@ -123,10 +123,10 @@ def test_exempt_notebook_is_not_touched():
     assert path.read_bytes() == before
 
 
-def test_parsing_v2_notebook_is_saved_without_rfp_text():
+def test_v1_trim_notebook_is_saved_without_rfp_text():
     """SHOW_TEXT 를 켜고 실행하면 출력에 RFP 본문이 들어간다. 정리 규칙을 쓰지 않는 노트북이라 여기서 따로 막는다."""
-    path = "notebooks/parsing_v2_evidence.ipynb"
-    saved = _git("show", f":{path}") or (ROOT / path).read_bytes()   # git add -N 만 한 상태면 Git 에는 빈 파일이 있다
+    path = "notebooks/v1_trim_changes.ipynb"
+    saved = _git("ls-files", "--", path) and _git("show", f":{path}") or (ROOT / path).read_bytes()   # 아직 Git 에 올리지 않았으면 파일을 읽는다
     cells = [cell for cell in json.loads(saved)["cells"] if cell["cell_type"] == "code"]
     assert sum("SHOW_TEXT = False" in "".join(cell["source"]) for cell in cells) == 1
     assert not [cell["id"] for cell in cells if 'class=\\"rfp-text' in json.dumps(cell["outputs"])]

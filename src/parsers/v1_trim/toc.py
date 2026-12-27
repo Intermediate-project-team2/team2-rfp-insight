@@ -24,10 +24,22 @@ def whole_lines(lines):
     return out
 
 
+def is_list(lines):
+    """줄 끝에 쪽번호가 달린 줄이 많고 나머지도 짧은지"""
+    entries = sum(bool(TOC_ENTRY.match(line)) for line in lines)
+    return entries >= 3 and entries >= len(lines) * 0.6 and max(map(len, lines)) <= 80
+
+
 def find_toc(blocks):
     """목차만 있는 쪽을 찾는다. 반환: (목차에 속하는 블록 번호, 쪽번호). 목차와 본문이 함께 있는 쪽은 건드리지 않는다."""
-    lines = {}
-    for b in blocks:
+    lines, whole = {}, set()                                      # whole: 혼자서 목차 하나를 이루는 표. 제목 행이 표지와 한 쪽에 있기도 하다
+    for i, b in enumerate(blocks):
+        if b["type"] == "table" and b["pages"] and b["pages"][0] <= 20:
+            own = [line for row in b["rows"] for cell in row for line in cell.split("\n") if line.strip()]
+            rest = [line for line in own if not TOC_TITLE.fullmatch(squash(line))]
+            if any(TOC_TITLE.fullmatch(squash(line)) for line in own[:3]) and is_list(rest):
+                whole.add(i)
+                continue
         for page in range(b["pages"][0], b["pages"][-1] + 1) if b["pages"] and b["type"] != "image" else []:
             cells = [b.get("text", "")] + [cell for row in b.get("rows", []) for cell in row]
             lines.setdefault(page, []).extend((line, b["type"] == "table") for cell in cells for line in cell.split("\n") if line.strip())
@@ -39,7 +51,7 @@ def find_toc(blocks):
         entries = sum(bool(TOC_ENTRY.match(line)) for line in rest)
         fits = sum(bool(TOC_ENTRY.match(line) or TOC_ITEM.match(line) and len(line) <= 50) for line in rest)
         # 제목이 '목차'이고 줄 끝에 쪽번호가 달린 줄이 많으면, 나머지 줄은 짧기만 하면 된다
-        short = titled and entries >= 3 and entries >= len(rest) * 0.6 and max(map(len, rest)) <= 80
+        short = titled and is_list(rest)
         if len(rest) < 3 or fits < len(rest) * 0.9 and not short:
             continue
         if entries >= max(3, len(rest) * 0.5) or titled or page - 1 in toc and entries:
@@ -55,4 +67,7 @@ def find_toc(blocks):
                 run.append(i)
         if any(TOC_ENTRY.match(blocks[i]["text"]) for i in run):
             found |= set(run)
-    return found, sorted({p for i in found for p in blocks[i]["pages"]})
+    mixed = {p for i, b in enumerate(blocks) if i not in found | whole for p in b["pages"]}
+    pages = {p for i in found for p in blocks[i]["pages"]}
+    pages |= {p for i in whole for p in range(blocks[i]["pages"][0], blocks[i]["pages"][-1] + 1)} - mixed
+    return found | whole, sorted(pages)

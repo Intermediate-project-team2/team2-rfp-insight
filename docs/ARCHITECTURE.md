@@ -107,7 +107,7 @@ team2-rfp-insight/
 │   ├── parsers/              # 문서 파싱
 │   │   ├── data_paths.py     # 데이터 폴더 안의 폴더·파일 이름. 파싱, 청킹, 실행기가 함께 읽음
 │   │   ├── v1/               # 기준 파싱. run_pipeline.py가 부르는 단계 스크립트
-│   │   └── v2/               # HWP를 바로 읽는 파싱. python -m src.parsers.v2로 따로 실행
+│   │   └── v1_trim/          # V1에서 목차와 빈칸 서식을 뺀 실험용 파싱. python -m src.parsers.v1_trim으로 따로 실행
 │   ├── chunking/             # 텍스트 분할
 │   │   └── embedding_input.py # 청크 JSONL 로딩(read_chunks, 해시와 함께 읽는 read_structure) 및 임베딩 입력 변환
 │   ├── embeddings/           # 임베딩 모델 연동

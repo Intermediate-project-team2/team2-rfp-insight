@@ -32,7 +32,7 @@ KEEP_CELLS = {
     "exp-33": "9장 생성 비교",
 }
 # 이 규칙을 쓰지 않는 노트북. 건수·해시·통계, 서식 이름만 출력하고 RFP 본문이 없는지 리뷰에서 확인한 것만 넣는다
-EXEMPT = {"notebooks/pipeline/pipeline_end_to_end.ipynb", "notebooks/parsing_v2_evidence.ipynb", "notebooks/rhwp_pdf_loss.ipynb"}
+EXEMPT = {"notebooks/pipeline/pipeline_end_to_end.ipynb", "notebooks/v1_trim_changes.ipynb"}
 SWITCH_ON = re.compile(r"^((?:ALLOW_MODEL_CALLS|RUN|REAL)\s*=\s*)True\b", re.MULTILINE)
 CODE_HASH = "clean_code_sha256"   # 셀 metadata의 key. 출력을 남길 때의 셀 코드
 
