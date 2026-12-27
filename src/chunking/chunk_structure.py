@@ -200,14 +200,16 @@ def boundary_hash(pages: dict, tbl: dict, first: str) -> str:
 def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, page: int, doc_id: str, rules: Rules, same: bool | None = None) -> str:
     """쪽을 넘는 표 경계의 판정: 'join'(이음) 또는 'split'(분리). 근거는 rules.log 에 남긴다. same = 원본 HWP 에서 한 표인가(모르면 None).
     ① 검수 판정(boundary_overrides.csv)이 있고 입력 해시가 같으면 그대로 따른다 ② 해시가 다르면 무시하고 재검수 대상으로 적는다
-    ③ 없으면 자동 규칙: 원본에서 한 표인지 알면 그대로, 모르면 칸 수가 다르면 분리, 새 표 시작 신호가 있으면 분리, 아니면 이음."""
+    ③ 없으면 자동 규칙: 원본에서 한 표면 이음. 아니면(다른 표이거나 모름) 칸 수가 다르거나 새 표 시작 신호가 있으면 분리, 없으면 이음.
+    원본에서 다른 표라는 것만으로는 나누지 않는다. 작성자가 이어지는 한 표를 둘로 나눠 그린 문서가 있어, 나누면 뒤쪽이 머리 행을 잃는다."""
     same_cols = first.count("|") == last_row(pages, tbl).count("|")
     reason = new_table_reason(pages, tbl, first, seen_first) if same_cols else ""
     auto = "join" if same_cols and not reason else "split"
     why = auto_why = "칸 수 다름" if not same_cols else (reason or "새 표 신호 없음")      # auto_why = 규칙이 판정한 이유(검수 판정이 덮어써도 남는다)
-    if same is not None:
-        auto = "join" if same else "split"
-        why = auto_why = "원본에서 한 표" if same else "원본에서 다른 표"
+    if same:
+        auto, why, auto_why = "join", "원본에서 한 표", "원본에서 한 표"
+    elif same is False:
+        why = auto_why = "원본에서 다른 표" if auto == "split" else "새 표 신호 없음(원본에서는 다른 표)"
     digest = boundary_hash(pages, tbl, first)
     decision, source = auto, "자동"
     ov = rules.overrides.get((doc_id, page))

@@ -1,4 +1,4 @@
-"""문서마다 목차와 빈칸 서식을 빼고 표의 이음을 적어 파싱 버전 폴더에 저장한다. 실행 방법은 __main__.py 에 있다."""
+"""문서마다 목차와 빈칸 서식을 빼고, 일정표를 [작업, 기간] 표로 바꾸고, 표의 이음을 적어 파싱 버전 폴더에 저장한다. 실행 방법은 __main__.py 에 있다."""
 import csv
 import hashlib
 import json
@@ -12,11 +12,11 @@ from pathlib import Path
 from src.chunking import chunk_common as C
 
 from .. import data_paths as P
-from .from_v1 import find_drops, trim_page
+from .from_v1 import find_drops, schedules_of, trim_page
 from .same_table import Source, read_paragraphs, tables_of_lines
 
 VERSION = "v1-trim"
-DROPPED = "dropped.csv"                                           # 버리거나 남긴 목차와 서식의 목록
+DROPPED = "dropped.csv"                                           # 버리거나 남긴 목차와 서식, 바꾼 일정표의 목록
 RECORD = "version.json"                                           # 무엇으로 만들었는지(입력과 결과의 해시, 코드의 커밋)
 USED = (".", "../v1/hwp_reference.py", "../data_paths.py", "../../chunking/chunk_common.py")   # 결과를 정하는 코드
 COLUMNS = ["문서", "종류", "이름", "제목", "첫 쪽", "끝 쪽", "처리", "이유", "글자"]
@@ -44,7 +44,14 @@ def trim_document(records, original):
             number = {s: n for n, s in enumerate(starts)}
             whole = {i for i, (_, lines) in enumerate(blocks) if all((r["page"], number[s]) in drops for s, _ in lines)}
             gone = {tid for tid, i, _, _ in C.table_links(r, blocks) if i in whole}
-        new = dict(r, text="\n".join(line for _, line in kept), tables=[t for t in r["tables"] if t["table_id"] not in gone])
+        rest = [t for t in r["tables"] if t["table_id"] not in gone]
+        for tid, lines, rows, html, tasks in schedules_of(r):
+            if tid in gone or any((r["page"], n) in drops for n in lines):
+                continue
+            kept = [x for n, line in kept for x in ([(n, row) for row in rows] if n == lines[0] else [] if n in lines else [(n, line)])]
+            rest = [dict(t, n_rows=len(rows), n_cols=2, html=html) if t["table_id"] == tid else t for t in rest]
+            log.append({"종류": "일정표", "이름": tid, "제목": "", "첫 쪽": r["page"], "끝 쪽": r["page"], "처리": "바꿈", "이유": f"작업 {tasks}개", "글자": ""})
+        new = dict(r, text="\n".join(line for _, line in kept), tables=rest)
         if tables:
             new["line_tables"] = [tables[r["page"], n] if line.strip() and (r["page"], n) not in drops else None for n, line in kept]
         out.append(new)

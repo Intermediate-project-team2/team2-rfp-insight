@@ -1,4 +1,4 @@
-"""V1 최종본(data/parsed/final/)에서 목차와 빈칸 서식을 빼고 표의 이음을 표시해 새 파싱 버전으로 저장한다.
+"""V1 최종본(data/parsed/final/)에서 목차와 빈칸 서식을 빼고, 일정표를 [작업, 기간] 표로 바꾸고, 표의 이음을 표시해 새 파싱 버전으로 저장한다.
 
 사용(저장소 루트에서):
   python -X utf8 -m src.parsers.v1_trim --root <데이터 폴더>          # -> data/parsed/v1-trim/

@@ -1,10 +1,15 @@
-"""V1 최종본의 쪽 글에서 목차와 빈칸 서식을 뺀다. 쪽번호와 남은 줄의 글은 V1 그대로다.
+"""V1 최종본의 쪽 글에서 목차와 빈칸 서식을 빼고 일정표를 [작업, 기간] 표로 바꾼다. 쪽번호와 나머지 줄의 글은 V1 그대로다.
 
-목차와 서식을 찾는 규칙은 toc.py, forms.py 에 있다. V1 의 글을 그 규칙이 읽는 블록으로 바꾸는 것은 여기서만 한다.
+목차, 서식, 일정표의 규칙은 toc.py, forms.py, schedule.py 에 있다. V1 의 글을 그 규칙이 읽는 블록으로 바꾸는 것은 여기서만 한다.
 """
 import re
+from html import escape
+from html.parser import HTMLParser
+
+from src.chunking import chunk_common as C
 
 from .forms import drop_forms
+from .schedule import NO_BAR, grid_of, period_rows, read_schedule
 from .text import squash, text_of_block
 from .toc import TOC_ENTRY, TOC_ITEM, TOC_TITLE, find_toc
 
@@ -123,3 +128,70 @@ def trim_page(page, text, drops, notes):
     while out and not out[-1][1].strip():
         out.pop()
     return out or [(0, "")]
+
+
+class Cells(HTMLParser):
+    """V1 표의 HTML 을 [(행, 열, 행 수, 열 수, 글)] 로 읽는다."""
+
+    def __init__(self, html):
+        super().__init__()
+        self.found, self.used, self.rows, self.col, self.cell = [], set(), 0, 0, None
+        self.feed(html)
+        self.cols = max((c + 1 for _, c in self.used), default=0)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self.rows, self.col = self.rows + 1, 0
+        elif tag in ("td", "th"):
+            size = dict(attrs)
+            self.cell = [int(size.get("rowspan") or 1), int(size.get("colspan") or 1), ""]
+        elif tag == "br" and self.cell:
+            self.cell[2] += " "
+
+    def handle_data(self, data):
+        if self.cell:
+            self.cell[2] += data
+
+    def handle_endtag(self, tag):
+        if tag not in ("td", "th") or not self.cell:
+            return
+        (height, width, text), self.cell, row = self.cell, None, self.rows - 1
+        while (row, self.col) in self.used:                       # 위 행에서 내려온 병합 칸은 건너뛴다
+            self.col += 1
+        self.used |= {(row + i, self.col + j) for i in range(height) for j in range(width)}
+        self.found.append((row, self.col, height, width, text.strip()))
+
+
+def schedule_of(html):
+    """V1 표 하나를 [[작업, 기간]] 으로 읽는다. 일정표가 아니면 None 이나 []. V1 은 색칠한 칸을 ■ 로 적으므로, 기간 열에서 ■ 로 시작하는 칸을 색이 있는 칸으로 본다."""
+    table = Cells(html)
+    if table.rows < 3 or not (found := period_rows(grid_of([(*c, None) for c in table.found], table.rows, table.cols))):
+        return None
+    last, first = found
+    cells = []
+    for r, c, height, width, text in table.found:
+        bar = r > last and (c >= first or text == "■") and text.startswith("■")   # 작업 이름 앞의 ■ 는 글머리표다
+        cells.append((r, c, height, width, text.removeprefix("■") if bar else text, "■" if bar else None))
+    return read_schedule(grid_of(cells, table.rows, table.cols))
+
+
+def schedules_of(record):
+    """한 쪽의 일정표. 반환: [(표 ID, 표가 있는 줄 번호들, 새 표의 줄들, 새 표의 HTML, 작업 수)]
+
+    작업의 절반 이상에 막대가 없으면(재무 현황 서식 등) 바꾸지 않는다. 글에서 어느 표인지 확실하지 않은 것도 그대로 둔다."""
+    blocks = C.blocks_of(record["text"])
+    links = {tid: (i, same) for tid, i, same, _ in C.table_links(record, blocks)}
+    out = []
+    for table in record["tables"]:
+        schedule = schedule_of(table["html"])
+        if not schedule or sum(when == NO_BAR for _, when in schedule) * 2 >= len(schedule):
+            continue
+        block, same = links.get(table["table_id"], (None, 0))
+        if same < 0.9 or sum(i == block for i, _ in links.values()) > 1:
+            continue
+        lines = [record["text"].count("\n", 0, start) for start, _ in blocks[block][1]]
+        part = any(re.search(r"\(\d+/\d+", when) for _, when in schedule)
+        rows = [["작업", "기간" + "(k/n: 그 기간을 n칸으로 나눈 것 가운데 k번째 칸)" * part], *schedule]
+        html = "".join("<tr>" + "".join(f"<td>{escape(c, quote=False)}</td>" for c in row) + "</tr>" for row in rows)
+        out.append((table["table_id"], lines, [f"| {name} | {when} |" for name, when in rows], f"<table>{html}</table>", len(schedule)))
+    return out

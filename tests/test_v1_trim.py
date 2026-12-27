@@ -2,6 +2,7 @@
 import csv
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -15,7 +16,8 @@ import chunk_structure as CS  # noqa: E402
 from src.parsers import data_paths as P  # noqa: E402
 from src.parsers.v1_trim import build  # noqa: E402
 from src.parsers.v1_trim.forms import drop_forms  # noqa: E402
-from src.parsers.v1_trim.from_v1 import find_drops, trim_page  # noqa: E402
+from src.parsers.v1_trim.from_v1 import find_drops, schedules_of, trim_page  # noqa: E402
+from src.parsers.v1_trim.schedule import span_text  # noqa: E402
 from src.parsers.v1_trim.same_table import Source, owner, rising, tables_of_lines  # noqa: E402
 from src.parsers.v1_trim.toc import find_toc  # noqa: E402
 
@@ -188,10 +190,21 @@ def test_note_above_a_joined_table_is_not_lost():
     assert shape(pages) == [("requirement", 4)]
 
 
-@pytest.mark.parametrize("second, units, reason", [([0], 1, "원본에서 한 표"), ([1], 2, "원본에서 다른 표"), ([0, 1], 1, "새 표 신호 없음"), (None, 1, "새 표 신호 없음")])
-def test_table_boundary_follows_the_original(second, units, reason):
+CONTINUED, NEW_HEAD = "| 나 | 2 |", "| 품목명 | 규격값 |"             # 이어지는 행, 머리 행이 다시 나온 행
+
+
+@pytest.mark.parametrize("row, second, units, reason", [
+    (CONTINUED, [0], 1, "원본에서 한 표"),
+    (NEW_HEAD, [0], 1, "원본에서 한 표"),                              # 새 표처럼 보여도 원본에서 한 표면 잇는다
+    (CONTINUED, [1], 1, "새 표 신호 없음(원본에서는 다른 표)"),          # 작성자가 이어지는 표를 둘로 나눠 그렸다
+    (NEW_HEAD, [1], 2, "원본에서 다른 표"),
+    (CONTINUED, [0, 1], 1, "새 표 신호 없음"),
+    (CONTINUED, None, 1, "새 표 신호 없음"),
+    (NEW_HEAD, None, 2, "머리 행 되풀이"),
+])
+def test_table_boundary_uses_the_original_only_to_join(row, second, units, reason):
     rules = CS.Rules()
-    pages = marked(("| 품목명 | 규격값 |\n| 가 | 1 |", [[0], [0]]), ("| 나 | 2 |", [second]))
+    pages = marked(("| 품목명 | 규격값 |\n| 가 | 1 |", [[0], [0]]), (row, [second]))
     assert len(shape(pages, rules)) == units
     assert [row["auto_reason"] for row in rules.log] == [reason]
 
@@ -242,3 +255,48 @@ def test_build_writes_nothing_when_an_original_is_missing(data):
     with pytest.raises(SystemExit, match="원본을 찾지 못한"):
         build.main(data)
     assert not (data / P.final_dir(build.VERSION)).exists()
+
+
+def table_page(rows, tid="R001_p001_t01"):
+    """[[칸 …]] -> 표 하나가 있는 쪽 기록"""
+    html = "<table>" + "".join("<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for row in rows) + "</table>"
+    text = "추진 일정\n\n" + "\n".join("| " + " | ".join(row) + " |" for row in rows) + "\n\n끝"
+    html = re.sub(r"<td>(M[+\d]*)</td><td>\1</td>", r'<td colspan="2">\1</td>', html)   # V1 은 합친 칸을 HTML 에만 남긴다
+    return {"doc_id": "R001", "page": 1, "text": text, "tables": [{"table_id": tid, "n_rows": len(rows), "n_cols": len(rows[0]), "html": html}]}
+
+
+def new_rows(rows):
+    return [row for _, _, lines, _, _ in schedules_of(table_page(rows)) for row in lines]
+
+
+def test_schedule_marks_become_periods():
+    rows = [["구분", "M", "M", "M+1", "M+1", "M+2", "M+2"], ["■ 분석", "■", "■", "", "", "", ""], ["■ 개발", "", "■", "■", "", "", ""], ["■ 보고", "■ 착수", "", "", "", "", "■ 완료"]]
+    out = new_rows(rows)
+    assert out == ["| 작업 | 기간 |", "| 분석 | M |", "| 개발 | M 후반 ~ M+1 전반 |", "| 보고 | M 전반 (착수), M+2 후반 (완료) |"]
+
+
+@pytest.mark.parametrize("cells, start, end, text", [
+    (4, 0, 0, "M 초"), (4, 1, 2, "M 중반"), (4, 0, 1, "M 전반"), (4, 1, 3, "M 중반~말"), (4, 0, 3, "M"), (3, 1, 1, "M 중반"), (5, 1, 2, "M(2/5~3/5)"),
+    (4, 3, 4, "M 말 ~ M+1 초"), (4, 0, 7, "M ~ M+1"), (4, 0, 5, "M 초 ~ M+1 중반"), (2, 1, 3, "M 후반 ~ M+1 후반"), (1, 0, 1, "M ~ M+1")])
+def test_part_of_a_month_is_written_in_words(cells, start, end, text):
+    assert span_text([(month, i, cells) for month in ("M", "M+1") for i in range(1, cells + 1)], start, end) == text
+
+
+def test_first_period_without_a_period_name_is_not_a_task_name():
+    rows = [["구분", "사전", "M", "M+1", "M+2"], ["계획 수립", "■", "", "", ""], ["개발", "", "■", "■", ""], ["시험", "", "", "", "■"]]
+    assert new_rows(rows) == ["| 작업 | 기간 |", "| 계획 수립 | 사전 |", "| 개발 | M ~ M+1 |", "| 시험 | M+2 |"]
+
+
+def test_blank_finance_form_and_ordinary_table_are_not_schedules():
+    finance = [["구분", "2022년", "2023년", "2024년"], ["자본금", "", "", ""], ["매출액", "", "", ""], ["합계", "■", "", ""]]
+    assert new_rows(finance) == []
+    assert new_rows([["항목", "배점", "비고"], ["기술", "80", ""], ["가격", "20", ""]]) == []
+
+
+def test_build_replaces_the_schedule_in_text_and_html(data):
+    page = table_page([["구분", "1월", "2월", "3월"], ["분석", "■", "", ""], ["개발", "", "■", "■"]])
+    out, log = build.trim_document([page], data / P.ORIGINALS / "가.pdf")
+    assert out[0]["text"] == "추진 일정\n\n| 작업 | 기간 |\n| 분석 | 1월 |\n| 개발 | 2월 ~ 3월 |\n\n끝"
+    table = out[0]["tables"][0]
+    assert table["table_id"] == "R001_p001_t01" and (table["n_rows"], table["n_cols"]) == (3, 2) and "■" not in table["html"]
+    assert [(r["종류"], r["처리"], r["이유"]) for r in log] == [("일정표", "바꿈", "작업 2개")]
