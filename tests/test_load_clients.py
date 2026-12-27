@@ -5,13 +5,14 @@ import datetime
 from pathlib import Path
 from typing import get_args
 
-from conftest import CLIENTS_CSV
 from sqlalchemy import create_engine as create_sync_engine
 from sqlalchemy import text
 
 from src.agents.tools.notices import Category, Domain
 from src.services.client_service import read_clients_csv
 
+# 팀이 공유하는 가상 고객사 5곳. tests/conftest.py의 sample_clients가 적재하는 파일과 같다.
+CLIENTS_CSV = Path(__file__).resolve().parents[1] / "data" / "raw" / "clients_profiles.csv"
 TABLES = ("clients", "client_qualifications", "client_projects", "client_staff")
 
 
