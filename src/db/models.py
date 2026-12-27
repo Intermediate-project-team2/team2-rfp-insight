@@ -121,7 +121,8 @@ class Document(Base):
 
 # 고객사 프로필(BACKLOG 14단계). 값은 공고 문서의 표기대로 한글로 저장한다.
 # 컬럼의 info는 CSV 적재(src/services/client_service.py)와 도구(src/agents/tools/clients.py)가 함께 읽는다.
-#   label: 출처의 quote에 쓰는 이름, choices: 넣을 수 있는 값, pattern과 example: 값의 형식과 그 예, schema: JSON 값의 형식
+#   label: 출처의 quote에 쓰는 이름, when_null: 값이 null일 때 quote에 쓰는 말(없으면 quote에서 뺀다)
+#   choices: 넣을 수 있는 값, pattern과 example: 값의 형식과 그 예, schema: JSON 값의 형식
 # 컬럼을 추가할 때는 여기와 revision, CSV의 열만 고치면 적재와 조회에 반영된다.
 CompanySize = Literal["소기업", "중기업", "중견기업", "대기업"]
 Region = Literal[
@@ -156,7 +157,9 @@ class Client(Base):
     region: Mapped[str] = mapped_column(Text, info={"label": "본점 소재지", "choices": get_args(Region)})
     is_large_group: Mapped[bool] = mapped_column(Boolean, info={"label": "상호출자제한기업집단 소속"})
     # 부정당업자 제재가 끝나는 날. 제재가 없으면 null
-    sanctioned_until: Mapped[date | None] = mapped_column(Date, info={"label": "부정당 제재 종료일"})
+    sanctioned_until: Mapped[date | None] = mapped_column(
+        Date, info={"label": "부정당 제재 종료일", "when_null": "제재 없음"}
+    )
     capabilities: Mapped[list[str]] = mapped_column(ARRAY(Text), info={"label": "보유 기술"})
     # documents의 domain, category 값과 글자가 같다. select_rfp_with_metadata의 인자로 그대로 쓴다.
     preferred_fields: Mapped[list[str]] = mapped_column(ARRAY(Text), info={"label": "선호 분야"})
@@ -222,4 +225,4 @@ class ClientStaff(Base):
     # 빈 목록은 경력이 없다는 뜻이고, null은 프로필에 적지 않았다는 뜻이다.
     experience: Mapped[list[Experience] | None] = mapped_column(JSONB, info={"label": "경력", "schema": list[Experience]})
     # 투입할 수 있게 되는 날. null이면 다른 사업에 묶여 있지 않다.
-    available_from: Mapped[date | None] = mapped_column(Date, info={"label": "투입 가능일"})
+    available_from: Mapped[date | None] = mapped_column(Date, info={"label": "투입 가능일", "when_null": "제약 없음"})
