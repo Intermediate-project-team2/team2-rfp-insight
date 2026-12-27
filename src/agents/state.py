@@ -13,16 +13,22 @@ from langchain_core.messages import AnyMessage
 from langgraph.config import get_stream_writer
 from langgraph.graph.message import add_messages
 
-# verify는 BACKLOG 6단계부터 보낸다.
-Step = Literal["analyze", "find", "search", "calculate", "answer", "verify"]
+# verify는 BACKLOG 6단계부터 보낸다. client는 고객사 도구(BACKLOG 14단계)를 부를 때 보낸다.
+Step = Literal["analyze", "find", "client", "search", "calculate", "answer", "verify"]
 
 
 class Citation(TypedDict):
+    """답변의 출처 하나. 공고 문서를 가리키면 doc_id가, 고객사 프로필을 가리키면 client_id와 field가 있다."""
+
     number: int
-    doc_id: str
+    doc_id: str | None
+    # 공고는 사업명, 고객사 프로필은 고객사 이름
     title: str
     page: int | None
     quote: str | None
+    client_id: str | None
+    # clients(회사 기본값), qualifications, projects, staff 중 하나
+    field: str | None
 
 
 class Source(TypedDict):

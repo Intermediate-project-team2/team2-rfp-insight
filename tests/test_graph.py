@@ -31,6 +31,16 @@ CHUNK = {
     "text": "보안 요구사항\n개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
     "quote_is_text": False,
 }
+STAFF = {
+    "source_id": "C002:staff:1",
+    "doc_id": None,
+    "title": "나루컨설팅",
+    "page": None,
+    "text": "이름: 윤태호, 역할: PM, 기술등급: 특급, 입사일: 2019-03-01",
+    "quote_is_text": True,
+    "client_id": "C002",
+    "field": "staff",
+}
 
 
 def make_tools(tool_calls: list, failures: list | None = None):
@@ -50,7 +60,19 @@ def make_tools(tool_calls: list, failures: list | None = None):
             raise failures.pop()
         return '{"chunks": [{"source_id": "R923#0006", "text": "보안 요구사항 ..."}]}', [CHUNK]
 
-    return [select_metadata_with_doc_ids, retrieve_with_query_and_doc_ids, calculate, days_between]
+    @tool(response_format="content_and_artifact")
+    def select_profile_with_client_ids(client_ids: list[str]):
+        """고객사 프로필 조회"""
+        tool_calls.append(("select_profile_with_client_ids", client_ids))
+        return '{"clients": [{"client_id": "C002", "staff": [{"name": "윤태호", "source_id": "C002:staff:1"}]}]}', [STAFF]
+
+    return [
+        select_metadata_with_doc_ids,
+        retrieve_with_query_and_doc_ids,
+        select_profile_with_client_ids,
+        calculate,
+        days_between,
+    ]
 
 
 def question(content: str, message_id: str) -> dict:
@@ -112,6 +134,8 @@ def test_metadata_answer_takes_document_page_and_quote_from_the_source():
             "title": "스마트 가로등 통합관제",
             "page": 12,
             "quote": "사업예산: 350,000,000원 (VAT 포함)",
+            "client_id": None,
+            "field": None,
         }
     ]
 
@@ -136,6 +160,8 @@ def test_chunk_answer_keeps_the_quote_the_model_copied_from_the_chunk():
             "title": "스마트 가로등 통합관제",
             "page": 31,
             "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
+            "client_id": None,
+            "field": None,
         }
     ]
 
@@ -167,7 +193,51 @@ def test_source_of_the_notice_itself_has_no_page_or_quote():
     _, state = run(graph, question("가로등 공고 보여줘", "m_1"))
 
     assert state.values["result"]["citations"] == [
-        {"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": None, "quote": None}
+        {"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": None, "quote": None,
+         "client_id": None, "field": None}
+    ]
+
+
+def test_client_profile_answer_cites_the_client_and_the_kind_of_row():
+    tool_calls = []
+    graph, _ = build(
+        [
+            call("select_profile_with_client_ids", client_ids=["C002"]),
+            call("retrieve_with_query_and_doc_ids", query="PM 자격 요건", doc_ids=["R923"]),
+            ready(),
+            # 고객사 출처는 공고 문서가 아니라서 doc_id와 page가 없고, quote는 LLM이 적지 않아도 그 행의 글이다.
+            answer(
+                "윤태호 PM은 특급기술자입니다. [1] 공고는 개인정보 암호화를 요구합니다. [2]",
+                ("C002:staff:1", None),
+                ("R923#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
+            ),
+        ],
+        tool_calls,
+    )
+
+    steps, state = run(graph, question("나루컨설팅의 윤태호 PM이 이 공고에 참여할 수 있어?", "m_1"))
+
+    assert steps == ["analyze", "client", "analyze", "search", "analyze", "answer"]
+    assert tool_calls == [("select_profile_with_client_ids", ["C002"]), ("retrieve_with_query_and_doc_ids", "PM 자격 요건")]
+    assert state.values["result"]["citations"] == [
+        {
+            "number": 1,
+            "doc_id": None,
+            "title": "나루컨설팅",
+            "page": None,
+            "quote": "이름: 윤태호, 역할: PM, 기술등급: 특급, 입사일: 2019-03-01",
+            "client_id": "C002",
+            "field": "staff",
+        },
+        {
+            "number": 2,
+            "doc_id": "R923",
+            "title": "스마트 가로등 통합관제",
+            "page": 31,
+            "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
+            "client_id": None,
+            "field": None,
+        },
     ]
 
 

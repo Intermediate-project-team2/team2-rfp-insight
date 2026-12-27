@@ -26,6 +26,8 @@ MAX_ANSWER_ATTEMPTS = 2  # 번호나 출처가 틀리면 한 번만 다시 쓴�
 TOOL_STEPS: dict[str, Step] = {
     "select_rfp_with_metadata": "find",
     "select_metadata_with_doc_ids": "find",
+    "select_clients_with_profile": "client",
+    "select_profile_with_client_ids": "client",
     "retrieve_with_query_and_doc_ids": "search",
     "calculate": "calculate",
     "days_between": "calculate",
@@ -82,7 +84,7 @@ def _one_line(text: str) -> str:
 
 
 def build_citations(draft: AnswerDraft, sources: dict[str, Source]) -> list[Citation]:
-    """LLM이 고른 source_id를 Citation으로 바꾼다. doc_id, title, page는 도구가 찾은 값만 쓴다."""
+    """LLM이 고른 source_id를 Citation으로 바꾼다. doc_id, title, page, client_id, field는 도구가 찾은 값만 쓴다."""
     used = {int(number) for number in _MARKER.findall(draft.content)}
     if used != set(range(1, len(draft.citations) + 1)):
         raise AnswerFormatError(
@@ -108,6 +110,9 @@ def build_citations(draft: AnswerDraft, sources: dict[str, Source]) -> list[Cita
                 title=source["title"],
                 page=source["page"],
                 quote=quote[:MAX_QUOTE_LENGTH] if quote else None,
+                # 고객사 도구가 생기기 전에 checkpoint에 저장한 출처에는 이 두 key가 없다.
+                client_id=source.get("client_id"),
+                field=source.get("field"),
             )
         )
     return citations

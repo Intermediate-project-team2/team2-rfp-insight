@@ -28,7 +28,7 @@ CLARIFICATION = Clarification(
 ANSWER = AgentResult(
     type="answer",
     content="예산은 3억 5천만 원입니다. [1]",
-    citations=[{"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": 12, "quote": None}],
+    citations=[{"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": 12, "quote": None, "client_id": None, "field": None}],
 )
 
 
