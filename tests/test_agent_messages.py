@@ -151,7 +151,7 @@ def test_answer_cites_the_page_of_the_chunk_found_in_chroma(start, new_conversat
 
 
 def test_client_question_is_answered_with_the_row_of_the_profile(start, sample_clients, new_conversation, ask):
-    # BACKLOG 14단계 TC-CLT-01. 이름으로 고객사를 찾고 프로필을 조회해, 그 행을 출처로 붙인다.
+    # TC-CLT-03. 이름으로 고객사를 찾고 프로필을 조회해, 그 행을 출처로 붙인다.
     client, llm = start(
         [
             call("select_clients_with_profile", name="나루컨설팅"),
@@ -206,7 +206,7 @@ def test_client_question_is_answered_with_the_row_of_the_profile(start, sample_c
 
 
 def test_notice_requirement_and_client_profile_are_cited_in_one_answer(start, sample_clients, new_conversation, ask):
-    # BACKLOG 14단계 TC-CLT-02. 공고 본문과 고객사 프로필을 함께 보고 답하면 두 종류의 출처가 한 답변에 붙는다.
+    # TC-CLT-05 ~ 08의 모양. 공고 본문과 고객사 프로필을 함께 보고 답하면 두 종류의 출처가 한 답변에 붙는다.
     client, _ = start(
         [
             call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]),

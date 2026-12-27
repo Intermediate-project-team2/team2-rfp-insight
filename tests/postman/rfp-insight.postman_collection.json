@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "RFP Insight API",
-    "description": "실행 중인 서버에 요청을 보내 동작을 직접 확인합니다. 형식은 `docs/API.md`, 테스트케이스 번호는 `docs/BACKLOG.md`를 따릅니다.\n\n**준비**\n1. 서버 실행: `docker compose up --build -d --wait`\n2. 계정 등록: `docker compose exec api python -m src add-consultant --email <email> --name <이름>`\n3. 샘플 공고 적재: `docker compose exec api python -m src load-documents --file src/db/sample_documents.csv`. 폴더 2, 4가 씁니다.\n4. 실제 공고 적재와 색인: `docker compose exec api python -m src load-documents --file /app/data/processed/metadata_100.csv`. 색인은 `docs/development.md`의 'Chroma 서버와 색인'대로 만듭니다. 폴더 5가 씁니다.\n5. `.env`의 `OPENAI_API_KEY`에 key를 넣습니다. 실제 LLM이 답하므로 질문마다 비용이 듭니다.\n6. collection의 Variables에서 `email`, `password`에 등록한 값을 넣습니다. `base_url`은 `.env`의 `RFP_API_PORT`를 바꿨다면 port를 맞춥니다.\n\n**실행**: 폴더 1 → 7 순서로 보냅니다. Collection Runner로 한 번에 실행할 때는 폴더 6을 뺍니다. 폴더 6은 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다.\n\npassword를 넣은 채로 collection을 export해 commit하지 않습니다.",
+    "description": "실행 중인 서버에 요청을 보내 동작을 직접 확인합니다. 형식은 `docs/API.md`, 테스트케이스 번호는 `docs/BACKLOG.md`를 따릅니다.\n\n**준비**\n1. 서버 실행: `docker compose up --build -d --wait`\n2. 계정 등록: `docker compose exec api python -m src add-consultant --email <email> --name <이름>`\n3. 샘플 공고 적재: `docker compose exec api python -m src load-documents --file src/db/sample_documents.csv`. 폴더 2, 4가 씁니다.\n4. 실제 공고 적재와 색인: `docker compose exec api python -m src load-documents --file /app/data/processed/metadata_100.csv`. 색인은 `docs/development.md`의 'Chroma 서버와 색인'대로 만듭니다. 폴더 5가 씁니다.\n5. 고객사 프로필 적재: `docker compose exec api python -m src load-clients --file /app/data/raw/clients_profiles.csv`. 폴더 7이 씁니다.\n6. `.env`의 `OPENAI_API_KEY`에 key를 넣습니다. 실제 LLM이 답하므로 질문마다 비용이 듭니다.\n7. collection의 Variables에서 `email`, `password`에 등록한 값을 넣습니다. `base_url`은 `.env`의 `RFP_API_PORT`를 바꿨다면 port를 맞춥니다.\n\n**실행**: 폴더 1 → 8 순서로 보냅니다. Collection Runner로 한 번에 실행할 때는 폴더 6을 뺍니다. 폴더 6은 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다.\n\npassword를 넣은 채로 collection을 export해 commit하지 않습니다.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -2328,7 +2328,698 @@
       ]
     },
     {
-      "name": "7. logout 뒤",
+      "name": "7. 고객사 프로필",
+      "description": "실제 LLM을 부르고 실제 공고를 검색하며 고객사 프로필을 조회합니다(BACKLOG 14단계). 폴더 5의 준비에 더해 고객사 5곳을 적재한 서버에서 보냅니다(collection 설명의 준비 5번). 문장은 실행할 때마다 달라지므로 status와 citation의 형식, 어느 공고와 고객사를 근거로 삼았는지만 검사합니다. 판단이 맞는지는 요청마다 설명의 기대 결과와 견주어 직접 읽어 확인합니다.",
+      "item": [
+        {
+          "name": "새 conversation (TC-CLT-03)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "고객사 인력을 묻는 질문 (TC-CLT-03)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "특급, 2019년 3월 1일 입사. citation은 `client_id`가 `C002`, `field`가 `staff`이고 `doc_id`와 `page`는 null입니다. `quote`는 그 인력의 행을 한 줄로 적은 글입니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"나루컨설팅의 윤태호 PM 등급이랑 입사일 알려줘\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const fromClient = (client_id, field) => result.citations.some((c) => c.client_id === client_id && (!field || c.field === field));",
+                  "const fromNotice = (doc_id) => result.citations.some((c) => c.doc_id === doc_id);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"client status가 온다\", () => pm.expect(steps).to.include(\"client\"));",
+                  "pm.test(\"citation은 공고와 고객사 중 하나만 가리킨다\", () => {",
+                  "    pm.expect(result.citations).to.not.be.empty;",
+                  "    result.citations.forEach((c) => pm.expect(c.doc_id === null).to.not.eql(c.client_id === null));",
+                  "});",
+                  "pm.test(\"고객사 citation은 doc_id와 page가 null이고 field와 quote가 있다\", () => {",
+                  "    result.citations.filter((c) => c.client_id !== null).forEach((c) => {",
+                  "        pm.expect(c.doc_id).to.be.null;",
+                  "        pm.expect(c.page).to.be.null;",
+                  "        pm.expect(c.field).to.be.oneOf([\"clients\", \"qualifications\", \"projects\", \"staff\"]);",
+                  "        pm.expect(c.quote).to.be.a(\"string\").and.not.empty;",
+                  "    });",
+                  "});",
+                  "pm.test(\"특급, 2019년 입사를 답한다\", () => {",
+                  "    pm.expect(result.content).to.include(\"특급\");",
+                  "    pm.expect(result.content).to.include(\"2019\");",
+                  "});",
+                  "pm.test(\"citation에 고객사 C002의 staff가 있다\", () => pm.expect(fromClient(\"C002\", \"staff\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-CLT-04)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "조건으로 고객사를 찾는 질문 (TC-CLT-04)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "마루데이터 1곳(그룹웨어 구축 7억 2천만 원). 가람웨어의 실적은 4억 2천만 원이라 나오지 않습니다. citation은 `C005`의 `projects`입니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"5억 원 이상인 그룹웨어 구축 실적이 있는 고객사 찾아줘\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const fromClient = (client_id, field) => result.citations.some((c) => c.client_id === client_id && (!field || c.field === field));",
+                  "const fromNotice = (doc_id) => result.citations.some((c) => c.doc_id === doc_id);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"client status가 온다\", () => pm.expect(steps).to.include(\"client\"));",
+                  "pm.test(\"citation은 공고와 고객사 중 하나만 가리킨다\", () => {",
+                  "    pm.expect(result.citations).to.not.be.empty;",
+                  "    result.citations.forEach((c) => pm.expect(c.doc_id === null).to.not.eql(c.client_id === null));",
+                  "});",
+                  "pm.test(\"고객사 citation은 doc_id와 page가 null이고 field와 quote가 있다\", () => {",
+                  "    result.citations.filter((c) => c.client_id !== null).forEach((c) => {",
+                  "        pm.expect(c.doc_id).to.be.null;",
+                  "        pm.expect(c.page).to.be.null;",
+                  "        pm.expect(c.field).to.be.oneOf([\"clients\", \"qualifications\", \"projects\", \"staff\"]);",
+                  "        pm.expect(c.quote).to.be.a(\"string\").and.not.empty;",
+                  "    });",
+                  "});",
+                  "pm.test(\"마루데이터를 답한다\", () => {",
+                  "    pm.expect(result.content).to.include(\"마루데이터\");",
+                  "});",
+                  "pm.test(\"citation에 고객사 C005의 projects가 있다\", () => pm.expect(fromClient(\"C005\", \"projects\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-CLT-05)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "결격 사유와 해결 방법 (노션 시나리오 1) (TC-CLT-05)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "공고(`R025`)가 요구하는 실적(단일 5억 원 이상 그룹웨어 구축)과 가람웨어의 실적(4억 2천만 원)을 나란히 적고, 단독으로는 참여할 수 없다고 답합니다. 공동수급도 참여사 전원에 같은 실적을 요구해 어렵다고 답합니다. 문장은 직접 읽어 확인합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"가람웨어가 GKL 그룹웨어 사업에 들어갈 수 있어? 안 되면 방법을 찾아줘.\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const fromClient = (client_id, field) => result.citations.some((c) => c.client_id === client_id && (!field || c.field === field));",
+                  "const fromNotice = (doc_id) => result.citations.some((c) => c.doc_id === doc_id);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"client status가 온다\", () => pm.expect(steps).to.include(\"client\"));",
+                  "pm.test(\"citation은 공고와 고객사 중 하나만 가리킨다\", () => {",
+                  "    pm.expect(result.citations).to.not.be.empty;",
+                  "    result.citations.forEach((c) => pm.expect(c.doc_id === null).to.not.eql(c.client_id === null));",
+                  "});",
+                  "pm.test(\"고객사 citation은 doc_id와 page가 null이고 field와 quote가 있다\", () => {",
+                  "    result.citations.filter((c) => c.client_id !== null).forEach((c) => {",
+                  "        pm.expect(c.doc_id).to.be.null;",
+                  "        pm.expect(c.page).to.be.null;",
+                  "        pm.expect(c.field).to.be.oneOf([\"clients\", \"qualifications\", \"projects\", \"staff\"]);",
+                  "        pm.expect(c.quote).to.be.a(\"string\").and.not.empty;",
+                  "    });",
+                  "});",
+                  "pm.test(\"citation에 공고 R025가 있다\", () => pm.expect(fromNotice(\"R025\")).to.be.true);",
+                  "pm.test(\"citation에 고객사 C001의 projects가 있다\", () => pm.expect(fromClient(\"C001\", \"projects\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-CLT-06)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "조건이 바뀐 뒤 다시 검토 (노션 시나리오 2) (TC-CLT-06)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "공고(`R018`)의 PM 요건(재직 6개월 이상)을 본문에서 찾고, 다른 PM인 임소연(2024년 6월 1일 입사)은 기준일에 재직 6개월이 안 되어 넣을 수 없다고 답합니다. 어느 날짜를 기준으로 판단했는지 답변에 있는지 직접 읽어 확인합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"나루컨설팅의 윤태호 PM이 3월까지 다른 사업에 묶였어. 철도공단 ISP에 그래도 넣을 수 있어?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const fromClient = (client_id, field) => result.citations.some((c) => c.client_id === client_id && (!field || c.field === field));",
+                  "const fromNotice = (doc_id) => result.citations.some((c) => c.doc_id === doc_id);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"client status가 온다\", () => pm.expect(steps).to.include(\"client\"));",
+                  "pm.test(\"citation은 공고와 고객사 중 하나만 가리킨다\", () => {",
+                  "    pm.expect(result.citations).to.not.be.empty;",
+                  "    result.citations.forEach((c) => pm.expect(c.doc_id === null).to.not.eql(c.client_id === null));",
+                  "});",
+                  "pm.test(\"고객사 citation은 doc_id와 page가 null이고 field와 quote가 있다\", () => {",
+                  "    result.citations.filter((c) => c.client_id !== null).forEach((c) => {",
+                  "        pm.expect(c.doc_id).to.be.null;",
+                  "        pm.expect(c.page).to.be.null;",
+                  "        pm.expect(c.field).to.be.oneOf([\"clients\", \"qualifications\", \"projects\", \"staff\"]);",
+                  "        pm.expect(c.quote).to.be.a(\"string\").and.not.empty;",
+                  "    });",
+                  "});",
+                  "pm.test(\"citation에 공고 R018가 있다\", () => pm.expect(fromNotice(\"R018\")).to.be.true);",
+                  "pm.test(\"citation에 고객사 C002의 staff가 있다\", () => pm.expect(fromClient(\"C002\", \"staff\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-CLT-07)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "두 공고 비교와 우선순위 (노션 시나리오 3) (TC-CLT-07)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "두 공고(`R017`, `R046`)의 참가 자격을 나루컨설팅이 충족하는지 먼저 답하고, 예산·기간·과업을 비교한 뒤 선호 분야(`ISP·ISMP`)를 근거로 수협 ISMP를 권합니다. 문장은 직접 읽어 확인합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"나루컨설팅이 한의학연과 수협 ISMP 중 하나만 넣는다면 뭐가 나아?\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const fromClient = (client_id, field) => result.citations.some((c) => c.client_id === client_id && (!field || c.field === field));",
+                  "const fromNotice = (doc_id) => result.citations.some((c) => c.doc_id === doc_id);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"client status가 온다\", () => pm.expect(steps).to.include(\"client\"));",
+                  "pm.test(\"citation은 공고와 고객사 중 하나만 가리킨다\", () => {",
+                  "    pm.expect(result.citations).to.not.be.empty;",
+                  "    result.citations.forEach((c) => pm.expect(c.doc_id === null).to.not.eql(c.client_id === null));",
+                  "});",
+                  "pm.test(\"고객사 citation은 doc_id와 page가 null이고 field와 quote가 있다\", () => {",
+                  "    result.citations.filter((c) => c.client_id !== null).forEach((c) => {",
+                  "        pm.expect(c.doc_id).to.be.null;",
+                  "        pm.expect(c.page).to.be.null;",
+                  "        pm.expect(c.field).to.be.oneOf([\"clients\", \"qualifications\", \"projects\", \"staff\"]);",
+                  "        pm.expect(c.quote).to.be.a(\"string\").and.not.empty;",
+                  "    });",
+                  "});",
+                  "pm.test(\"citation에 공고 R017가 있다\", () => pm.expect(fromNotice(\"R017\")).to.be.true);",
+                  "pm.test(\"citation에 공고 R046가 있다\", () => pm.expect(fromNotice(\"R046\")).to.be.true);",
+                  "pm.test(\"citation에 고객사 C002가 있다\", () => pm.expect(fromClient(\"C002\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "새 conversation (TC-CLT-08)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "응답의 `conversation_id`를 collection 변수에 저장합니다. 다음 요청이 이 값을 씁니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201, conversation_id 저장\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().conversation_id).to.match(/^c_[1-9][0-9]*$/);",
+                  "    pm.collectionVariables.set(\"conversation_id\", pm.response.json().conversation_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "참여 팀 구성 (노션 시나리오 4) (TC-CLT-08)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/{{conversation_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversation_id}}",
+                "messages"
+              ]
+            },
+            "description": "가람웨어의 PM은 ISP 경력이 없어 대표사가 될 수 없다고 답하고, 마루데이터(PM의 정보전략 경력 6년)를 대표사, 가람웨어를 참여사로 권합니다. 문장은 직접 읽어 확인합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"가람웨어를 포함해서 인천 일자리플랫폼 ISP에 넣을 팀을 짜줘.\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function readEvents() {",
+                  "    const events = [];",
+                  "    const pattern = /^event: (.+)\\r?\\ndata: (.+)$/gm;",
+                  "    let match;",
+                  "    while ((match = pattern.exec(pm.response.text())) !== null) {",
+                  "        events.push({ event: match[1], data: JSON.parse(match[2]) });",
+                  "    }",
+                  "    return events;",
+                  "}",
+                  "const events = readEvents();",
+                  "const result = events[events.length - 1].data;",
+                  "const steps = events.filter((e) => e.event === \"status\").map((e) => e.data.step);",
+                  "const fromClient = (client_id, field) => result.citations.some((c) => c.client_id === client_id && (!field || c.field === field));",
+                  "const fromNotice = (doc_id) => result.citations.some((c) => c.doc_id === doc_id);",
+                  "pm.test(\"result는 answer\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(events[events.length - 1].event).to.eql(\"result\");",
+                  "    pm.expect(result.type).to.eql(\"answer\");",
+                  "});",
+                  "pm.test(\"client status가 온다\", () => pm.expect(steps).to.include(\"client\"));",
+                  "pm.test(\"citation은 공고와 고객사 중 하나만 가리킨다\", () => {",
+                  "    pm.expect(result.citations).to.not.be.empty;",
+                  "    result.citations.forEach((c) => pm.expect(c.doc_id === null).to.not.eql(c.client_id === null));",
+                  "});",
+                  "pm.test(\"고객사 citation은 doc_id와 page가 null이고 field와 quote가 있다\", () => {",
+                  "    result.citations.filter((c) => c.client_id !== null).forEach((c) => {",
+                  "        pm.expect(c.doc_id).to.be.null;",
+                  "        pm.expect(c.page).to.be.null;",
+                  "        pm.expect(c.field).to.be.oneOf([\"clients\", \"qualifications\", \"projects\", \"staff\"]);",
+                  "        pm.expect(c.quote).to.be.a(\"string\").and.not.empty;",
+                  "    });",
+                  "});",
+                  "pm.test(\"citation에 공고 R052가 있다\", () => pm.expect(fromNotice(\"R052\")).to.be.true);",
+                  "pm.test(\"citation에 고객사 C001가 있다\", () => pm.expect(fromClient(\"C001\")).to.be.true);",
+                  "pm.test(\"citation에 고객사 C005가 있다\", () => pm.expect(fromClient(\"C005\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. logout 뒤",
       "item": [
         {
           "name": "logout",
