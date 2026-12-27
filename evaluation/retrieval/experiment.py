@@ -34,7 +34,8 @@ from .evaluate import DOCUMENT_CANDIDATES, evaluate
 ROOT = Path(__file__).resolve().parents[2]
 # 질문셋 → (data 폴더 안의 위치, 필요한 파일, 읽는 함수)
 QUESTION_SETS = {
-    "V0": ("evaluation/v0", ("v0_questions_50.json",), load_v0),
+    "V0": ("evaluation/v0", ("v0_questions_50.json", "v0_retrieval_labels.json",
+                             "v0_questions_50.sha256"), load_v0),
     "V1": ("evaluation/v1", ("v1_questions_50.json", "v1_retrieval_labels.json",
                              "v1_questions_50.sha256"), load_v1),
 }
