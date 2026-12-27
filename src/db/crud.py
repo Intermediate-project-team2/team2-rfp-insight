@@ -8,12 +8,12 @@ from functools import reduce
 from operator import add
 from typing import Literal
 
-from sqlalchemy import ColumnElement, Float, Integer, case, func, literal, null, or_, select
+from sqlalchemy import ColumnElement, Float, Integer, case, delete, func, literal, null, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from src.db.models import Consultant, Conversation, Document, Message
+from src.db.models import Client, Consultant, Conversation, Document, Message
 
 
 async def get_consultant(session: AsyncSession, consultant_id: int) -> Consultant | None:
@@ -309,3 +309,32 @@ async def search_documents(
     return DocumentSearchResult(
         matches=[DocumentMatch(*row) for row in rows], total=total or 0, missing=missing or 0
     )
+
+
+async def replace_clients(session: AsyncSession, clients: list[dict]) -> None:
+    """고객사 테이블 전체를 clients로 바꾼다. 하위 행에는 CSV와 맞춰 볼 고유한 값이 없어 고치지 않고 지운 뒤 다시 넣는다.
+
+    clients의 key는 Client의 컬럼 이름과 relationship 이름(qualifications 등)이고, relationship의 값은 하위 행 목록이다.
+    """
+    # 하위 행은 외래 키의 ON DELETE CASCADE로 함께 지워진다.
+    await session.execute(delete(Client))
+    relationships = Client.__mapper__.relationships
+    for client in clients:
+        children = {
+            name: [relationship.mapper.class_(**row) for row in client[name]]
+            for name, relationship in relationships.items()
+        }
+        columns = {name: value for name, value in client.items() if name not in children}
+        session.add(Client(**columns, **children))
+    await session.flush()
+
+
+async def get_clients(session: AsyncSession, client_ids: list[str] | None = None) -> list[Client]:
+    """client_id 순서로 반환한다. 없는 client_id는 건너뛴다. client_ids를 주지 않으면 모든 고객사다.
+
+    하위 행(qualifications, projects, staff)도 함께 읽는다.
+    """
+    query = select(Client).order_by(Client.client_id)
+    if client_ids is not None:
+        query = query.where(Client.client_id.in_(client_ids))
+    return list(await session.scalars(query))

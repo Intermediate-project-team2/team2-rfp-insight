@@ -121,7 +121,7 @@ class Document(Base):
 
 # 고객사 프로필(BACKLOG 14단계). 값은 공고 문서의 표기대로 한글로 저장한다.
 # 컬럼의 info는 CSV 적재(src/services/client_service.py)와 도구(src/agents/tools/clients.py)가 함께 읽는다.
-#   label: 출처의 quote에 쓰는 이름, choices: 넣을 수 있는 값, pattern: 값의 형식, schema: JSON 값의 형식
+#   label: 출처의 quote에 쓰는 이름, choices: 넣을 수 있는 값, pattern과 example: 값의 형식과 그 예, schema: JSON 값의 형식
 # 컬럼을 추가할 때는 여기와 revision, CSV의 열만 고치면 적재와 조회에 반영된다.
 CompanySize = Literal["소기업", "중기업", "중견기업", "대기업"]
 Region = Literal[
@@ -146,7 +146,9 @@ class Client(Base):
     __tablename__ = "clients"
 
     # C001 형식
-    client_id: Mapped[str] = mapped_column(Text, primary_key=True, info={"label": "고객사 번호", "pattern": r"C\d{3}"})
+    client_id: Mapped[str] = mapped_column(
+        Text, primary_key=True, info={"label": "고객사 번호", "pattern": r"C\d{3}", "example": "C001"}
+    )
     name: Mapped[str] = mapped_column(Text, unique=True, info={"label": "고객사"})
     business: Mapped[str] = mapped_column(Text, info={"label": "주력 사업"})
     company_size: Mapped[str] = mapped_column(Text, info={"label": "기업 규모", "choices": get_args(CompanySize)})
