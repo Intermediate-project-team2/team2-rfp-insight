@@ -203,7 +203,7 @@ docker compose exec api python -m src add-consultant --email consultant1@example
 
 가상 고객사 5곳(`C001` ~ `C005`)의 프로필을 DB의 `clients`, `client_qualifications`, `client_projects`, `client_staff` 테이블에 넣는 작업입니다.
 
-CSV는 `data/raw/clients_profiles.csv`이고, 가상 값이라 commit되어 있습니다. 컨테이너에서는 `RFP_DATA_DIR`이 `/app/data`입니다.
+CSV는 `data/raw/clients_profiles.csv`이고, 진짜 회사의 정보가 아니라 가상으로 만든 값이라 git으로 관리합니다. 컨테이너에서는 `RFP_DATA_DIR`이 `/app/data`입니다.
 
 ```bash
 docker compose exec api python -m src load-clients --file /app/data/raw/clients_profiles.csv
@@ -221,7 +221,7 @@ docker compose exec api python -m src load-clients --file /app/data/raw/clients_
   ```
 
 **CSV 쓰는 법**
-- 행마다 `table` 열에 `client`, `qualification`, `project`, `staff` 중 하나를 적고, 그 테이블의 열만 채웁니다. 다른 테이블의 열에 값이 있으면 오류입니다.
+- 행마다 `table` 컬럼에 `client`, `qualification`, `project`, `staff` 중 하나를 적고, 그 테이블의 열만 채웁니다. 다른 테이블의 열에 값이 있으면 오류입니다.
 - 여러 값은 `;`로 나눕니다(`tags`, `capabilities`, `preferred_fields`, `preferred_regions`).
 - 날짜는 `YYYY-MM-DD`, 참·거짓은 `true`·`false`입니다.
 - `experience`는 JSON입니다. `[{"field": "ISP", "years": null, "project_cnt": 3}]`처럼 적습니다. `[]`는 경력이 없다는 뜻이고, 빈 칸은 프로필에 적지 않았다는 뜻입니다.
