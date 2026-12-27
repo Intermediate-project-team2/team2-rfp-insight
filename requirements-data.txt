@@ -1,15 +1,21 @@
 # 데이터 파트(파싱·청킹·검증 노트북) 의존성. API 이미지에는 넣지 않는다.
-# src/parsers
+# src/parsers/v1
 pymupdf==1.28.2
 rapidocr==3.10.1
 onnxruntime==1.32.0
 olefile==0.47
 openpyxl==3.1.5
 pydantic==2.12.5
+# src/parsers/v2 (pymupdf 는 위와 같은 것을 쓴다)
+rhwp-python==0.8.1
+camelot-py==2.3.0
+opencv-python-headless==5.1.0.95
+# 그림의 글자 읽기(Apple Vision). 맥이 아니면 설치하지 않고, 그림을 읽지 않는다
+ocrmac==1.0.1; sys_platform == "darwin"
 # 표 경계 판정 파일 지정(RFP_OVERRIDE_FILE)을 읽는 src/config.py
 python-dotenv==1.2.4
 
-# notebooks (kernel: requirements-dev.txt)
+# src/parsers/v2, notebooks (kernel: requirements-dev.txt)
 pandas==2.3.3
 matplotlib==3.11.0
 tiktoken==0.14.0

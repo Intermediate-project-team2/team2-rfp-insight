@@ -8,7 +8,7 @@
 분류(kind): 이미지 / 일정표(간트)후보 / 이미지+일정표(간트)후보. 해당 없으면 목록에서 뺀다.
 (색칠·도형만으로는 정보 손실 여부를 구분할 수 없어 목록에서 제외했다. 눈으로 확인한 결과 대부분 정상 양식이었다.)
 
-사용: python -I -X utf8 src/parsers/audit_graphics.py <데이터 폴더>   ->   data/parsed/graphic_pages.csv
+사용: python -I -X utf8 src/parsers/v1/audit_graphics.py <데이터 폴더>   ->   data/parsed/graphic_pages.csv
 """
 import csv
 import re
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pymupdf
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])    # 이 폴더와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402
 
 IMG_PCT = 15      # 그림이 쪽의 15% 이상이면 '이미지쪽'
