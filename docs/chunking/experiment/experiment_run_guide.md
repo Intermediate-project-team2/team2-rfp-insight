@@ -1,11 +1,12 @@
 # 청킹 실험 실행 가이드
 
-[03-chunk-e0-run-all.ipynb](../../../notebooks/03-chunk-e0-run-all.ipynb)를 열고 **0-1 첫 코드 셀의 마지막 세 줄만 바꾼 뒤 Run All**을 누른다. `GROUP_A`와 `GROUP_B` 목록, `01-baseline.toml`은 그대로 둔다.
+[03-chunk-e0-run-all.ipynb](../../../notebooks/03-chunk-e0-run-all.ipynb)를 열고 **0-1 첫 코드 셀의 마지막 네 줄만 바꾼 뒤 Run All**을 누른다. `GROUP_A`와 `GROUP_B` 목록, `01-baseline.toml`은 그대로 둔다.
 
 **팀 데이터로 처음 비교하려면** 다음 설정으로 Run All을 실행한다. 3-1에서 품질 검사 다섯 항목이 모두 통과했는지 확인한다.
 
 ```python
 DATASET = "V0"  # V1로 바꾸려면 "V1"
+PARSE_VERSION = None  # 기준 파싱본 final
 EXPERIMENT_IDS = ["E0", "A-R00"]
 RUN_MODE = "dry_run"
 ```
@@ -51,10 +52,11 @@ python3.12 -m venv .venv
 
 **입력 파일 없이 설치만 확인하려면** `RUN_MODE = "test"`로 Run All을 실행한다. 노트북 부록 B 마지막에 Git SHA 검증 통과가 나오면 성공이다.
 
-**샘플 청크 5개로 무료 검색을 해보려면** 다음 세 줄을 사용한다.
+**샘플 청크 5개로 무료 검색을 해보려면** 다음 네 줄을 사용한다.
 
 ```python
 DATASET = "SAMPLE"
+PARSE_VERSION = None
 EXPERIMENT_IDS = ["E0"]
 RUN_MODE = "full"
 ```
@@ -71,6 +73,13 @@ RUN_MODE = "full"
 | `"dry_run"` | 청크 생성, 품질 검사, 토큰 계산, 로컬 저장 | 없음 |
 | `"full"` | 청크 검사부터 색인, 검색, 채점, 저장까지 실행 | 승인 후 발생 가능 |
 | `"collect"` | 선택한 데이터셋의 저장 결과 전체 취합 및 그룹별 선정 | 없음 |
+
+### PARSE_VERSION 선택
+
+`None`이면 기준 파싱본 `data/parsed/final/`을 읽는다. 다른 파싱본은 `data/parsed/` 아래의 폴더 이름을 넣는다(예: `"v1-trim-ocr"`). 그 폴더에 `rfp_parsed_final.jsonl`과 `metadata_98.csv`가 있어야 한다. SAMPLE은 `None`만 쓴다.
+
+- 파싱본마다 설정, 청크, 색인, 결과가 따로 저장된다. 처음 쓰는 파싱본은 [담당자 절차](#부록-a-최초-준비-담당자)로 설정과 E0 기준 기록부터 만든다.
+- 쪽 기록에 `line_tables`가 있는 파싱본(`v1-trim`, `v1-trim-ocr`)은 이 값을 읽는 청커가 필요하다. 없으면 청크를 만들기 전에 멈춘다.
 
 ### DATASET 선택
 
@@ -206,9 +215,9 @@ Child는 머리말을 제외한 본문 기준 최대 300자, 겹침 0%로 분할
 
 ## 부록 A. 최초 준비 담당자
 
-일반 실험자는 공유받은 설정과 기준 기록을 사용한다. 담당자는 데이터셋마다 최초 한 번 아래 절차를 진행한다.
+일반 실험자는 공유받은 설정과 기준 기록을 사용한다. 담당자는 데이터셋과 파싱본의 조합마다 최초 한 번 아래 절차를 진행한다.
 
-1. 대상 `DATASET`을 선택하고 `RUN_MODE = "test"`로 Run All을 실행한다. 노트북 부록 A에서 후보 18개의 이름과 버전을 팀 Drive 및 저장소와 대조한다. 이미 일치하면 생성은 생략한다.
+1. 대상 `DATASET`과 `PARSE_VERSION`을 선택하고 `RUN_MODE = "test"`로 Run All을 실행한다. 노트북 부록 A에서 후보 18개의 이름과 버전을 팀 Drive 및 저장소와 대조한다. 이미 일치하면 생성은 생략한다.
 2. 확정 후 노트북 부록 A의 **정식 설정 생성** 셀에서만 `RUN = True`로 바꿔 해당 셀을 실행한다. 즉시 False로 복원하고 [데이터셋별 설정 폴더](#부록-b-데이터-처리와-경로)에 생성된 TOML과 공통 코드를 팀에 같은 커밋으로 공유한다.
 3. 확정한 커밋에서 `EXPERIMENT_IDS = ["E0"]`, `RUN_MODE = "dry_run"`, 0-2의 `INITIALIZE_E0 = True`로 Run All을 실행한다. E0 청크 폴더와 같은 상위 경로의 `_references/<E0 폴더명>.json`을 상대 경로 그대로 공유한다. 이후에는 초기화를 끈다. 기존 E0에 기준 기록이 없으면 담당자에게 원본 기록을 받아 복구한다.
 
@@ -226,11 +235,21 @@ Child는 머리말을 제외한 본문 기준 최대 300자, 겹침 0%로 분할
 | 실험별 설정 | `configs/` | `configs/chunking/v1/` |
 | 결과 루트 | `data/runs/` | `data/runs/v1/` |
 
+위 표는 `PARSE_VERSION = None`일 때다. 이름을 주면 다음과 같이 바뀐다. `{이름}`은 `PARSE_VERSION`의 값이다.
+
+| 구분 | V0 | V1 |
+|---|---|---|
+| 준비할 파싱 원본 | `data/parsed/{이름}/` | `data/parsed/{이름}/` |
+| 청킹 입력 | `data/parsed/{이름}-v0/` 자동 추출 | `{이름}/` 직접 사용 |
+| E0 청크 폴더 | `data/processed/chunks/{이름}-v0-structure-v2/` | `data/processed/chunks/{이름}-v1-structure-v2/` |
+| 실험별 설정 | `configs/chunking/v0-{이름}/` | `configs/chunking/v1-{이름}/` |
+| 결과 루트 | `data/runs/v0-{이름}/` | `data/runs/v1-{이름}/` |
+
 이 표는 이 노트북의 저장 경로를 기준으로 한다. 정식 공유 전 [팀 공통 실험 이름 규칙](../../experiment-naming.md)에 따라 번호와 이름을 확인한다.
 
 ### 필요한 파일
 
-- `dry_run`과 `full`은 공통 원본 `data/parsed/final/rfp_parsed_final.jsonl`과 `data/parsed/final/metadata_98.csv`를 읽는다.
+- `dry_run`과 `full`은 고른 파싱본 폴더(기본 `data/parsed/final/`)의 `rfp_parsed_final.jsonl`과 `metadata_98.csv`를 읽는다.
 - 평가 자료는 `dry_run`, `full`, `collect` 모두에 필요하다. V0는 `v0_questions_50.json`을 준비한다.
 - V1은 `v1_questions_50.json`, `v1_retrieval_labels.json`, `v1_questions_50.sha256`을 같은 버전으로 준비한다.
 
@@ -238,5 +257,5 @@ Child는 머리말을 제외한 본문 기준 최대 300자, 겹침 0%로 분할
 
 - **V0**는 [V0_DOC_IDS](../../../evaluation/corpus.py)의 10개 문서에 해당하는 모든 페이지와 메타데이터를 자동 추출한다. `data/parsed/v0/`에 원본과 같은 파일명으로 저장한다. `metadata_98.csv`에는 10건만 들어간다. 원본은 변경하지 않는다.
 - 1-1에서 `final → v0 최초 추출 10 건` 또는 `재사용`을 확인한다. 기존 추출본은 매번 원본에서 다시 추출한 두 파일과 바이트 단위로 비교한다. 누락이나 차이가 있으면 중단한다.
-- **V1**은 `parse_version=None`으로 final 전체를 직접 읽는다. `duplicate_of`로 중복 문서를 대표 문서와 연결한다. 팀 공통 `structure-v2/`를 보호하기 위해 청크 버전에 `v1-`을 붙인다. 예전 `parsed/v1/` 입력으로 만든 기록은 이어 쓰지 않는다.
+- **V1**은 고른 파싱본(기본 final) 전체를 직접 읽는다. `duplicate_of`로 중복 문서를 대표 문서와 연결한다. 팀 공통 `structure-v2/`를 보호하기 위해 청크 버전에 `v1-`을 붙인다. 예전 `parsed/v1/` 입력으로 만든 기록은 이어 쓰지 않는다.
 - 선택한 조건별로 청크와 생성 기록을 저장한다. 예를 들어 V0의 A-R00은 `data/processed/chunks/v0-structure-v6/structure_chunks.jsonl`에 저장된다. `test`와 `collect`는 실제 파싱본을 추출하지 않는다.
