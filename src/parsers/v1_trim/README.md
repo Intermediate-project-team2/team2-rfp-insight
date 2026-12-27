@@ -27,7 +27,7 @@ python -X utf8 src/chunking/chunk_structure.py <데이터 폴더> --parse-versio
 | `forms.py` | 서식을 찾아 버릴지 남길지 정하는 규칙 |
 | `schedule.py` | 일정표의 칸 표시를 기간으로 바꾸는 규칙. V1 표의 HTML은 `from_v1.py`의 `schedules_of`가 읽어 넘긴다 |
 | `text.py` | 위 코드가 함께 쓰는 글 처리 |
-| `pictures.py` | 그림의 글자 읽기(본문의 그림은 표일 때만). **아직 연결하지 않았다.** 검색 점수를 잰 뒤에 넣는다 |
+| `pictures.py` | 그림의 글자 읽기(본문의 그림은 표일 때만). **아직 연결하지 않았다** |
 | `same_table.py` | olefile로 HWP의 글을 읽어, V1의 줄이 어느 표에 있는지 찾는다 |
 | `build.py` | 문서마다 `from_v1.py`와 `same_table.py`를 돌려 저장하고 `version.json`을 남긴다 |
 
@@ -49,7 +49,7 @@ python -X utf8 src/chunking/chunk_structure.py <데이터 폴더> --parse-versio
 
 - 잃은 인용은 V0-N-10이다. R087 74쪽의 빈칸 서식에 있다.
 - 떨어진 요구사항은 HWP에 저장된 표를 정답으로 센 값이다. `line_tables`도 같은 HWP에서 나왔으므로 유리한 기준이다. 한컴 PDF의 글을 정답으로 삼아도(80% 미만) 381개에서 229개로 줄었다.
-- **검색 점수는 아직 재지 않았다.** V1보다 떨어지면 쓰지 않는다.
+- **검색 점수(V0 30문항, K=4)는 떨어지지 않았다.** 근거 Recall 0.506 → 0.522, MRR 0.436 → 0.472, 답변 성공 29 → 28(50문항). Recall은 한 문항이 오르고 한 문항이 내린 차이라 좋아졌다고 할 수는 없다. 실험 `06-chunk-v1-trim-structure-v2`에 자세히 있다. 채택은 아직 정하지 않았다.
 
 ## 못 하는 것
 
