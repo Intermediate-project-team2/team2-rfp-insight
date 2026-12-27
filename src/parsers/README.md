@@ -10,6 +10,6 @@ HWP·PDF 공고문에서 글과 표를 뽑는 코드입니다. 버전마다 폴�
 | 쪽번호 | 한컴 PDF의 쪽 | V1과 같음 |
 | 결과 | 1줄 = 1쪽인 `rfp_parsed_final.jsonl` | 같은 형식에 `line_tables`를 더함 |
 | 실행 | `python -X utf8 src/pipelines/run_pipeline.py --reparse` | `python -X utf8 -m src.parsers.v1_trim` |
-| 결과 폴더 | `data/parsed/final/` | `data/parsed/v1-trim/` |
+| 결과 폴더 | `data/parsed/final/` | `data/parsed/v1-trim/`. 그림의 글을 새로 읽은 것은 `data/parsed/v1-trim-ocr/` |
 
 `data_paths.py`는 데이터 폴더 안의 폴더·파일 이름표입니다. 두 버전과 청킹, 실행기가 함께 읽어서 버전 폴더 밖에 둡니다.

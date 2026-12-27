@@ -6,10 +6,12 @@ onnxruntime==1.32.0
 olefile==0.47
 openpyxl==3.1.5
 pydantic==2.12.5
-# src/parsers/v1_trim/pictures.py
+# src/parsers/v1_trim 의 그림 읽기. torch, torchvision, transformers 는 그림의 글을 읽는 모델(picture_model.py)을 돌린다
 opencv-python-headless==5.1.0.95
-# 그림의 글자 읽기(Apple Vision). 맥이 아니면 설치하지 않고, 그림을 읽지 않는다
-ocrmac==1.0.1; sys_platform == "darwin"
+pillow==13.0.0
+torch==2.16.0
+torchvision==0.29.2
+transformers==5.27.1
 # 표 경계 판정 파일 지정(RFP_OVERRIDE_FILE)을 읽는 src/config.py
 python-dotenv==1.2.4
 
