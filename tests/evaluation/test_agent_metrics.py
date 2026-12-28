@@ -12,6 +12,7 @@ from evaluation.agent_metrics import format_summary, quoted_in_metadata, searche
 from evaluation.retrieval.chunk_lookup import ChunkLookup
 from evaluation.retrieval.dataset import load_v1
 from evaluation.generation.files import load_questions
+from evaluation.generation.schema import Question
 from src.chunking.embedding_input import read_chunks
 from src.config import load_settings
 
@@ -225,3 +226,175 @@ def test_format_summary_shows_one_line_per_category(structure_path):
     assert [line.split(" | ")[0] for line in lines[1:]] == ["단순 사실", "문서 1개", "문서에 없음", "전체"]
     assert lines[0].split(" | ")[1:4] == ["문항", "오류", "다시 씀"]
     assert lines[-1].split(" | ")[1:4] == ["4", "1", "1"]
+
+
+# --- 에이전트 질문셋(문항에 expected_tools가 있음). 문항과 기록은 모두 지어낸 값이다 ---
+
+def agent_question(qid: str, category: str, *, expected_tools, evidence=(), expected_behavior="answer",
+                   scenario=None) -> Question:
+    return Question.from_dict({
+        "qid": qid, "version": "AGENT", "scenario": scenario, "category": category, "as_of_date": "2024-05-10",
+        "history": [], "question": "질문", "expected_behavior": expected_behavior, "expected_tools": list(expected_tools),
+        "reference_answer": "답", "key_facts": ["결론"], "must_not": [], "min_key_facts": None,
+        "required_key_facts": [], "scoring_note": "", "evidence": list(evidence),
+    })
+
+
+def tool(name: str, kind: str, status: str = "ok", **args) -> dict:
+    return {"name": name, "kind": kind, "args": args, "status": status}
+
+
+def verdict(*, refused=False, asked_user=False, matched=(1,), must_not_hit=False) -> dict:
+    return {"refused": refused, "asked_user": asked_user, "must_not_hit": must_not_hit,
+            "matched_key_facts": list(matched)}
+
+
+RETRIEVE = "retrieve_with_query_and_doc_ids"
+AGENT_QUESTIONS = {q.qid: q for q in [
+    agent_question("AG-R-MT-01", "MT", scenario="R", expected_tools=["retrieve", "clients"], evidence=[
+        {"doc_id": "A", "page": 1, "quote": "단일 건 5억 원 이상의 실적"},
+        {"client_id": "C001", "field": "projects", "quote": "그룹웨어 구축 4.2억원"}]),
+    agent_question("AG-T-MT-01", "MT", scenario="T", expected_tools=["clients"], evidence=[
+        {"client_id": "C002", "field": "staff", "quote": "윤태호 PM 특급"}]),
+    agent_question("AG-SS-01", "SS", expected_tools=["notices"], evidence=[{"doc_id": "A", "page": None, "quote": None}]),
+    agent_question("AG-NT-01", "NT", expected_tools=[]),
+    agent_question("AG-AC-01", "AC", expected_tools=[], expected_behavior="ask_user"),
+    agent_question("AG-AB-01", "AB", expected_tools=["retrieve"], expected_behavior="abstain"),
+]}
+
+
+def agent_records() -> list[dict]:
+    # 필수 도구를 모두 부르고 근거도 모두 받았다. 같은 검색을 한 번 더 했고, 필수가 아닌 계산 도구도 불렀다.
+    resolve = record("AG-R-MT-01", "MT", searches=[[hit("A#0000")]], citations=[
+        citation("A", 1),
+        {"number": 2, "doc_id": None, "title": "가람웨어", "page": None, "quote": "실적", "client_id": "C001", "field": "projects"},
+        {"number": 3, "doc_id": None, "title": "가람웨어", "page": None, "quote": "인력", "client_id": "C001", "field": "staff"}])
+    resolve["tool_calls"] = [tool(RETRIEVE, "retrieve", query="실적", doc_ids=["A"]),
+                             tool(RETRIEVE, "retrieve", query="실적", doc_ids=["A"]),
+                             tool("select_profile_with_client_ids", "clients", client_ids=["C001"]),
+                             tool("calculate", "calculate", expression="5-4.2")]
+    resolve["clients"] = [{"client_id": "C001", "fields": ["clients", "projects", "qualifications", "staff"]}]
+    # 고객사는 찾았지만 조건 검색이라 인력 행을 받지 못했다.
+    team = record("AG-T-MT-01", "MT")
+    team["tool_calls"] = [tool("select_clients_with_profile", "clients", qualification_type="직접생산확인")]
+    team["clients"] = [{"client_id": "C002", "fields": ["clients", "qualifications"]}]
+    # 필수 도구(metadata 조회)를 부르지 않고 본문만 검색했다.
+    single = record("AG-SS-01", "SS", searches=[[hit("A#0000")]])
+    single["tool_calls"] = [tool(RETRIEVE, "retrieve", query="예산")]
+    # 앞 대화만으로 답할 수 있는데 도구를 불렀다.
+    no_tool = record("AG-NT-01", "NT")
+    no_tool["tool_calls"] = [tool("select_rfp_with_metadata", "notices", keywords=["그룹웨어"])]
+    # 되물어야 하는데 하나를 골라 답했다.
+    ambiguous = record("AG-AC-01", "AC")
+    # 인자가 틀려 한 번 실패한 뒤 다시 불렀고, 근거가 없다고 답했다.
+    absent = record("AG-AB-01", "AB", searches=[[hit("A#0000")]])
+    absent["tool_calls"] = [tool(RETRIEVE, "retrieve", status="error", query=None), tool(RETRIEVE, "retrieve", query="낙찰 업체")]
+    return [resolve, team, single, no_tool, ambiguous, absent]
+
+
+AGENT_CONTEXTS = {"AG-R-MT-01": [{"chunk_id": "A#0000", "doc_id": "A", "text": "[A | 기관 | 사업]\n단일 건 5억 원\n이상의  실적을 보유한 자"}]}
+AGENT_JUDGMENTS = {
+    "AG-R-MT-01": {"success": True, "status": "scored", "verdict": verdict()},
+    "AG-T-MT-01": {"success": False, "status": "scored", "verdict": verdict(matched=())},
+    "AG-SS-01": {"success": False, "status": "scored", "verdict": verdict(refused=True, matched=())},
+    "AG-NT-01": {"success": True, "status": "scored", "verdict": verdict()},
+    "AG-AC-01": {"success": False, "status": "scored", "verdict": verdict()},
+    "AG-AB-01": {"success": True, "status": "scored", "verdict": verdict(refused=True, matched=())},
+}
+
+
+def agent_summary(**options) -> dict:
+    return summarize(agent_records(), AGENT_QUESTIONS, contexts=AGENT_CONTEXTS, **options)
+
+
+def test_tool_selection_counts_missing_extra_error_and_repeated_calls():
+    tools = agent_summary()["overall"]["tool_selection"]
+
+    assert tools["questions"] == 6
+    # SS-01만 필수 도구(notices)를 부르지 않았다. 오류로 끝난 호출은 부른 것으로 치지 않지만 AB-01은 다시 불러 성공했다.
+    assert tools["required_tools_called"] == {"rate": 0.833, "count": 5, "of": 6}
+    assert tools["missing_by_kind"] == {"notices": 1}
+    # 근거가 있는 세 문항 모두 그 공고와 고객사는 찾았다. 인력 행을 받았는지는 evidence에서 본다.
+    assert tools["targets_found"] == {"rate": 1.0, "count": 3, "of": 3}
+    assert tools["extra_calls_by_kind"] == {"calculate": 1, "retrieve": 1, "notices": 1}
+    assert (tools["questions_with_error_call"], tools["error_calls_by_name"]) == (1, {RETRIEVE: 1})
+    assert tools["duplicate_calls"] == 1
+    # 도구가 필요 없는 두 문항(NT-01, AC-01) 중 한 문항은 도구를 불렀다.
+    assert tools["no_tool_questions"]["without_tool"] == {"rate": 0.5, "count": 1, "of": 2}
+    assert tools["no_tool_questions"]["tool_calls"]["max"] == 1
+
+
+def test_evidence_is_matched_by_quote_and_client_field_when_there_are_no_search_labels():
+    evidence = agent_summary()["overall"]["evidence"]
+
+    # 인용문은 공백이 달라도 찾는다. metadata 근거(SS-01)와 인력 행(T-MT-01)은 받지 못했다.
+    assert evidence["by_kind"] == {
+        "notice_quote": {"rate": 1.0, "count": 1, "of": 1},
+        "client": {"rate": 0.5, "count": 1, "of": 2},
+        "notice_metadata": {"rate": 0.0, "count": 0, "of": 1},
+    }
+    assert evidence["questions"] == 3
+    assert evidence["all_found"] == {"rate": 0.333, "count": 1, "of": 3}
+    # 받은 자료(contexts)를 주지 않으면 계산하지 않는다.
+    assert summarize(agent_records(), AGENT_QUESTIONS)["overall"]["evidence"] is None
+
+
+def test_client_citations_are_compared_by_client_and_field():
+    citations = agent_summary()["overall"]["citations"]
+
+    assert citations["citation_doc_in_evidence"] == {"rate": 1.0, "count": 1, "of": 1}
+    # 실적 행은 정답 근거와 같고, 인력 행은 정답 근거에 없다.
+    assert citations["citation_client_in_evidence"] == {"rate": 0.5, "count": 1, "of": 2}
+    # 되묻는 문항과 도구가 필요 없는 문항은 출처가 없어도 되므로 분모에서 뺀다. 근거 없음 문항은 따로 센다.
+    assert citations["answers_with_citation"] == {"rate": 0.333, "count": 1, "of": 3}
+    assert citations["no_answer_citations"]["count"] == 1
+
+
+def test_behavior_table_uses_the_judge_verdict():
+    behavior = agent_summary(judgments=AGENT_JUDGMENTS)["overall"]["behavior"]
+
+    assert behavior["expected_vs_actual"] == {
+        # SS-01은 답해야 하는데 정보가 없다고 했다(과한 기권).
+        "answer": {"answer": 3, "abstain": 1, "ask_user": 0, "none": 0},
+        "abstain": {"answer": 0, "abstain": 1, "ask_user": 0, "none": 0},
+        # AC-01은 되묻지 않고 답했다(되묻기 누락).
+        "ask_user": {"answer": 1, "abstain": 0, "ask_user": 0, "none": 0},
+    }
+    # answer 문항 4개 중 결론(첫 key_facts)을 말한 것은 R-MT-01, NT-01이다.
+    assert behavior["conclusion_correct"] == {"rate": 0.5, "count": 2, "of": 4}
+    assert agent_summary()["overall"]["behavior"] is None
+
+
+def test_failures_of_agent_questions_are_split_into_tool_evidence_and_answer():
+    summary = agent_summary(judgments=AGENT_JUDGMENTS)
+
+    # SS-01: 필수 도구를 안 부름. T-MT-01: 불렀지만 인력 행을 못 받음. AC-01: 근거가 필요 없는데 행동이 틀림.
+    assert summary["overall"]["failure_causes"] == {
+        "failed": 3, "failed_missing_tool": 1, "failed_without_evidence": 1, "failed_with_evidence": 1}
+
+
+def test_tokens_per_success_and_multi_tool_ratio():
+    summary = agent_summary(judgments=AGENT_JUDGMENTS)
+
+    # 문항마다 입력 400 + 출력 50 토큰. 6문항 중 3문항이 성공했다.
+    assert summary["overall"]["tokens"] == {
+        "agent_input_tokens_per_call": 100, "tokens_per_success": 900, "failed_token_share": 0.5}
+    assert agent_summary()["overall"]["tokens"]["tokens_per_success"] is None
+    # 여러 도구 문항은 도구를 평균 2.5번, 단순 문항(SS, NT)은 1번 불렀다.
+    assert summary["multi_tool_ratio"] == {"tool_calls": 2.5, "llm_calls": 1.0, "tokens": 1.0, "latency_sec": 1.0}
+    assert list(summary["by_scenario"]) == ["R", "T"]
+    assert summary["by_scenario"]["T"]["tool_selection"]["questions"] == 1
+    text = format_summary(summary)
+    assert "여러 도구 | 2 |" in text
+    assert "도구 선택: 필수 도구를 모두 부른 문항 5/6" in text
+    assert "ask_user → answer 1" in text
+
+
+def test_question_sets_without_expected_tools_have_no_agent_only_metrics(structure_path):
+    questions = load_questions(structure_path.parents[3] / "evaluation/v1/v1_questions_50.json")
+
+    summary = summarize(RECORDS, questions)
+
+    assert summary["overall"]["tool_selection"] is None
+    assert (summary["by_scenario"], summary["multi_tool_ratio"]) == ({}, None)
+    assert "도구 선택" not in format_summary(summary)

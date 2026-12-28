@@ -11,12 +11,13 @@
 - 맥락 유지 문항의 이전 assistant 답. API로는 질문만 넣을 수 있다
 - 반복 한도. 서버에는 한도가 없다(langgraph 기본값 10007)
 그래프와 도구는 src/main.py의 build_agent_graph를 그대로 쓰고, 에이전트 코드는 고치지 않는다.
-V0(문항의 version이 V0)는 본문 검색과 metadata 조회 모두 V0 문서 10건 안에서만 한다(evaluation/corpus.py).
-그 밖의 질문셋은 서버처럼 전체 문서를 쓴다.
+V0(문항의 version이 V0)는 본문 검색과 metadata 조회 모두 V0 문서 10건 안에서만, 에이전트 질문셋 AG-V0는 공고 8건 안에서만 한다
+(evaluation/corpus.py). 그 밖의 질문셋은 서버처럼 전체 문서를 쓴다.
+문항에 as_of_date(질문한 날)가 있으면 지시문의 오늘 날짜와 고객사 도구의 기준일에 그 날짜를 넣는다. 없으면 실제 오늘이다.
 
 실험 이름은 실험설정 파일 이름이다(docs/experiment-naming.md). {RFP_DATA_DIR}/runs/{실험 이름}/agent/에 쓰는 파일
 - answers.jsonl, run_info.json: evaluation/generation/README.md의 형식. 채점기가 읽는다
-- agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), metadata로 받은 예산·기간, 출처, 출처가 틀려 버린 답변. RFP 내용이 있으므로 공유하지 않는다
+- agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), metadata로 받은 예산·기간, 받은 고객사 프로필의 종류, 출처, 출처가 틀려 버린 답변. RFP 내용이 있으므로 공유하지 않는다
 - agent_summary.json: 숫자만 든 요약(evaluation/agent_metrics.py). 공유할 수 있다
 """
 
@@ -29,7 +30,7 @@ import subprocess
 import sys
 import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -44,7 +45,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from evaluation import runs
 from evaluation.corpus import ScopedRetriever, scoped_session_factory, search_doc_ids
-from src.agents.nodes import AnswerFormatError
+from src.agents.nodes import AnswerFormatError, kst_today
 from src.config import PROJECT_ROOT, ConfigurationError, Settings, load_settings
 from src.retrieval.contract import Retriever, RetrievedChunk
 from src.vectorstore.chroma import IndexUnavailable
@@ -67,8 +68,19 @@ from .generation.schema import EvalInputError, Question
 DEFAULT_RECURSION_LIMIT = 25
 RETRIEVE_TOOL = "retrieve_with_query_and_doc_ids"
 METADATA_TOOLS = ("select_rfp_with_metadata", "select_metadata_with_doc_ids")
+CLIENT_TOOLS = ("select_clients_with_profile", "select_profile_with_client_ids")
+# 도구 이름 → 종류(src/agents/tools의 파일 이름). 질문셋의 expected_tools는 이 종류로 적는다(data/evaluation/agent/README.md).
+TOOL_KINDS = {
+    **{name: "notices" for name in METADATA_TOOLS},
+    RETRIEVE_TOOL: "retrieve",
+    **{name: "clients" for name in CLIENT_TOOLS},
+    "calculate": "calculate",
+    "days_between": "calculate",
+}
 # 계산 도구 결과는 문서가 아니지만 모델이 본 자료이므로 contexts에 이 이름으로 넣는다.
 CALCULATION_DOC_ID = "계산"
+# 고객사 도구 결과도 같다. 찾은 조건(인자)에 따라 보여 주는 행이 달라지므로 호출마다 인자와 함께 넣는다.
+CLIENT_DOC_ID = "고객사"
 # answer가 답변을 버린 이유(src/agents/nodes.py의 build_citations가 내는 문구)의 앞부분과 그 종류
 REJECTION_KINDS = (
     ("답변 본문의 번호와 출처 목록이 맞지 않습니다", "marker_mismatch"),
@@ -113,6 +125,23 @@ class RecordingRetriever:
         """지금까지의 기록을 돌려주고 비운다. 문항마다 한 번 부른다."""
         calls, self._calls = self._calls, []
         return calls
+
+
+class QuestionDate:
+    """그래프와 고객사 도구에 줄 오늘 날짜. 문항에 as_of_date가 있으면 그 날짜, 없으면 실제 오늘(KST)이다.
+
+    공고의 마감이 2024~2025년이라 실제 오늘을 주면 모든 공고가 마감된 것으로 보인다. 그래프는 한 번만 만들므로
+    build_agent_graph에는 이 객체를 today로 넘기고, 문항을 시작할 때마다 start로 날짜를 바꾼다.
+    """
+
+    def __init__(self):
+        self._date: date | None = None
+
+    def start(self, question: Question) -> None:
+        self._date = date.fromisoformat(question.as_of_date) if question.as_of_date else None
+
+    def __call__(self) -> date:
+        return self._date or kst_today()
 
 
 class UsageRecorder(BaseCallbackHandler):
@@ -171,15 +200,17 @@ def _sum(values: list[int | None]) -> int | None:
 def collect_tool_results(messages: list[AnyMessage]) -> tuple[list[dict], list[dict]]:
     """이번 실행의 도구 호출 목록과, 모델에게 준 자료(contexts)를 만든다.
 
-    contexts의 형식은 evaluation/generation/README.md를 따른다. 검색 결과는 chunk마다, metadata 결과는 공고마다 하나다.
-    같은 자료를 여러 번 받았으면 한 번만 넣는다.
+    contexts의 형식은 evaluation/generation/README.md를 따른다. 검색 결과는 chunk마다, metadata 결과는 공고마다,
+    고객사 도구와 계산 도구의 결과는 호출마다 하나다. 같은 자료를 여러 번 받았으면 한 번만 넣는다.
+    도구 호출에는 종류(kind, TOOL_KINDS)를 함께 적는다. 없는 도구를 불렀으면 None이다.
     """
     calls_by_id: dict[str, dict] = {}
     tool_calls: list[dict] = []
     for message in messages:
         if isinstance(message, AIMessage):
             for call in message.tool_calls:
-                record = {"name": call["name"], "args": call["args"], "status": None}
+                record = {"name": call["name"], "kind": TOOL_KINDS.get(call["name"]), "args": call["args"],
+                          "status": None}
                 calls_by_id[call["id"]] = record
                 tool_calls.append(record)
 
@@ -209,7 +240,8 @@ def collect_tool_results(messages: list[AnyMessage]) -> tuple[list[dict], list[d
                 add(None, document["doc_id"], json.dumps(document, ensure_ascii=False))
         else:
             args = json.dumps(call["args"], ensure_ascii=False) if call else ""
-            add(None, CALCULATION_DOC_ID, f"{message.name}({args}) = {message.content}")
+            doc_id = CLIENT_DOC_ID if message.name in CLIENT_TOOLS else CALCULATION_DOC_ID
+            add(None, doc_id, f"{message.name}({args}) = {message.content}")
     return tool_calls, contexts
 
 
@@ -217,7 +249,7 @@ def metadata_values(contexts: list[dict]) -> list[dict]:
     """LLM이 metadata 도구에서 받은 예산과 사업기간. 본문을 검색하지 않고도 정답 근거를 찾았는지 볼 때 쓴다."""
     values = []
     for context in contexts:
-        if context["chunk_id"] is not None or context["doc_id"] == CALCULATION_DOC_ID:
+        if context["chunk_id"] is not None or context["doc_id"] in (CALCULATION_DOC_ID, CLIENT_DOC_ID):
             continue
         document = json.loads(context["text"])
         value = {
@@ -229,6 +261,18 @@ def metadata_values(contexts: list[dict]) -> list[dict]:
         if value not in values:
             values.append(value)
     return values
+
+
+def client_fields(sources: dict) -> list[dict]:
+    """LLM이 고객사 도구에서 받은 프로필의 종류. 고객사마다 받은 field(clients, qualifications, projects, staff)를 적는다.
+
+    sources는 그래프 state의 sources(도구가 찾은 근거)다. 정답 근거의 고객사 프로필을 받았는지 볼 때 쓴다.
+    """
+    fields: dict[str, set[str]] = {}
+    for source in sources.values():
+        if source.get("client_id") is not None:
+            fields.setdefault(source["client_id"], set()).add(source["field"])
+    return [{"client_id": client_id, "fields": sorted(fields[client_id])} for client_id in sorted(fields)]
 
 
 def _is_fatal(error: BaseException) -> bool:
@@ -290,8 +334,14 @@ async def answer_question(
     *,
     model: str,
     recursion_limit: int,
+    today: QuestionDate | None = None,
 ) -> tuple[dict, dict]:
-    """문항 하나를 새 thread에서 풀고 (answers.jsonl의 한 줄, agent_records.jsonl의 한 줄)을 돌려준다."""
+    """문항 하나를 새 thread에서 풀고 (answers.jsonl의 한 줄, agent_records.jsonl의 한 줄)을 돌려준다.
+
+    today는 그래프를 만들 때 넘긴 것과 같은 객체여야 한다. 주면 이 문항의 as_of_date가 지시문의 오늘 날짜가 된다.
+    """
+    if today is not None:
+        today.start(question)
     usage = UsageRecorder()
     config = {
         "configurable": {"thread_id": f"eval-{question.qid}-{uuid.uuid4().hex}"},
@@ -333,6 +383,8 @@ async def answer_question(
         "qid": question.qid,
         "category": question.category,
         "expected_behavior": question.expected_behavior,
+        # 지시문에 넣은 오늘 날짜. 문항의 as_of_date가 없으면 실제 오늘이다
+        "today": today().isoformat() if today is not None else None,
         "result_type": result["type"] if result else None,
         "error_kind": error_kind,
         "error": error_text,
@@ -341,6 +393,7 @@ async def answer_question(
         "tool_calls": tool_calls,
         "searches": retriever.take(),
         "metadata": metadata_values(contexts),
+        "clients": client_fields(state.values.get("sources") or {}),
         "citations": result["citations"] if result else [],
         # 출처가 틀려 버린 답변. 한 번에 맞았으면 빈 리스트다.
         "rejected_drafts": drafts,
@@ -368,13 +421,14 @@ async def run_questions(
     *,
     model: str,
     recursion_limit: int,
+    today: QuestionDate | None = None,
     progress: Callable[[str], None] = print,
 ) -> int:
     """문항을 하나씩 풀고 끝날 때마다 바로 저장한다. 중간에 멈춰도 끝낸 문항은 남는다. 저장한 문항 수를 돌려준다."""
     records_path = paths.dir / RECORDS_FILE
     for number, question in enumerate(questions, start=1):
         answer_row, record = await answer_question(
-            graph, retriever, question, model=model, recursion_limit=recursion_limit
+            graph, retriever, question, model=model, recursion_limit=recursion_limit, today=today
         )
         _append(paths.answers, answer_row)
         _append(records_path, record)
@@ -437,7 +491,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--questions", type=Path,
                         help="질문셋 JSON 파일 경로. 새로 실행할 때는 꼭 준다. --resume, --summarize는 run_info.json에 적힌 파일을 쓴다")
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--limit", type=int, help="N문항만. 유형(F, S, M, N, C)을 돌아가며 고른다")
+    selection.add_argument("--limit", type=int, help="N문항만. 질문셋의 유형을 돌아가며 고른다(V1은 F, S, M, N, C)")
     selection.add_argument("--qid", action="append", help="이 문항만(반복 가능). 예: --qid V0-F-01")
     parser.add_argument("--recursion-limit", type=int, default=DEFAULT_RECURSION_LIMIT,
                         help=f"그래프 step 한도(기본 {DEFAULT_RECURSION_LIMIT})")
@@ -476,12 +530,24 @@ def _file_sha256(path: Path) -> str:
 
 
 async def _check_documents(session_factory, questions: list[Question]) -> None:
-    """정답 근거의 공고가 documents 테이블에 없으면 metadata 도구가 찾지 못하므로 시작하지 않는다."""
+    """정답 근거의 공고가 documents 테이블에, 고객사가 clients 테이블에 없으면 도구가 찾지 못하므로 시작하지 않는다.
+
+    에이전트 질문셋의 근거는 공고({doc_id, ...})이거나 고객사 프로필({client_id, field, ...})이다.
+    """
     from src.db import crud
 
-    needed = sorted({evidence["doc_id"] for q in questions for evidence in q.evidence})
+    evidence = [item for q in questions for item in q.evidence]
+    needed = sorted({item["doc_id"] for item in evidence if item.get("doc_id")})
+    clients = sorted({item["client_id"] for item in evidence if item.get("client_id")})
     async with session_factory() as session:
         found = {document.doc_id for document in await crud.get_documents(session, needed)}
+        found_clients = {client.client_id for client in await crud.get_clients(session, clients)} if clients else set()
+    missing_clients = [client_id for client_id in clients if client_id not in found_clients]
+    if missing_clients:
+        raise ConfigurationError(
+            f"정답 근거의 고객사 {len(missing_clients)}곳이 clients 테이블에 없습니다: {', '.join(missing_clients[:10])}. "
+            "python -m src load-clients로 고객사 프로필 CSV를 적재하세요."
+        )
     missing = [doc_id for doc_id in needed if doc_id not in found]
     if missing:
         raise ConfigurationError(
@@ -526,9 +592,14 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
         "count": len(questions),
     }
     chosen = _choose(questions, args)
+    kinds = set(TOOL_KINDS.values())
     for question in chosen:
-        # 앞 대화 형식이 틀린 문항은 LLM을 부르기 전에 알린다.
+        # 앞 대화 형식이나 도구 종류가 틀린 문항은 LLM을 부르기 전에 알린다.
         to_messages(question)
+        unknown = [kind for kind in question.expected_tools or () if kind not in kinds]
+        if unknown:
+            raise EvalInputError(f"질문셋의 {question.qid}: expected_tools에 없는 도구 종류입니다: {', '.join(unknown)}. "
+                                 f"쓸 수 있는 값: {', '.join(sorted(kinds))}")
     if paths.dir.exists() and any(paths.dir.iterdir()):
         if not args.resume:
             raise EvalInputError(f"에이전트 결과가 이미 있습니다: {paths.dir}. 이어서 하려면 --resume, "
@@ -559,8 +630,9 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
             retriever, spec = open_index(settings, client)
             index = {"collection": spec.name, "structure_sha256": spec.source_sha256, "chunk_count": spec.chunk_count}
         recorder = RecordingRetriever(ScopedRetriever(retriever, question_set))
+        today = QuestionDate()
         graph = build_agent_graph(InMemorySaver(), scoped_session_factory(session_factory, question_set),
-                                  settings, recorder, llm=llm)
+                                  settings, recorder, llm=llm, today=today)
 
         print(f"질문셋 {question_set}의 문항 {len(chosen)}개를 {settings.llm.provider}/{settings.llm.model}로 실행합니다. "
               f"실제 LLM과 임베딩을 부르므로 비용이 듭니다(반복 한도 {args.recursion_limit} step).")
@@ -578,7 +650,7 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
                                   index=index, recursion_limit=args.recursion_limit)
             paths.run_info.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
         await run_questions(graph, recorder, chosen, paths, model=settings.llm.model,
-                            recursion_limit=args.recursion_limit)
+                            recursion_limit=args.recursion_limit, today=today)
     finally:
         if client is not None:
             client.close()

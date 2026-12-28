@@ -1,6 +1,6 @@
 """질문셋마다 검색할 문서 범위. 검색 평가, 답변 생성, 에이전트 평가가 같은 범위를 쓰도록 여기서만 정한다.
 
-V0는 질문을 만들 때 쓴 문서 10건에서만, V1은 전체 문서에서 찾는다.
+V0는 질문을 만들 때 쓴 문서 10건에서만, 에이전트 질문셋 AG-V0는 공고 8건에서만, V1은 전체 문서에서 찾는다.
 색인은 둘 다 전체 문서로 만든 것 하나를 쓴다. V0용으로 따로 임베딩하지 않고 검색할 때 문서 번호로 거른다.
 """
 
@@ -13,11 +13,14 @@ from src.retrieval.contract import RetrievedChunk, Retriever
 
 # data/evaluation/v0/README.md에 적힌 V0 대표 문서 10건
 V0_DOC_IDS = ("R001", "R008", "R013", "R018", "R026", "R036", "R064", "R068", "R087", "R092")
+# data/evaluation/agent/README.md에 적힌 AG-V0의 공고 8건. 고객사 테이블은 좁히지 않는다(가상 고객사 5곳이 전부다)
+AGENT_V0_DOC_IDS = ("R010", "R017", "R018", "R025", "R045", "R046", "R052", "R100")
 
 
 def search_doc_ids(question_set: str) -> list[str] | None:
     """검색할 문서 번호. None은 전체 문서다."""
-    return list(V0_DOC_IDS) if question_set == "V0" else None
+    scope = {"V0": V0_DOC_IDS, "AG-V0": AGENT_V0_DOC_IDS}.get(question_set)
+    return list(scope) if scope is not None else None
 
 
 class ScopedRetriever:

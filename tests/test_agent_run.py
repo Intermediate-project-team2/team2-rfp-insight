@@ -18,6 +18,7 @@ from evaluation.agent_run import RunStopped, _build_parser, run
 from evaluation.generation.__main__ import main as score_main
 from evaluation.generation.files import load_answers, load_questions, load_run_info, run_paths, run_question_path
 from evaluation.generation.schema import EvalInputError
+from src.agents.nodes import kst_today
 from src.config import DEFAULT_CONFIG_FILE, PROJECT_ROOT, ConfigurationError, load_settings
 from src.db import crud
 from src.db.database import create_engine, create_session_factory
@@ -133,7 +134,7 @@ def test_writes_files_the_judge_reads(data_dir):
     # 문서에 없는 질문: metadata 도구가 아무것도 찾지 못하면 contexts도 비어 있다.
     assert answers["V1-N-01"].contexts == ()
     assert records["V1-N-01"]["tool_calls"] == [
-        {"name": "select_rfp_with_metadata", "args": {"keywords": ["우주"]}, "status": "ok"}]
+        {"name": "select_rfp_with_metadata", "kind": "notices", "args": {"keywords": ["우주"]}, "status": "ok"}]
 
     summary = json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))
     assert summary["overall"]["questions"] == 3
@@ -364,6 +365,92 @@ def test_own_question_file_is_answered_scored_and_summarized(data_dir):
     assert list(summary["by_category"]) == ["tool_choice"]
     # 채점기도 같은 파일을 읽는다(채점 모델은 부르지 않는다).
     assert score_main(["estimate", "--run", RUN, "--target", "agent"]) == 0
+
+
+# 에이전트 질문셋(data/evaluation/agent/README.md)의 문항. 근거는 공고와 고객사 프로필이고, 질문한 날과 필수 도구 종류가 있다.
+AGENT_FILE = "agent/V0/agent_questions.json"
+ELIGIBILITY = {
+    "qid": "AGENT-R-MT-01", "version": "AGENT", "scenario": "R", "category": "MT", "as_of_date": "2024-05-10",
+    "history": [], "question": "가람웨어가 스마트 가로등 통합관제 사업에 들어갈 수 있어?",
+    "expected_behavior": "answer", "expected_tools": ["retrieve", "clients"],
+    "reference_answer": "들어갈 수 있습니다.", "key_facts": ["참여할 수 있음"], "must_not": [],
+    "min_key_facts": None, "required_key_facts": [], "scoring_note": "",
+    "evidence": [
+        {"doc_id": "R923", "page": 31, "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."},
+        {"client_id": "C001", "field": "projects", "quote": "그룹웨어 구축 4.2억원(2023-06 완료)"},
+    ],
+}
+
+
+def test_agent_question_runs_on_its_as_of_date_and_records_client_profiles(data_dir, sample_clients):
+    write_questions(data_dir, AGENT_FILE, [ELIGIBILITY])
+
+    code, llm = execute([
+        call("select_profile_with_client_ids", client_ids=["C001"]),
+        # 기준일을 비우면 고객사 도구도 질문한 날을 쓴다.
+        call("select_clients_with_profile", qualification_type="직접생산확인"),
+        ready(),
+        answer("참여할 수 있습니다."),
+    ], questions=AGENT_FILE)
+
+    assert code == 0
+    # agent와 answer의 지시문에 실제 오늘이 아니라 문항의 as_of_date가 들어간다.
+    assert all("오늘 날짜: 2024-05-10 금요일" in messages[0].content for messages in llm.calls)
+    paths = run_paths(data_dir, RUN, "agent")
+    [record] = read_jsonl(paths.dir / "agent_records.jsonl")
+    assert record["today"] == "2024-05-10"
+    assert [(tool["name"], tool["kind"]) for tool in record["tool_calls"]] == [
+        ("select_profile_with_client_ids", "clients"), ("select_clients_with_profile", "clients")]
+    # 상세 조회로 받은 C001은 네 종류가 모두, 자격으로만 찾은 다른 고객사는 회사 기본값과 자격만 있다.
+    received = {row["client_id"]: row["fields"] for row in record["clients"]}
+    assert received["C001"] == ["clients", "projects", "qualifications", "staff"]
+    assert all(set(fields) <= {"clients", "qualifications"} for client_id, fields in received.items() if client_id != "C001")
+    # 고객사 도구의 결과는 metadata로 읽지 않는다.
+    assert record["metadata"] == []
+
+    # 채점 모델이 볼 자료에 고객사 도구의 인자와 결과가 호출마다 들어간다.
+    questions = load_questions(data_dir / "evaluation" / AGENT_FILE)
+    answers, _ = load_answers(paths.answers, questions)
+    contexts = answers["AGENT-R-MT-01"].contexts
+    assert [(c.chunk_id, c.doc_id) for c in contexts] == [(None, "고객사"), (None, "고객사")]
+    assert contexts[0].text.startswith('select_profile_with_client_ids({"client_ids": ["C001"]}) = ') and "가람웨어" in contexts[0].text
+    assert '"as_of_date": "2024-05-10"' in contexts[1].text
+    assert score_main(["estimate", "--run", RUN, "--target", "agent"]) == 0
+
+    # 필수 도구 중 본문 검색을 부르지 않았고, 근거 둘 중 고객사 실적만 받았다.
+    summary = json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))
+    tools = summary["overall"]["tool_selection"]
+    assert tools["required_tools_called"] == {"rate": 0.0, "count": 0, "of": 1}
+    assert tools["missing_by_kind"] == {"retrieve": 1}
+    assert summary["overall"]["evidence"]["by_kind"] == {
+        "notice_quote": {"rate": 0.0, "count": 0, "of": 1}, "client": {"rate": 1.0, "count": 1, "of": 1}}
+    assert list(summary["by_scenario"]) == ["R"]
+
+
+def test_question_without_as_of_date_uses_the_real_today(data_dir):
+    _, llm = execute([ready(), answer("답변")], "--qid", "V1-F-01")
+
+    assert f"오늘 날짜: {kst_today().isoformat()}" in llm.calls[0][0].content
+    [record] = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
+    assert record["today"] == kst_today().isoformat()
+
+
+def test_missing_client_profiles_stop_before_calling_the_llm(data_dir):
+    # 고객사 프로필을 적재하지 않았다.
+    write_questions(data_dir, AGENT_FILE, [ELIGIBILITY])
+
+    with pytest.raises(ConfigurationError, match="고객사 1곳이 clients 테이블에 없습니다: C001.*load-clients"):
+        execute([], questions=AGENT_FILE)
+    assert not (data_dir / "runs").exists()
+
+
+def test_unknown_expected_tool_kind_stops_before_calling_the_llm(data_dir):
+    # 도구 이름이 아니라 종류로 적어야 한다. 틀린 값이면 필수 도구 호출률이 조용히 0이 된다.
+    write_questions(data_dir, AGENT_FILE, [{**ELIGIBILITY, "expected_tools": ["select_clients_with_profile"]}])
+
+    with pytest.raises(EvalInputError, match="AGENT-R-MT-01: expected_tools에 없는 도구 종류입니다: select_clients_with_profile"):
+        execute([], questions=AGENT_FILE)
+    assert not (data_dir / "runs").exists()
 
 
 def test_question_file_outside_the_data_dir_is_recorded_as_an_absolute_path(data_dir, tmp_path):
