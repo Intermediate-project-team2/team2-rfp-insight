@@ -22,6 +22,9 @@ model = "text-embedding-3-small"
 # 청크 파일의 각 행에 적힌 method 값. 다른 값의 청크가 섞여 있으면 색인과 평가를 멈춘다.
 # 지금 코드는 첫 줄이 머리말인 구조 기반 청크 형식만 처리한다.
 method = "structure_v2"
+# 청크 파일 경로. RFP_DATA_DIR 기준 상대경로로 적는다(맨 앞에 /를 붙이지 않는다).
+# 청크 버전마다 processed/chunks/{청크 버전}/ 폴더에 둔다(docs/experiment-naming.md).
+path = "processed/chunks/structure-v2/structure_chunks.jsonl"
 
 [vectorstore]
 # 모델과 청크 파일에 따라 고유한 접미사가 붙는다.

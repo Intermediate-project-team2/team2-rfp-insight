@@ -33,9 +33,9 @@ def login_days_ago(client: TestClient, days: int, monkeypatch) -> None:
         ("GET", "/api/conversations"),
         ("POST", "/api/conversations/c_7/messages"),
         ("GET", "/api/conversations/c_7/messages"),
-        ("GET", "/api/documents/R023/raw"),
-        ("GET", "/api/documents/R023/metadata"),
-        ("GET", "/api/documents/R023/summary"),
+        ("GET", "/api/documents/R923/raw"),
+        ("GET", "/api/documents/R923/metadata"),
+        ("GET", "/api/documents/R923/summary"),
     ],
 )
 def test_endpoints_need_session_cookie(method, path):

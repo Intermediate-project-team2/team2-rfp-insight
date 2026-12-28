@@ -1,6 +1,7 @@
 """구조 청크 변환, K별 집계와 실패 분류를 외부 API 없이 검증한다."""
 
 import csv
+import hashlib
 import json
 import sys
 
@@ -117,13 +118,27 @@ def test_v0_is_the_default_question_set(tmp_path, monkeypatch, indexed):
     ]
     folder = tmp_path / "inputs/evaluation/v0"
     folder.mkdir(parents=True)
-    (folder / "v0_questions_50.json").write_text(json.dumps(questions), encoding="utf-8")
+    modes = {"M": "multi_document", "N": "no_answer", "C": "conversational"}
+    labels = [
+        dict(qid=q["qid"], retrieval=dict(
+            evaluation_mode=modes.get(q["qid"][3], "standard"),
+            relevant_doc_ids=["A"] if q["evidence"] else [],
+            evidence_groups=[dict(group_id="G1", description="예산", evidence_indices=[0], match_type="all")]
+            if q["evidence"] else [],
+            filters={}, filter_source=None, standalone_question=None, retrieval_tags=[]))
+        for q in questions
+    ]
+    raw = json.dumps(questions).encode()
+    (folder / "v0_questions_50.json").write_bytes(raw)
+    (folder / "v0_questions_50.sha256").write_text(hashlib.sha256(raw).hexdigest())
+    (folder / "v0_retrieval_labels.json").write_text(json.dumps(labels), encoding="utf-8")
     output = tmp_path / "v0"
     monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
     main()
     config = json.loads((output / "config.json").read_text())
     assert config["question_set"] == "V0" and config["questions"] == 30
-    assert set(config["inputs_sha256"]) == {"structure_chunks.jsonl", "v0_questions_50.json"}
+    assert set(config["inputs_sha256"]) == {
+        "structure_chunks.jsonl", "v0_questions_50.json", "v0_retrieval_labels.json", "v0_questions_50.sha256"}
     assert config["documents"] == 1 and config["search_doc_ids"] == ["A"] and config["indexed_chunks"] == 2
     records = [json.loads(line) for line in (output / "records.jsonl").read_text(encoding="utf-8").splitlines()]
     assert {doc_id for r in records for doc_id in r["service_doc_ids"]} == {"A"}
@@ -137,13 +152,10 @@ def test_invalid_k_before_indexing(monkeypatch, invalid):
     assert error.value.code == 2
 
 
-def test_interactive_search_uses_structure_input(indexed, monkeypatch, capsys):
-    structure_path = indexed
+def test_search_reads_the_configured_chunk_file(indexed, monkeypatch, capsys):
     from src.pipelines.rag.search import main as search
 
-    monkeypatch.chdir(structure_path.parent)
-    monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--structure", str(structure_path),
-                                      "--agency", "나시청"])
+    monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--agency", "나시청"])
     search()
     result = capsys.readouterr().out
     assert "200원" in result and "100원" not in result
@@ -154,11 +166,11 @@ def test_search_config_and_override(indexed, monkeypatch, capsys, options, expec
     structure_path = indexed
     from src.pipelines.rag.search import main as search
 
-    config_path = structure_path.parents[2] / "search.toml"
+    config_path = structure_path.parents[4] / "search.toml"
     config_path.write_text(
         '[retrieval]\ntop_k = 1\nmetadata_similarity_threshold = 0.8\n'
         '[embedding]\nprovider = "openai"\nmodel = "test-model"\n'
-        '[chunking]\nmethod = "structure_v2"\n'
+        '[chunking]\nmethod = "structure_v2"\npath = "processed/chunks/test-v1/structure_chunks.jsonl"\n'
         '[vectorstore]\ncollection_name = "rfp-test"\n'
         '[llm]\nprovider = "openai"\nmodel = "test-model"\ntimeout_seconds = 1\nmax_retries = 0\n'
         '[document_search]\nmin_name_similarity = 0.6\n'
@@ -197,6 +209,34 @@ def test_configured_model_in_search_and_evaluation(indexed, tmp_path, monkeypatc
     assert config["metadata_similarity_threshold"] == 0.8
 
 
+@pytest.mark.parametrize("command", ["build_index", "search", "experiment"])
+def test_chunk_file_cannot_be_chosen_on_the_command_line(command, structure_path, monkeypatch, capsys):
+    # 청크 파일은 설정 파일의 [chunking] path만 정한다. 실험 폴더의 setting.toml과 실제로 쓴 파일이 달라지지 않는다.
+    from src.pipelines.rag import build_index
+    from src.pipelines.rag.search import main as search
+
+    monkeypatch.setattr(sys, "argv", [command, "--structure", str(structure_path)])
+    with pytest.raises(SystemExit) as error:
+        {"build_index": build_index.main, "search": search, "experiment": main}[command]()
+    assert error.value.code == 2
+    assert "--structure" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["build_index", "search", "experiment"])
+def test_missing_chunk_file_shows_the_path(command, structure_path, monkeypatch, capsys):
+    from src.pipelines.rag import build_index
+    from src.pipelines.rag.search import main as search
+
+    structure_path.unlink()
+    options = ["--question-set", "V1"] if command == "experiment" else ["사업 예산"] if command == "search" else []
+    monkeypatch.setattr(sys, "argv", [command, *options])
+    with pytest.raises(SystemExit) as error:
+        {"build_index": build_index.main, "search": search, "experiment": main}[command]()
+    assert error.value.code == 2
+    # 문자열로 적지 않고 Path로 비교한다. Windows에서는 경로의 구분자가 \로 출력된다.
+    assert str(structure_path) in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("command", ["search", "experiment"])
 def test_openai_requires_key_before_indexing(command, structure_path, monkeypatch, capsys):
     from src.pipelines.rag.search import main as search
@@ -213,7 +253,7 @@ def test_openai_requires_key_before_indexing(command, structure_path, monkeypatc
 @pytest.fixture
 def local_provider(structure_path):
     """설정 파일의 [embedding] provider를 local로 바꾼다. [llm]의 provider는 그대로 둔다."""
-    config_path = structure_path.parents[2] / "configs/experiment.toml"
+    config_path = structure_path.parents[4] / "configs/experiment.toml"
     text = config_path.read_text(encoding="utf-8")
     config_path.write_text(text.replace('[embedding]\nprovider = "openai"', '[embedding]\nprovider = "local"'),
                            encoding="utf-8")

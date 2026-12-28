@@ -1,6 +1,7 @@
 """endpoint가 함께 쓰는 login 확인, DB session, service 객체."""
 
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Cookie, Depends, Request
@@ -55,9 +56,14 @@ def get_max_question_length(request: Request) -> int:
     return request.app.state.settings.max_question_length
 
 
+def get_data_dir(request: Request) -> Path:
+    return request.app.state.settings.data_dir
+
+
 CurrentConsultantId = Annotated[int, Depends(current_consultant_id)]
 SessionSecret = Annotated[str, Depends(get_session_secret)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 ChatServiceDep = Annotated[ChatService, Depends(get_chat_service)]
+DataDir = Annotated[Path, Depends(get_data_dir)]
 DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]
 MaxQuestionLength = Annotated[int, Depends(get_max_question_length)]

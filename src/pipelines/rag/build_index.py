@@ -1,10 +1,9 @@
 """구조 청크를 Chroma에 최초 색인한다. --openai, --configs-provider는 실제 임베딩(유료일 수 있음)이며 동일 색인은 재사용한다."""
 
 import argparse
-from pathlib import Path
 
 from src.chunking.embedding_input import read_structure
-from src.config import ConfigurationError, load_settings
+from src.config import ConfigurationError, load_settings, require_chunk_file
 from src.vectorstore import chroma
 from src.vectorstore.documents import document_aliases, structure_documents
 from src.vectorstore.index import add_embedding_options, prepare_index, uses_configured_embeddings
@@ -12,14 +11,12 @@ from src.vectorstore.index import add_embedding_options, prepare_index, uses_con
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--structure", type=Path)
     add_embedding_options(parser)
     args = parser.parse_args()
     try:
         settings = load_settings()
         use_configured = uses_configured_embeddings(args, settings)
-        path = args.structure or settings.data_dir / "processed/structure_chunks.jsonl"
-        rows, digest = read_structure(path)
+        rows, digest = read_structure(require_chunk_file(settings))
         chunks = structure_documents(rows, settings.chunking.method)
         document_aliases((r["doc_id"], r.get("duplicate_doc_ids", [])) for r in rows)
         with prepare_index(settings, use_configured, digest, len(chunks)) as (client, spec, embeddings):

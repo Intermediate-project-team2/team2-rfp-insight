@@ -207,7 +207,7 @@ def test_clarification_that_was_not_saved_is_asked_again_on_retry(run_with_servi
         service = make_service(build_mock_graph(InMemorySaver(), status_interval=0))
         first = await collect(await service.send_message(consultant_id, conversation_id, "가로등 사업 마감 언제야?"))
         retry = await collect(await service.send_message(consultant_id, conversation_id, "가로등 사업 마감 언제야?"))
-        reply = await collect(await service.send_message(consultant_id, conversation_id, "R023: 스마트 가로등 통합관제"))
+        reply = await collect(await service.send_message(consultant_id, conversation_id, "R923: 스마트 가로등 통합관제"))
         return first, [getattr(e, "type", e) for e in retry], [e.type for e in reply if not isinstance(e, Progress)]
 
     first, retry_types, reply_types = run_with_service(work)

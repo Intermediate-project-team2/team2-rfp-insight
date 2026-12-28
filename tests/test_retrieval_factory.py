@@ -28,7 +28,7 @@ ROWS = [
     dict(chunk_id="R006#0000", doc_id="R006", duplicate_doc_ids=["R075"], org="가온시청", biz="스마트 가로등 통합관제",
          method="structure_v2", text="[가온시청 | 스마트 가로등 통합관제]\n사업 예산은 3억 5천만 원이다.",
          pages=[12, 13], page_start=12, page_end=13),
-    dict(chunk_id="R047#0000", doc_id="R047", org="나래대학교", biz="학사정보시스템 고도화",
+    dict(chunk_id="R947#0000", doc_id="R947", org="나래대학교", biz="학사정보시스템 고도화",
          method="structure_v2", text="[나래대학교 | 학사정보시스템 고도화]\n관리자 계정은 2단계 인증을 적용한다.",
          pages=[31], page_start=31, page_end=31),
 ]
@@ -49,13 +49,13 @@ def embedded_models(monkeypatch):
 
 @pytest.fixture
 def settings(tmp_path, embedded_models):
-    """data_dir의 processed/에 청크 파일을 둔 설정."""
-    structure = tmp_path / "data/processed/structure_chunks.jsonl"
-    structure.parent.mkdir(parents=True)
-    structure.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in ROWS), encoding="utf-8")
+    """설정 파일의 [chunking] path 위치에 청크 파일을 둔 설정."""
     env = tmp_path / "server.env"
     env.write_text("")
-    return replace(load_settings(env), data_dir=tmp_path / "data")
+    settings = replace(load_settings(env), data_dir=tmp_path / "data")
+    settings.chunk_file.parent.mkdir(parents=True)
+    settings.chunk_file.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in ROWS), encoding="utf-8")
+    return settings
 
 
 @pytest.fixture
@@ -81,8 +81,8 @@ def test_server_opens_the_index_made_by_the_cli(settings, indexed, embedded_mode
     retriever = create_retriever(settings, indexed)
 
     assert isinstance(retriever, ChromaRetriever)
-    hits = asyncio.run(retriever.retrieve("2단계 인증", doc_ids=["R047"], top_k=1))
-    assert [(hit.chunk_id, hit.page_start, hit.page_end) for hit in hits] == [("R047#0000", 31, 31)]
+    hits = asyncio.run(retriever.retrieve("2단계 인증", doc_ids=["R947"], top_k=1))
+    assert [(hit.chunk_id, hit.page_start, hit.page_end) for hit in hits] == [("R947#0000", 31, 31)]
     # 머리말은 빼고 본문만 돌려준다.
     assert hits[0].text == "관리자 계정은 2단계 인증을 적용한다."
     # 색인할 때와 서버가 열 때 모두 설정 파일의 모델을 쓴다.
@@ -104,11 +104,34 @@ def test_missing_index_is_reported(settings, client):
 
 def test_index_of_another_chunk_file_is_not_used(settings, indexed):
     # 청크 파일이 바뀌면 해시가 달라져 다른 이름의 색인을 찾는다.
-    path = settings.data_dir / "processed/structure_chunks.jsonl"
+    path = settings.chunk_file
     path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
 
     with pytest.raises(chroma.IndexUnavailable, match="색인 없음"):
         create_retriever(settings, indexed)
+
+
+def test_moved_chunk_file_uses_the_same_index(settings, indexed):
+    # 색인 이름에는 경로가 아니라 내용의 해시가 들어간다. 파일을 옮기고 설정의 path만 바꾸면 다시 색인하지 않는다.
+    moved = replace(settings, chunking=settings.chunking.model_copy(update={"path": "processed/chunks/moved-v1/chunks.jsonl"}))
+    moved.chunk_file.parent.mkdir(parents=True)
+    settings.chunk_file.rename(moved.chunk_file)
+
+    retriever = create_retriever(moved, indexed)
+
+    hits = asyncio.run(retriever.retrieve("2단계 인증", doc_ids=["R947"], top_k=1))
+    assert [hit.chunk_id for hit in hits] == ["R947#0000"]
+
+
+def test_another_config_selects_another_chunk_file(settings, indexed):
+    # 내용이 다른 파일을 설정에 적으면 그 파일의 색인을 찾는다. 코드는 고치지 않는다.
+    other = replace(settings, chunking=settings.chunking.model_copy(update={"path": "processed/chunks/other-v1/chunks.jsonl"}))
+    other.chunk_file.parent.mkdir(parents=True)
+    other.chunk_file.write_text(json.dumps(ROWS[0], ensure_ascii=False), encoding="utf-8")
+
+    with pytest.raises(chroma.IndexUnavailable, match="색인 없음"):
+        create_retriever(other, indexed)
+    assert isinstance(create_retriever(settings, indexed), ChromaRetriever)
 
 
 def test_index_of_another_provider_is_not_used(settings, indexed):
@@ -120,14 +143,16 @@ def test_index_of_another_provider_is_not_used(settings, indexed):
 
 
 def test_missing_chunk_file_is_reported(settings, client):
-    (settings.data_dir / "processed/structure_chunks.jsonl").unlink()
+    settings.chunk_file.unlink()
 
-    with pytest.raises(ConfigurationError, match="구조 청크 파일이 없습니다"):
+    with pytest.raises(ConfigurationError, match="구조 청크 파일이 없습니다") as error:
         create_retriever(settings, client)
+    # 찾은 경로와 고칠 설정 항목을 알려 준다.
+    assert str(settings.chunk_file) in str(error.value) and "[chunking]" in str(error.value)
 
 
 def test_missing_key_is_reported_before_reading_the_chunk_file(settings, client):
-    (settings.data_dir / "processed/structure_chunks.jsonl").unlink()
+    settings.chunk_file.unlink()
 
     with pytest.raises(ConfigurationError, match="OPENAI_API_KEY"):
         create_retriever(replace(settings, openai_api_key=None), client)

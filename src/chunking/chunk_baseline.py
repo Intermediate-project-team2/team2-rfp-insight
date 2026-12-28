@@ -5,8 +5,8 @@
 - 긴 문단은 줄 > <br> > 빈칸 경계에서 자른다.
 - 표를 따로 다루지 않는다. 표가 잘리는 정도는 check_chunks.py 가 잰다. (비교용이며 검색에는 structure_chunks.jsonl 을 쓴다)
 
-사용: python -I -X utf8 src/chunking/chunk_baseline.py <프로젝트 루트> [SIZE] [OVERLAP]
-출력: data/processed/baseline_<SIZE>_<OVERLAP>.jsonl
+사용: python -I -X utf8 src/chunking/chunk_baseline.py <데이터 폴더> [SIZE] [OVERLAP] [--parse-version 이름] [--chunk-version 이름]
+출력: data/processed/baseline_<SIZE>_<OVERLAP>.jsonl (--chunk-version 을 주면 data/processed/chunks/<버전>/)
 """
 import sys
 from pathlib import Path
@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chunk_common as C  # noqa: E402
 
 SEP = "\n\n"
+SIZE = 1000                                             # 청크 길이 상한
+OVERLAP = 200                                           # 앞 청크와 겹치는 길이의 상한
 
 
 def tail(pages: dict, segs: list, n: int) -> list:
@@ -74,12 +76,14 @@ def chunk_doc(info: dict, pages: dict, limit: int, overlap: int) -> list:
     return chunks
 
 
-def main(root: Path, limit: int = 1000, overlap: int = 200) -> Path:
-    path = root / "data" / "processed" / f"baseline_{limit}_{overlap}.jsonl"
-    print(C.write(path, [c for info, pages in C.load(root) for c in chunk_doc(info, pages, limit, overlap)]))
+def main(root: Path, limit: int = SIZE, overlap: int = OVERLAP, parse_version: str | None = None, chunk_version: str | None = None) -> Path:
+    """parse_version = 읽을 파싱본, chunk_version = 쓸 버전 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다."""
+    path = C.out_dir(root, parse_version, chunk_version) / f"baseline_{limit}_{overlap}.jsonl"       # 기본값이면 data_paths 의 BASELINE_CHUNKS
+    C.keep_existing(path, chunk_version)
+    print(C.write(path, [c for info, pages in C.load(root, parse_version) for c in chunk_doc(info, pages, limit, overlap)]))
     return path
 
 
 if __name__ == "__main__":
-    a = sys.argv
-    main(Path(a[1]), *map(int, a[2:4]))
+    a = C.arguments(__doc__, "limit", "overlap")
+    main(a.root, *C.given(a.limit, a.overlap), parse_version=a.parse_version, chunk_version=a.chunk_version)

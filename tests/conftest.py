@@ -98,6 +98,16 @@ def database_url(test_database_url, monkeypatch) -> Iterator[str]:
 
 
 @pytest.fixture
+def pdf_dir(tmp_path, monkeypatch) -> Path:
+    """비어 있는 임시 PDF 폴더. 서버를 켜거나 명령을 실행하기 전에 RFP_DATA_DIR을 바꿔야 하므로 app_client보다 앞에 적는다."""
+    data_dir = tmp_path / "data"
+    folder = data_dir / "raw" / "PDF"
+    folder.mkdir(parents=True)
+    monkeypatch.setenv("RFP_DATA_DIR", str(data_dir))
+    return folder
+
+
+@pytest.fixture
 def mock_app_factory() -> Callable[[], FastAPI]:
     """LLM 없이 고정 응답을 주는 그래프(tests/mock_graph.py)로 만든 앱."""
     def create_mock_app() -> FastAPI:
@@ -205,7 +215,7 @@ def wait_until() -> Callable[[Callable[[], bool]], None]:
 
 @pytest.fixture
 def sample_documents(app_client, load_documents) -> None:
-    """가상 공고 4건(R023, R031, R047, R052)을 적재한다."""
+    """가상 공고 4건(R923, R931, R947, R952)을 적재한다."""
     assert load_documents(SAMPLE_DOCUMENTS) == 0
 
 

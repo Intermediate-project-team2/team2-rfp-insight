@@ -10,7 +10,7 @@ Naive RAG 기반으로 검색된 청크를 LLM에 전달하여 답변을 생성�
 - `.env`에 `OPENAI_API_KEY` 설정
 - LangSmith 및 LangChain 외부 추적 기능 비활성화
 - `RFP_CHROMA_HOST`, `RFP_CHROMA_PORT` 설정
-- `data/processed/structure_chunks.jsonl` 준비
+- 설정 TOML의 `[chunking] path`에 적은 청크 파일 준비(기본 설정은 `data/processed/chunks/structure-v2/structure_chunks.jsonl`)
 - 동일한 청크 파일과 임베딩 모델로 구축된 Chroma 색인 준비
 
 색인 구축 및 관리 방법은 [청크 임베딩과 Chroma 저장](retrieval/embedding-indexing.md)을 참고한다.

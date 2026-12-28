@@ -2,9 +2,8 @@
 
 import argparse
 import asyncio
-from pathlib import Path
 
-from src.config import ConfigurationError, load_settings
+from src.config import ConfigurationError, load_settings, require_chunk_file
 from src.chunking.embedding_input import read_structure
 from src.retrieval.chroma_retriever import ChromaRetriever
 from src.retrieval.context import format_context
@@ -21,7 +20,6 @@ def main():
 async def _run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("question", nargs="?")
-    parser.add_argument("--structure", type=Path)
     add_embedding_options(parser)
     parser.add_argument("--agency")
     parser.add_argument("--title")
@@ -30,11 +28,9 @@ async def _run():
     args = parser.parse_args()
     try:
         settings = load_settings()
+        structure_path = require_chunk_file(settings)
     except ConfigurationError as exc:
         parser.error(str(exc))
-    structure_path = args.structure or settings.data_dir / "processed/structure_chunks.jsonl"
-    if not structure_path.is_file():
-        parser.error(f"구조 청크 파일이 없습니다: {structure_path}")
     rows, source_hash = read_structure(structure_path)
     chunks = structure_documents(rows, settings.chunking.method)
     if args.preview:

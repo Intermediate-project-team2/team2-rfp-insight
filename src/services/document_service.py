@@ -1,4 +1,4 @@
-"""공고 metadata의 조회와 적재. CSV는 데이터 파트가 만든 파일이며 열 이름을 그대로 컬럼 이름으로 쓴다."""
+"""공고 metadata의 조회와 적재, 공고 PDF 찾기. CSV는 데이터 파트가 만든 파일이며 열 이름을 그대로 컬럼 이름으로 쓴다."""
 
 import csv
 import re
@@ -157,12 +157,38 @@ def read_documents_csv(path: Path) -> list[dict]:
     return rows
 
 
+def pdf_name(file_name: str) -> str:
+    """원본이 hwp여도 화면에는 변환한 PDF를 표시한다. 이름은 같고 확장자만 다르다."""
+    return f"{Path(file_name).stem}.pdf"
+
+
+def find_pdf(data_dir: Path, file_name: str) -> Path | None:
+    """공고의 PDF 경로. 없으면 None.
+
+    DB의 file_name은 NFC지만 macOS에서 복사한 파일은 이름이 NFD일 수 있고, Linux는 둘을 다른 이름으로 본다.
+    """
+    for form in ("NFC", "NFD"):
+        path = data_dir / "raw" / "PDF" / unicodedata.normalize(form, pdf_name(file_name))
+        if path.is_file():
+            return path
+    return None
+
+
 class DocumentService:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
     async def get_metadata(self, doc_id: str) -> Document | None:
         return await crud.get_document(self._session, doc_id)
+
+    async def get_original(self, document: Document) -> Document:
+        """중복 공고면 대표 공고, 아니면 그 공고 자신. 중복 공고의 PDF는 따로 두지 않으므로 대표 공고의 것을 쓴다."""
+        if document.duplicate_of is None:
+            return document
+        original = await crud.get_document(self._session, document.duplicate_of)
+        # duplicate_of는 외래 키라 대표 공고가 반드시 있다.
+        assert original is not None
+        return original
 
     async def load(self, rows: list[dict]) -> tuple[int, int]:
         """read_documents_csv의 결과를 저장한다. (새로 넣은 건수, 값을 바꾼 건수)를 돌려준다."""

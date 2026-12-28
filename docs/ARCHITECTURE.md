@@ -15,6 +15,8 @@
 |2026-12-22 | 기준 실험(`01-baseline`)을 단순 RAG와 V0 질문셋으로 정함. 검색 평가에 `--question-set`(기본 V0)을 추가하고 생성 답변 채점도 V0를 받음. 실험마다 복사해 쓰는 노트북 템플릿 `notebooks/experiment_template.ipynb` 추가. 3장, 5.2 그림 갱신 |
 |2026-12-22 | V0 평가는 전체 문서의 색인에서 V0 문서 10건만 골라 검색함(`evaluation/corpus.py`). V1과 서버는 전체 문서를 검색. 실험 노트북은 팀 공유 Chroma의 색인을 읽기만 함. 3장 갱신 |
 |2026-12-22 | 로컬 임베딩 서버(vLLM, `telepix/PIXIE-Rune-v1.5`) 실행·점검 스크립트와 사용법 추가. 1장 임베딩 모델, 8장 모델 비교 방식 갱신 |
+|2026-12-23 | BACKLOG 10단계 구현. `GET /conversations`의 mock을 실제 조회로 교체. `title`과 `updated_at`은 `conversations`테이블에 별도 컬럼으로 저장하지 않고 `messages`에서 계산. 3장 갱신 |
+|2026-12-24 | BACKLOG 12단계 구현. 청크 파일을 설정 `[chunking] path`로 고름. 서버, 색인, 검색 확인, 검색 평가, 생성 평가가 같은 값을 읽고, CLI의 `--structure` 옵션은 삭제. 청크 파일 위치를 `processed/chunks/{청크 버전}/`으로 옮김. 3장, 4.1, 5.2 그림, 8장 갱신 |
 
 ## 1. 기술 스택
 
@@ -87,14 +89,13 @@ team2-rfp-insight/
 │   │   ├── deps.py           # login 확인, DB session, service 주입
 │   │   ├── endpoints/        # 구현하지 않은 endpoint는 고정된 예시 응답(mock)을 반환
 │   │   │   ├── auth.py       # login, logout, 내 정보
-│   │   │   ├── chat.py       # conversation, message (SSE). conversation 목록은 아직 mock
-│   │   │   └── documents.py  # 공고 metadata. PDF와 summary는 아직 mock
-│   │   ├── mock_responses.py # mock 응답 값. 실제 구현으로 모두 바꾸면 삭제
-│   │   └── mock.pdf          # mock용 가상 PDF. 함께 삭제
+│   │   │   ├── chat.py       # conversation, message (SSE)
+│   │   │   └── documents.py  # 공고 metadata, PDF. summary는 아직 mock
+│   │   └── mock_responses.py # mock 응답 값. 실제 구현으로 모두 바꾸면 삭제
 │   ├── schemas/              # 요청 및 응답 스키마 (auth, chat, documents)
 │   ├── services/             # endpoint가 호출하는 기능
 │   │   ├── auth_service.py   # 비밀번호 확인, session cookie 값 서명과 검증
-│   │   ├── chat_service.py   # conversation 생성, 질문 저장과 그래프 실행, 지난 message 조회
+│   │   ├── chat_service.py   # conversation 생성과 목록 조회, 질문 저장과 그래프 실행, 지난 message 조회
 │   │   └── document_service.py # 공고 metadata 조회, metadata CSV 검증과 적재
 │   ├── db/                   # PostgreSQL
 │   │   ├── database.py       # DB 연결. SQLAlchemy engine과 checkpointer용 psycopg pool
@@ -148,6 +149,7 @@ team2-rfp-insight/
 ├── data/                     # 데이터 관리
 │   ├── raw/                  # 원본 문서
 │   ├── processed/            # 파싱 및 전처리 결과
+│   │   └── chunks/           # 청크 파일. chunks/{청크 버전}/ 폴더 하나에 파일 하나 (docs/experiment-naming.md)
 │   ├── vectorstore/          # 벡터 인덱스
 │   ├── evaluation/           # 평가용 데이터 세트 (질문셋, 검색 라벨)
 │   └── runs/                 # 실험 결과. 실험 하나 = runs/{실험 이름}/ (retrieval/, generation/)
@@ -242,6 +244,8 @@ team2-rfp-insight/
 검색 및 평가 CLI는 `retrieval.top_k`, `retrieval.metadata_similarity_threshold`(0~1), `embedding.provider`, `embedding.model`을 모두 검증합니다. CLI가 임베딩 객체를 생성해 벡터 저장소에 넘기고, 기관명·사업명 비교에 사용할 유사도 기준을 검색 모듈에 전달합니다.
 
 검색·평가 CLI는 옵션이 없으면 무료 `DemoEmbeddings`를 쓰고, `--configs-provider`를 주면 `[embedding]`의 `provider`로 실제 임베딩을 씁니다. `--openai`는 예전 명령을 그대로 쓰기 위한 옵션이라 `provider`가 `openai`일 때만 받습니다. 실제 임베딩은 `provider`가 `openai`면 `OPENAI_API_KEY`, `local`이면 `RFP_LOCAL_EMBEDDING_BASE_URL`이 필요합니다. Compose는 두 값을 `api` 컨테이너에 전달합니다. `load_settings()`가 읽은 값을 CLI와 서버가 임베딩 생성 함수(`create_embeddings`)에 전달하며, 임베딩 모듈은 프로세스 환경변수를 변경하지 않습니다.
+
+`chunking.path`는 색인, 서버, 검색 평가, 생성 평가가 함께 읽는 청크 파일이다. `RFP_DATA_DIR` 기준 상대경로로 적어 PC와 컨테이너가 같은 설정을 쓰고, 절대경로와 `..`은 받지 않는다. 경로는 `Settings.chunk_file`에서만 만들고, 명령줄 옵션으로는 바꿀 수 없다. 색인 이름에는 경로가 아니라 파일 내용의 해시가 들어가므로, 파일을 옮기고 `path`만 고치면 기존 색인을 그대로 쓴다.
 
 `chunking.method`는 색인할 청크 파일의 `method` 값이다. 색인 생성, 검색, 평가가 청크 파일을 읽을 때 모든 행이 이 값인지 확인하고, Chroma 컬렉션 메타데이터의 `chunk_method`와도 대조한다. 다른 청크 방법을 쓰려면 이 값만 바꾸는 것으로는 부족하고, 머리말·본문을 나누는 코드(`vectorstore/documents.py`)도 그 형식을 지원해야 한다.
 
@@ -342,7 +346,7 @@ flowchart TB
   subgraph SVC["services/"]
     AS["<b>auth_service.py</b><br/>비밀번호를 확인하고<br/>로그인한 사용자를<br/>찾음"]:::old
     CS["<b>chat_service.py</b><br/>대화를 생성·조회하고<br/>그래프를 실행해<br/>질문과 답변을 저장"]:::old
-    DS["<b>document_service.py</b><br/>공고 metadata를 찾고<br/>CSV를 검증해 적재<br/>(PDF 위치는 8단계)"]:::old
+    DS["<b>document_service.py</b><br/>공고 metadata와<br/>PDF 파일을 찾고<br/>CSV를 검증해 적재"]:::old
   end
 
   subgraph AG["agents/ · LangGraph"]
@@ -423,7 +427,7 @@ config:
 ---
 flowchart TB
   RAW[("원본 RFP<br/>HWP · PDF")]
-  CH[("structure_chunks.jsonl<br/>구조 기반 청크")]
+  CH[("청크 파일<br/>processed/chunks/{청크 버전}/")]
   VS[("Chroma<br/>컬렉션")]
 
   subgraph PREP["① 파싱 · 청킹<br/>pipelines/run_pipeline.py"]
@@ -629,7 +633,7 @@ flowchart TD
 | 배포 | Docker Compose로 `api`, `db`, `chroma` 컨테이너를 따로 실행. DB 데이터는 volume에 보관하고, 데이터 폴더(`RFP_DATA_DIR`, 기본값 `data/`)는 `api`의 `/app/data`에 읽기 전용으로 연결 |
 | DB | SQLAlchemy `AsyncSession` |
 | DB 드라이버 | psycopg 3 하나로 통일. `AsyncPostgresSaver`에 필요하고 SQLAlchemy도 지원 |
-| 벡터 DB | `pipelines/rag/build_index.py`가 별도로 색인하고 `chroma-data` 볼륨에 저장한다. `api`는 `RFP_CHROMA_HOST`가 있으면 시작할 때 청크 파일(`RFP_DATA_DIR`의 `processed/structure_chunks.jsonl`)의 해시와 `[embedding]`으로 색인 이름을 정해 그 색인을 열고, 검색 도구에 `ChromaRetriever`를 넘긴다. 색인이 없거나 맞지 않으면 시작하지 않고, 문서를 임베딩하지 않는다. `RFP_CHROMA_HOST`가 없으면(테스트, Docker 없는 개발) 가상 공고 4건(`SampleRetriever`)으로 검색한다. 검색 범위는 PostgreSQL에서 고른 `doc_ids`로 지정 |
+| 벡터 DB | `pipelines/rag/build_index.py`가 별도로 색인하고 `chroma-data` 볼륨에 저장한다. `api`는 `RFP_CHROMA_HOST`가 있으면 시작할 때 청크 파일(설정 파일의 `[chunking] path`, `RFP_DATA_DIR` 기준)의 해시와 `[embedding]`으로 색인 이름을 정해 그 색인을 열고, 검색 도구에 `ChromaRetriever`를 넘긴다. 색인이 없거나 맞지 않으면 시작하지 않고, 문서를 임베딩하지 않는다. `RFP_CHROMA_HOST`가 없으면(테스트, Docker 없는 개발) 가상 공고 4건(`SampleRetriever`)으로 검색한다. 검색 범위는 PostgreSQL에서 고른 `doc_ids`로 지정 |
 | 체크포인터 | `AsyncPostgresSaver`. 앱 테이블과 같은 데이터베이스에 저장하고, 서버를 켤 때 `setup()`으로 테이블을 준비. SQLAlchemy를 쓰지 않으므로 psycopg 연결 pool을 따로 둠 |
 | 테이블 구조 버전 | Alembic. 서버를 켤 때 `upgrade head`를 자동으로 실행. 앱 테이블만 관리하고 checkpoint 테이블은 `setup()`에 맡김. 규칙은 [development.md](development.md#db-구조-버전) |
 | ID | DB는 `BIGINT` identity, API는 `c_7`처럼 앞에 글자를 붙인 문자열. conversation은 LangGraph `thread_id`도 `c_7` |
@@ -643,7 +647,7 @@ flowchart TD
 | 그래프와 `chat_service`의 약속 | `agents/state.py`에 둠. 진행 상태는 `send_status(step)`, 답변은 state의 `result`, 되묻기는 `interrupt`. `chat_service`는 그래프를 import하지 않고 `main.py`가 넘겨 준 것을 씀 |
 | 재시도 | 마지막 message가 같은 내용의 user message면 새로 저장하지 않고, 끝나지 않은 step부터 이어서 실행. 내용이 다르면 새 질문으로 저장 |
 | 질문 길이 상한 | 환경변수 `RFP_MAX_QUESTION_LENGTH`(기본값 4000). 모델의 입력 한도에 맞춰 조절 |
-| PDF 찾기 | `documents.file_name`의 확장자를 `.pdf`로 바꿔 `data/raw/PDF/`에서 찾음. 적재할 때 파일명을 NFC로 맞추고 누락을 검사 |
+| PDF 찾기 | `documents.file_name`의 확장자를 `.pdf`로 바꿔 `RFP_DATA_DIR`의 `raw/PDF/`에서 찾음. DB의 파일명은 NFC로 맞추지만 macOS에서 복사한 PDF는 이름이 NFD일 수 있고 Linux는 둘을 다른 이름으로 보므로, NFC와 NFD로 모두 찾음. 중복 공고는 `duplicate_of`가 가리키는 대표 공고의 PDF를 씀. 적재할 때 PDF가 없는 공고는 저장하고 경고로 모두 알려 줌 |
 | `documents` 컬럼 이름 | 데이터 파트의 CSV 열 이름 그대로(`project_name`, `agency`, `budget_krw` 등). metadata 응답의 key도 같은 이름이라 변환하지 않음 |
 | `documents`에 넣는 값 | 한 값은 한 컬럼에만 둠. 예산은 `budget_krw` 하나(21억이 넘는 공고가 있어 `BIGINT`), 마감은 `bid_deadline_date`, `bid_deadline_time`, `bid_deadline_raw`. `category`는 값 하나, `domain`, `tech_tags`, `keywords`는 `TEXT[]`. CSV의 `verified`, `budget_check`, `g2b_budget_krw`, `other_notices`는 저장하지 않음 |
 | 공고 적재 | `python -m src load-documents --file <CSV>`. 같은 `doc_id`는 값을 바꾸고(upsert), 틀린 값이 하나라도 있으면 아무것도 저장하지 않음. 한 문장으로 실행해 `duplicate_of`가 같은 파일의 다른 공고를 가리킬 수 있음 |

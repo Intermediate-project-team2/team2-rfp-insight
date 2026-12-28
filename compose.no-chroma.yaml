@@ -1,0 +1,6 @@
+# Chroma 색인 없이 서버를 켤 때 compose.yaml과 함께 지정한다. 검색은 가상 공고(src/retrieval/sample_chunks.jsonl)로 한다.
+#   docker compose -f compose.yaml -f compose.no-chroma.yaml up --build -d --wait
+services:
+  api:
+    environment:
+      RFP_CHROMA_HOST: !reset null

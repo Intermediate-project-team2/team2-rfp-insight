@@ -1,7 +1,9 @@
 """파싱 최종본에서 공고 단위 메타데이터 표를 만든다 (규칙 추출, API 없음).
 
-사용: python -I -X utf8 src/parsers/build_metadata.py <프로젝트 루트>
-- 결과: 공유자료/메타데이터_100건.csv. 값마다 근거 쪽(PDF 쪽)과 원문을 함께 남긴다.
+사용: python -I -X utf8 src/parsers/build_metadata.py <데이터 폴더> [최종본 폴더]
+- 최종본 폴더를 주면 그 최종본에서 뽑아 그 폴더에 쓴다(build_final.py 와 같은 인자). 생략하면 기준(data/parsed/final)
+- 결과: data/parsed/metadata_draft.csv, 다른 최종본이면 그 폴더의 metadata_draft.csv. 값마다 근거 쪽(PDF 쪽)과 원문을 함께 남긴다.
+- 사람이 verified 를 채운 행은 덮어쓰지 않는다. 다른 최종본의 초안을 처음 만들 때는 기준 초안에서 그 행을 가져온다.
 - 못 찾은 값은 비워 둔다. 추측하지 않는다.
 """
 import csv
@@ -11,6 +13,10 @@ import sys
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_paths as P  # noqa: E402
+from make_doc_ids import read_rows  # noqa: E402
 
 NFC = lambda s: unicodedata.normalize("NFC", s or "")
 
@@ -204,16 +210,37 @@ def merge_g2b(r, g):
         r["vat_included"] = "true"
 
 
-def main():
-    root = Path(sys.argv[1])
-    pages = defaultdict(list)
-    for r in map(json.loads, open(root / "파싱_최종본/rfp_parsed_final.jsonl", encoding="utf-8")):
-        pages[r["doc_id"].lstrip("R")].append((r["page"], re.sub(r"<br>|\|", " ", r["text"])))      # 최종본은 R001, 대조표는 001
-    ids = list(csv.DictReader(open(root / "공유자료/doc_id_대조표.csv", encoding="utf-8-sig")))
-    base = {NFC(x["파일명"]).rsplit(".", 1)[0].strip(): x
-            for x in csv.DictReader(open(root / "문서목록_메타데이터.csv", encoding="utf-8-sig"))}
+METADATA_SOURCES = {P.KEYWORDS: "분야·기술 태그·키워드", P.G2B_VALUES: "공고 번호·공고일, 문서에 없는 마감일·예산", P.CORRECTIONS: "원문을 읽고 고친 값"}
 
-    kw_file = root / "공유자료/키워드_100건.csv"   # 사람/LLM 이 작성해 둔 키워드
+
+def warn_missing_sources(root: Path) -> None:
+    """없어도 파싱은 되지만 메타데이터의 값이 비는 입력을 알린다. 모르고 서버 DB 에 넣으면 있던 값이 사라진다."""
+    missing = [f"{name}({what})" for name, what in METADATA_SOURCES.items() if not (root / name).exists()]
+    if missing:
+        print(f"경고: 메타데이터에 채울 입력이 없다. 괄호 안의 값이 빈다: {', '.join(missing)}", flush=True)
+
+
+def confirmed_rows(draft: Path, baseline: Path) -> dict:
+    """사람이 verified 를 채운 행 {번호: 행}. 초안이 아직 없으면(버전을 처음 만들 때) 기준 초안에서 가져온다."""
+    source = draft if draft.exists() else baseline
+    if not source.exists():
+        return {}
+    with open(source, encoding="utf-8-sig", newline="") as f:
+        rows = {r["doc_id"].zfill(3): r for r in csv.DictReader(f) if r.get("verified", "").strip()}
+    print("사람 확인 행 보존", len(rows))
+    return rows
+
+
+def main(root: Path, final: Path | None = None) -> None:
+    warn_missing_sources(root)
+    pages = defaultdict(list)
+    for r in map(json.loads, open(root / (final or P.FINAL) / P.FINAL_PAGES, encoding="utf-8")):
+        pages[r["doc_id"].lstrip("R")].append((r["page"], re.sub(r"<br>|\|", " ", r["text"])))      # 최종본은 R001, 번호표는 001
+    ids = read_rows(root)
+    base = {NFC(x["파일명"]).rsplit(".", 1)[0].strip(): x
+            for x in csv.DictReader(open(root / P.DOCUMENT_LIST, encoding="utf-8-sig"))}
+
+    kw_file = root / P.KEYWORDS   # 사람/LLM 이 작성해 둔 키워드
     kw = {r["doc_id"].zfill(3): r["keywords"] for r in csv.DictReader(open(kw_file, encoding="utf-8-sig"))} if kw_file.exists() else {}
     cat = {r["doc_id"].zfill(3): r["category"] for r in csv.DictReader(open(kw_file, encoding="utf-8-sig")) if r.get("category")} if kw_file.exists() else {}
     tag = {r["doc_id"].zfill(3): r for r in csv.DictReader(open(kw_file, encoding="utf-8-sig"))} if kw_file.exists() else {}
@@ -254,23 +281,21 @@ def main():
     for r in rows:
         r.update(deadline_source="문서" if r["bid_deadline"] else "", other_notices="", g2b_budget_krw="")
 
-    g2b_file = root / "공유자료/g2b_값.csv"   # 나라장터 공고 조회 결과. 문서에 있는 값은 덮지 않는다
+    g2b_file = root / P.G2B_VALUES   # 나라장터 공고 조회 결과. 문서에 있는 값은 덮지 않는다
     if g2b_file.exists():
         byid = {r["doc_id"]: r for r in rows}
         for g in csv.DictReader(open(g2b_file, encoding="utf-8-sig")):
             merge_g2b(byid[g["doc_id"].zfill(3)], g)
 
-    fix_file = root / "공유자료/교정_값.csv"   # 원문을 읽고 고친 값 (근거 포함)
+    fix_file = root / P.CORRECTIONS   # 원문을 읽고 고친 값 (근거 포함)
     if fix_file.exists():
         byid = {r["doc_id"]: r for r in rows}
         for f in csv.DictReader(open(fix_file, encoding="utf-8-sig")):
             byid[f["doc_id"].zfill(3)][f["field"]] = f["value"]
 
-    out = root / "공유자료/메타데이터_100건.csv"
-    if out.exists():   # verified 칸을 채운 행은 사람이 고친 값이므로 덮어쓰지 않는다
-        prev = {r["doc_id"].zfill(3): r for r in csv.DictReader(open(out, encoding="utf-8-sig")) if r.get("verified", "").strip()}
-        rows = [{**r, **{k: v for k, v in prev[r["doc_id"]].items() if k in r}} if r["doc_id"] in prev else r for r in rows]
-        print("사람 확인 행 보존", len(prev))
+    out = P.metadata_draft(root, final)
+    prev = confirmed_rows(out, root / P.METADATA_DRAFT)      # verified 칸을 채운 행은 사람이 고친 값이므로 덮어쓰지 않는다
+    rows = [{**r, **{k: v for k, v in prev[r["doc_id"]].items() if k in r}} if r["doc_id"] in prev else r for r in rows]
     with open(out, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
@@ -283,4 +308,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None)

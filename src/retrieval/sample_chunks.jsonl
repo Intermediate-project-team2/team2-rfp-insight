@@ -1,21 +1,21 @@
-{"chunk_id": "R023#0000", "doc_id": "R023", "page_start": 1, "page_end": 1, "text": "입찰공고\n공고번호: 20261201234\n공고일: 2026년 12월 1일"}
-{"chunk_id": "R023#0001", "doc_id": "R023", "page_start": 2, "page_end": 2, "text": "스마트 가로등 통합관제\n사업기간: 계약일로부터 8개월"}
-{"chunk_id": "R023#0002", "doc_id": "R023", "page_start": 3, "page_end": 3, "text": "제출마감: 2027년 1월 5일 17시\n제출 서류는 마감 시각 전까지 도착하여야 한다."}
-{"chunk_id": "R023#0003", "doc_id": "R023", "page_start": 5, "page_end": 5, "text": "제출방식: 나라장터 전자 제출\n방문 및 우편 접수는 받지 않는다."}
-{"chunk_id": "R023#0004", "doc_id": "R023", "page_start": 12, "page_end": 12, "text": "사업예산: 350,000,000원 (VAT 포함)"}
-{"chunk_id": "R023#0005", "doc_id": "R023", "page_start": 14, "page_end": 15, "text": "주요 요구사항\n- 가로등 2,000개 원격 제어\n- 24시간 관제 화면 구축\n- 개인정보 암호화"}
-{"chunk_id": "R023#0006", "doc_id": "R023", "page_start": 31, "page_end": 31, "text": "보안 요구사항\n개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."}
-{"chunk_id": "R023#0007", "doc_id": "R023", "page_start": 32, "page_end": 32, "text": "보안 요구사항\n관리자 계정은 2단계 인증을 적용하여야 한다."}
-{"chunk_id": "R023#0008", "doc_id": "R023", "page_start": 40, "page_end": 40, "text": "평가방식: 기술 90%, 가격 10%"}
-{"chunk_id": "R031#0001", "doc_id": "R031", "page_start": 2, "page_end": 2, "text": "스마트 가로등 유지보수\n사업기간: 계약일로부터 12개월"}
-{"chunk_id": "R031#0002", "doc_id": "R031", "page_start": 4, "page_end": 4, "text": "제출마감: 2027년 1월 7일 15시\n제출방식: 나라장터 전자 제출"}
-{"chunk_id": "R031#0003", "doc_id": "R031", "page_start": 8, "page_end": 8, "text": "사업예산: 480,000,000원 (VAT 포함)"}
-{"chunk_id": "R031#0004", "doc_id": "R031", "page_start": 17, "page_end": 18, "text": "유지보수 조건\n- 장애 접수 후 4시간 이내 현장 출동\n- 월 1회 정기 점검과 결과 보고"}
-{"chunk_id": "R031#0005", "doc_id": "R031", "page_start": 35, "page_end": 35, "text": "평가방식: 기술 80%, 가격 20%"}
-{"chunk_id": "R047#0001", "doc_id": "R047", "page_start": 1, "page_end": 1, "text": "학사정보시스템 고도화\n수강신청, 성적, 장학 업무를 하나의 화면으로 통합한다."}
-{"chunk_id": "R047#0002", "doc_id": "R047", "page_start": 9, "page_end": 9, "text": "보안 요구사항\n학생의 개인정보를 조회한 기록은 3년간 보관하여야 한다."}
-{"chunk_id": "R047#0003", "doc_id": "R047", "page_start": 12, "page_end": 13, "text": "성능 요구사항\n수강신청 기간에 동시 접속자 5,000명을 처리하여야 한다."}
-{"chunk_id": "R052#0001", "doc_id": "R052", "page_start": 2, "page_end": 2, "text": "공공도서관 통합예약시스템 구축\n사업기간: 계약일로부터 6개월"}
-{"chunk_id": "R052#0002", "doc_id": "R052", "page_start": 5, "page_end": 5, "text": "사업예산: 220,000,000원 (VAT 포함)"}
-{"chunk_id": "R052#0003", "doc_id": "R052", "page_start": 11, "page_end": 11, "text": "주요 요구사항\n- 열람실 좌석과 문화강좌를 한 화면에서 예약\n- 모바일 회원증 발급"}
-{"chunk_id": "R052#0004", "doc_id": "R052", "page_start": 20, "page_end": 20, "text": "제출방식: 나라장터 전자 제출\n입찰 일정은 나라장터 공고를 따른다."}
+{"chunk_id": "R923#0000", "doc_id": "R923", "page_start": 1, "page_end": 1, "text": "입찰공고\n공고번호: 20261201234\n공고일: 2026년 12월 1일"}
+{"chunk_id": "R923#0001", "doc_id": "R923", "page_start": 2, "page_end": 2, "text": "스마트 가로등 통합관제\n사업기간: 계약일로부터 8개월"}
+{"chunk_id": "R923#0002", "doc_id": "R923", "page_start": 3, "page_end": 3, "text": "제출마감: 2027년 1월 5일 17시\n제출 서류는 마감 시각 전까지 도착하여야 한다."}
+{"chunk_id": "R923#0003", "doc_id": "R923", "page_start": 5, "page_end": 5, "text": "제출방식: 나라장터 전자 제출\n방문 및 우편 접수는 받지 않는다."}
+{"chunk_id": "R923#0004", "doc_id": "R923", "page_start": 12, "page_end": 12, "text": "사업예산: 350,000,000원 (VAT 포함)"}
+{"chunk_id": "R923#0005", "doc_id": "R923", "page_start": 14, "page_end": 15, "text": "주요 요구사항\n- 가로등 2,000개 원격 제어\n- 24시간 관제 화면 구축\n- 개인정보 암호화"}
+{"chunk_id": "R923#0006", "doc_id": "R923", "page_start": 31, "page_end": 31, "text": "보안 요구사항\n개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."}
+{"chunk_id": "R923#0007", "doc_id": "R923", "page_start": 32, "page_end": 32, "text": "보안 요구사항\n관리자 계정은 2단계 인증을 적용하여야 한다."}
+{"chunk_id": "R923#0008", "doc_id": "R923", "page_start": 40, "page_end": 40, "text": "평가방식: 기술 90%, 가격 10%"}
+{"chunk_id": "R931#0001", "doc_id": "R931", "page_start": 2, "page_end": 2, "text": "스마트 가로등 유지보수\n사업기간: 계약일로부터 12개월"}
+{"chunk_id": "R931#0002", "doc_id": "R931", "page_start": 4, "page_end": 4, "text": "제출마감: 2027년 1월 7일 15시\n제출방식: 나라장터 전자 제출"}
+{"chunk_id": "R931#0003", "doc_id": "R931", "page_start": 8, "page_end": 8, "text": "사업예산: 480,000,000원 (VAT 포함)"}
+{"chunk_id": "R931#0004", "doc_id": "R931", "page_start": 17, "page_end": 18, "text": "유지보수 조건\n- 장애 접수 후 4시간 이내 현장 출동\n- 월 1회 정기 점검과 결과 보고"}
+{"chunk_id": "R931#0005", "doc_id": "R931", "page_start": 35, "page_end": 35, "text": "평가방식: 기술 80%, 가격 20%"}
+{"chunk_id": "R947#0001", "doc_id": "R947", "page_start": 1, "page_end": 1, "text": "학사정보시스템 고도화\n수강신청, 성적, 장학 업무를 하나의 화면으로 통합한다."}
+{"chunk_id": "R947#0002", "doc_id": "R947", "page_start": 9, "page_end": 9, "text": "보안 요구사항\n학생의 개인정보를 조회한 기록은 3년간 보관하여야 한다."}
+{"chunk_id": "R947#0003", "doc_id": "R947", "page_start": 12, "page_end": 13, "text": "성능 요구사항\n수강신청 기간에 동시 접속자 5,000명을 처리하여야 한다."}
+{"chunk_id": "R952#0001", "doc_id": "R952", "page_start": 2, "page_end": 2, "text": "공공도서관 통합예약시스템 구축\n사업기간: 계약일로부터 6개월"}
+{"chunk_id": "R952#0002", "doc_id": "R952", "page_start": 5, "page_end": 5, "text": "사업예산: 220,000,000원 (VAT 포함)"}
+{"chunk_id": "R952#0003", "doc_id": "R952", "page_start": 11, "page_end": 11, "text": "주요 요구사항\n- 열람실 좌석과 문화강좌를 한 화면에서 예약\n- 모바일 회원증 발급"}
+{"chunk_id": "R952#0004", "doc_id": "R952", "page_start": 20, "page_end": 20, "text": "제출방식: 나라장터 전자 제출\n입찰 일정은 나라장터 공고를 따른다."}

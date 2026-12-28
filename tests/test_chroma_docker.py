@@ -28,8 +28,9 @@ def test_persist_after_recreate(tmp_path):
         port = run(*compose, "port", "chroma", "8000").strip().rsplit(":", 1)[1]
         env["RFP_CHROMA_PORT"] = port
 
-    path = tmp_path / "processed/structure_chunks.jsonl"
-    path.parent.mkdir()
+    # configs/01-baseline.toml의 [chunking] path
+    path = tmp_path / "processed/chunks/structure-v2/structure_chunks.jsonl"
+    path.parent.mkdir(parents=True)
     path.write_text(json.dumps(dict(chunk_id="A#1", doc_id="A", method="structure_v2",
                                     org="가시청", biz="도로", page_start=1, page_end=1,
                                     text="[가시청]\n사업 예산 100원")))

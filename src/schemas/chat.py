@@ -35,7 +35,7 @@ class ConversationCreated(BaseModel):
 class ConversationSummary(BaseModel):
     conversation_id: str
     title: str
-    updated_at: datetime
+    updated_at: KstDatetime
 
 
 class ConversationList(BaseModel):

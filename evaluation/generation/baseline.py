@@ -24,7 +24,7 @@ from evaluation import runs
 from evaluation.corpus import ScopedRetriever, search_doc_ids
 from evaluation.generation.judge import check_tracing_off
 from src.chunking.embedding_input import read_structure
-from src.config import PROJECT_ROOT, load_settings
+from src.config import PROJECT_ROOT, ConfigurationError, load_settings, require_chunk_file
 from src.llm.client import create_llm
 from src.retrieval.chroma_retriever import ChromaRetriever
 from src.retrieval.context import format_context
@@ -402,9 +402,10 @@ def main(argv: list[str] | None = None):
 
     question_set_path = args.questions
 
-    chunk_data_path = (
-        settings.data_dir / "processed" / "structure_chunks.jsonl"
-    )
+    try:
+        chunk_data_path = require_chunk_file(settings)
+    except ConfigurationError as exc:
+        parser.error(str(exc))
 
     questions = load_questions(question_set_path)
     question_set = get_question_set_version(questions)

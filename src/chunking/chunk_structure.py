@@ -7,12 +7,15 @@
 - 상한보다 긴 표·요구사항은 행 단위로 나누고 조각마다 머리 행(표 첫 행 / 요구사항 번호·명칭 행)을 반복한다.
   한 행이 상한보다 길면 그 행 안에서 자르고 앞쪽 칸(항목 이름)을 반복한다. 조각은 parent_id 로 묶는다.
 
-사용: python -I -X utf8 src/chunking/chunk_structure.py <프로젝트 루트> [MAX=1000] [MAX_REQ=1800]
-출력: data/processed/structure_chunks.jsonl
+사용: python -I -X utf8 src/chunking/chunk_structure.py <데이터 폴더> [MAX=1000] [MAX_REQ=1800] [--parse-version 이름] [--chunk-version 이름]
+출력: data/processed/structure_chunks.jsonl (--chunk-version 을 주면 data/processed/chunks/<버전>/)
 """
+import csv
+import hashlib
 import re
 import sys
 from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -133,8 +136,16 @@ def last_row(pages: dict, u: dict) -> str:
     return pages[p]["text"][s:e]
 
 
-BOUNDARY_LOG: list[dict] = []          # 쪽을 넘는 일반 표 경계마다 판정(이음·분리)과 이유를 쌓는다. 실행기가 파일로 쓴다
 OVERRIDE_FILE = Path(__file__).resolve().parents[2] / "docs" / "chunking" / "boundary_overrides.csv"
+LOG_COLUMNS = ["doc_id", "next_page", "auto", "decision", "source", "reason", "auto_reason", "input_sha256"]
+
+
+@dataclass
+class Rules:
+    """쪽을 넘는 표 경계를 판정할 때 읽고 쓰는 것. 청킹과 검사가 같은 것을 넘겨받아야 같은 표 덩어리가 나온다."""
+    overrides: dict = field(default_factory=dict)       # 검수로 확정한 판정: (문서 번호, 다음 쪽) -> 판정 파일의 한 줄
+    log: list = field(default_factory=list)             # 경계마다 내린 판정(이음·분리)과 이유. 실행기가 파일로 쓴다
+    file: Path | None = None                            # 판정을 읽은 파일(없으면 None)
 
 
 def find_override_file(explicit: Path | None = None) -> Path | None:
@@ -151,24 +162,43 @@ def find_override_file(explicit: Path | None = None) -> Path | None:
 
 def load_overrides(path: Path = OVERRIDE_FILE) -> dict:
     """검수로 확정한 경계 판정. 열: doc_id, next_page, decision(join|split), input_sha256, reason. 파일이 없으면 비어 있다(기본)."""
-    import csv
     if not path.exists():
         return {}
     with open(path, encoding="utf-8-sig", newline="") as f:
         return {(r["doc_id"], int(r["next_page"])): r for r in csv.DictReader(f)}
 
 
-OVERRIDES = load_overrides()
+def load_rules(override_file: Path | None = None, require_overrides: bool = True) -> Rules:
+    """판정 파일을 찾아 읽는다. 기본은 판정 파일이 필수: 못 찾으면 FileNotFoundError(판정 없이 다른 청크가 조용히 만들어지는 것을 막는다).
+    판정 없는 실험 실행은 require_overrides=False 를 명시할 때만."""
+    found = find_override_file(override_file)
+    if found is None and require_overrides:
+        raise FileNotFoundError("boundary_overrides.csv 를 찾지 못함: docs/chunking/ 확인(다른 파일을 쓰려면 RFP_OVERRIDE_FILE)")
+    return Rules(overrides=load_overrides(found) if found else {}, file=found)
+
+
+def configured_override_file() -> Path | None:
+    """설정(RFP_OVERRIDE_FILE)으로 지정한 판정 파일. 없으면 None. 설정은 스크립트로 실행할 때만 읽는다."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from src.config import load_override_file
+
+    return load_override_file()
+
+
+def write_boundary_log(path: Path, log: list) -> None:
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=LOG_COLUMNS)
+        w.writeheader()
+        w.writerows(log)
 
 
 def boundary_hash(pages: dict, tbl: dict, first: str) -> str:
     """검수한 두 행(앞 표 마지막 행, 다음 쪽 첫 행)의 글이 바뀌면 달라지는 값. 입력 판본이 바뀐 판정을 걸러낸다."""
-    import hashlib
     return hashlib.sha256((last_row(pages, tbl) + "\n" + first).encode("utf-8")).hexdigest()[:16]
 
 
-def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, page: int, doc_id: str) -> str:
-    """쪽을 넘는 표 경계의 판정: 'join'(이음) 또는 'split'(분리). 근거는 BOUNDARY_LOG 에 남긴다.
+def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, page: int, doc_id: str, rules: Rules) -> str:
+    """쪽을 넘는 표 경계의 판정: 'join'(이음) 또는 'split'(분리). 근거는 rules.log 에 남긴다.
     ① 검수 판정(boundary_overrides.csv)이 있고 입력 해시가 같으면 그대로 따른다 ② 해시가 다르면 무시하고 재검수 대상으로 적는다
     ③ 없으면 자동 규칙: 칸 수가 다르면 분리, 새 표 시작 신호가 있으면 분리, 아니면 이음."""
     same_cols = first.count("|") == last_row(pages, tbl).count("|")
@@ -177,88 +207,107 @@ def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, p
     why = auto_why = "칸 수 다름" if not same_cols else (reason or "새 표 신호 없음")      # auto_why = 규칙이 판정한 이유(검수 판정이 덮어써도 남는다)
     digest = boundary_hash(pages, tbl, first)
     decision, source = auto, "자동"
-    ov = OVERRIDES.get((doc_id, page))
+    ov = rules.overrides.get((doc_id, page))
     if ov:
         if ov["input_sha256"] == digest:
             decision, source, why = ov["decision"], "검수", ov.get("reason", "")
         else:
             source = "재검수 필요(입력 바뀜)"
-    BOUNDARY_LOG.append({"doc_id": doc_id, "next_page": page, "auto": auto, "decision": decision,
-                         "source": source, "reason": why, "auto_reason": auto_why, "input_sha256": digest})
+    rules.log.append({"doc_id": doc_id, "next_page": page, "auto": auto, "decision": decision,
+                      "source": source, "reason": why, "auto_reason": auto_why, "input_sha256": digest})
     return decision
 
 
 UNIT_NOTE = re.compile(r"단위\s*[:：]|\(\s*단위|VAT|부가가치세|부가세")
 
 
-def collect(pages: dict, doc_id: str = "") -> list[dict]:
-    """문서를 읽는 순서대로 덩어리(문단 묶음, 표, 요구사항)로 만든다."""
-    units, path, section = [], [], []
-    req, open_page = None, None          # 쪽 끝까지 이어진 요구사항 표와 그 쪽
-    tbl, tbl_page = None, None           # 쪽 끝까지 이어진 일반 표와 그 쪽
-    seen_first = set()                   # 지금까지 나온 표의 첫 행(공백 뺀 글자): 머리 행이 다시 나오는지 보려고
-    def flush():
-        if section:
-            units.append(unit("section", list(section), path))
-            section.clear()
+class Collector:
+    """문서를 읽는 순서대로 덩어리를 모으는 동안 들고 다니는 상태."""
 
+    def __init__(self, pages: dict, doc_id: str, rules: Rules):
+        self.pages, self.doc_id, self.rules = pages, doc_id, rules
+        self.units, self.path, self.section = [], [], []
+        self.req, self.open_page = None, None          # 쪽 끝까지 이어진 요구사항 표와 그 쪽
+        self.tbl, self.tbl_page = None, None           # 쪽 끝까지 이어진 일반 표와 그 쪽
+        self.seen_first = set()                        # 지금까지 나온 표의 첫 행(공백 뺀 글자): 머리 행이 다시 나오는지 보려고
+        self.note = None                               # 표 바로 위에 따로 적힌 짧은 '(단위: …)'·'VAT 포함' 줄: 그 표와 같은 덩어리에 넣는다
+
+    def flush(self) -> None:
+        if self.section:
+            self.units.append(unit("section", list(self.section), self.path))
+            self.section.clear()
+
+    def table(self, p: int, text: str, lines: list, ids: list, at_top: bool) -> None:
+        """표 덩어리 하나: 요구사항 표, 앞 쪽에서 이어진 표, 새 표 가운데 하나로 넣는다. at_top = 쪽의 첫 덩어리인가."""
+        rows = [(p, s, e, ids) for s, e in lines]
+        first = text[lines[0][0]:lines[0][1]]
+        lead, self.note = self.note, None
+        # 앞 쪽 끝까지 이어진 요구사항 표의 나머지인가. 병합 칸 때문에 쪽마다 칸 수가 달라서 칸 수는 보지 않는다
+        continued = self.req is not None and at_top and self.open_page == p - 1 and "요구사항 분류" not in first
+        if any(codes_in(text[s:e]) for s, e in lines):
+            self.flush()
+            head, parts = split_requirements(self.pages, rows, continued)
+            if head:
+                self.req["rows"] += head
+            for part, codes in parts:
+                self.req = unit("requirement", part, self.path, codes)
+                self.units.append(self.req)
+            self.tbl = None
+        elif continued:
+            self.req["rows"] += rows                    # 쪽을 넘어간 요구사항 표의 나머지
+        elif (self.tbl is not None and at_top and self.tbl_page == p - 1
+              and decide_table_boundary(self.pages, self.tbl, first, self.seen_first, p, self.doc_id, self.rules) == "join"):
+            self.tbl["rows"] += rows                    # 쪽을 넘어간 일반 표: 칸 수가 같고 새 표의 시작처럼 보이지 않으면 같은 표로 본다
+        else:
+            self.flush()
+            self.tbl = unit("table", ([lead] if lead else []) + rows, self.path)
+            self.tbl["lead"] = bool(lead)
+            self.units.append(self.tbl)
+            self.req = None
+        self.seen_first.add("|".join("".join(c.split()) for c in first.strip().strip("|").split("|")))
+
+    def paragraph(self, p: int, text: str, lines: list, following: tuple | None) -> None:
+        """글 덩어리 하나: 제목이면 제목 경로를 바꾸고, 끝 줄이 다음 표의 안내 줄이면 떼어 둔다. following = 바로 뒤 덩어리."""
+        self.req = self.tbl = None
+        self.note = None
+        head = text[lines[0][0]:lines[0][1]].strip()
+        top = ROMAN.match(head) or LATIN.match(head)
+        sub = NUM.match(head) or (len(head) < 30 and NUM_NODOT.match(head) and not NOT_TITLE.match(head))
+        if len(head) < 50 and "…" not in head and (top or sub):
+            self.flush()
+            self.path[:] = self.path[:0 if top else 1] + [head]
+        last = text[lines[-1][0]:lines[-1][1]].strip()
+        if (following is not None and following[0] == "table" and len(last) <= 60 and UNIT_NOTE.search(last)
+                and not any(codes_in(text[a:b]) for a, b in following[1])):
+            self.note = (p, lines[-1][0], lines[-1][1], [])
+            lines = lines[:-1]
+            if not lines:
+                return
+        self.section.append((p, lines[0][0], lines[-1][1], []))
+
+
+def collect(pages: dict, doc_id: str = "", rules: Rules | None = None) -> list[dict]:
+    """문서를 읽는 순서대로 덩어리(문단 묶음, 표, 요구사항)로 만든다. rules 를 주지 않으면 검수 판정 없이 자동 규칙만 쓴다."""
+    c = Collector(pages, doc_id, rules or Rules())
     for p, page in pages.items():
         text = page["text"]
         blocks = C.blocks_of(text)
         ids = C.table_ids(page, blocks)
-        note = None                      # 표 바로 위에 따로 적힌 짧은 '(단위: …)'·'VAT 포함' 줄: 그 표와 같은 덩어리에 넣는다
+        c.note = None
         for i, (kind, lines) in enumerate(blocks):
             if kind == "table":
-                rows = [(p, s, e, ids.get(i, [])) for s, e in lines]
-                first = text[lines[0][0]:lines[0][1]]
-                lead, note = note, None
-                # 앞 쪽 끝까지 이어진 요구사항 표의 나머지인가. 병합 칸 때문에 쪽마다 칸 수가 달라서 칸 수는 보지 않는다
-                continued = req is not None and i == 0 and open_page == p - 1 and "요구사항 분류" not in first
-                if any(codes_in(text[s:e]) for s, e in lines):
-                    flush()
-                    head, parts = split_requirements(pages, rows, continued)
-                    if head:
-                        req["rows"] += head
-                    for part, codes in parts:
-                        req = unit("requirement", part, path, codes)
-                        units.append(req)
-                    tbl = None
-                elif continued:
-                    req["rows"] += rows                     # 쪽을 넘어간 요구사항 표의 나머지
-                elif (tbl is not None and i == 0 and tbl_page == p - 1
-                      and decide_table_boundary(pages, tbl, first, seen_first, p, doc_id) == "join"):
-                    tbl["rows"] += rows                     # 쪽을 넘어간 일반 표: 칸 수가 같고 새 표의 시작처럼 보이지 않으면 같은 표로 본다
-                else:
-                    flush()
-                    tbl = unit("table", ([lead] if lead else []) + rows, path)
-                    tbl["lead"] = bool(lead)
-                    units.append(tbl)
-                    req = None
-                seen_first.add("|".join("".join(c.split()) for c in first.strip().strip("|").split("|")))
+                c.table(p, text, lines, ids.get(i, []), at_top=i == 0)
                 if i == len(blocks) - 1:
-                    open_page = tbl_page = p
-                continue
-            req = tbl = None
-            note = None
-            head = text[lines[0][0]:lines[0][1]].strip()
-            top = ROMAN.match(head) or LATIN.match(head)
-            sub = NUM.match(head) or (len(head) < 30 and NUM_NODOT.match(head) and not NOT_TITLE.match(head))
-            if len(head) < 50 and "…" not in head and (top or sub):
-                flush()
-                path[:] = path[:0 if top else 1] + [head]
-            last = text[lines[-1][0]:lines[-1][1]].strip()
-            if (i + 1 < len(blocks) and blocks[i + 1][0] == "table" and len(last) <= 60 and UNIT_NOTE.search(last)
-                    and not any(codes_in(text[a:b]) for a, b in blocks[i + 1][1])):
-                note = (p, lines[-1][0], lines[-1][1], [])
-                lines = lines[:-1]
-                if not lines:
-                    continue
-            section.append((p, lines[0][0], lines[-1][1], []))
-    flush()
-    return units
+                    c.open_page = c.tbl_page = p
+            else:
+                c.paragraph(p, text, lines, blocks[i + 1] if i + 1 < len(blocks) else None)
+    c.flush()
+    return c.units
 
 
-SMALL = 200                                             # 본문이 이보다 짧은 꼬리 조각은 앞 조각과 길이를 맞춘다
+MAX = 1000                                              # 청크 길이 상한(머리 포함)
+MAX_REQ = 1800                                          # 요구사항 청크의 길이 상한(머리 포함)
+SMALL = 200                                             # 본문이 이보다 짧은 조각은 이웃 청크에 붙인다(attach_small)
 
 
 def balanced(weights: list, cap: int, groups: int) -> list:
@@ -292,12 +341,59 @@ def balanced(weights: list, cap: int, groups: int) -> list:
     return out[::-1]
 
 
+def row_size(r: tuple) -> int:
+    return r[2] - r[1] + 1                                      # 행 끝의 줄바꿈까지
+
+
+def ids_of(rows: list) -> list:
+    return sorted({t for r in rows for t in r[3]})
+
+
+def in_order(rows: list) -> list:
+    return sorted(rows, key=lambda r: (r[0], r[1]))             # 원문 순서 (첫 조각에서 분류 행이 번호 행 뒤로 밀리지 않게)
+
+
+def cut_long_row(pages: dict, r: tuple, limit: int, room: int, head: list, head_ids: set) -> list[tuple[list, list]]:
+    """room 보다 긴 행 하나를 칸 안에서 자른다. 조각마다 머리 행(head)과 앞쪽 칸(항목 이름)을 되풀이한다."""
+    p, s, e, ids = r
+    text = pages[p]["text"]
+    cells = [s + m.start() for m in re.finditer(r"\|", text[s:e])]
+    widest = max(zip(cells, cells[1:]), key=lambda c: c[1] - c[0], default=(s, s))[0] + 1
+    label = widest if 1 < widest - s <= limit // 4 else s       # [s, label) = 앞쪽 칸(항목 이름)
+    start = label
+    while start < e and text[start].isspace():
+        start += 1
+    out = []
+    for a, b in C.cut_span(text, start, e, room - (label - s) - 2, even=True):
+        extra = [("\n", p, s, label), (" ", p, a, b)] if label > s else [("\n", p, a, b)]
+        out.append((head + extra, sorted(head_ids | set(ids))))
+    return out
+
+
+def rebalance(parts: list, room: int) -> None:
+    """이어진 행 묶음(긴 행 조각으로 끊기지 않은 구간)마다 같은 조각 수 안에서 길이가 고르게 되도록 다시 나눈다."""
+    k = 0
+    while k < len(parts):
+        if parts[k][0] != "rows":
+            k += 1
+            continue
+        end = k
+        while end < len(parts) and parts[end][0] == "rows":
+            end += 1
+        run = [r for _, grp in parts[k:end] for r in grp]
+        if end - k >= 2 and len(run) > end - k:
+            cuts = balanced([row_size(r) for r in run], room, end - k)
+            if cuts:
+                parts[k:end] = [("rows", run[x:y]) for x, y in cuts]
+        k = end
+
+
 def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[tuple[list, list]]:
     """표를 limit 이하 조각으로 나눈다. keep_n 번째 행을 조각마다 반복한다. -> [(span, 표 ID)]"""
     keep = [rows[i] for i in keep_n]
-    while keep and sum(r[2] - r[1] + 1 for r in keep) > limit // 3:
+    while keep and sum(map(row_size, keep)) > limit // 3:
         keep.pop()
-    room = limit - sum(r[2] - r[1] + 1 for r in keep)
+    room = limit - sum(map(row_size, keep))
     kept = {(r[0], r[1]) for r in keep}
     head, head_ids = segs_of(keep, "\n"), {t for r in keep for t in r[3]}
     parts, cur, used = [], [], 0                             # parts 의 원소: ("rows", 행 목록) 또는 ("done", 완성 조각)
@@ -309,52 +405,21 @@ def split_table(pages: dict, rows: list, limit: int, keep_n: list[int]) -> list[
         cur, used = [], 0
 
     for r in rows:
-        p, s, e, ids = r
-        if (p, s) in kept:
+        if (r[0], r[1]) in kept:
             continue
-        if e - s + 1 > room:                                    # 한 행이 너무 길다
+        size = row_size(r)
+        if size > room:                                         # 한 행이 너무 길다
             emit()
-            text = pages[p]["text"]
-            cells = [s + m.start() for m in re.finditer(r"\|", text[s:e])]
-            widest = max(zip(cells, cells[1:]), key=lambda c: c[1] - c[0], default=(s, s))[0] + 1
-            label = widest if 1 < widest - s <= limit // 4 else s   # [s, label) = 앞쪽 칸(항목 이름)
-            start = label
-            while start < e and text[start].isspace():
-                start += 1
-            for a, b in C.cut_span(text, start, e, room - (label - s) - 2, even=True):
-                extra = [("\n", p, s, label), (" ", p, a, b)] if label > s else [("\n", p, a, b)]
-                parts.append(("done", (head + extra, sorted(head_ids | set(ids)))))
+            parts += [("done", piece) for piece in cut_long_row(pages, r, limit, room, head, head_ids)]
             continue
-        if used + e - s + 1 > room:
+        if used + size > room:
             emit()
         cur.append(r)
-        used += e - s + 1
+        used += size
     emit()
-    # 이어진 행 묶음(긴 행 조각으로 끊기지 않은 구간)마다 같은 조각 수 안에서 길이가 고르게 되도록 다시 나눈다
-    k = 0
-    while k < len(parts):
-        if parts[k][0] != "rows":
-            k += 1
-            continue
-        end = k
-        while end < len(parts) and parts[end][0] == "rows":
-            end += 1
-        run = [r for _, grp in parts[k:end] for r in grp]
-        if end - k >= 2 and len(run) > end - k:
-            cuts = balanced([r[2] - r[1] + 1 for r in run], room, end - k)
-            if cuts:
-                parts[k:end] = [("rows", run[x:y]) for x, y in cuts]
-        k = end
-    out = []
-    for kind, item in parts:
-        if kind == "done":
-            out.append(item)
-        else:
-            rows_in = sorted(keep + item, key=lambda r: (r[0], r[1]))        # 원문 순서 (첫 조각에서 분류 행이 번호 행 뒤로 밀리지 않게)
-            out.append((segs_of(rows_in, "\n"), sorted({t for r in rows_in for t in r[3]})))
-    if not out:                                                 # 반복할 행만 있는 표
-        out.append((segs_of(rows, "\n"), sorted({t for r in rows for t in r[3]})))
-    return out
+    rebalance(parts, room)
+    out = [item if kind == "done" else (segs_of(in_order(keep + item), "\n"), ids_of(keep + item)) for kind, item in parts]
+    return out or [(segs_of(rows, "\n"), ids_of(rows))]         # 반복할 행만 있는 표
 
 
 def split_section(pages: dict, rows: list, limit: int) -> list[tuple[list, list]]:
@@ -381,7 +446,7 @@ def header(info: dict, path: list, codes: list) -> str:
     return head.replace("\n", " ") + "]"
 
 
-def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 200) -> list:
+def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = SMALL) -> list:
     """제목·도입 문장처럼 본문이 짧은 조각은 뒤(안 되면 앞) 청크에 붙인다. 붙인 뒤에도 상한을 지킨다."""
     def join(first: dict, second: dict, host: dict) -> dict | None:
         cap = mx_req if host["type"] == "requirement" else mx
@@ -410,42 +475,57 @@ def attach_small(info: dict, pieces: list, mx: int, mx_req: int, small: int = 20
     return out
 
 
-def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> list:
-    pieces = []
-    number = Counter()
-    for u in collect(pages, info["doc_id"]):
-        req = u["type"] == "requirement"
-        limit = (mx_req if req else mx) - len(header(info, u["path"], u["codes"])) - 1
-        rows = u["rows"]
-        if u["type"] == "section":
-            parts = split_section(pages, rows, limit)
-        else:
-            segs = segs_of(rows, "\n")
-            if C.size(segs) <= limit:
-                parts = [(segs, sorted({t for r in rows for t in r[3]}))]
-            else:
-                keep = [0, 1] if u.get("lead") else [0]
-                if req:
-                    texts = [pages[p]["text"][s:e] for p, s, e, _ in rows]
-                    keep = [next(i for i, t in enumerate(texts) if codes_in(t))]
-                    keep += [i for i, t in enumerate(texts[:6]) if re.search(r"명\s*칭|요구사항\s*명", t) and i not in keep][:1]
-                    keep.sort()
-                parts = split_table(pages, rows, limit, keep)
-        parent = None
-        if req:
-            number[u["codes"][0]] += 1
-            n = number[u["codes"][0]]
-            parent = f"{info['doc_id']}:{u['codes'][0]}" + (f"~{n}" if n > 1 else "")
-        elif len(parts) > 1:                                    # 나뉜 표·본문 조각은 모두 부모 ID 로 묶는다
-            kind = "표" if u["type"] == "table" else "본문"
-            number[kind] += 1
-            parent = f"{info['doc_id']}:{kind}{number[kind]:04d}"
+def repeated_rows(pages: dict, u: dict) -> list[int]:
+    """상한보다 긴 표·요구사항을 나눌 때 조각마다 되풀이할 행의 번호."""
+    rows = u["rows"]
+    if u["type"] == "requirement":                              # 번호 행과 명칭 행
+        texts = [pages[p]["text"][s:e] for p, s, e, _ in rows]
+        keep = [next(i for i, t in enumerate(texts) if codes_in(t))]
+        keep += [i for i, t in enumerate(texts[:6]) if re.search(r"명\s*칭|요구사항\s*명", t) and i not in keep][:1]
+        return sorted(keep)
+    return [0, 1] if u.get("lead") else [0]                     # 표 위 안내 줄이 있으면 그 줄과 머리 행
+
+
+def split_unit(info: dict, pages: dict, u: dict, mx: int, mx_req: int) -> list[tuple[list, list]]:
+    """덩어리 하나를 상한 이하 조각으로 나눈다. -> [(span, 표 ID)]"""
+    limit = (mx_req if u["type"] == "requirement" else mx) - len(header(info, u["path"], u["codes"])) - 1
+    rows = u["rows"]
+    if u["type"] == "section":
+        return split_section(pages, rows, limit)
+    segs = segs_of(rows, "\n")
+    if C.size(segs) <= limit:
+        return [(segs, ids_of(rows))]
+    return split_table(pages, rows, limit, repeated_rows(pages, u))
+
+
+def parent_of(info: dict, u: dict, n_parts: int, number: Counter) -> str | None:
+    """조각들을 묶는 부모 ID. 요구사항은 번호로(같은 번호가 또 나오면 ~2, ~3), 나뉜 표·본문은 순번으로 짓는다. 나뉘지 않은 표·본문은 None."""
+    if u["type"] == "requirement":
+        code = u["codes"][0]
+        number[code] += 1
+        return f"{info['doc_id']}:{code}" + (f"~{number[code]}" if number[code] > 1 else "")
+    if n_parts > 1:
+        kind = "표" if u["type"] == "table" else "본문"
+        number[kind] += 1
+        return f"{info['doc_id']}:{kind}{number[kind]:04d}"
+    return None
+
+
+def cut_units(info: dict, pages: dict, units: list, mx: int, mx_req: int) -> list:
+    """덩어리마다 상한에 맞춰 나눈 조각 목록. 조각 = 청크 하나가 될 span 묶음과 그 맥락(제목 경로·번호·부모)."""
+    pieces, number = [], Counter()
+    for u in units:
+        parts = split_unit(info, pages, u, mx, mx_req)
+        parent = parent_of(info, u, len(parts), number)
         many = len(parts) if len(parts) > 1 else None
         for k, (segs, tids) in enumerate(parts):
             pieces.append({"type": u["type"], "segs": segs, "tids": tids, "path": u["path"], "codes": u["codes"],
                            "parent": parent, "part": k + 1 if many else None, "n_parts": many})
+    return pieces
 
-    # 같은 큰 제목 아래 붙어 있는 작은 본문·표는 상한 안에서 합친다 (요구사항과 나뉜 표 조각은 그대로)
+
+def merge_neighbors(info: dict, pieces: list, mx: int) -> list:
+    """같은 큰 제목 아래 붙어 있는 작은 본문·표는 상한 안에서 합친다 (요구사항과 나뉜 표 조각은 그대로)."""
     merged = []
     for x in pieces:
         m = merged[-1] if merged else None
@@ -458,11 +538,13 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
                 m["type"] = "mixed"
             continue
         merged.append(dict(x))
+    return merged
 
-    merged = attach_small(info, merged, mx, mx_req)
 
+def to_chunks(info: dict, pages: dict, pieces: list) -> list:
+    """조각마다 머리를 붙여 청크 기록으로 만들고, 똑같은 청크는 합친 뒤 번호를 매긴다."""
     out = []
-    for x in merged:
+    for x in pieces:
         body = C.render(pages, x["segs"])
         text = header(info, x["path"], x["codes"]) + "\n" + body
         out.append((body, C.record(info, pages, x["segs"], {
@@ -475,32 +557,34 @@ def chunk_doc(info: dict, pages: dict, mx: int = 1000, mx_req: int = 1800) -> li
     return chunks
 
 
-def main(root: Path, mx: int = 1000, mx_req: int = 1800, require_overrides: bool = True, override_file: Path | None = None) -> Path:
-    """기본은 판정 파일이 필수: 못 찾으면 FileNotFoundError(판정 없이 다른 청크가 조용히 만들어지는 것을 막는다). 판정 없는 실험 실행은 require_overrides=False 를 명시할 때만."""
-    path = root / "data" / "processed" / "structure_chunks.jsonl"
+def chunk_doc(info: dict, pages: dict, mx: int = MAX, mx_req: int = MAX_REQ, rules: Rules | None = None) -> list:
+    """문서 하나를 청크로: 덩어리 만들기 -> 상한에 맞춰 나누기 -> 작은 조각 합치기 -> 청크 기록.
+    rules 를 주지 않으면 검수 판정 없이 자동 규칙만 쓴다. 기준 청크와 같게 만들려면 load_rules() 를 넘긴다."""
+    pieces = cut_units(info, pages, collect(pages, info["doc_id"], rules), mx, mx_req)
+    pieces = merge_neighbors(info, pieces, mx)
+    pieces = attach_small(info, pieces, mx, mx_req)
+    return to_chunks(info, pages, pieces)
+
+
+def main(root: Path, mx: int = MAX, mx_req: int = MAX_REQ, require_overrides: bool = True, override_file: Path | None = None,
+         parse_version: str | None = None, chunk_version: str | None = None) -> Path:
+    """판정 파일은 load_rules 가 찾는다(기본은 필수, 없으면 FileNotFoundError).
+    parse_version = 읽을 파싱본, chunk_version = 쓸 버전 폴더. 생략하면 기준 최종본을 읽어 data/processed 에 쓴다.
+    같은 폴더의 version.json 에 무엇으로 만들었는지 남긴다."""
+    path = C.out_dir(root, parse_version, chunk_version) / C.P.STRUCTURE_CHUNKS
+    C.keep_existing(path, chunk_version)
     path.parent.mkdir(parents=True, exist_ok=True)
-    BOUNDARY_LOG.clear()
-    OVERRIDES.clear()
-    found = find_override_file(override_file)
-    if found is None and require_overrides:
-        raise FileNotFoundError("boundary_overrides.csv 를 찾지 못함: docs/chunking/ 확인(다른 파일을 쓰려면 RFP_OVERRIDE_FILE)")
-    OVERRIDES.update(load_overrides(found) if found else {})
-    print("검수 판정 파일:", found.name if found else "없음", "| 판정", len(OVERRIDES), "건")
-    chunks = [c for info, pages in C.load(root) for c in chunk_doc(info, pages, mx, mx_req)]
+    rules = load_rules(override_file, require_overrides)
+    print("검수 판정 파일:", rules.file.name if rules.file else "없음", "| 판정", len(rules.overrides), "건")
+    chunks = [c for info, pages in C.load(root, parse_version) for c in chunk_doc(info, pages, mx, mx_req, rules)]
     print(C.write(path, chunks), "| 유형", dict(Counter(c["chunk_type"] for c in chunks)))
-    import csv
-    log = root / "data" / "processed" / "chunk_table_boundary_log.csv"
-    with open(log, "w", encoding="utf-8-sig", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["doc_id", "next_page", "auto", "decision", "source", "reason", "auto_reason", "input_sha256"])
-        w.writeheader()
-        w.writerows(BOUNDARY_LOG)
-    print("표 경계 판정", len(BOUNDARY_LOG), dict(Counter((r["decision"], r["source"]) for r in BOUNDARY_LOG)))
+    write_boundary_log(path.parent / C.P.BOUNDARY_LOG, rules.log)
+    record = C.write_record(path, chunks, root, parse_version, chunk_version, {"max": mx, "max_req": mx_req}, rules.file)
+    print("출처 기록:", record.name)
+    print("표 경계 판정", len(rules.log), dict(Counter((r["decision"], r["source"]) for r in rules.log)))
     return path
 
 
 if __name__ == "__main__":
-    a = sys.argv
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from src.config import load_override_file  # noqa: E402  (설정은 진입점에서만 읽는다)
-
-    main(Path(a[1]), *map(int, a[2:4]), override_file=load_override_file())
+    a = C.arguments(__doc__, "mx", "mx_req")
+    main(a.root, *C.given(a.mx, a.mx_req), override_file=configured_override_file(), parse_version=a.parse_version, chunk_version=a.chunk_version)

@@ -15,7 +15,7 @@ from sqlalchemy import text
 
 QUESTION = "스마트 가로등 사업 예산 얼마야?"
 CLARIFICATION_QUESTION = "가로등 사업 마감 언제야?"
-OPTIONS = ["R023: 스마트 가로등 통합관제", "R031: 스마트 가로등 유지보수"]
+OPTIONS = ["R923: 스마트 가로등 통합관제", "R931: 스마트 가로등 유지보수"]
 STATUSES = [
     {"step": "analyze", "message": "질문을 분석하는 중입니다"},
     {"step": "find", "message": "공고를 찾는 중입니다"},
@@ -68,7 +68,7 @@ def test_question_is_saved_and_answered_over_the_stream(logged_in_client, new_co
         "role": "assistant",
         "type": "answer",
         "content": "예산은 3억 5천만 원입니다. [1]",
-        "citations": [{"number": 1, "doc_id": "R023", "title": "스마트 가로등 통합관제", "page": 12, "quote": None}],
+        "citations": [{"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": 12, "quote": None}],
         "options": [],
     }
 

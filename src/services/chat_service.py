@@ -22,6 +22,9 @@ from src.utils.ids import format_conversation_id, format_message_id
 
 logger = logging.getLogger(__name__)
 
+# 목록에 보여 주는 최대 conversation 수(docs/API.md의 GET /conversations).
+MAX_LISTED_CONVERSATIONS = 50
+
 
 class ConversationNotFoundError(Exception):
     """conversation이 없거나 다른 consultant의 것이다."""
@@ -92,6 +95,11 @@ class ChatService:
             conversation = await crud.add_conversation(session, consultant_id)
             await session.commit()
             return conversation.id
+
+    async def list_conversations(self, consultant_id: int) -> list[crud.ConversationOverview]:
+        """질문한 conversation을 최근 활동순으로 돌려준다."""
+        async with self._session_factory() as session:
+            return await crud.list_conversations(session, consultant_id, limit=MAX_LISTED_CONVERSATIONS)
 
     async def send_message(self, consultant_id: int, conversation_id: int, content: str) -> MessageRun:
         """질문을 저장하고 그래프 실행을 시작한다. 진행 상태와 답변은 MessageRun.events()로 받는다."""

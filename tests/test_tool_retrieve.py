@@ -23,22 +23,22 @@ def call(sample_documents, with_sessions):
 
 
 def test_chunks_are_returned_with_title_and_page(call):
-    content, sources = call(query="보안 요구사항", doc_ids=["R023"])
+    content, sources = call(query="보안 요구사항", doc_ids=["R923"])
     chunks = content["chunks"]
-    assert {chunk["source_id"] for chunk in chunks} >= {"R023#0006", "R023#0007"}
-    first = next(chunk for chunk in chunks if chunk["source_id"] == "R023#0006")
+    assert {chunk["source_id"] for chunk in chunks} >= {"R923#0006", "R923#0007"}
+    first = next(chunk for chunk in chunks if chunk["source_id"] == "R923#0006")
     assert first == {
-        "source_id": "R023#0006",
-        "doc_id": "R023",
+        "source_id": "R923#0006",
+        "doc_id": "R923",
         "project_name": "스마트 가로등 통합관제",
         "page_start": 31,
         "page_end": 31,
         "text": "보안 요구사항\n개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
     }
-    source = next(source for source in sources if source["source_id"] == "R023#0006")
+    source = next(source for source in sources if source["source_id"] == "R923#0006")
     assert source == {
-        "source_id": "R023#0006",
-        "doc_id": "R023",
+        "source_id": "R923#0006",
+        "doc_id": "R923",
         "title": "스마트 가로등 통합관제",
         "page": 31,
         "text": "보안 요구사항\n개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
@@ -47,13 +47,13 @@ def test_chunks_are_returned_with_title_and_page(call):
 
 
 def test_search_is_limited_to_the_given_documents(call):
-    content, _ = call(query="보안 요구사항", doc_ids=["R047"])
-    assert {chunk["doc_id"] for chunk in content["chunks"]} == {"R047"}
+    content, _ = call(query="보안 요구사항", doc_ids=["R947"])
+    assert {chunk["doc_id"] for chunk in content["chunks"]} == {"R947"}
 
 
 def test_without_doc_ids_every_document_is_searched(call):
     content, _ = call(query="보안 요구사항")
-    assert {chunk["doc_id"] for chunk in content["chunks"]} == {"R023", "R047"}
+    assert {chunk["doc_id"] for chunk in content["chunks"]} == {"R923", "R947"}
 
 
 def test_top_k_comes_from_settings_not_from_the_model(call):
@@ -67,11 +67,11 @@ def test_every_chunk_is_returned_however_low_its_score(call):
     class LowScores:
         async def retrieve(self, query, doc_ids=None, top_k=4):
             return [
-                RetrievedChunk(chunk_id="R023#0003", doc_id="R023", text="제출방식", page_start=5, page_end=5, score=0.01)
+                RetrievedChunk(chunk_id="R923#0003", doc_id="R923", text="제출방식", page_start=5, page_end=5, score=0.01)
             ]
 
     content, sources = call(retriever=LowScores(), query="아무 질문")
-    assert [chunk["source_id"] for chunk in content["chunks"]] == ["R023#0003"]
+    assert [chunk["source_id"] for chunk in content["chunks"]] == ["R923#0003"]
     assert len(sources) == 1
 
 

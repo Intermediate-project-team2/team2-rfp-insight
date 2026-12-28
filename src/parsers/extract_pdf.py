@@ -1,14 +1,13 @@
 """PDF -> 쪽 단위 텍스트 추출 (PyMuPDF).
 
 - 본문은 일반 추출, 표는 find_tables 로 뽑아 마크다운 표로 바꿔 제자리에 끼워 넣는다.
-- 결과: parsed/pages.jsonl (문서, 쪽, 텍스트) + parsed/추출요약.csv
+- 결과: data/parsed/pages.jsonl (문서, 쪽, 텍스트) + data/parsed/extract_summary.csv
 
-사용법: python extract_pdf.py <프로젝트 폴더>
-  <프로젝트 폴더>/PDF/*.pdf 를 읽어 <프로젝트 폴더>/parsed/ 에 저장한다.
+사용: python -I -X utf8 src/parsers/extract_pdf.py <데이터 폴더>
+  <데이터 폴더>/data/raw/PDF/*.pdf 를 읽어 <데이터 폴더>/data/parsed/ 에 저장한다.
 """
 import csv
 import json
-import os
 import re
 import sys
 import unicodedata
@@ -18,17 +17,21 @@ from pathlib import Path
 import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import build_tables_html as BT  # noqa: E402
+import data_paths as P  # noqa: E402
 from glyphs import line_text, page_blocks, page_numbers  # noqa: E402
+from table_cell_text import BULLET, SENT_END, join_wrapped, line_places, new_item, wide  # noqa: E402
+from table_grid import loose_cards, page_tables, table_bbox  # noqa: E402
+from table_lines import inside, rules  # noqa: E402
+from table_render import table_markdown  # noqa: E402
 
 MIN_CHARS = 30           # 이보다 짧은 쪽은 '글자 거의 없음'으로 표시 (그림만 있는 쪽 후보)
 PAGE_NUM = re.compile(r"^\s*-\s*\d+\s*-\s*$")   # "- 22 -" 같은 쪽번호 줄
 
 
-# 표 격자와 표 글자는 build_tables_html.py 한 곳에서 만든다 (HTML 표와 본문 표가 서로 다르지 않도록)
+# 표 격자와 표 글자는 table_grid.py, table_render.py 한 곳에서 만든다 (HTML 표와 본문 표가 서로 다르지 않도록)
 
 
-def _N(s: str) -> str:
+def hangul_alnum(s: str) -> str:
     return re.sub(r"[^가-힣A-Za-z0-9]", "", s)
 
 
@@ -95,9 +98,9 @@ def runs_on(prev, tail, nxt, head):
     - 쪽 오른쪽에 혼자 놓인 줄은 왼쪽으로 돌아간 다음 줄과 이어지지 않는다 (021번 2쪽 머리말 '…', 이어진 것은 30곳 중 2곳).
       '(인)'·'(서명)'으로 끝난 줄도 같다 (59곳 중 1곳)"""
     (room, aside, a), (word, b) = tail, head
-    if (word is None or apart(a, b) or ARTICLE.match(nxt) or BT.new_item(prev, nxt) or SIGN.search(prev) or aside and a[0] - b[0] > 60
+    if (word is None or apart(a, b) or ARTICLE.match(nxt) or new_item(prev, nxt) or SIGN.search(prev) or aside and a[0] - b[0] > 60
             or b[1] > a[1] and b[0] - a[0] > (a[2] - a[0]) * (0.25 if nxt.strip().isdecimal() else 0.5)
-            or BT.SENT_END.search(prev) and (room >= 0 or not CUT.search(prev))):
+            or SENT_END.search(prev) and (room >= 0 or not CUT.search(prev))):
         return False
     if room < 0 or LAID.search(prev):
         return room < 0
@@ -110,7 +113,7 @@ def inked(places, text, bb):
     spot = min(places.get(re.sub(r"\s+", "", text), []), key=lambda s: abs(s[0] - bb[0]) + abs(s[1] - bb[1]), default=None)
     if spot:
         return (spot[0], bb[1], spot[2], bb[3]), spot[3]
-    return bb, (bb[2] - bb[0]) * BT.wide("".join(text.split()[:1])) / BT.wide(text)
+    return bb, (bb[2] - bb[0]) * wide("".join(text.split()[:1])) / wide(text)
 
 
 def centered(a, b):
@@ -126,14 +129,14 @@ def attach_marks(page, lines):
     """글과 떨어져 따로 나온 글머리표·번호를 같은 높이의 오른쪽 글 앞에 붙인다.
     (061번 요구사항의 '•', 028번 14쪽: 글머리표만 홀로 한 줄이 되어 어느 항목의 것인지 알 수 없던 것)
     사이에 세로선이 있으면 다른 칸이므로 붙이지 않는다."""
-    _, v = BT.rules(page)
+    _, v = rules(page)
     out = list(lines)
     for i, (_, t, a) in enumerate(lines):
         if not MARK.fullmatch(t.strip()):
             continue
         y, best = (a[1] + a[3]) / 2, None
         for j, item in enumerate(out):
-            if j == i or item is None or MARK.fullmatch(item[1].strip()) or BT.BULLET.match(item[1]):
+            if j == i or item is None or MARK.fullmatch(item[1].strip()) or BULLET.match(item[1]):
                 continue
             b = item[2]
             if abs((b[1] + b[3]) / 2 - y) <= 4 and -1 <= b[0] - a[2] <= 40 and (best is None or b[0] < out[best][2][0]):
@@ -152,7 +155,7 @@ def attach_page_numbers(page, lines):
     """목차에서 제목과 떨어져 따로 나온 쪽 번호를 같은 높이의 왼쪽 제목 뒤에 붙인다 (002번 2쪽 '…' / '3').
     오른쪽 끝이 나란한 숫자가 셋 이상일 때만 쪽 번호로 본다."""
     nums = [(i, b) for i, (_, t, b) in enumerate(lines) if re.fullmatch(r"\d{1,3}", t.strip())]
-    _, v = BT.rules(page)
+    _, v = rules(page)
     out = list(lines)
     for i, a in nums:
         if sum(abs(b[2] - a[2]) <= 6 for _, b in nums) < 3:
@@ -192,65 +195,86 @@ def two_up(page):
     return doc._rfp_two_up
 
 
-def columns(page, blocks, cards, tables):
-    """글이 좌우 두 단으로 짜인 곳: [(위, 아래, 가운데 빈 띠의 x)]. 한 단을 끝까지 읽은 뒤 다음 단을 읽어야 한다.
-    ① 쪽 번호가 나란히 두 개인 쪽(042번: 한 장에 두 쪽을 인쇄) ② 양쪽 모두 긴 줄이 5개 이상인 쪽(061번 49쪽)
-    ③ 양쪽이 같은 종류의 글머리표·번호로 된 목록(040번 8쪽, 077번 68쪽 제안서 목차)."""
-    W = page.rect.width
-    lines = [(0, line_text(ln).strip(), ln["bbox"]) for b in blocks for ln in b]
-    lines = [(b, t) for _, t, b in attach_marks(page, [q for q in lines if q[1]])]
-    boxes = [tuple(b) for b in tables]
-    x = two_up(page)
-    if x and not any(b[0] < x < b[2] for b in [b for b, _ in lines] + boxes):
-        return [(-1e9, 1e9, x)]
-    loose = [(b, t) for b, t in lines if not any(BT.inside(b, c) for c in cards)]
-    flat, _ = BT.rules(page)
+def side_bands(x, rows, crossing, flat):
+    """x 를 가로지르는 줄·표·가로선을 경계로 나눈 띠마다 (왼쪽 줄들, 오른쪽 줄들).
+    crossing: 쪽의 줄과 표의 좌표, flat: 가로선"""
+    cross = sorted([(b[1], b[3]) for b in crossing if b[0] < x < b[2]]
+                   + [(y, y) for y, s, e in flat if s < x - 2 and e > x + 2])
+    edges = [-1e9] + [y for c in cross for y in c] + [1e9]
+    for lo, hi in zip(edges[::2], edges[1::2]):
+        part = [(b, t) for b, t in rows if lo - 1 <= (b[1] + b[3]) / 2 <= hi + 1]
+        yield [r for r in part if r[0][2] <= x], [r for r in part if r[0][0] >= x]
 
-    def bands(x, rows):
-        """x 를 가로지르는 줄·표·가로선을 경계로 나눈 띠마다 (왼쪽 줄들, 오른쪽 줄들)"""
-        cross = sorted([(b[1], b[3]) for b in [b for b, _ in lines] + boxes if b[0] < x < b[2]]
-                       + [(y, y) for y, s, e in flat if s < x - 2 and e > x + 2])
-        edges = [-1e9] + [y for c in cross for y in c] + [1e9]
-        for lo, hi in zip(edges[::2], edges[1::2]):
-            part = [(b, t) for b, t in rows if lo - 1 <= (b[1] + b[3]) / 2 <= hi + 1]
-            yield [r for r in part if r[0][2] <= x], [r for r in part if r[0][0] >= x]
 
-    def prose(side, width):
-        return sum(b[2] - b[0] >= 0.6 * width and len(re.findall("[가-힣]", t)) >= 8 for b, t in side) >= 5
+def prose(side, width):
+    """긴 줄(폭의 60% 이상, 한글 8자 이상)이 5개 이상인가"""
+    return sum(b[2] - b[0] >= 0.6 * width and len(re.findall("[가-힣]", t)) >= 8 for b, t in side) >= 5
 
-    def listed(side):
-        kind = [next((k for k, p in enumerate(KINDS) if p.match(t)), None) for _, t in side]
-        return Counter(k for k in kind if k is not None), sum(k is not None for k in kind) >= 0.6 * len(kind)
 
+def listed(side):
+    """줄마다 글머리표·번호의 종류를 세어 (종류별 수, 60% 이상이 목록 줄인가)"""
+    kind = [next((k for k, p in enumerate(KINDS) if p.match(t)), None) for _, t in side]
+    return Counter(k for k in kind if k is not None), sum(k is not None for k in kind) >= 0.6 * len(kind)
+
+
+def two_sided(left, right, test):
+    """왼쪽·오른쪽 줄들이 두 단인가. test: 양쪽 모두 긴 글인지("글"), 같은 종류의 목록인지("목록")"""
+    if test == "글":
+        return (prose(left, max(b[2] for b, _ in left) - min(b[0] for b, _ in left))
+                and prose(right, max(b[2] for b, _ in right) - min(b[0] for b, _ in right)))
+    (a, p), (c, q) = listed(left), listed(right)
+    return p and q and a and c and a[c.most_common(1)[0][0]] >= 2 and c[a.most_common(1)[0][0]] >= 2
+
+
+def column_candidates(page_width, rows, test, crossing, flat):
+    """두 단으로 보이는 곳: [(줄 수, 가운데 빈 띠의 폭, 위, 아래, 가운데 빈 띠의 x)]"""
     found = []
-    for rows, test in ((lines, "글"), (loose, "목록")):
-        for x in range(int(0.25 * W), int(0.75 * W), 3):
-            for left, right in bands(x, rows):
-                if min(len(left), len(right)) < (6 if test == "글" else 4):
-                    continue
-                lo, hi = max(min(b[1] for b, _ in s) for s in (left, right)), min(max(b[3] for b, _ in s) for s in (left, right))
-                span = min(max(b[3] for b, _ in s) - min(b[1] for b, _ in s) for s in (left, right))
-                if hi - lo < 0.6 * span:
-                    continue
-                if test == "글":
-                    ok = (prose(left, max(b[2] for b, _ in left) - min(b[0] for b, _ in left))
-                          and prose(right, max(b[2] for b, _ in right) - min(b[0] for b, _ in right)))
-                else:
-                    (a, p), (c, q) = listed(left), listed(right)
-                    ok = p and q and a and c and a[c.most_common(1)[0][0]] >= 2 and c[a.most_common(1)[0][0]] >= 2
-                if ok:
-                    gap = min(b[0] for b, _ in right) - max(b[2] for b, _ in left)
-                    every = left + right
-                    found.append((len(every), gap, min(b[1] for b, _ in every) - 1, max(b[3] for b, _ in every) + 1,
-                                  (min(b[0] for b, _ in right) + max(b[2] for b, _ in left)) / 2))
-        if found:
-            break
+    for x in range(int(0.25 * page_width), int(0.75 * page_width), 3):
+        for left, right in side_bands(x, rows, crossing, flat):
+            if min(len(left), len(right)) < (6 if test == "글" else 4):
+                continue
+            lo, hi = max(min(b[1] for b, _ in s) for s in (left, right)), min(max(b[3] for b, _ in s) for s in (left, right))
+            span = min(max(b[3] for b, _ in s) - min(b[1] for b, _ in s) for s in (left, right))
+            if hi - lo < 0.6 * span:
+                continue
+            if two_sided(left, right, test):
+                gap = min(b[0] for b, _ in right) - max(b[2] for b, _ in left)
+                every = left + right
+                found.append((len(every), gap, min(b[1] for b, _ in every) - 1, max(b[3] for b, _ in every) + 1,
+                              (min(b[0] for b, _ in right) + max(b[2] for b, _ in left)) / 2))
+    return found
+
+
+def pick_columns(found, lines):
+    """후보 가운데 줄을 많이 나누는 것부터 고른다. 같은 자리를 두 번 나누지 않는다: [(위, 아래, x)]"""
     out = []
     for _, _, y0, y1, x in sorted(found, reverse=True):      # 줄을 많이 나누는 것부터. 같은 자리를 두 번 나누지 않는다
         if not any(min(y1, b) - max(y0, a) > 0 and not any(min(x, c) <= (q[0] + q[2]) / 2 <= max(x, c) and y0 <= q[1] <= y1
                                                            for q, _ in lines) for a, b, c in out):
             out.append((y0, y1, x))
     return out
+
+
+def columns(page, blocks, cards, tables):
+    """글이 좌우 두 단으로 짜인 곳: [(위, 아래, 가운데 빈 띠의 x)]. 한 단을 끝까지 읽은 뒤 다음 단을 읽어야 한다.
+    ① 쪽 번호가 나란히 두 개인 쪽(042번: 한 장에 두 쪽을 인쇄) ② 양쪽 모두 긴 줄이 5개 이상인 쪽(061번 49쪽)
+    ③ 양쪽이 같은 종류의 글머리표·번호로 된 목록(040번 8쪽, 077번 68쪽 제안서 목차)."""
+    page_width = page.rect.width
+    lines = [(0, line_text(ln).strip(), ln["bbox"]) for b in blocks for ln in b]
+    lines = [(b, t) for _, t, b in attach_marks(page, [q for q in lines if q[1]])]
+    boxes = [tuple(b) for b in tables]
+    x = two_up(page)
+    if x and not any(b[0] < x < b[2] for b in [b for b, _ in lines] + boxes):
+        return [(-1e9, 1e9, x)]
+    loose = [(b, t) for b, t in lines if not any(inside(b, c) for c in cards)]
+    flat, _ = rules(page)
+    crossing = [b for b, _ in lines] + boxes
+    found = []
+    for rows, test in ((lines, "글"), (loose, "목록")):
+        found = column_candidates(page_width, rows, test, crossing, flat)
+        if found:
+            break
+    return pick_columns(found, lines)
 
 
 NUMBER = re.compile(r"(?:\d{1,2}|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ]|[IVX]{1,4}|[가나다라마바사아자차카타파하])[.)]?")
@@ -276,7 +300,7 @@ def join_pieces(page, blocks):
     양쪽 맞춤으로 낱말이 벌어져 같은 덩어리 안에서 나뉜 조각도 잇는다(042번 74쪽 '…', 013번 216쪽 '…').
     원본이 있는 96건에서 같은 덩어리의 조각은 사이가 글자 높이의 2배 안이면 1,007곳 중 959곳이 한 문단이었다.
     글머리표로 시작하는 조각은 옆 상자의 새 항목이므로 잇지 않는다(085번 14쪽 '…')."""
-    _, v = BT.rules(page)
+    _, v = rules(page)
     rows = [(ln["bbox"], bi, ln) for bi, b in enumerate(blocks) for ln in b if not ln["eq"] and line_text(ln).strip()]
     rows.sort(key=lambda r: r[0][0])
     nxt, has, heads = {}, set(), set()
@@ -363,7 +387,7 @@ def by_cards(page, blocks):
     """옆에 다른 상자나 글이 나란히 있는 상자의 글은 상자마다 한 덩어리로 묶는다. 같은 높이의 줄을 가로로 이어 읽으면
     옆의 글과 섞인다 (019번 5쪽 기능 목록, 059번 4쪽 추진체계, 085번 14쪽 작업 절차)."""
     texts = [ln["bbox"] for b in blocks for ln in b if "".join(c[4] for c in ln["chars"]).strip()]
-    every = BT.loose_cards(page)
+    every = loose_cards(page)
 
     def beside(a, b):
         return (min(a[3], b[3]) - max(a[1], b[1]) >= 0.5 * min(a[3] - a[1], b[3] - b[1])
@@ -401,7 +425,7 @@ def outside_tables(page, tables):
     blocks = page_blocks(page)
     if not tables:
         return blocks
-    boxes = [BT.table_bbox(page, t) for t, _ in tables]
+    boxes = [table_bbox(page, t) for t, _ in tables]
     small = sorted(range(len(boxes)), key=lambda k: abs(boxes[k]))      # 안쪽 표부터
 
     def owner(c):
@@ -440,8 +464,8 @@ def outside_tables(page, tables):
     return out
 
 
-def dedup_blocks(page, blocks, bands=(), tol: float = 4.0):
-    """줄 단위로 읽어, 같은 자리에 겹쳐 그려진 같은 줄(그림자·윤곽 장식)은 하나만 남긴다."""
+def page_lines(blocks):
+    """블록의 줄들: [(블록 번호, 글, 좌표)]. 빈 줄은 뺀다."""
     allines = []  # (블록 번호, 글, 좌표)
     for bi, b in enumerate(blocks):
         for ln in b:
@@ -449,12 +473,11 @@ def dedup_blocks(page, blocks, bands=(), tol: float = 4.0):
             txt = raw.strip() + (" " if raw.endswith(" ") else "")   # 끝 공백 = 단어 경계 표시
             if txt:
                 allines.append((bi, txt, ln["bbox"]))
+    return allines
 
-    allines = attach_page_numbers(page, attach_marks(page, allines))
 
-    def inside(a, b):  # a 좌표가 b 좌표 안에 (오차 tol 이내로) 들어가는가
-        return a[0] >= b[0] - tol and a[1] >= b[1] - tol and a[2] <= b[2] + tol and a[3] <= b[3] + tol
-
+def duplicates(allines):
+    """같은 자리에 겹쳐 그려진 같은 줄(그림자·윤곽 장식) 가운데 뺄 줄의 번호들"""
     drop = set()
     for i, (_, t, bb) in enumerate(allines):
         for j, (_, u, cb) in enumerate(allines):
@@ -463,7 +486,7 @@ def dedup_blocks(page, blocks, bands=(), tol: float = 4.0):
             # 겹쳐 그려진 장식: 같은 글이 같은 자리에 있거나(먼저 나온 것만 남김), 더 긴 줄 안에 글·좌표가 모두 포함됨
             # 괄호·공백 종류가 달라도('｢' 와 '「') 같은 글로 보도록 한글·영문·숫자만 비교하고,
             # 위치는 '완전히 안에 있음' 대신 '면적의 절반 이상이 겹침'으로 본다 (조각이 조금 어긋나 그려진 장식 대응)
-            nt, nu = _N(t), _N(u)
+            nt, nu = hangul_alnum(t), hangul_alnum(u)
             ov = _overlap(bb, cb)
             if not nt:
                 if nu and t.strip() in u and ov >= 0.5:        # 그림자 글에서 따로 떨어진 '.' (033번 4쪽)
@@ -474,7 +497,28 @@ def dedup_blocks(page, blocks, bands=(), tol: float = 4.0):
                     drop.add(i)
             elif len(nt) < len(nu) and nt in nu and ov >= 0.5:
                 drop.add(i)
-    places = BT.line_places(page)[0]
+    return drop
+
+
+def join_block(kept, boxes, bands, width):
+    """블록에 남은 줄들을 문장이 이어지면 잇는다: (줄들, 마지막 줄의 좌표, 첫 줄의 (첫 낱말의 폭, 좌표)).
+    kept: [(글, 좌표, 글자가 있는 곳까지의 좌표, 첫 낱말의 폭)]"""
+    first, _, last, word = kept[0]
+    out, head = [first], (word, last)
+    for t, _, bb, word in kept[1:]:
+        if len(out[-1].strip()) >= 20 and runs_on(out[-1], (*room_after(last, boxes, bands, width), last), t, (word, bb)):
+            out[-1] = join_wrapped(out[-1] + " " * centered(last, bb), t)
+        else:
+            out.append(t)
+        last = bb
+    return out, last, head
+
+
+def dedup_blocks(page, blocks, bands=()):
+    """줄 단위로 읽어, 같은 자리에 겹쳐 그려진 같은 줄(그림자·윤곽 장식)은 하나만 남긴다."""
+    allines = attach_page_numbers(page, attach_marks(page, page_lines(blocks)))
+    drop = duplicates(allines)
+    places = line_places(page)[0]
     ink = [inked(places, t, bb) for _, t, bb in allines]             # 줄마다 (글자가 있는 곳까지의 좌표, 첫 낱말의 폭)
     ink = [(b, None if tuple(bb) in getattr(page, "_rfp_heads", ()) else w) for (b, w), (_, _, bb) in zip(ink, allines)]
     boxes = [b for b, _ in ink]
@@ -487,22 +531,15 @@ def dedup_blocks(page, blocks, bands=(), tol: float = 4.0):
             box = [ln["bbox"] for ln in b] + [k[1] for k in kept[bi]]
             x0, y0 = min(bb[0] for bb in box), min(bb[1] for bb in box)
             x1, y1 = max(bb[2] for bb in box), max(bb[3] for bb in box)
-            first, _, last, word = kept[bi][0]
-            out, head = [first], (word, last)
-            for t, _, bb, word in kept[bi][1:]:
-                if len(out[-1].strip()) >= 20 and runs_on(out[-1], (*room_after(last, boxes, bands, page.rect.width), last), t, (word, bb)):
-                    out[-1] = BT.join_wrapped(out[-1] + " " * centered(last, bb), t)
-                else:
-                    out.append(t)
-                last = bb
+            out, last, head = join_block(kept[bi], boxes, bands, page.rect.width)
             # 6번째 값 = 마지막 줄의 (남은 자리, 오른쪽에 혼자 놓였는지, 좌표), 7번째 값 = 첫 줄의 (첫 낱말의 폭, 좌표)
             yield x0, y0, x1, y1, "\n".join(out), (*room_after(last, boxes, bands, page.rect.width), last), head
 
 
 def page_text(page) -> tuple[str, int]:
     """한 쪽의 텍스트(표는 마크다운)와 표 개수를 돌려준다."""
-    tables = BT.page_tables(page)        # 표가 아닌 것(제목 띠·장식)은 빠져 있다
-    boxes = [BT.table_bbox(page, t) for t, _ in tables]
+    tables = page_tables(page)        # 표가 아닌 것(제목 띠·장식)은 빠져 있다
+    boxes = [table_bbox(page, t) for t, _ in tables]
     items = []  # (y좌표, 글)
     blocks, cards = by_cards(page, join_pieces(page, outside_tables(page, tables)))
     bands = columns(page, blocks, cards, boxes)
@@ -511,7 +548,7 @@ def page_text(page) -> tuple[str, int]:
         if text:
             items.append((x0, y0, x1, y1, text, tail, head))
     for t, g in tables:
-        md, b = BT.table_markdown(page, g), BT.table_bbox(page, t)
+        md, b = table_markdown(page, g), table_bbox(page, t)
         if md:
             items.append((b.x0, b.y0, b.x1, b.y1, md))
     return "\n\n".join(merge_lines(in_columns(join_wrapped_items(items), bands))), len(tables)
@@ -528,7 +565,7 @@ def join_wrapped_items(items: list) -> list:
             near = [it for it in items[k + 1:] if -3 <= it[1] - a[3] <= 20 and min(it[2], a[2]) > max(it[0], a[0])]
             b = min(near, key=lambda it: it[1], default=None)
             if b is not None and len(b) > 5 and abs(b[0] - a[0]) <= 40 and runs_on(a[4], a[5], b[4], b[6]):
-                items[k] = (min(a[0], b[0]), a[1], max(a[2], b[2]), b[3], BT.join_wrapped(a[4] + " " * centered(a, b), b[4]), b[5], a[6])
+                items[k] = (min(a[0], b[0]), a[1], max(a[2], b[2]), b[3], join_wrapped(a[4] + " " * centered(a, b), b[4]), b[5], a[6])
                 items.remove(b)
                 continue
         k += 1
@@ -545,11 +582,11 @@ def merge_lines(ordered: list) -> list[str]:
         is_table = text.startswith("|")
         if prev is not None and not is_table and not prev[4] and runs_on(out[-1], prev[5], text, it[6]):
             if -3 <= it[1] - prev[3] <= 21:
-                out[-1] = BT.join_wrapped(out[-1] + " " * centered(prev, it), text)
+                out[-1] = join_wrapped(out[-1] + " " * centered(prev, it), text)
                 prev = (prev[0], prev[1], max(prev[2], it[2]), it[3], False, it[5])
                 continue
             if it[0] > prev[2] and it[3] < prev[3] and len(out[-1]) >= 20 and not LAID.search(out[-1]):      # 왼쪽 단의 끝에서 오른쪽 단의 처음으로 넘어간 문장 (042번 38쪽)
-                out[-1] = BT.join_wrapped(out[-1], text)
+                out[-1] = join_wrapped(out[-1], text)
                 prev = (*it[:4], False, it[5])
                 continue
         out.append(text)
@@ -564,7 +601,7 @@ def xy_cut(items: list, gap_y: float = 8.0, gap_x: float = 10.0) -> list:
         return list(items)
     for axis, gap in ((1, gap_y), (0, gap_x)):       # 1: 세로로 자르기(띠), 0: 가로로 자르기(칸)
         lo, hi = (1, 3) if axis == 1 else (0, 2)
-        order = sorted(items, key=lambda it: (it[lo], it[3 - lo] if False else it[hi]))
+        order = sorted(items, key=lambda it: (it[lo], it[hi]))
         groups, cur, reach = [], [order[0]], order[0][hi]
         for it in order[1:]:
             if it[lo] > reach + gap:
@@ -589,12 +626,11 @@ def xy_cut(items: list, gap_y: float = 8.0, gap_x: float = 10.0) -> list:
     return [it for row in rows for it in sorted(row, key=lambda it: it[0])]
 
 
-def main(project: Path) -> None:
-    out_dir = project / "parsed"
-    out_dir.mkdir(exist_ok=True)
+def main(root: Path) -> None:
+    (root / P.PARSED).mkdir(parents=True, exist_ok=True)
     summary, failed = [], []
-    with open(out_dir / "pages.jsonl", "w", encoding="utf-8") as jf:
-        for pdf in sorted((project / "PDF").glob("*.pdf")):
+    with open(root / P.PAGES, "w", encoding="utf-8") as jf:
+        for pdf in sorted((root / P.PDF).glob("*.pdf")):
             name = unicodedata.normalize("NFC", pdf.stem)   # 파일명 자모 분리 -> 정상 한글
             try:
                 doc = pymupdf.open(stream=pdf.read_bytes(), filetype="pdf")
@@ -606,17 +642,19 @@ def main(project: Path) -> None:
                     n_short += len(text) < MIN_CHARS
                     jf.write(json.dumps({"doc": name, "page": i, "text": text}, ensure_ascii=False) + "\n")
                 summary.append([name, doc.page_count, n_chars, n_tab, n_short])
-            except Exception as e:  # 실패한 문서는 목록에 남기고 계속 진행
+            except Exception as e:  # 실패한 문서는 목록에 남기고 계속 진행. 끝에서 종료 코드 1 로 알린다
                 failed.append([name, str(e)])
                 print("실패:", name, e)
-    with open(out_dir / "추출요약.csv", "w", newline="", encoding="utf-8-sig") as f:
+    with open(root / P.EXTRACT_SUMMARY, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(["문서", "쪽수", "글자수", "표 개수", "글자 거의 없는 쪽"])
         w.writerows(summary)
     if failed:
-        with open(out_dir / "추출실패.csv", "w", newline="", encoding="utf-8-sig") as f:
+        with open(root / P.EXTRACT_FAILURES, "w", newline="", encoding="utf-8-sig") as f:
             csv.writer(f).writerows([["문서", "오류"]] + failed)
     print(f"완료: {len(summary)}개 성공, {len(failed)}개 실패")
+    if failed:      # 읽다 만 문서의 앞쪽 쪽만 남은 채 다음 단계로 넘어가지 않게 한다
+        sys.exit(1)
 
 
 if __name__ == "__main__":
