@@ -9,7 +9,7 @@ from src.retrieval.contract import RetrievedChunk
 from src.retrieval.sample_retriever import SampleRetriever
 
 
-def chroma_retriever():
+def chroma_retriever(spans=None):
     from langchain_core.documents import Document
 
     from src.embeddings.demo_embeddings import DemoEmbeddings
@@ -26,7 +26,7 @@ def chroma_retriever():
             ("R931", 3, "사업예산 및 기간"),
         ]
     ]
-    return ChromaRetriever(build_store(chunks, DemoEmbeddings()))
+    return ChromaRetriever(build_store(chunks, DemoEmbeddings()), spans=spans)
 
 
 RETRIEVERS = [SampleRetriever, chroma_retriever]
@@ -69,6 +69,24 @@ def test_sample_returns_empty_for_unmatched_keywords():
 
 def test_top_k_limits_the_number_of_chunks(retrieve):
     assert len(retrieve("사업예산", top_k=1)) == 1
+
+
+def test_spans_are_empty_when_the_retriever_has_none(retrieve):
+    # spans는 인용문이 있는 page를 찾을 때만 쓴다. 없는 검색 구현은 빈 리스트를 돌려준다.
+    chunks = retrieve("사업예산", top_k=10)
+    assert chunks and all(chunk.spans == [] for chunk in chunks)
+
+
+def test_chroma_retriever_adds_spans_by_chunk_id():
+    spans = {"R923#31": [("\n\n", 31, 0, 10)], "R923#12": [("\n\n", 12, 0, 4)], "R931#3": [("\n\n", 3, 0, 9)]}
+    chunks = asyncio.run(chroma_retriever(spans).retrieve("개인정보 암호화 저장", top_k=1))
+    assert (chunks[0].chunk_id, chunks[0].spans) == ("R923#31", [("\n\n", 31, 0, 10)])
+
+
+def test_chunk_missing_from_the_spans_table_is_an_error():
+    # 색인과 청크 파일이 어긋난 것이다. page_start로 조용히 넘기지 않는다.
+    with pytest.raises(ValueError, match="R923#31"):
+        asyncio.run(chroma_retriever({}).retrieve("개인정보 암호화 저장", top_k=1))
 
 
 @pytest.mark.parametrize("pages", [(0, 1), (3, 2)])

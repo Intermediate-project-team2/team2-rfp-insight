@@ -199,6 +199,41 @@ docker compose exec api python -m src add-consultant --email consultant1@example
 - Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`이 가리키는 DB에 적재합니다.
 - 샘플 공고(`src/db/sample_documents.csv`)의 `doc_id`는 실제 공고(`R001` ~ `R100`)와 겹치지 않는 900번대입니다. 2026-12-23 전에 샘플을 적재한 DB는 `R023`, `R031`, `R047`, `R052`가 가상 값이므로, 실제 CSV를 다시 적재해 실제 값으로 되돌리세요.
 
+## 고객사 프로필 적재
+
+가상 고객사 5곳(`C001` ~ `C005`)의 프로필을 DB의 `clients`, `client_qualifications`, `client_projects`, `client_staff` 테이블에 넣는 작업입니다.
+
+CSV는 `data/raw/clients_profiles.csv`이고, 진짜 회사의 정보가 아니라 가상으로 만든 값이라 git으로 관리합니다. 컨테이너에서는 `RFP_DATA_DIR`이 `/app/data`입니다.
+
+```bash
+docker compose exec api python -m src load-clients --file /app/data/raw/clients_profiles.csv
+```
+
+성공하면 `OK: 고객사 5곳 적재 (qualification 13행, project 8행, staff 9행)`을 출력합니다.
+
+**주의사항**
+- `RFP_DATA_DIR`을 저장소의 `data/`가 아닌 다른 폴더로 두었다면, 그 폴더의 `raw/`에 `clients_profiles.csv`를 복사한 뒤 실행하세요. 컨테이너에는 `RFP_DATA_DIR`만 연결됩니다.
+- 실행할 때마다 4개 테이블을 모두 지우고 CSV의 내용으로 다시 넣습니다. CSV에서 지운 고객사와 행은 DB에서도 없어집니다. 공고 적재(upsert)와 다릅니다.
+- 규격에 맞지 않는 값이 하나라도 있으면 `N번째 줄(table client_id): 열 이름, 이유`를 모두 출력하고 아무것도 저장하지 않습니다.
+- Docker 없이 실행하면 `.env`의 `RFP_DATABASE_URL`이 가리키는 DB에 적재합니다.
+  ```bash
+  python -m src load-clients --file data/raw/clients_profiles.csv
+  ```
+
+**CSV 쓰는 법**
+- 행마다 `table` 컬럼에 `client`, `qualification`, `project`, `staff` 중 하나를 적고, 그 테이블의 열만 채웁니다. 다른 테이블의 열에 값이 있으면 오류입니다.
+- 여러 값은 `;`로 나눕니다(`tags`, `capabilities`, `preferred_fields`, `preferred_regions`).
+- 날짜는 `YYYY-MM-DD`, 참·거짓은 `true`·`false`입니다.
+- `experience`는 JSON입니다. `[{"field": "ISP", "years": null, "project_cnt": 3}]`처럼 적습니다. `[]`는 경력이 없다는 뜻이고, 빈 칸은 프로필에 적지 않았다는 뜻입니다.
+- 값은 공고 문서의 표기대로 한글로 적습니다. 정해진 값만 받는 열은 `company_size`(`소기업`, `중기업`, `중견기업`, `대기업`), `region`과 `preferred_regions`(`서울`, `강원` 같은 시·도 17곳), `type`(`소프트웨어사업자`, `정보통신공사업`, `직접생산확인`), `grade`(`초급`, `중급`, `고급`, `특급`)입니다.
+
+**컬럼을 추가하거나 고칠 때**
+1. `src/db/models.py`의 model에 컬럼을 추가하고 `info`에 `label`을 적습니다. 정해진 값만 받으면 `choices`, 형식이 있으면 `pattern`과 `example`도 적습니다.
+2. [새 revision](#db-구조-버전)을 만듭니다.
+3. CSV에 같은 이름의 열을 추가합니다.
+
+CSV 변환(`src/services/client_service.py`)과 도구 결과(`src/agents/tools/clients.py`)는 model의 컬럼을 그대로 돌며 만들므로 고치지 않습니다. 그 컬럼을 고객사 검색 조건으로 쓸 때만 `src/db/crud.py`의 `search_clients`와 `select_clients_with_profile`의 인자를 함께 고칩니다.
+
 ## 공고 PDF 준비
 
 `GET /documents/{doc_id}/raw`가 반환할 PDF를 두는 방법입니다. Frontend에서 PDF 화면을 확인할 때도 필요합니다. PDF 100건이 모두 없어도 되고, **확인할 공고의 PDF 하나만 있으면 됩니다.**
@@ -266,6 +301,9 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
      docker compose exec api python -m src load-documents --file src/db/sample_documents.csv
    ```
 3. Postman collection의 `5. 에이전트 기본 답변` 폴더를 위에서부터 요청을 보냅니다. 이 폴더는 실제 공고를 묻습니다. [실제 공고 적재](#공고-메타데이터-적재)와 [Chroma 색인](#chroma-서버와-색인)을 마친 서버에서 보내고, 기대 결과는 요청마다 설명에 있습니다. 샘플 공고로 실행한 기록은 [BACKLOG.md 5단계](BACKLOG.md#5-에이전트-기본-답변)의 테스트케이스 표에 있습니다.
+4. citation의 `page`가 인용문이 있는 page인지는 `6. 인용문의 실제 page` 폴더로 확인합니다. 요청마다 Postman console에 `doc_id`, `page`, `quote`가 찍히니 그 page의 PDF와 대조합니다([BACKLOG.md 13단계](BACKLOG.md#13-인용문의-실제-page)).
+
+5. 고객사 질문은 [고객사 프로필 적재](#고객사-프로필-적재)를 마친 뒤 Postman collection의 `8. 고객사 프로필` 폴더로 보냅니다. 기대 결과는 [BACKLOG.md 14단계](BACKLOG.md#14-고객사-프로필)의 테스트케이스 표(TC-CLT-03 ~ 08)와 요청의 설명에 있습니다.
 
 - 답변이 실패하면 `docker compose logs api`에 오류 종류와 실패한 위치가 남습니다.
 - 에이전트가 어떤 도구를 어떤 순서로 불렀는지는 [에이전트 흐름 추적](#에이전트-흐름-추적)으로 확인할 수 있습니다.
@@ -275,7 +313,7 @@ V1 평가 질문에서 사람이 뽑은 이름 61건을 실제 공고 100건에�
 `tests/postman/rfp-insight.postman_collection.json`을 Postman에 import하면 login부터 message 전송, 지난 message와 대화 목록 조회, 공고 metadata와 PDF 조회, 에이전트 답변까지 순서대로 보낼 수 있습니다. 준비와 실행 방법은 collection의 설명에 있습니다.
 
 - message를 보내는 요청은 실제 LLM을 호출합니다. [실제 LLM으로 확인](#실제-llm으로-확인)의 준비가 필요합니다.
-- `6. 답변 실패와 재시도` 폴더는 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다. Collection Runner에서는 뺍니다.
+- `7. 답변 실패와 재시도` 폴더는 `OPENAI_API_KEY`를 바꿔 가며 직접 실행합니다. Collection Runner에서는 뺍니다.
 - collection 변수 `email`, `password`에는 [계정 등록](#계정-등록)으로 만든 값을 넣습니다. 값을 넣은 채로 export해 commit하지 않습니다.
 - API를 바꾸면 이 파일도 같은 PR에서 고칩니다.
 

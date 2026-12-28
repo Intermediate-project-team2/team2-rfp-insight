@@ -21,6 +21,7 @@ KstDatetime = Annotated[datetime, AfterValidator(_to_kst)]
 STATUS_MESSAGES: dict[Step, str] = {
     "analyze": "질문을 분석하는 중입니다",
     "find": "공고를 찾는 중입니다",
+    "client": "고객사 정보를 확인하는 중입니다",
     "search": "공고 본문을 검색하는 중입니다",
     "calculate": "계산하는 중입니다",
     "answer": "답변을 작성하는 중입니다",
@@ -49,10 +50,14 @@ class MessageRequest(BaseModel):
 
 class Citation(BaseModel):
     number: int
-    doc_id: str
+    # 고객사 프로필을 가리키는 citation은 doc_id와 page가 null이고 client_id와 field가 있다.
+    doc_id: str | None
     title: str
     page: int | None
     quote: str | None
+    # 고객사 도구(BACKLOG 14단계)가 생기기 전에 저장한 message에는 이 두 key가 없다.
+    client_id: str | None = None
+    field: str | None = None
 
 
 class Message(BaseModel):

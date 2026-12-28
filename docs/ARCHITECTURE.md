@@ -18,6 +18,7 @@
 |2026-12-22 | BACKLOG 9단계 뒤 절반 준비. 서버와 같은 에이전트 그래프로 질문셋 파일(`--questions`)을 풀어 생성 평가 파일과 도구 호출·토큰·검색·출처 기록을 남기는 실행기(`evaluation/agent_run.py`, `evaluation/agent_metrics.py`) 추가. 결과는 `{RFP_DATA_DIR}/runs/{실험 이름}/agent/`에 두고, 채점은 `--target agent`로 함. 사용법은 [agent-evaluation.md](agent-evaluation.md). 3장 갱신 |
 |2026-12-23 | BACKLOG 10단계 구현. `GET /conversations`의 mock을 실제 조회로 교체. `title`과 `updated_at`은 `conversations`테이블에 별도 컬럼으로 저장하지 않고 `messages`에서 계산. 3장 갱신 |
 |2026-12-24 | BACKLOG 12단계 구현. 청크 파일을 설정 `[chunking] path`로 고름. 서버, 색인, 검색 확인, 검색 평가, 생성 평가가 같은 값을 읽고, CLI의 `--structure` 옵션은 삭제. 청크 파일 위치를 `processed/chunks/{청크 버전}/`으로 옮김. 3장, 4.1, 5.2 그림, 8장 갱신 |
+|2026-12-27 | BACKLOG 14단계 구현. 고객사 프로필 테이블 4개와 적재 명령(`load-clients`), 고객사 도구 2개(`agents/tools/clients.py`) 추가. citation에 `client_id`, `field`, SSE에 `client` step 추가. 3장, 5.1, 7장, 8장 갱신 |
 
 ## 1. 기술 스택
 
@@ -81,7 +82,7 @@ team2-rfp-insight/
 │       └── python-ci.yml      # PR 자동 점검
 │
 ├── src/                      # 재사용 가능한 핵심 기능 및 모듈을 관리
-│   ├── __main__.py           # 로컬 환경 점검, 계정 등록(add-consultant), 공고 적재(load-documents) CLI
+│   ├── __main__.py           # 로컬 환경 점검, 계정 등록(add-consultant), 공고 적재(load-documents), 고객사 적재(load-clients) CLI
 │   ├── main.py               # FastAPI 앱 진입점
 │   ├── config.py             # .env와 configs/의 설정 로딩 (4절)
 │   ├── exceptions.py         # error를 공통 형식으로 변환
@@ -97,11 +98,12 @@ team2-rfp-insight/
 │   ├── services/             # endpoint가 호출하는 기능
 │   │   ├── auth_service.py   # 비밀번호 확인, session cookie 값 서명과 검증
 │   │   ├── chat_service.py   # conversation 생성과 목록 조회, 질문 저장과 그래프 실행, 지난 message 조회
-│   │   └── document_service.py # 공고 metadata 조회, metadata CSV 검증과 적재
+│   │   ├── document_service.py # 공고 metadata 조회, metadata CSV 검증과 적재
+│   │   └── client_service.py # 고객사 프로필 CSV 검증과 적재. endpoint 없이 load-clients만 씀
 │   ├── db/                   # PostgreSQL
 │   │   ├── database.py       # DB 연결. SQLAlchemy engine과 checkpointer용 psycopg pool
-│   │   ├── models.py         # 테이블 정의
-│   │   ├── crud.py           # 조회와 저장. 조건으로 공고를 찾는 search_documents
+│   │   ├── models.py         # 테이블 정의. 고객사 테이블은 컬럼의 info에 label, 선택지, 형식을 함께 둠
+│   │   ├── crud.py           # 조회와 저장. 조건으로 공고를 찾는 search_documents, 고객사를 찾는 search_clients
 │   │   ├── sample_documents.csv # 적재를 확인할 때 쓰는 가상 공고 4건
 │   │   ├── migrate.py        # 서버를 켤 때 테이블 구조를 최신 revision으로 맞춤
 │   │   └── migrations/       # Alembic 실행 환경(env.py)과 revision(versions/)
@@ -134,6 +136,7 @@ team2-rfp-insight/
 │   │   └── tools/            # Agent 도구
 │   │       ├── notices.py    # select_rfp_with_metadata, select_metadata_with_doc_ids
 │   │       ├── retrieve.py   # retrieve_with_query_and_doc_ids
+│   │       ├── clients.py    # select_clients_with_profile, select_profile_with_client_ids
 │   │       └── calculate.py  # calculate, days_between
 │   ├── pipelines/            # 각 모듈의 기능을 하나의 실행 흐름으로 연결
 │   │   └── rag/              # 색인과 검색 실행
@@ -148,7 +151,7 @@ team2-rfp-insight/
 │   └── generation_judge.json # 생성 평가 채점 모델 설정과 단가
 │
 ├── data/                     # 데이터 관리
-│   ├── raw/                  # 원본 문서
+│   ├── raw/                  # 원본 문서. clients_profiles.csv(가상 고객사 5곳)만 commit
 │   ├── processed/            # 파싱 및 전처리 결과
 │   │   └── chunks/           # 청크 파일. chunks/{청크 버전}/ 폴더 하나에 파일 하나 (docs/experiment-naming.md)
 │   ├── vectorstore/          # 벡터 인덱스
@@ -352,13 +355,14 @@ flowchart TB
     AS["<b>auth_service.py</b><br/>비밀번호를 확인하고<br/>로그인한 사용자를<br/>찾음"]:::old
     CS["<b>chat_service.py</b><br/>대화를 생성·조회하고<br/>그래프를 실행해<br/>질문과 답변을 저장"]:::old
     DS["<b>document_service.py</b><br/>공고 metadata와<br/>PDF 파일을 찾고<br/>CSV를 검증해 적재"]:::old
+    CLS["<b>client_service.py</b><br/>고객사 프로필 CSV를<br/>검증해 적재"]:::old
   end
 
   subgraph AG["agents/ · LangGraph"]
     G["<b>graph.py</b><br/>node를 연결하고<br/>다음 node를 결정"]:::old
     N["<b>nodes.py</b><br/>단계별 작업을 실행<br/><b>prompts.py</b><br/>LLM 지시문을 보관"]:::old
     ST["<b>state.py</b><br/>그래프 상태, 출처와<br/>chat_service와<br/>주고받는 형식을 정의"]:::old
-    T["<b>tools/</b><br/>공고를 조회·검색하고<br/>계산<br/>(도구 5개, 되묻기는 7단계)"]:::old
+    T["<b>tools/</b><br/>공고와 고객사를<br/>조회·검색하고 계산<br/>(도구 7개, 되묻기는 7단계)"]:::old
   end
 
   subgraph DB["db/ · PostgreSQL"]
@@ -405,6 +409,7 @@ flowchart TB
 1. `api → services → agents → db · llm · retrieval` 한 방향으로만 import합니다.
     - endpoint는 service만 호출합니다. `crud.py`와 DB 세션을 직접 쓰지 않습니다.
     - endpoint와 service 파일은 1:1로 대응합니다. (`auth`, `chat`, `documents`)
+    - `client_service.py`는 endpoint가 없습니다. `src/__main__.py`의 `load-clients`만 씁니다.
     - `api/`에서는 `deps.py`만 DB 세션을 열기 위해 `db/database.py`를 import합니다.
     - `agents/`는 FastAPI를 모르므로 평가 시 스크립트로 바로 실행할 수 있어 테스트에 용이합니다. 
     - `nodes.py`는 `llm/`과 `tools/`를 import하지 않습니다. `main.py`가 LLM과 도구를 만들어 `build_graph`에 넘기므로, 테스트에서는 가짜 LLM을 넘깁니다.
@@ -563,9 +568,10 @@ flowchart TD
     T1["<b>notices.py</b><br/>select_rfp_with_metadata<br/>select_metadata_with_doc_ids"]:::old
     T2["<b>retrieve.py</b><br/>retrieve_with_query_and_doc_ids"]:::old
     T3["<b>calculate.py</b><br/>calculate<br/>days_between"]:::old
+    T5["<b>clients.py</b><br/>select_clients_with_profile<br/>select_profile_with_client_ids"]:::old
   end
 
-  TN -.-> T1 & T2 & T3
+  TN -.-> T1 & T2 & T3 & T5
 
   classDef old fill:#F3F4F6,stroke:#9CA3AF,color:#374151
 ```
@@ -574,13 +580,17 @@ flowchart TD
 - **`tools`**: 도구를 실행합니다. 도구는 LLM이 읽을 결과와 출처 목록을 함께 돌려주고, 출처는 state의 `sources`에 `source_id`별로 쌓입니다. 인자가 틀리면 오류를 LLM에 알려 다시 고르게 합니다.
 - **`answer`**: LLM이 답변 본문과, 근거 번호 `[n]`마다 `source_id`와 인용할 문장을 냅니다. 번호와 출처가 맞지 않으면 틀린 이유를 LLM에 알려 한 번 다시 쓰게 하고, 또 틀리면 답변을 저장하지 않고 실패(`AGENT_FAILED`)로 끝냅니다. 버린 답변과 틀린 이유는 checkpoint에(성공하면 state의 `rejected_drafts`, 실패하면 오류 문구), 틀린 이유와 `source_id`는 log에도 남깁니다.
 
-출처의 `source_id`는 세 종류입니다.
+출처의 `source_id`는 다섯 종류입니다. 아래 둘은 고객사 프로필을 가리키고, citation의 `doc_id`와 `page`가 `null`이며 `client_id`와 `field`가 있습니다.
 
 | `source_id` | 가리키는 곳 | citation의 `page`, `quote` |
 | --- | --- | --- |
 | `R023:budget`, `R023:duration`, `R023:deadline` | metadata 값의 근거 위치 | `documents`의 page와 원문(`budget_quote` 등) |
-| `R023#0006` | 검색한 chunk | chunk의 시작 page, LLM이 고른 문장(chunk에 있을 때만) |
+| `R023#0006` | 검색한 chunk | LLM이 고른 문장(chunk에 있을 때만)과 그 문장이 있는 page. 문장이 없으면 chunk의 시작 page |
 | `R023` | 공고 자체 | 둘 다 `null` |
+| `C001` | 고객사의 회사 기본값(`field`는 `clients`) | `page`는 `null`, `quote`는 그 행을 한 줄로 적은 글 |
+| `C001:projects:9f3a1c2e`, `C001:staff:5b1e0c2a` | 고객사의 실적, 인력, 자격 한 행(`field`는 가운데 값). 끝은 그 행을 한 줄로 적은 글의 해시라서, 다시 적재해도 같은 `source_id`는 같은 글 | 위와 같음 |
+
+chunk는 두 쪽 이상에 걸쳐있을 수 있습니다. 검색 결과에는 chunk를 이루는 조각마다 page를 적은 `spans`가 함께 오고, `answer` 노드가 이 값으로 `quote`가 시작하는 page를 찾습니다. 
 
 ### 7.2. 계획 (6, 7단계까지)
 
@@ -619,10 +629,11 @@ flowchart TD
     T1["<b>notices.py</b><br/>select_rfp_with_metadata<br/>select_metadata_with_doc_ids"]:::old
     T2["<b>retrieve.py</b><br/>retrieve_with_query_and_doc_ids"]:::old
     T3["<b>calculate.py</b><br/>calculate<br/>days_between"]:::old
+    T5["<b>clients.py</b><br/>select_clients_with_profile<br/>select_profile_with_client_ids"]:::old
     T4["<b>ask_user.py</b><br/>ask_user"]:::new
   end
 
-  TN -.-> T1 & T2 & T3
+  TN -.-> T1 & T2 & T3 & T5
   ASK -.-> T4
 
   classDef new fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
@@ -666,7 +677,12 @@ flowchart TD
 | 검색 결과 | 검색 도구는 점수가 낮아도 `top_k`개를 그대로 돌려줌. 관련 없는 결과는 6단계의 `grade`가 거름 |
 | 계산 | LLM이 계산하지 않고 `calculate`(사칙연산만 받는 `ast` 계산기)와 `days_between`(날짜 차이)을 부름. `eval`은 쓰지 않음 |
 | 테스트의 LLM | 자동 테스트는 정해진 응답을 내는 가짜 LLM(`tests/fake_llm.py`)을 `build_graph`에 넘김. `tests/conftest.py`가 `OPENAI_API_KEY`를 가짜 값으로 고정하므로 `.env`에 실제 key가 있어도 쓰이지 않음. 실제 LLM은 Postman E2E에서만 부름 |
-| SSE의 `summary` step | 삭제. 보낼 도구가 없음. `status`의 step은 6종류 |
+| SSE의 `summary` step | 삭제. 보낼 도구가 없음 |
+| SSE의 `client` step | 고객사 도구를 부를 때 보냄. `status`의 step은 7종류 |
+| 고객사 프로필 테이블 | `clients`와 하위 테이블 `client_qualifications`, `client_projects`, `client_staff`. 하위 테이블은 `client_id` 외래 키(`ON DELETE CASCADE`). 값은 공고 문서의 표기대로 한글로 저장(`중기업`, `직접생산확인`, `특급`). 멘토 답변에 따라 컬럼이 바뀔 수 있어, 컬럼 정의와 `info`(`label`, `choices`, `pattern`, `schema`)를 `models.py` 한 곳에 두고 CSV 변환(`client_service.py`)과 도구 결과(`tools/clients.py`)는 컬럼을 그대로 돌며 만듦. 컬럼 추가는 `models.py`, 새 revision, CSV 열만 고침 |
+| 고객사 적재 | `python -m src load-clients --file data/raw/clients_profiles.csv`. CSV 한 파일에 `table` 열로 4개 테이블의 행을 구분. 하위 행에 고유 key가 없어 upsert하지 않고 한 transaction에서 모두 지우고 다시 넣음. 틀린 값이 하나라도 있으면 아무것도 저장하지 않음 |
+| 고객사 찾기 | `crud.search_clients`. 조건은 모두 AND이고, 실적 조건은 한 실적이, 인력 조건은 한 사람이 모두 만족해야 함. 자격의 유효기간, 재직 기간, 제재는 기준일(`as_of_date`, 비우면 오늘)로 판단. 이름은 공고와 같은 `pg_trgm` 기준값(`min_name_similarity`)을 씀 |
+| 고객사 citation | `Citation`에 `client_id`, `field`를 더함. 고객사 citation은 `doc_id`와 `page`가 `null`이고 `quote`는 그 행을 한 줄로 적은 글. 공고 citation은 두 값이 `null`. 고객사 조회 REST endpoint는 두지 않음 |
 | 실패 log | 그래프가 실패하면 오류 종류와 실패한 위치만 남기고 오류 문구는 남기지 않음. LLM 제공자의 오류 문구에 API key 일부가 들어 있을 수 있음 |
 | 모델 비교 방식 | OpenAI Track(임베딩, LLM 모두 OpenAI API)으로 성능을 개선하고 결정함. Local Track(임베딩, LLM 모두 로컬 모델)은 마지막에 한 번 적용해 비교하고 결정에는 쓰지 않음(2026-12-19 회의). 로컬 임베딩 서버는 `[embedding] provider = "local"`과 `RFP_LOCAL_EMBEDDING_BASE_URL`로 연결함(켜기와 점검은 [local-models.md](local-models.md#8-임베딩-서버)). PIXIE가 요구하는 질문 앞의 `query: `는 검색 코드에 아직 없어 비교 전에 추가해야 함 |
 | 개발 순서 | 6단계(grade, rewrite, verify, abstain)보다 9단계의 베이스라인 측정을 먼저 함. 5단계 그래프에 실제 검색을 붙여 50문항의 도구 호출 수, 비용, 검색·생성 성능을 재고, 측정 결과가 근거가 되는 장치만 추가함(2026-12-21) |
