@@ -5,6 +5,10 @@ from typing import Protocol, Self
 from pydantic import BaseModel, Field, model_validator
 
 
+# chunk를 이루는 조각 하나. (앞 조각과의 구분자, page, 시작, 끝). 시작과 끝은 원문 그 page의 글자 위치다.
+Span = tuple[str, int, int, int]
+
+
 class RetrievedChunk(BaseModel):
     """검색된 chunk 하나. 사업명과 기관명은 넣지 않고 doc_id로 찾는다."""
 
@@ -14,6 +18,10 @@ class RetrievedChunk(BaseModel):
     page_start: int = Field(ge=1, description="PDF page 번호. 1부터 시작")
     page_end: int
     score: float = Field(description="클수록 질문과 관련 있음")
+    spans: list[Span] = Field(
+        default_factory=list,
+        description="text를 이루는 조각을 앞에서부터 적은 목록. 인용문이 있는 page를 찾을 때 쓴다. 모르면 빈 리스트",
+    )
 
     @model_validator(mode="after")
     def check_page_order(self) -> Self:

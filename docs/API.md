@@ -532,7 +532,7 @@ graph가 반복되므로 순서는 정해져 있지 않고, 같은 `step`이 다
 | citations[].number | `content`의 `[1]`과 대응하는 번호 | Integer | ❌ | 1 |
 | citations[].doc_id | 공고 식별자. 고객사 citation은 null이고, PDF를 열지 않음 | String | ⭕ | R923 |
 | citations[].title | 공고 citation은 사업명, 고객사 citation은 고객사 이름 | String | ❌ | 스마트 가로등 통합관제 |
-| citations[].page | PDF page 번호. 1부터 시작. 공고 자체를 가리키는 citation은 null이고 첫 page를 표시. 고객사 citation은 null | Integer | ⭕ | 12 |
+| citations[].page | PDF page 번호. 1부터 시작. 공고 citation에 `quote`가 있으면 그 문장이 있는 page. 공고 자체를 가리키는 citation은 null이고 첫 page를 표시. 고객사 citation은 null | Integer | ⭕ | 12 |
 | citations[].quote | 근거 원문. 500자 이내. 공고 자체를 가리키는 citation은 null. 고객사 citation은 프로필의 그 행을 한 줄로 적은 글 | String | ⭕ | 사업예산: 350,000,000원 (VAT 포함) |
 | citations[].client_id | 고객사 식별자. 공고 citation은 null | String | ⭕ | C001 |
 | citations[].field | 고객사 프로필에서 근거가 있는 곳. 아래 4종류 중 하나. 공고 citation은 null | String | ⭕ | projects |
