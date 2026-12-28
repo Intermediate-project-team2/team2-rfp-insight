@@ -1,0 +1,155 @@
+# V0 청킹 실험 · 노트북 전용 설정
+# 이름·버전은 후보값이다. configs/와 팀 Drive runs/의 사용 번호를 확인한 뒤 확정한다.
+[common]
+parse_version = "v0"
+body_max_chars = 1000
+table_max_chars = 1000
+length_unit = "characters"
+include_headers_in_limit = true
+
+[parent_child]
+child_splitter = "recursive"
+child_separators = ["\n\n", "\n", "<br>", " ", ""]
+child_body_max_chars = 300
+child_overlap_chars = 0
+candidate_k = 20
+
+[experiments.E0]
+experiment_name = "03-chunk-e0"
+chunk_version = "structure-v2"
+mode = "direct"
+requirement_max_chars = 1800
+splitter = "original"
+overlap_percent = 0
+
+[experiments.A-O10]
+experiment_name = "04-chunk-a-o10"
+chunk_version = "structure-v3"
+mode = "direct"
+requirement_max_chars = 1800
+splitter = "original"
+overlap_percent = 10
+
+[experiments.A-O20]
+experiment_name = "05-chunk-a-o20"
+chunk_version = "structure-v4"
+mode = "direct"
+requirement_max_chars = 1800
+splitter = "original"
+overlap_percent = 20
+
+[experiments.A-O30]
+experiment_name = "06-chunk-a-o30"
+chunk_version = "structure-v5"
+mode = "direct"
+requirement_max_chars = 1800
+splitter = "original"
+overlap_percent = 30
+
+[experiments.A-R00]
+experiment_name = "07-chunk-a-r00"
+chunk_version = "structure-v6"
+mode = "direct"
+requirement_max_chars = 1800
+splitter = "recursive"
+overlap_percent = 0
+
+[experiments.A-R10]
+experiment_name = "08-chunk-a-r10"
+chunk_version = "structure-v7"
+mode = "direct"
+requirement_max_chars = 1800
+splitter = "recursive"
+overlap_percent = 10
+
+[experiments.A-R20]
+experiment_name = "09-chunk-a-r20"
+chunk_version = "structure-v8"
+mode = "direct"
+requirement_max_chars = 1800
+splitter = "recursive"
+overlap_percent = 20
+
+[experiments.A-R30]
+experiment_name = "10-chunk-a-r30"
+chunk_version = "structure-v9"
+mode = "direct"
+requirement_max_chars = 1800
+splitter = "recursive"
+overlap_percent = 30
+
+[experiments.B-O00]
+experiment_name = "11-chunk-b-o00"
+chunk_version = "structure-v10"
+mode = "direct"
+requirement_max_chars = 1000
+splitter = "original"
+overlap_percent = 0
+
+[experiments.B-O10]
+experiment_name = "12-chunk-b-o10"
+chunk_version = "structure-v11"
+mode = "direct"
+requirement_max_chars = 1000
+splitter = "original"
+overlap_percent = 10
+
+[experiments.B-O20]
+experiment_name = "13-chunk-b-o20"
+chunk_version = "structure-v12"
+mode = "direct"
+requirement_max_chars = 1000
+splitter = "original"
+overlap_percent = 20
+
+[experiments.B-O30]
+experiment_name = "14-chunk-b-o30"
+chunk_version = "structure-v13"
+mode = "direct"
+requirement_max_chars = 1000
+splitter = "original"
+overlap_percent = 30
+
+[experiments.B-R00]
+experiment_name = "15-chunk-b-r00"
+chunk_version = "structure-v14"
+mode = "direct"
+requirement_max_chars = 1000
+splitter = "recursive"
+overlap_percent = 0
+
+[experiments.B-R10]
+experiment_name = "16-chunk-b-r10"
+chunk_version = "structure-v15"
+mode = "direct"
+requirement_max_chars = 1000
+splitter = "recursive"
+overlap_percent = 10
+
+[experiments.B-R20]
+experiment_name = "17-chunk-b-r20"
+chunk_version = "structure-v16"
+mode = "direct"
+requirement_max_chars = 1000
+splitter = "recursive"
+overlap_percent = 20
+
+[experiments.B-R30]
+experiment_name = "18-chunk-b-r30"
+chunk_version = "structure-v17"
+mode = "direct"
+requirement_max_chars = 1000
+splitter = "recursive"
+overlap_percent = 30
+
+[experiments.A-PC]
+experiment_name = "19-chunk-parent-child-a"
+chunk_version = "child-a-v1"
+mode = "parent_child"
+source_group = "A"
+
+[experiments.B-PC]
+experiment_name = "20-chunk-parent-child-b"
+chunk_version = "child-b-v1"
+mode = "parent_child"
+source_group = "B"
