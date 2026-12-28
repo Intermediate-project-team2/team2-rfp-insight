@@ -78,7 +78,7 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 {"qid": "V1-S-04", "refused": false, "must_not_hit": false, "matched_key_facts": [1, 2], "faithful": true, "context_kept": null, "by": "재원", "note": "채점 모델 형식 오류 2회"}
 ```
 
-- 필수: `qid`, `refused`, `must_not_hit`, `matched_key_facts`, `faithful`, `context_kept`. 선택: `reason`, `unsupported_claims`, `by`, `note`
+- 필수: `qid`, `refused`, `must_not_hit`, `matched_key_facts`, `faithful`, `context_kept`. 선택: `reason`, `unsupported_claims`, `asked_user`(되물었는지. 없으면 `false`), `by`, `note`
 - 이 파일에 있는 문항은 채점 모델에게 보내지 않습니다. 고친 뒤 `score --no-call`로 요약만 다시 만들 수 있습니다.
 - `estimate`와 `score`는 시작할 때 이 파일을 모두 검사합니다. 번호가 `key_facts` 범위를 벗어나는 등 틀린 값이 있으면 예상 비용을 보여 주거나 채점 모델을 부르기 전에 멈춥니다.
 
@@ -115,8 +115,8 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 - **이어서 채점**: 결과는 문항마다 바로 저장됩니다. 상한에 걸리거나 Ctrl+C로 멈춰도 다시 실행하면 남은 문항만 채점합니다(돈을 두 번 내지 않습니다).
 - **답변을 다시 만들면**: 채점 결과에 그때 채점한 답변의 지문(`answer_sha`, 답변 글과 근거로 만든 해시)이 함께 저장됩니다. 같은 실험 폴더의 `answers.jsonl`을 바꾸면 지문이 다른 문항만 다시 채점하고, `답변이나 채점 기준(질문셋)이 바뀐 문항 N개는 다시 채점합니다`라고 알려 줍니다. 응답 시간·토큰 수만 바뀐 것은 다시 채점하지 않습니다. 지문이 없는 옛 결과도 다시 채점합니다.
 - **요약에는 지금 입력과 맞는 판정만 씁니다**: 다시 채점하지 않은 문항(`--no-call`, 비용 상한 등)에는 옛 판정이 남습니다. 답변을 다시 만든 문항(생성 실패였던 문항 포함), `overrides.jsonl`에서 줄을 지운 문항, 정답셋을 고친 문항의 옛 판정은 `summary.json`과 `failures.md`에 쓰지 않고 "아직 채점 안 함"으로 세며, V1 판정은 보류됩니다. `--no-call` 없이 다시 실행하면 그 문항만 채점합니다.
-- **정답셋(질문셋)을 고치면**: 채점 결과에 그때 쓴 문항의 지문(`question_sha`, 질문·모범 답안·key_facts·must_not 등 문항의 칸으로 만든 해시)도 저장됩니다. 문항을 고치면 그 문항만 다시 채점합니다. 다시 채점하지 않은 문항(`--no-call`, 비용 상한 등)은 옛 기준의 점수라서 요약에 쓰지 않고 "아직 채점 안 함"으로 세며, V1 판정은 보류됩니다. `evidence`, `absence_check`, `answerable`, `review_note`처럼 채점에 쓰지 않는 칸은 바꿔도 다시 채점하지 않습니다(정답 근거 방식에서 `evidence`가 바뀌면 `contexts`가 달라지므로 답변 지문 쪽에서 다시 채점됩니다). 다시 채점하지 않은 문항은 `failures.md`에도 "아직 채점 안 함"으로 나옵니다.
-- **채점 모델 설정이 바뀌면**: 기존 결과와 채점 모델·추론 단계·프롬프트 버전이 다르면 섞이지 않게 멈춥니다. `--rescore`로 다시 채점하세요.
+- **정답셋(질문셋)을 고치면**: 채점 결과에 그때 쓴 문항의 지문(`question_sha`, 질문·모범 답안·key_facts·must_not 등 문항의 칸으로 만든 해시)도 저장됩니다. 문항을 고치면 그 문항만 다시 채점합니다. 다시 채점하지 않은 문항(`--no-call`, 비용 상한 등)은 옛 기준의 점수라서 요약에 쓰지 않고 "아직 채점 안 함"으로 세며, V1 판정은 보류됩니다. `evidence`, `absence_check`, `answerable`, `review_note`, 에이전트 질문셋의 `scenario`, `as_of_date`, `expected_tools`처럼 채점에 쓰지 않는 칸은 바꿔도 다시 채점하지 않습니다(정답 근거 방식에서 `evidence`가 바뀌면 `contexts`가 달라지므로 답변 지문 쪽에서 다시 채점됩니다). 다시 채점하지 않은 문항은 `failures.md`에도 "아직 채점 안 함"으로 나옵니다.
+- **채점 모델 설정이 바뀌면**: 기존 결과와 채점 모델·추론 단계·프롬프트 버전이 다르면 섞이지 않게 멈춥니다. `--rescore`로 다시 채점하세요. 프롬프트는 `judge-v2`입니다(에이전트 질문셋의 `abstain`, `ask_user`와 되묻기 판단을 더함). `judge-v1`으로 채점한 결과는 요약과 비교에 그대로 읽히지만 `judge-v2` 결과와는 다른 표에 나옵니다.
 - **오류**는 `오류: …` 한 줄로 나오고 종료 코드는 1입니다.
 
 ## 4. 판정 규칙 (`compare`)

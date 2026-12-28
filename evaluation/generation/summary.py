@@ -72,7 +72,8 @@ def summarize(run_info: RunInfo, questions: dict[str, Question], answers: dict[s
 
     # 지표별 대상 문항
     must_answer = [(q, j) for q, j in judged if q.must_answer]
-    no_answer = [(q, j) for q, j in judged if q.expected_behavior == "no_answer"]
+    # 정보가 없다고 답해야 하는 문항(no_answer, abstain). ask_user 문항은 success_by_category에서만 센다
+    no_answer = [(q, j) for q, j in judged if q.must_refuse]
     follow_up = [(q, j) for q, j in judged if q.category == "follow_up"]
 
     # 생성 실패 문항은 verdict가 없다 → 정확성 0점, 충실성 실패, 거절 안 함, 맥락 유지 실패로 센다
@@ -211,10 +212,11 @@ def write_failures(path: Path, questions: dict[str, Question], answers: dict[str
             lines += [f"**채점 모델 판단 이유**: {v.reason}", ""]
             lines += [f"- 정확성: {j.accuracy if j.accuracy is not None else '해당 없음'}점"
                       f" / 거절: {'예' if v.refused else '아니요'}"
+                      f" / 되물음: {'예' if v.asked_user else '아니요'}"
                       f" / 실패 조건(must_not): {'걸림' if v.must_not_hit else '안 걸림'}"
                       f" / 충실성: {'해당 없음' if v.faithful is None else ('통과' if v.faithful else '실패')}"
                       f" / 맥락 유지: {'해당 없음' if v.context_kept is None else ('통과' if v.context_kept else '실패')}"]
-            if q.expected_behavior != "no_answer":
+            if not q.must_refuse:
                 missing = [fact for i, fact in enumerate(q.key_facts, start=1) if i not in v.matched_key_facts]
                 if missing:
                     lines += ["- 빠진 key_facts: " + " / ".join(missing)]

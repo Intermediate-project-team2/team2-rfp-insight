@@ -67,6 +67,7 @@ def make_verdict(**overrides) -> Verdict:
     values = {
         "reason": "필요한 내용을 모두 말했습니다.",
         "refused": False,
+        "asked_user": False,
         "must_not_hit": False,
         "matched_key_facts": [1],
         "faithful": True,

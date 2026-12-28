@@ -6,7 +6,7 @@
 
 import json
 import re
-from datetime import datetime
+from datetime import date, datetime
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,7 +14,18 @@ from pydantic import ValidationError
 
 from evaluation import runs
 
-from .schema import Answer, Context, EvalInputError, Judgment, Question, RunInfo, Verdict
+from .schema import (
+    ANSWER_BEHAVIORS,
+    ASK_BEHAVIOR,
+    REFUSE_BEHAVIORS,
+    Answer,
+    Context,
+    EvalInputError,
+    Judgment,
+    Question,
+    RunInfo,
+    Verdict,
+)
 
 # 질문셋 버전 → data 폴더 안의 위치. run_info.json에 질문셋 파일 위치(question_data.path)가 없는 실행에만 쓴다.
 QUESTION_SET_FILES = {
@@ -262,8 +273,16 @@ def _check_scoring_fields(question: Question) -> None:
     """점수 계산이 조용히 틀어지는 값을 채점 전에(돈을 쓰기 전에) 잡는다."""
     # 값은 쓰지 않지만 계산해 본다. required_key_facts가 key_facts에 없으면 여기서 오류가 난다.
     question.required_indices
-    if question.expected_behavior == "no_answer":
-        return  # no_answer 문항은 정확성을 재지 않는다
+    if question.expected_behavior not in (*ANSWER_BEHAVIORS, *REFUSE_BEHAVIORS, ASK_BEHAVIOR):
+        # 모르는 값이면 정확성도 거절도 되묻기도 재지 않아 그 문항이 조용히 빠진다
+        raise EvalInputError(f"질문셋의 {question.qid}: expected_behavior가 정해진 값이 아닙니다")
+    if question.as_of_date is not None:
+        try:
+            date.fromisoformat(question.as_of_date)
+        except (TypeError, ValueError):
+            raise EvalInputError(f"질문셋의 {question.qid}: as_of_date는 YYYY-MM-DD 형식이어야 합니다") from None
+    if not question.must_answer:
+        return  # no_answer, abstain, ask_user 문항은 정확성을 재지 않는다
     count = len(question.key_facts)
     if count == 0:
         # 비어 있으면 아무것도 맞히지 못해도 "필요한 개수(0개)"를 채워 2점이 된다
@@ -396,6 +415,8 @@ def load_overrides(path: Path, questions: dict[str, Question]) -> dict[str, Verd
                 # 사람이 빠뜨리기 쉬운 값은 기본값을 넣어 준다
                 reason=record.get("reason", "사람이 고침"),
                 unsupported_claims=record.get("unsupported_claims", []),
+                # ask_user 문항을 고칠 때만 적는다
+                asked_user=record.get("asked_user", False),
                 **{name: record[name] for name in OVERRIDE_REQUIRED if name != "qid"},
             )
         except ValidationError:

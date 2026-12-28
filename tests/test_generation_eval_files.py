@@ -221,6 +221,13 @@ def test_load_overrides_fills_defaults(tmp_path):
     assert v.reason == "사람이 고침" and v.unsupported_claims == [] and v.matched_key_facts == [1]
 
 
+def test_load_overrides_reads_asked_user_and_defaults_to_false(tmp_path):
+    # 예전 overrides.jsonl에는 asked_user가 없다
+    assert load_overrides(write_lines(tmp_path / "old.jsonl", [OVERRIDE]), QS)["T-F-01"].asked_user is False
+    path = write_lines(tmp_path / "overrides.jsonl", [{**OVERRIDE, "asked_user": True}])
+    assert load_overrides(path, QS)["T-F-01"].asked_user is True
+
+
 def test_load_overrides_unknown_qid_is_error(tmp_path):
     path = write_lines(tmp_path / "overrides.jsonl", [{**OVERRIDE, "qid": "T-X-99"}])
     with pytest.raises(EvalInputError, match="T-X-99"):
