@@ -248,6 +248,8 @@ secrets/
 !/data/evaluation/v1/v1_questions_50.json
 !/data/evaluation/v1/README.md
 !/data/evaluation/v0/v0_questions_50.json
+!/data/evaluation/v0/v0_questions_50.sha256
+!/data/evaluation/v0/v0_retrieval_labels.json
 !/data/evaluation/v0/README.md
 
 # Model weights and checkpoints
@@ -290,6 +292,9 @@ pytorch_model*.bin
 !**/data/parsed/**/
 !**/data/processed/**/
 !**/data/**/.gitkeep
+# 가상 고객사 프로필(BACKLOG 14단계). 실제 회사가 아니므로 commit해서 공유한다.
+# 위의 /data/** 와 **/data/raw/** 를 모두 되돌려야 하므로 두 규칙보다 아래에 둔다.
+!/data/raw/clients_profiles.csv
 chunks/
 logs/
 메타데이터*.csv

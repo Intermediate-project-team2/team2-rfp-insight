@@ -504,7 +504,7 @@ sequenceDiagram
 
 | key | 설명 및 제약조건 | value 타입 | Nullable | 예시 |
 | --- | --- | --- | --- | --- |
-| step | 진행 단계. 아래 6종류 중 하나. | String | ❌ | find |
+| step | 진행 단계. 아래 7종류 중 하나. | String | ❌ | find |
 | message | 화면에 그대로 표시할 문구 | String | ❌ | 공고를 찾는 중입니다 |
 
 **step의 종류**
@@ -512,6 +512,7 @@ sequenceDiagram
 | --- | --- | --- |
 | `analyze` | 질문을 분석하는 중입니다 | agent node |
 | `find` | 공고를 찾는 중입니다 | 공고, metadata 조회 tool |
+| `client` | 고객사 정보를 확인하는 중입니다 | 고객사 검색, 프로필 조회 tool |
 | `search` | 공고 본문을 검색하는 중입니다 | 본문 검색 tool, rewrite node |
 | `calculate` | 계산하는 중입니다 | 계산 tool |
 | `answer` | 답변을 작성하는 중입니다 | answer node |
@@ -529,10 +530,28 @@ graph가 반복되므로 순서는 정해져 있지 않고, 같은 `step`이 다
 | content | 본문. Markdown | String | ❌ | 예산은 3억 5천만 원입니다. [1] |
 | citations | 출처 목록. 없으면 빈 리스트 `[]` | Array | ❌ | Case 2 참고 |
 | citations[].number | `content`의 `[1]`과 대응하는 번호 | Integer | ❌ | 1 |
-| citations[].doc_id | 공고 식별자 | String | ❌ | R923 |
-| citations[].title | 사업명 | String | ❌ | 스마트 가로등 통합관제 |
-| citations[].page | PDF page 번호. 1부터 시작. 공고 자체를 가리키는 citation은 null이고 첫 page를 표시 | Integer | ⭕ | 12 |
-| citations[].quote | 근거 원문. 500자 이내. `page`가 null이면 null | String | ⭕ | 사업예산: 350,000,000원 (VAT 포함) |
+| citations[].doc_id | 공고 식별자. 고객사 citation은 null이고, PDF를 열지 않음 | String | ⭕ | R923 |
+| citations[].title | 공고 citation은 사업명, 고객사 citation은 고객사 이름 | String | ❌ | 스마트 가로등 통합관제 |
+| citations[].page | PDF page 번호. 1부터 시작. 공고 citation에 `quote`가 있으면 그 문장이 있는 page. 공고 자체를 가리키는 citation은 null이고 첫 page를 표시. 고객사 citation은 null | Integer | ⭕ | 12 |
+| citations[].quote | 근거 원문. 500자 이내. 공고 자체를 가리키는 citation은 null. 고객사 citation은 프로필의 그 행을 한 줄로 적은 글 | String | ⭕ | 사업예산: 350,000,000원 (VAT 포함) |
+| citations[].client_id | 고객사 식별자. 공고 citation은 null | String | ⭕ | C001 |
+| citations[].field | 고객사 프로필에서 근거가 있는 곳. 아래 4종류 중 하나. 공고 citation은 null | String | ⭕ | projects |
+
+**citation의 종류** `doc_id`와 `client_id` 중 하나만 값이 있습니다.
+
+| 종류 | doc_id | page | client_id | field | quote | 클릭하면 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 공고의 한 곳 | 있음 | 있음 | null | null | 근거 원문 또는 null | PDF의 그 page 표시 |
+| 공고 자체 | 있음 | null | null | null | null | PDF의 첫 page 표시 |
+| 고객사 프로필 | null | null | 있음 | 있음 | 프로필의 그 행 | PDF를 열지 않음 |
+
+**field의 종류**
+| field | 가리키는 곳 | quote 예시 |
+| --- | --- | --- |
+| `clients` | 회사 기본값(기업 규모, 소재지, 제재, 선호) | 고객사 번호: C001, 고객사: 가람웨어, 주력 사업: 업무시스템 SI, 기업 규모: 중기업, ... |
+| `qualifications` | 자격 1건 | 자격: 직접생산확인, 코드: 8111159901, 유효 종료일: 2025-06-30 |
+| `projects` | 실적 1건 | 실적: 그룹웨어 구축, 분류: 그룹웨어, 계약 금액(원): 420,000,000, ... |
+| `staff` | 인력 1명 | 이름: 한도윤, 역할: PM, 기술등급: 고급, 입사일: 2020-03-01, ... |
 | options | clarification의 선택지. 없으면 빈 리스트 `[]` | Array&lt;String&gt; | ❌ | Case 9 참고 |
 | created_at | 생성 시각 | String | ❌ | 2026-12-19T10:00:05+09:00 |
 
@@ -558,6 +577,9 @@ event: status
 data: {"step": "find", "message": "공고를 찾는 중입니다"}
 
 event: status
+data: {"step": "client", "message": "고객사 정보를 확인하는 중입니다"}
+
+event: status
 data: {"step": "search", "message": "공고 본문을 검색하는 중입니다"}
 
 event: status
@@ -570,7 +592,7 @@ event: status
 data: {"step": "verify", "message": "출처를 확인하는 중입니다"}
 
 event: result
-data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": "예산은 3억 5천만 원입니다. [1]", "citations": [{"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": 12, "quote": "사업예산: 350,000,000원 (VAT 포함)"}], "options": [], "created_at": "2026-12-19T10:00:05+09:00"}
+data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": "예산은 3억 5천만 원입니다. [1]", "citations": [{"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": 12, "quote": "사업예산: 350,000,000원 (VAT 포함)", "client_id": null, "field": null}], "options": [], "created_at": "2026-12-19T10:00:05+09:00"}
 
 ```
 
@@ -608,14 +630,18 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
       "doc_id": "R923",
       "title": "스마트 가로등 통합관제",
       "page": 31,
-      "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."
+      "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
+      "client_id": null,
+      "field": null
     },
     {
       "number": 2,
       "doc_id": "R923",
       "title": "스마트 가로등 통합관제",
       "page": 32,
-      "quote": "관리자 계정은 2단계 인증을 적용하여야 한다."
+      "quote": "관리자 계정은 2단계 인증을 적용하여야 한다.",
+      "client_id": null,
+      "field": null
     }
   ],
   "options": [],
@@ -637,7 +663,9 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
       "doc_id": "R923",
       "title": "스마트 가로등 통합관제",
       "page": 12,
-      "quote": "사업예산: 350,000,000원 (VAT 포함)"
+      "quote": "사업예산: 350,000,000원 (VAT 포함)",
+      "client_id": null,
+      "field": null
     }
   ],
   "options": [],
@@ -675,14 +703,18 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
       "doc_id": "R923",
       "title": "스마트 가로등 통합관제",
       "page": 12,
-      "quote": "사업예산: 350,000,000원 (VAT 포함)"
+      "quote": "사업예산: 350,000,000원 (VAT 포함)",
+      "client_id": null,
+      "field": null
     },
     {
       "number": 2,
       "doc_id": "R931",
       "title": "스마트 가로등 유지보수",
       "page": 8,
-      "quote": "사업예산: 480,000,000원 (VAT 포함)"
+      "quote": "사업예산: 480,000,000원 (VAT 포함)",
+      "client_id": null,
+      "field": null
     }
   ],
   "options": [],
@@ -704,14 +736,18 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
       "doc_id": "R923",
       "title": "스마트 가로등 통합관제",
       "page": 3,
-      "quote": "제출마감: 2027년 1월 5일 17시"
+      "quote": "제출마감: 2027년 1월 5일 17시",
+      "client_id": null,
+      "field": null
     },
     {
       "number": 2,
       "doc_id": "R931",
       "title": "스마트 가로등 유지보수",
       "page": 4,
-      "quote": "제출마감: 2027년 1월 7일 15시"
+      "quote": "제출마감: 2027년 1월 7일 15시",
+      "client_id": null,
+      "field": null
     }
   ],
   "options": [],
@@ -747,11 +783,48 @@ data: {"message_id": "m_102", "role": "assistant", "type": "answer", "content": 
       "doc_id": "R923",
       "title": "스마트 가로등 통합관제",
       "page": 3,
-      "quote": "제출마감: 2027년 1월 5일 17시"
+      "quote": "제출마감: 2027년 1월 5일 17시",
+      "client_id": null,
+      "field": null
     }
   ],
   "options": [],
   "created_at": "2026-12-19T10:07:00+09:00"
+}
+```
+
+**Case 7-1: 고객사 프로필을 본 답변** "가람웨어에 5억 원 이상인 그룹웨어 실적 있어?"
+
+고객사 citation은 `doc_id`와 `page`가 null이고 `client_id`, `field`가 있습니다. 공고 citation과 한 답변에 함께 올 수 있습니다.
+
+```json
+{
+  "message_id": "m_118",
+  "role": "assistant",
+  "type": "answer",
+  "content": "가람웨어의 그룹웨어 구축 실적은 4억 2천만 원 1건이고, 5억 원 이상인 실적은 없습니다. [1]\n\n가람웨어는 서울에 있는 중기업입니다. [2]",
+  "citations": [
+    {
+      "number": 1,
+      "doc_id": null,
+      "title": "가람웨어",
+      "page": null,
+      "quote": "실적: 그룹웨어 구축, 분류: 그룹웨어, 계약 금액(원): 420,000,000, 지분율(%): 100, 완료일: 2023-06-30, 하도급: 아니오",
+      "client_id": "C001",
+      "field": "projects"
+    },
+    {
+      "number": 2,
+      "doc_id": null,
+      "title": "가람웨어",
+      "page": null,
+      "quote": "고객사 번호: C001, 고객사: 가람웨어, 주력 사업: 업무시스템 SI, 기업 규모: 중기업, 본점 소재지: 서울, 상호출자제한기업집단 소속: 아니오, 부정당 제재 종료일: 제재 없음, 선호 분야: 행정·업무지원, 연구·과학, 선호 최소 예산(원): 100,000,000",
+      "client_id": "C001",
+      "field": "clients"
+    }
+  ],
+  "options": [],
+  "created_at": "2026-12-19T10:08:00+09:00"
 }
 ```
 
@@ -1251,14 +1324,18 @@ conversation의 message를 최신 page부터 cursor pagination으로 조회합�
           "doc_id": "R923",
           "title": "스마트 가로등 통합관제",
           "page": 31,
-          "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."
+          "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
+          "client_id": null,
+          "field": null
         },
         {
           "number": 2,
           "doc_id": "R923",
           "title": "스마트 가로등 통합관제",
           "page": 32,
-          "quote": "관리자 계정은 2단계 인증을 적용하여야 한다."
+          "quote": "관리자 계정은 2단계 인증을 적용하여야 한다.",
+          "client_id": null,
+          "field": null
         }
       ],
       "options": [],
@@ -1295,7 +1372,9 @@ conversation의 message를 최신 page부터 cursor pagination으로 조회합�
           "doc_id": "R923",
           "title": "스마트 가로등 통합관제",
           "page": 12,
-          "quote": "사업예산: 350,000,000원 (VAT 포함)"
+          "quote": "사업예산: 350,000,000원 (VAT 포함)",
+          "client_id": null,
+          "field": null
         }
       ],
       "options": [],

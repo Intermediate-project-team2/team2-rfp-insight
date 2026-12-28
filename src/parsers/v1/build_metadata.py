@@ -1,6 +1,6 @@
 """파싱 최종본에서 공고 단위 메타데이터 표를 만든다 (규칙 추출, API 없음).
 
-사용: python -I -X utf8 src/parsers/build_metadata.py <데이터 폴더> [최종본 폴더]
+사용: python -I -X utf8 src/parsers/v1/build_metadata.py <데이터 폴더> [최종본 폴더]
 - 최종본 폴더를 주면 그 최종본에서 뽑아 그 폴더에 쓴다(build_final.py 와 같은 인자). 생략하면 기준(data/parsed/final)
 - 결과: data/parsed/metadata_draft.csv, 다른 최종본이면 그 폴더의 metadata_draft.csv. 값마다 근거 쪽(PDF 쪽)과 원문을 함께 남긴다.
 - 사람이 verified 를 채운 행은 덮어쓰지 않는다. 다른 최종본의 초안을 처음 만들 때는 기준 초안에서 그 행을 가져온다.
@@ -14,7 +14,7 @@ import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])    # 이 폴더와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402
 from make_doc_ids import read_rows  # noqa: E402
 

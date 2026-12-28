@@ -8,7 +8,7 @@
 
 [구조 청크](embedding-indexing.md)와 함께 고른 질문셋의 파일을 준비한다.
 
-- V0: [v0_questions_50.json](../../data/evaluation/v0/v0_questions_50.json) 하나만 있으면 된다. 라벨 파일이 없어 질문의 인용(`evidence`) 하나를 필수 근거 그룹 하나로 쓰고, 필터 검색은 하지 않는다.
+- V0: [v0_questions_50.json](../../data/evaluation/v0/v0_questions_50.json)과 같은 폴더의 [v0_retrieval_labels.json](../../data/evaluation/v0/v0_retrieval_labels.json), `v0_questions_50.sha256`이 필요하다. 모두 저장소에 있다. 라벨을 만든 기준은 [V0 설명](../../data/evaluation/v0/README.md#검색-라벨)에 있다. 필터가 없어 필터 검색은 하지 않는다.
 - V1: [v1_questions_50.json](../../data/evaluation/v1/v1_questions_50.json)과 같은 폴더의 `v1_retrieval_labels.json`, `v1_questions_50.sha256`이 필요하다. `v1_retrieval_labels.json`과 `v1_questions_50.sha256`은 같은 버전으로 별도 전달받는다. 각각 검색 라벨과 질문 파일 검증에 사용한다.
 
 프로젝트 루트에서 아래 명령 중 하나를 실행한다. 먼저 [색인 CLI](embedding-indexing.md)로 같은 모델과 구조 청크를 색인한다. 평가 실행기는 기존 색인을 HTTP로 열며 새로 만들지 않는다.
@@ -17,11 +17,11 @@
 # 로컬 임베딩으로 실행 흐름 확인 → {RFP_DATA_DIR}/runs/_demo/
 python -m evaluation.retrieval.experiment
 
-# 실제 성능 측정 · OPENAI_API_KEY 필요, 유료 → {RFP_DATA_DIR}/runs/02-top-k-9/retrieval/
-RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
+# 실제 성능 측정 · OPENAI_API_KEY 필요, 유료 → {RFP_DATA_DIR}/runs/03-chunk-structure-v3/retrieval/
+RFP_CONFIG_FILE=configs/03-chunk-structure-v3.toml python -m evaluation.retrieval.experiment --openai
 
 # 설정 파일의 [embedding] provider(openai 또는 local)로 측정
-RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --configs-provider
+RFP_CONFIG_FILE=configs/03-chunk-structure-v3.toml python -m evaluation.retrieval.experiment --configs-provider
 ```
 
 기본 질문셋은 V0다. V1로 측정하려면 `--question-set V1`을 붙인다. 문항과 근거가 다르므로 **V0와 V1의 점수를 서로 비교하지 않는다.** 어떤 질문셋이었는지는 `config.json`의 `question_set`에 남는다. 실험 하나의 `retrieval/`에는 질문셋 하나의 결과만 있으므로, 다른 질문셋으로도 재려면 `--output`으로 폴더를 따로 준다.
@@ -40,7 +40,7 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
 
 ## 검색 라벨 필드
 
-V1은 질문과 라벨을 `qid`로 연결한다. V0는 같은 구조의 라벨을 질문의 인용으로 만든다. 아래 필드는 라벨의 `retrieval` 객체 안에 있다.
+질문과 라벨을 `qid`로 연결한다. V0와 V1의 라벨 형식은 같다. 아래 필드는 라벨의 `retrieval` 객체 안에 있다.
 
 | 필드 | 용도 |
 |---|---|

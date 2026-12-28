@@ -26,6 +26,8 @@ BASE_DATABASE_URL = os.environ.get("RFP_DATABASE_URL")
 FAKE_OPENAI_API_KEY = "test-key-not-real"
 LOGIN = {"email": "consultant1@example.com", "password": "demo-password"}
 SAMPLE_DOCUMENTS = Path(__file__).resolve().parents[1] / "src" / "db" / "sample_documents.csv"
+# 가상 고객사 5곳. 팀이 공유하는 파일을 테스트도 그대로 쓴다.
+CLIENTS_CSV = Path(__file__).resolve().parents[1] / "data" / "raw" / "clients_profiles.csv"
 API_MD = (Path(__file__).resolve().parents[1] / "docs" / "API.md").read_text(encoding="utf-8")
 # AsyncPostgresSaver가 만든 테이블. conversation id가 1부터 다시 시작하므로 앞 테스트의 thread(c_1) 기록을 지운다.
 CHECKPOINT_TABLES = ["checkpoints", "checkpoint_blobs", "checkpoint_writes"]
@@ -217,6 +219,22 @@ def wait_until() -> Callable[[Callable[[], bool]], None]:
 def sample_documents(app_client, load_documents) -> None:
     """가상 공고 4건(R923, R931, R947, R952)을 적재한다."""
     assert load_documents(SAMPLE_DOCUMENTS) == 0
+
+
+@pytest.fixture
+def load_clients() -> Callable[[Path], int]:
+    """python -m src load-clients --file <path>를 실행하고 종료 코드를 돌려주는 함수."""
+
+    def load_clients(path: Path) -> int:
+        return main(["load-clients", "--file", str(path)])
+
+    return load_clients
+
+
+@pytest.fixture
+def sample_clients(app_client, load_clients) -> None:
+    """가상 고객사 5곳(C001 ~ C005, data/raw/clients_profiles.csv)을 적재한다."""
+    assert load_clients(CLIENTS_CSV) == 0
 
 
 @pytest.fixture

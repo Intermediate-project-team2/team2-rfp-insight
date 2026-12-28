@@ -1,6 +1,6 @@
 """팀 결정(2026-12-16 노션 토론)을 메타데이터 공유본에 반영한다.
 
-사용: python -I -X utf8 src/parsers/apply_team_decisions.py <데이터 폴더> [최종본 폴더]
+사용: python -I -X utf8 src/parsers/v1/apply_team_decisions.py <데이터 폴더> [최종본 폴더]
 - 최종본 폴더를 주면 그 폴더의 초안을 읽고 그 폴더에 쓴다(build_final.py 와 같은 인자). 생략하면 기준
 - 입력: data/parsed/metadata_draft.csv (build_metadata.py 결과, 고치지 않는다)
 - 출력: data/parsed/final/metadata_98.csv, metadata_100.csv 와 같은 내용의 .xlsx
@@ -14,7 +14,7 @@ from pathlib import Path
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])    # 이 폴더와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402
 from build_final import DUPLICATES  # noqa: E402    없앨 번호 -> 남길 번호. 최종본(build_final)과 같은 목록을 쓴다
 

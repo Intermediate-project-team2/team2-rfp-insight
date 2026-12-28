@@ -46,6 +46,7 @@ def test_chroma_sample_and_replay(sample, tmp_path, monkeypatch):
     assert all(len(r["service_hits"]) <= 4 for r in rows)
     assert len(rows[0]["document_candidates"]) == 2
     assert rows[0]["service_hits"][0]["chunk_id"] == chunks[0].metadata["chunk_id"]
+    assert set(rows[0]["service_hits"][0]) == {"rank", "chunk_id", "doc_id", "page_start", "page_end", "score"}
     for row in rows:
         del row["score"]
     records.write_text("\n".join(map(json.dumps, rows)))

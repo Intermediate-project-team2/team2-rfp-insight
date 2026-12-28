@@ -1,6 +1,7 @@
 """구조 청크 변환, K별 집계와 실패 분류를 외부 API 없이 검증한다."""
 
 import csv
+import hashlib
 import json
 import sys
 
@@ -117,13 +118,27 @@ def test_v0_is_the_default_question_set(tmp_path, monkeypatch, indexed):
     ]
     folder = tmp_path / "inputs/evaluation/v0"
     folder.mkdir(parents=True)
-    (folder / "v0_questions_50.json").write_text(json.dumps(questions), encoding="utf-8")
+    modes = {"M": "multi_document", "N": "no_answer", "C": "conversational"}
+    labels = [
+        dict(qid=q["qid"], retrieval=dict(
+            evaluation_mode=modes.get(q["qid"][3], "standard"),
+            relevant_doc_ids=["A"] if q["evidence"] else [],
+            evidence_groups=[dict(group_id="G1", description="예산", evidence_indices=[0], match_type="all")]
+            if q["evidence"] else [],
+            filters={}, filter_source=None, standalone_question=None, retrieval_tags=[]))
+        for q in questions
+    ]
+    raw = json.dumps(questions).encode()
+    (folder / "v0_questions_50.json").write_bytes(raw)
+    (folder / "v0_questions_50.sha256").write_text(hashlib.sha256(raw).hexdigest())
+    (folder / "v0_retrieval_labels.json").write_text(json.dumps(labels), encoding="utf-8")
     output = tmp_path / "v0"
     monkeypatch.setattr(sys, "argv", ["experiment", "--output", str(output)])
     main()
     config = json.loads((output / "config.json").read_text())
     assert config["question_set"] == "V0" and config["questions"] == 30
-    assert set(config["inputs_sha256"]) == {"structure_chunks.jsonl", "v0_questions_50.json"}
+    assert set(config["inputs_sha256"]) == {
+        "structure_chunks.jsonl", "v0_questions_50.json", "v0_retrieval_labels.json", "v0_questions_50.sha256"}
     assert config["documents"] == 1 and config["search_doc_ids"] == ["A"] and config["indexed_chunks"] == 2
     records = [json.loads(line) for line in (output / "records.jsonl").read_text(encoding="utf-8").splitlines()]
     assert {doc_id for r in records for doc_id in r["service_doc_ids"]} == {"A"}

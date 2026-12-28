@@ -1,6 +1,6 @@
 """글자가 거의 없는 쪽(이미지로만 된 서식·표)에 한국어 OCR(RapidOCR, PP-OCRv5 korean)을 적용해 pages_clean.jsonl 을 갱신한다.
 
-사용: python -I -X utf8 src/parsers/ocr_empty_pages.py <데이터 폴더> <rapidocr 설치 폴더> [최소 글자 수]
+사용: python -I -X utf8 src/parsers/v1/ocr_empty_pages.py <데이터 폴더> <rapidocr 설치 폴더> [최소 글자 수]
 - 대상: 정제 글자 수가 최소 글자 수(생략하면 MIN_CHARS) 미만인 쪽
 - OCR 결과(쪽 번호 줄은 뺀다)가 더 길면 텍스트를 '[OCR]' 표시와 함께 교체하고, 대상 목록을 data/parsed/ocr_pages.csv 에 남긴다
 - 주의: clean_pages.py 를 다시 돌리면 pages_clean.jsonl 이 새로 만들어지므로, 그 뒤에 이 스크립트를 다시 실행한다
@@ -12,7 +12,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])    # 이 폴더와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402
 from ocr_common import load_engine  # noqa: E402
 

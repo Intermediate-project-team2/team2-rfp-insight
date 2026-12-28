@@ -10,7 +10,7 @@ from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 
 from src.agents.graph import build_graph
-from src.agents.nodes import AnswerFormatError
+from src.agents.nodes import AnswerDraft, AnswerFormatError, DraftCitation, build_citations
 from src.agents.tools.calculate import calculate, days_between
 
 TODAY = date(2026, 12, 19)
@@ -31,6 +31,16 @@ CHUNK = {
     "text": "보안 요구사항\n개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
     "quote_is_text": False,
 }
+STAFF = {
+    "source_id": "C002:staff:5b1e0c2a",
+    "doc_id": None,
+    "title": "나루컨설팅",
+    "page": None,
+    "text": "이름: 윤태호, 역할: PM, 기술등급: 특급, 입사일: 2019-03-01",
+    "quote_is_text": True,
+    "client_id": "C002",
+    "field": "staff",
+}
 
 
 def make_tools(tool_calls: list, failures: list | None = None):
@@ -50,7 +60,19 @@ def make_tools(tool_calls: list, failures: list | None = None):
             raise failures.pop()
         return '{"chunks": [{"source_id": "R923#0006", "text": "보안 요구사항 ..."}]}', [CHUNK]
 
-    return [select_metadata_with_doc_ids, retrieve_with_query_and_doc_ids, calculate, days_between]
+    @tool(response_format="content_and_artifact")
+    def select_profile_with_client_ids(client_ids: list[str]):
+        """고객사 프로필 조회"""
+        tool_calls.append(("select_profile_with_client_ids", client_ids))
+        return '{"clients": [{"client_id": "C002", "staff": [{"name": "윤태호", "source_id": "C002:staff:5b1e0c2a"}]}]}', [STAFF]
+
+    return [
+        select_metadata_with_doc_ids,
+        retrieve_with_query_and_doc_ids,
+        select_profile_with_client_ids,
+        calculate,
+        days_between,
+    ]
 
 
 def question(content: str, message_id: str) -> dict:
@@ -112,6 +134,8 @@ def test_metadata_answer_takes_document_page_and_quote_from_the_source():
             "title": "스마트 가로등 통합관제",
             "page": 12,
             "quote": "사업예산: 350,000,000원 (VAT 포함)",
+            "client_id": None,
+            "field": None,
         }
     ]
 
@@ -136,6 +160,8 @@ def test_chunk_answer_keeps_the_quote_the_model_copied_from_the_chunk():
             "title": "스마트 가로등 통합관제",
             "page": 31,
             "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
+            "client_id": None,
+            "field": None,
         }
     ]
 
@@ -167,7 +193,51 @@ def test_source_of_the_notice_itself_has_no_page_or_quote():
     _, state = run(graph, question("가로등 공고 보여줘", "m_1"))
 
     assert state.values["result"]["citations"] == [
-        {"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": None, "quote": None}
+        {"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": None, "quote": None,
+         "client_id": None, "field": None}
+    ]
+
+
+def test_client_profile_answer_cites_the_client_and_the_kind_of_row():
+    tool_calls = []
+    graph, _ = build(
+        [
+            call("select_profile_with_client_ids", client_ids=["C002"]),
+            call("retrieve_with_query_and_doc_ids", query="PM 자격 요건", doc_ids=["R923"]),
+            ready(),
+            # 고객사 출처는 공고 문서가 아니라서 doc_id와 page가 없고, quote는 LLM이 적지 않아도 그 행의 글이다.
+            answer(
+                "윤태호 PM은 특급기술자입니다. [1] 공고는 개인정보 암호화를 요구합니다. [2]",
+                ("C002:staff:5b1e0c2a", None),
+                ("R923#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
+            ),
+        ],
+        tool_calls,
+    )
+
+    steps, state = run(graph, question("나루컨설팅의 윤태호 PM이 이 공고에 참여할 수 있어?", "m_1"))
+
+    assert steps == ["analyze", "client", "analyze", "search", "analyze", "answer"]
+    assert tool_calls == [("select_profile_with_client_ids", ["C002"]), ("retrieve_with_query_and_doc_ids", "PM 자격 요건")]
+    assert state.values["result"]["citations"] == [
+        {
+            "number": 1,
+            "doc_id": None,
+            "title": "나루컨설팅",
+            "page": None,
+            "quote": "이름: 윤태호, 역할: PM, 기술등급: 특급, 입사일: 2019-03-01",
+            "client_id": "C002",
+            "field": "staff",
+        },
+        {
+            "number": 2,
+            "doc_id": "R923",
+            "title": "스마트 가로등 통합관제",
+            "page": 31,
+            "quote": "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.",
+            "client_id": None,
+            "field": None,
+        },
     ]
 
 
@@ -188,6 +258,102 @@ def test_long_quote_is_cut_to_500_characters():
     _, state = run(graph, question("질문", "m_1"))
 
     assert state.values["result"]["citations"][0]["quote"] == "가" * 500
+
+
+def chunk_of_pieces(*pieces: tuple[str, int, str]) -> dict:
+    """(구분자, page, 조각)을 이어 여러 page에 걸친 chunk 출처를 만든다. 첫 조각의 구분자는 text에 넣지 않는다."""
+    text = pieces[0][2] + "".join(separator + piece for separator, _, piece in pieces[1:])
+    # 시작과 끝은 원문 그 page의 위치라서 chunk 안의 위치와 다르다. 길이만 조각과 같다.
+    spans = [(separator, page, 100, 100 + len(piece)) for separator, page, piece in pieces]
+    return {**CHUNK, "source_id": "R923#0003", "page": pieces[0][1], "text": text, "spans": spans}
+
+
+# 5 ~ 7쪽에 걸친 chunk. tools node가 넣은 page는 시작 page인 5다.
+THREE_PAGES = chunk_of_pieces(
+    ("\n\n", 5, "추진체계"),
+    ("\n\n", 5, "발주기관은 사업을 총괄한다."),
+    ("\n\n", 6, "사업 수행업체는 기능 고도화를\n수행한다."),
+    ("\n\n", 6, "산출물은 검수 후"),
+    ("\n", 7, "제출한다."),
+    ("\n\n", 7, "발주기관은 사업을 총괄한다."),
+)
+
+
+def cite(source: dict, quote: str | None) -> tuple[int | None, str | None]:
+    draft = AnswerDraft(content="답 [1]", citations=[DraftCitation(source_id=source["source_id"], quote=quote)])
+    [citation] = build_citations(draft, {source["source_id"]: source})
+    return citation["page"], citation["quote"]
+
+
+@pytest.mark.parametrize(
+    ("quote", "page"),
+    [
+        ("추진체계", 5),
+        ("제출한다.", 7),
+        # chunk의 줄바꿈이 quote에서는 빈칸이다.
+        ("사업 수행업체는 기능 고도화를 수행한다.", 6),
+        # 두 page에 걸친 문장은 시작하는 page
+        ("산출물은 검수 후 제출한다.", 6),
+        # 같은 문구가 5쪽과 7쪽에 있으면 처음 나온 page
+        ("발주기관은 사업을 총괄한다.", 5),
+    ],
+)
+def test_chunk_citation_points_to_the_page_where_the_quote_starts(quote, page):
+    assert cite(THREE_PAGES, quote) == (page, quote)
+
+
+def test_spans_read_back_from_a_checkpoint_are_lists():
+    source = {**THREE_PAGES, "spans": [list(span) for span in THREE_PAGES["spans"]]}
+    assert cite(source, "제출한다.") == (7, "제출한다.")
+
+
+@pytest.mark.parametrize(
+    "spans",
+    [
+        None,  # 이 값이 생기기 전에 저장된 출처
+        [],  # spans를 모르는 검색 구현
+        THREE_PAGES["spans"][:-1],  # 길이의 합이 text와 다름
+    ],
+)
+def test_chunk_citation_keeps_the_first_page_without_usable_spans(spans):
+    source = {key: value for key, value in THREE_PAGES.items() if key != "spans"}
+    if spans is not None:
+        source["spans"] = spans
+    assert cite(source, "제출한다.") == (5, "제출한다.")
+
+
+def test_chunk_citation_keeps_the_first_page_without_a_quote():
+    assert cite(THREE_PAGES, None) == (5, None)
+    # chunk에 없는 문장은 quote로 내보내지 않으므로 page도 찾지 않는다.
+    assert cite(THREE_PAGES, "감리법인은 산출물을 검토한다.") == (5, None)
+
+
+def test_metadata_citation_keeps_its_page_even_with_spans():
+    # metadata 값의 page는 documents 테이블의 값이다. spans가 있어도 바꾸지 않는다.
+    source = {**BUDGET, "spans": [("\n\n", 99, 0, len(BUDGET["text"]))]}
+    assert cite(source, None) == (12, BUDGET["text"])
+
+
+def test_answer_cites_the_page_of_the_quote_found_by_the_search_tool():
+    # 도구가 준 출처는 checkpoint에 저장됐다가 answer node가 읽는다.
+    @tool(response_format="content_and_artifact")
+    def retrieve_with_query_and_doc_ids(query: str):
+        """본문 검색"""
+        return "{}", [THREE_PAGES]
+
+    llm = ScriptedChatModel(
+        responses=[
+            call("retrieve_with_query_and_doc_ids", query="추진체계"),
+            ready(),
+            answer("수행업체가 기능을 고도화합니다. [1]", ("R923#0003", "사업 수행업체는 기능 고도화를 수행한다.")),
+        ]
+    )
+    graph = build_graph(InMemorySaver(), llm, [retrieve_with_query_and_doc_ids], today=lambda: TODAY)
+
+    _, state = run(graph, question("추진체계에서 수행업체의 역할은?", "m_1"))
+
+    [citation] = state.values["result"]["citations"]
+    assert (citation["page"], citation["quote"]) == (6, "사업 수행업체는 기능 고도화를 수행한다.")
 
 
 WRONG_DRAFTS = [

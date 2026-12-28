@@ -114,37 +114,51 @@ def test_local_v1_labels(v1_dir):
     assert by_id["V1-C-09"].exclusion == "no_retrieval"
 
 
-@pytest.fixture
-def v0_rows():
-    return json.loads((config.PROJECT_ROOT / "data/evaluation/v0/v0_questions_50.json").read_bytes())
+V0_DIR = config.PROJECT_ROOT / "data/evaluation/v0"
 
 
-def write_v0(directory, rows):
-    (directory / "v0_questions_50.json").write_text(json.dumps(rows), encoding="utf-8")
+def copy_v0(directory):
+    for name in ("v0_questions_50.json", "v0_questions_50.sha256", "v0_retrieval_labels.json"):
+        (directory / name).write_bytes((V0_DIR / name).read_bytes())
+    return json.loads((directory / "v0_retrieval_labels.json").read_text(encoding="utf-8"))
 
 
-def test_v0_labels_come_from_its_own_evidence(tmp_path, v0_rows):
-    write_v0(tmp_path, v0_rows)
-    dataset = load_v0(tmp_path)
-    assert [c.qid for c in dataset.cases] == [row["qid"] for row in v0_rows]
+def test_v0_labels():
+    dataset = load_v0(V0_DIR)
     assert len(dataset.baseline) == 30
-    for case, row in zip(dataset.cases, v0_rows, strict=True):
-        # 인용 하나가 필수 근거 그룹 하나다
-        assert [g.evidence_indices for g in case.label.evidence_groups] == [[i] for i in range(len(row["evidence"]))]
-        assert case.label.relevant_doc_ids == list(dict.fromkeys(e["doc_id"] for e in row["evidence"]))
-        assert case.pdf_quotes and not case.search.filters
+    assert dataset.exclusions == {"no_answer": 8}
+    assert all(c.pdf_quotes and not c.search.filters for c in dataset.cases)
+    groups = {c.qid: [(g.match_type, g.evidence_indices) for g in c.label.evidence_groups] for c in dataset.cases}
+    assert groups["V0-S-06"][0] == ("all", [0, 1])           # 실적 구간과 점수는 함께 있어야 뜻이 된다
+    assert ("any", [0, 1]) in groups["V0-C-03"]              # 현지 상주일수는 두 곳 중 한 곳이면 된다
+    assert [2] not in [i for _, i in groups["V0-M-10"]]      # 질문이 묻는 사업개요가 아닌 조항
+    # 질문에 있는 인용 중 라벨이 쓰지 않는 것은 의도한 3개뿐이다
+    unused = {(c.qid, i) for c in dataset.cases
+              for i in set(range(len(c.evidence))) - {i for g in c.label.evidence_groups for i in g.evidence_indices}}
+    assert unused == {("V0-M-04", 1), ("V0-M-10", 2), ("V0-C-04", 0)}
 
 
-@pytest.mark.parametrize("case", ["duplicate", "missing", "category", "no_evidence"])
-def test_invalid_v0(tmp_path, v0_rows, case):
+def test_v0_accepts_crlf_questions(tmp_path):
+    """Windows에서 받은 질문 파일은 줄바꿈만 다르다."""
+    copy_v0(tmp_path)
+    path = tmp_path / "v0_questions_50.json"
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    assert len(load_v0(tmp_path).cases) == 50
+
+
+@pytest.mark.parametrize("case", ["duplicate", "missing", "mode", "groups", "hash"])
+def test_invalid_v0(tmp_path, case):
+    labels = copy_v0(tmp_path)
     if case == "duplicate":
-        v0_rows.append(v0_rows[0])
+        labels.append(labels[0])
     elif case == "missing":
-        v0_rows.pop()
-    elif case == "category":
-        v0_rows[0]["category"] = "follow_up"
+        labels.pop()
+    elif case == "mode":
+        labels[0]["retrieval"]["evaluation_mode"] = "multi_document"
+    elif case == "groups":
+        labels[0]["retrieval"]["evidence_groups"][0]["evidence_indices"] = [1]
     else:
-        v0_rows[0]["evidence"] = []
-    write_v0(tmp_path, v0_rows)
+        (tmp_path / "v0_questions_50.sha256").write_text("changed")
+    (tmp_path / "v0_retrieval_labels.json").write_text(json.dumps(labels), encoding="utf-8")
     with pytest.raises(ValueError):
         load_v0(tmp_path)

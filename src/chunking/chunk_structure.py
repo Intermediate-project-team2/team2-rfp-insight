@@ -197,14 +197,19 @@ def boundary_hash(pages: dict, tbl: dict, first: str) -> str:
     return hashlib.sha256((last_row(pages, tbl) + "\n" + first).encode("utf-8")).hexdigest()[:16]
 
 
-def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, page: int, doc_id: str, rules: Rules) -> str:
-    """쪽을 넘는 표 경계의 판정: 'join'(이음) 또는 'split'(분리). 근거는 rules.log 에 남긴다.
+def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, page: int, doc_id: str, rules: Rules, same: bool | None = None) -> str:
+    """쪽을 넘는 표 경계의 판정: 'join'(이음) 또는 'split'(분리). 근거는 rules.log 에 남긴다. same = 원본 HWP 에서 한 표인가(모르면 None).
     ① 검수 판정(boundary_overrides.csv)이 있고 입력 해시가 같으면 그대로 따른다 ② 해시가 다르면 무시하고 재검수 대상으로 적는다
-    ③ 없으면 자동 규칙: 칸 수가 다르면 분리, 새 표 시작 신호가 있으면 분리, 아니면 이음."""
+    ③ 없으면 자동 규칙: 원본에서 한 표면 이음. 아니면(다른 표이거나 모름) 칸 수가 다르거나 새 표 시작 신호가 있으면 분리, 없으면 이음.
+    원본에서 다른 표라는 것만으로는 나누지 않는다. 작성자가 이어지는 한 표를 둘로 나눠 그린 문서가 있어, 나누면 뒤쪽이 머리 행을 잃는다."""
     same_cols = first.count("|") == last_row(pages, tbl).count("|")
     reason = new_table_reason(pages, tbl, first, seen_first) if same_cols else ""
     auto = "join" if same_cols and not reason else "split"
     why = auto_why = "칸 수 다름" if not same_cols else (reason or "새 표 신호 없음")      # auto_why = 규칙이 판정한 이유(검수 판정이 덮어써도 남는다)
+    if same:
+        auto, why, auto_why = "join", "원본에서 한 표", "원본에서 한 표"
+    elif same is False:
+        why = auto_why = "원본에서 다른 표" if auto == "split" else "새 표 신호 없음(원본에서는 다른 표)"
     digest = boundary_hash(pages, tbl, first)
     decision, source = auto, "자동"
     ov = rules.overrides.get((doc_id, page))
@@ -216,6 +221,21 @@ def decide_table_boundary(pages: dict, tbl: dict, first: str, seen_first: set, p
     rules.log.append({"doc_id": doc_id, "next_page": page, "auto": auto, "decision": decision,
                       "source": source, "reason": why, "auto_reason": auto_why, "input_sha256": digest})
     return decision
+
+
+def source_tables(pages: dict) -> dict:
+    """{(쪽, 줄의 시작): 원본 HWP 의 표}. 쪽 기록에 line_tables 가 있을 때만 채워진다(src/parsers/v1_trim). 기준 최종본에는 없어 빈 dict 이다.
+    표는 바깥부터 안쪽까지의 번호 튜플이고 본문이면 빈 튜플이다. 원본에서 찾지 못한 줄은 넣지 않는다."""
+    out = {}
+    for p, page in pages.items():
+        if "line_tables" not in page:
+            continue
+        at = 0
+        for line, table in zip(page["text"].split("\n"), page["line_tables"], strict=True):
+            if table is not None:
+                out[p, at] = tuple(table)
+            at += len(line) + 1
+    return out
 
 
 UNIT_NOTE = re.compile(r"단위\s*[:：]|\(\s*단위|VAT|부가가치세|부가세")
@@ -231,6 +251,21 @@ class Collector:
         self.tbl, self.tbl_page = None, None           # 쪽 끝까지 이어진 일반 표와 그 쪽
         self.seen_first = set()                        # 지금까지 나온 표의 첫 행(공백 뺀 글자): 머리 행이 다시 나오는지 보려고
         self.note = None                               # 표 바로 위에 따로 적힌 짧은 '(단위: …)'·'VAT 포함' 줄: 그 표와 같은 덩어리에 넣는다
+        self.source = source_tables(pages)             # 줄마다 원본의 표. 없으면 아래 둘은 쓰이지 않는다
+        self.last_req, self.owner = None, None         # 마지막 요구사항과, 그 번호 행이 있는 원본의 표
+
+    def in_last_requirement(self, p: int, lines: list) -> bool:
+        """이 줄들이 원본에서 마지막 요구사항의 표(그 칸 안의 표 포함)에 있는가. 절반 넘게 확인되고 어긋나는 줄이 없어야 한다."""
+        found = [self.source[p, s] for s, _ in lines if (p, s) in self.source]
+        return bool(self.owner) and len(found) * 2 > len(lines) and all(t[:len(self.owner)] == self.owner for t in found)
+
+    def same_source_table(self, p: int, start: int) -> bool | None:
+        """앞 표의 마지막 행과 이 행이 원본에서 한 표에 있는가. 한쪽이라도 모르거나, 한쪽이 다른 쪽의 칸 안에 든 표면 None."""
+        lp, ls, _, _ = self.tbl["rows"][-1]
+        a, b = self.source.get((lp, ls)), self.source.get((p, start))
+        if not a or not b or (a != b and a[:len(b)] == b[:len(a)]):
+            return None
+        return a == b
 
     def flush(self) -> None:
         if self.section:
@@ -244,19 +279,26 @@ class Collector:
         lead, self.note = self.note, None
         # 앞 쪽 끝까지 이어진 요구사항 표의 나머지인가. 병합 칸 때문에 쪽마다 칸 수가 달라서 칸 수는 보지 않는다
         continued = self.req is not None and at_top and self.open_page == p - 1 and "요구사항 분류" not in first
-        if any(codes_in(text[s:e]) for s, e in lines):
+        first_code = next((i for i, (s, e) in enumerate(lines) if codes_in(text[s:e])), None)
+        if not continued and self.in_last_requirement(p, lines[:first_code]):
+            continued, self.req = True, self.last_req   # 사이에 다른 글이 있거나 칸 안의 표가 떨어져 나왔어도 원본에서는 같은 표다
+            self.req["rows"] += [lead] if lead else []
+        if first_code is not None:
             self.flush()
             head, parts = split_requirements(self.pages, rows, continued)
             if head:
                 self.req["rows"] += head
             for part, codes in parts:
-                self.req = unit("requirement", part, self.path, codes)
+                self.req = self.last_req = unit("requirement", part, self.path, codes)
+                self.owner = next((self.source[q, s] for q, s, e, _ in part if codes_in(text[s:e]) and (q, s) in self.source), None)
                 self.units.append(self.req)
             self.tbl = None
         elif continued:
             self.req["rows"] += rows                    # 쪽을 넘어간 요구사항 표의 나머지
+            self.tbl = None
         elif (self.tbl is not None and at_top and self.tbl_page == p - 1
-              and decide_table_boundary(self.pages, self.tbl, first, self.seen_first, p, self.doc_id, self.rules) == "join"):
+              and decide_table_boundary(self.pages, self.tbl, first, self.seen_first, p, self.doc_id, self.rules,
+                                        self.same_source_table(p, lines[0][0])) == "join"):
             self.tbl["rows"] += rows                    # 쪽을 넘어간 일반 표: 칸 수가 같고 새 표의 시작처럼 보이지 않으면 같은 표로 본다
         else:
             self.flush()
@@ -270,6 +312,10 @@ class Collector:
         """글 덩어리 하나: 제목이면 제목 경로를 바꾸고, 끝 줄이 다음 표의 안내 줄이면 떼어 둔다. following = 바로 뒤 덩어리."""
         self.req = self.tbl = None
         self.note = None
+        if self.in_last_requirement(p, lines):          # 표로 읽히지 않았지만 원본에서는 요구사항 표의 칸이다
+            self.req = self.last_req
+            self.req["rows"] += [(p, s, e, []) for s, e in lines]
+            return
         head = text[lines[0][0]:lines[0][1]].strip()
         top = ROMAN.match(head) or LATIN.match(head)
         sub = NUM.match(head) or (len(head) < 30 and NUM_NODOT.match(head) and not NOT_TITLE.match(head))
@@ -297,10 +343,10 @@ def collect(pages: dict, doc_id: str = "", rules: Rules | None = None) -> list[d
         for i, (kind, lines) in enumerate(blocks):
             if kind == "table":
                 c.table(p, text, lines, ids.get(i, []), at_top=i == 0)
-                if i == len(blocks) - 1:
-                    c.open_page = c.tbl_page = p
             else:
                 c.paragraph(p, text, lines, blocks[i + 1] if i + 1 < len(blocks) else None)
+            if i == len(blocks) - 1 and (kind == "table" or c.req is not None):
+                c.open_page = c.tbl_page = p
     c.flush()
     return c.units
 

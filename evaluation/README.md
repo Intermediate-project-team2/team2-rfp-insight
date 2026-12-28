@@ -14,15 +14,15 @@ RAG의 각 단계를 V0·V1 질문셋으로 평가하는 코드입니다. 평가
 저장소 루트에서 실행합니다. 실험설정은 `configs/`의 `{번호}-{바꾼 점}.toml` 파일 하나이고, 파일 이름이 실험 이름입니다([실험 이름 규칙](../docs/experiment-naming.md)).
 
 ```bash
-# 검색 평가: 설정 파일의 임베딩 모델(OpenAI 또는 로컬)로 실험 02-top-k-9의 점수를 냄
-RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --configs-provider
+# 검색 평가: 설정 파일의 임베딩 모델(OpenAI 또는 로컬)로 실험 03-chunk-structure-v3의 점수를 냄
+RFP_CONFIG_FILE=configs/03-chunk-structure-v3.toml python -m evaluation.retrieval.experiment --configs-provider
 
-# 생성 베이스라인: 같은 실험설정으로 답변을 만들어 runs/02-top-k-9/generation/에 씀 (생성 모델 호출, docs/generation-baseline.md)
-RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.generation.baseline --changed "top_k 4 → 9" --questions data/evaluation/v0/v0_questions_50.json
+# 생성 베이스라인: 같은 실험설정으로 답변을 만들어 runs/03-chunk-structure-v3/generation/에 씀 (생성 모델 호출, docs/generation-baseline.md)
+RFP_CONFIG_FILE=configs/03-chunk-structure-v3.toml python -m evaluation.generation.baseline --changed "청크 structure-v2 → structure-v3" --questions data/evaluation/v0/v0_questions_50.json
 
 # 생성 평가: 답변이 있는 실험의 예상 비용 → 채점(항상 OpenAI 채점 모델) → 비교
-python -m evaluation.generation estimate --run 02-top-k-9
-python -m evaluation.generation score --run 02-top-k-9
+python -m evaluation.generation estimate --run 03-chunk-structure-v3
+python -m evaluation.generation score --run 03-chunk-structure-v3
 python -m evaluation.generation compare
 ```
 
@@ -44,12 +44,12 @@ python -m evaluation.generation compare
 
 ```text
 {RFP_DATA_DIR}/runs/
-├── 02-top-k-9/
+├── 03-chunk-structure-v3/
 │   ├── setting.toml     실험설정 파일 사본. 검색 평가나 생성 베이스라인을 처음 실행할 때 복사
-│   ├── retrieval/       검색 평가 결과 (config.json, records.jsonl, comparison.csv, failures.csv, k9/)
+│   ├── retrieval/       검색 평가 결과 (config.json, records.jsonl, comparison.csv, failures.csv, k4/)
 │   └── generation/      생성 답변과 채점 결과 (answers.jsonl, run_info.json, judgments.jsonl, summary.json …)
 └── _demo/               흐름만 확인한 실행(demo 임베딩 검색 평가, 생성 베이스라인 --limit, --demo). 실험 폴더와 나눔
-    └── 02-top-k-9-20261222-100000-000000/
+    └── 03-chunk-structure-v3-20261222-100000-000000/
 ```
 
 - **같은 실험을 다시 돌리지 않습니다.** `retrieval/`이 이미 있으면 검색 평가가, `generation/`이 이미 있으면 생성 베이스라인이 멈춥니다. 설정을 바꿨다면 새 번호로 실험설정 파일을 만듭니다. 평가 코드의 버그를 고쳐 다시 내야 한다면 그 실험의 `retrieval/`을 지우고 돌립니다.
