@@ -168,7 +168,7 @@ class Client(Base):
     )
     min_budget_krw: Mapped[int | None] = mapped_column(BigInteger, info={"label": "선호 최소 예산(원)"})
 
-    # 하위 행은 CSV에 적힌 순서(id 순)로 읽는다. 출처의 순번(C001:projects:2)이 이 순서다.
+    # 하위 행은 CSV에 적힌 순서(id 순)로 읽는다.
     qualifications: Mapped[list["ClientQualification"]] = relationship(
         order_by="ClientQualification.id", lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
     )

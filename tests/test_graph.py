@@ -32,7 +32,7 @@ CHUNK = {
     "quote_is_text": False,
 }
 STAFF = {
-    "source_id": "C002:staff:1",
+    "source_id": "C002:staff:5b1e0c2a",
     "doc_id": None,
     "title": "나루컨설팅",
     "page": None,
@@ -64,7 +64,7 @@ def make_tools(tool_calls: list, failures: list | None = None):
     def select_profile_with_client_ids(client_ids: list[str]):
         """고객사 프로필 조회"""
         tool_calls.append(("select_profile_with_client_ids", client_ids))
-        return '{"clients": [{"client_id": "C002", "staff": [{"name": "윤태호", "source_id": "C002:staff:1"}]}]}', [STAFF]
+        return '{"clients": [{"client_id": "C002", "staff": [{"name": "윤태호", "source_id": "C002:staff:5b1e0c2a"}]}]}', [STAFF]
 
     return [
         select_metadata_with_doc_ids,
@@ -208,7 +208,7 @@ def test_client_profile_answer_cites_the_client_and_the_kind_of_row():
             # 고객사 출처는 공고 문서가 아니라서 doc_id와 page가 없고, quote는 LLM이 적지 않아도 그 행의 글이다.
             answer(
                 "윤태호 PM은 특급기술자입니다. [1] 공고는 개인정보 암호화를 요구합니다. [2]",
-                ("C002:staff:1", None),
+                ("C002:staff:5b1e0c2a", None),
                 ("R923#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
             ),
         ],

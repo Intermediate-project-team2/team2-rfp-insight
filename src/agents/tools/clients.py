@@ -4,6 +4,7 @@ LLM에 주는 값과 출처의 quote는 src/db/models.py의 컬럼을 그대로 
 검색 조건으로 쓰는 컬럼만 select_clients_with_profile의 인자와 src/db/crud.py의 search_clients를 함께 고친다.
 """
 
+import hashlib
 import json
 from collections.abc import Callable
 from datetime import date
@@ -66,36 +67,47 @@ def _quote(row: Base) -> str:
     return ", ".join(parts)
 
 
+def row_source_id(client_id: str, field: str, quote: str) -> str:
+    """하위 행(자격, 실적, 인력) 하나의 source_id. 예: "C001:projects:9f3a1c2e". 끝은 그 행의 글(quote)의 해시다.
+
+    하위 행에는 CSV에 고유한 값이 없고, DB의 id와 순서는 다시 적재하면 바뀐다.
+    대화에는 예전 도구 결과가 남으므로, 순서로 만들면 다시 적재한 뒤 같은 source_id가 다른 행을 가리킨다.
+    글로 만들면 source_id가 같을 때 quote도 항상 같다. 글이 바뀐 행은 새 source_id를 받는다.
+    """
+    return f"{client_id}:{field}:{hashlib.sha256(quote.encode()).hexdigest()[:8]}"
+
+
 def describe_client(client: Client, only: dict[str, set[int]] | None = None) -> tuple[dict, list[Source]]:
     """고객사 한 곳을 LLM에 줄 값과 출처 목록으로 바꾼다. 회사 기본값과 하위 행마다 출처가 하나씩 붙는다.
 
     only를 주면 그 안의 종류와 행만 "matched" 아래에 넣는다(검색 결과). 없으면 모든 하위 행을 넣는다(상세 조회).
-    하위 행의 순번은 고객사 안에서의 순서라서, 검색 결과와 상세 조회에서 같은 행은 source_id가 같다.
+    검색 결과와 상세 조회에서 같은 행은 source_id가 같다.
     """
 
-    def source(source_id: str, field: str, row: Base) -> Source:
+    def source(source_id: str, field: str, quote: str) -> Source:
         return Source(
             source_id=source_id,
             doc_id=None,
             title=client.name,
             page=None,
-            text=_quote(row),
+            text=quote,
             quote_is_text=True,
             client_id=client.client_id,
             field=field,
         )
 
     described = {**_describe(client), "source_id": client.client_id}
-    sources = [source(client.client_id, CLIENT_FIELD, client)]
+    sources = [source(client.client_id, CLIENT_FIELD, _quote(client))]
     children: dict[str, list[dict]] = {}
     for field in CHILDREN if only is None else only:
         children[field] = []
-        for position, row in enumerate(getattr(client, field), start=1):
+        for row in getattr(client, field):
             if only is not None and row.id not in only[field]:
                 continue
-            source_id = f"{client.client_id}:{field}:{position}"
+            quote = _quote(row)
+            source_id = row_source_id(client.client_id, field, quote)
             children[field].append({**_describe(row), "source_id": source_id})
-            sources.append(source(source_id, field, row))
+            sources.append(source(source_id, field, quote))
     if only is None:
         described.update(children)
     else:

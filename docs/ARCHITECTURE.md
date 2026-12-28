@@ -583,7 +583,7 @@ flowchart TD
 | `R023#0006` | 검색한 chunk | chunk의 시작 page, LLM이 고른 문장(chunk에 있을 때만) |
 | `R023` | 공고 자체 | 둘 다 `null` |
 | `C001` | 고객사의 회사 기본값(`field`는 `clients`) | `page`는 `null`, `quote`는 그 행을 한 줄로 적은 글 |
-| `C001:projects:2`, `C001:staff:1`, `C001:qualifications:3` | 고객사의 실적, 인력, 자격 한 행. 숫자는 고객사 안에서의 순서(`field`는 가운데 값) | 위와 같음 |
+| `C001:projects:9f3a1c2e`, `C001:staff:5b1e0c2a` | 고객사의 실적, 인력, 자격 한 행(`field`는 가운데 값). 끝은 그 행을 한 줄로 적은 글의 해시라서, 다시 적재해도 같은 `source_id`는 같은 글 | 위와 같음 |
 
 ### 7.2. 계획 (6, 7단계까지)
 

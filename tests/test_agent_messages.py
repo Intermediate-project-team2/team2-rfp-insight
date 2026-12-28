@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
 
+from src.agents.tools.clients import row_source_id
 from src.config import ConfigurationError, load_settings
 from src.main import build_agent_graph, create_app
 from src.retrieval.contract import Retriever
@@ -150,6 +151,14 @@ def test_answer_cites_the_page_of_the_chunk_found_in_chroma(start, new_conversat
     assert "[가온시청 | 스마트 가로등 통합관제]" not in found
 
 
+# 고객사 하위 행의 source_id는 그 행의 글로 만든다(row_source_id).
+YOON = (
+    "이름: 윤태호, 역할: PM, 기술등급: 특급, 입사일: 2019-03-01, 정규직: 예, "
+    '경력: [{"field": "ISP", "years": null, "project_cnt": 3}], 투입 가능일: 제약 없음'
+)
+GROUPWARE = "실적: 그룹웨어 구축, 분류: 그룹웨어, 계약 금액(원): 420,000,000, 지분율(%): 100, 완료일: 2023-06-30, 하도급: 아니오"
+
+
 def test_client_question_is_answered_with_the_row_of_the_profile(start, sample_clients, new_conversation, ask):
     # TC-CLT-03. 이름으로 고객사를 찾고 프로필을 조회해, 그 행을 출처로 붙인다.
     client, llm = start(
@@ -160,7 +169,7 @@ def test_client_question_is_answered_with_the_row_of_the_profile(start, sample_c
             answer(
                 "나루컨설팅은 서울에 있는 소기업입니다. [1] 윤태호 PM은 2019년 3월 1일에 입사한 특급기술자입니다. [2]",
                 ("C002", None),
-                ("C002:staff:1", None),
+                (row_source_id("C002", "staff", YOON), None),
             ),
         ]
     )
@@ -193,8 +202,7 @@ def test_client_question_is_answered_with_the_row_of_the_profile(start, sample_c
             "doc_id": None,
             "title": "나루컨설팅",
             "page": None,
-            "quote": "이름: 윤태호, 역할: PM, 기술등급: 특급, 입사일: 2019-03-01, 정규직: 예, "
-            '경력: [{"field": "ISP", "years": null, "project_cnt": 3}], 투입 가능일: 제약 없음',
+            "quote": YOON,
             "client_id": "C002",
             "field": "staff",
         },
@@ -215,7 +223,7 @@ def test_notice_requirement_and_client_profile_are_cited_in_one_answer(start, sa
             answer(
                 "공고는 개인정보 암호화를 요구합니다. [1] 가람웨어는 그룹웨어 구축 실적이 있습니다. [2]",
                 ("R923#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
-                ("C001:projects:1", None),
+                (row_source_id("C001", "projects", GROUPWARE), None),
             ),
         ]
     )
@@ -227,9 +235,7 @@ def test_notice_requirement_and_client_profile_are_cited_in_one_answer(start, sa
         ("R923", 31, None, None, "스마트 가로등 통합관제"),
         (None, None, "C001", "projects", "가람웨어"),
     ]
-    assert events[-1][1]["citations"][1]["quote"] == (
-        "실적: 그룹웨어 구축, 분류: 그룹웨어, 계약 금액(원): 420,000,000, 지분율(%): 100, 완료일: 2023-06-30, 하도급: 아니오"
-    )
+    assert events[-1][1]["citations"][1]["quote"] == GROUPWARE
 
 
 def test_value_from_the_procurement_site_is_answered_without_a_citation(start, new_conversation, ask):

@@ -38,7 +38,7 @@ class Source(TypedDict):
     """
 
     # 공고 자체는 "R023", metadata 값은 "R023:budget", 본문 chunk는 "R023#0006"
-    # 고객사의 회사 기본값은 "C001", 자격·실적·인력의 한 행은 "C001:projects:2"
+    # 고객사의 회사 기본값은 "C001", 자격·실적·인력의 한 행은 "C001:projects:9f3a1c2e"(끝은 그 행의 글의 해시)
     source_id: str
     # 고객사 프로필에서 나온 근거는 공고 문서가 없으므로 None이다.
     doc_id: str | None
