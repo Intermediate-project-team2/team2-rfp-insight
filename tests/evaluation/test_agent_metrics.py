@@ -281,7 +281,7 @@ def agent_records() -> list[dict]:
     # 필수 도구(metadata 조회)를 부르지 않고 본문만 검색했다.
     single = record("AG-SS-01", "SS", searches=[[hit("A#0000")]])
     single["tool_calls"] = [tool(RETRIEVE, "retrieve", query="예산")]
-    # 앞 대화만으로 답할 수 있는데 도구를 불렀다.
+    # 인사에 도구를 불렀다.
     no_tool = record("AG-NT-01", "NT")
     no_tool["tool_calls"] = [tool("select_rfp_with_metadata", "notices", keywords=["그룹웨어"])]
     # 되물어야 하는데 하나를 골라 답했다.
@@ -319,8 +319,8 @@ def test_tool_selection_counts_missing_extra_error_and_repeated_calls():
     assert tools["extra_calls_by_kind"] == {"calculate": 1, "retrieve": 1, "notices": 1}
     assert (tools["questions_with_error_call"], tools["error_calls_by_name"]) == (1, {RETRIEVE: 1})
     assert tools["duplicate_calls"] == 1
-    # 도구가 필요 없는 두 문항(NT-01, AC-01) 중 한 문항은 도구를 불렀다.
-    assert tools["no_tool_questions"]["without_tool"] == {"rate": 0.5, "count": 1, "of": 2}
+    # 도구를 쓰지 않아야 하는 유형은 NT뿐이다. 필수 도구가 없는 되묻기 문항(AC-01)은 세지 않는다.
+    assert tools["no_tool_questions"]["without_tool"] == {"rate": 0.0, "count": 0, "of": 1}
     assert tools["no_tool_questions"]["tool_calls"]["max"] == 1
 
 

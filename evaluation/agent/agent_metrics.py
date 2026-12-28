@@ -33,6 +33,8 @@ RECORDS_FILE = "agent_records.jsonl"
 SUMMARY_FILE = "agent_summary.json"
 # 에이전트 질문셋에서 도구를 한 번 쓰거나 쓰지 않는 유형. 여러 도구 문항(MT)과 비교하는 기준이다.
 MULTI_TOOL_CATEGORY = "MT"
+# 도구를 쓰지 않아야 하는 유형(인사, 기능 문의). expected_tools가 빈 목록인 것은 "필수 도구가 없다"는 뜻이라 되묻기 문항에도 있다.
+NO_TOOL_CATEGORY = "NT"
 SIMPLE_CATEGORIES = ("SS", "SC", "SR", "NT")
 BEHAVIORS = ("answer", "abstain", "ask_user")
 # 정답 인용의 금액 표기: "77,241,000원", "773,801천원", "210백만원", "￦195,030,000". 공백은 미리 없앤다.
@@ -354,7 +356,7 @@ def tool_selection(records: list[dict], questions: dict[str, Question], aliases:
     - targets_found: 정답 근거의 공고와 고객사를 모두 찾은 문항(근거가 있는 문항만)
     - extra_calls_by_kind: 필수가 아닌 종류를 부른 호출 수. 실패가 아니라 효율로 본다
     - duplicate_calls: 같은 문항에서 이름과 인자가 같은 호출을 다시 한 횟수
-    - no_tool_questions: 도구가 필요 없는 문항(expected_tools가 빈 목록)에서 도구를 부르지 않은 문항과 호출 수
+    - no_tool_questions: 도구를 쓰지 않아야 하는 유형(NT)에서 도구를 부르지 않은 문항과 호출 수
     """
 
     def canonical(doc_id: str) -> str:
@@ -385,7 +387,7 @@ def tool_selection(records: list[dict], questions: dict[str, Question], aliases:
             seen.add(key)
             if call.get("kind") not in question.expected_tools:
                 extra[call.get("kind") or "unknown"] += 1
-        if not question.expected_tools:
+        if record["category"] == NO_TOOL_CATEGORY:
             no_tool.append(len(record["tool_calls"]))
     return {
         "questions": len(group),
@@ -678,7 +680,7 @@ def format_summary(summary: dict) -> str:
         lines.append(f"도구 선택: 필수 도구를 모두 부른 문항 {count(tools['required_tools_called'])}, "
                      f"근거의 공고·고객사를 찾은 문항 {count(tools['targets_found'])}, "
                      f"오류 호출이 있는 문항 {tools['questions_with_error_call']}, 같은 호출 반복 {tools['duplicate_calls']}회, "
-                     f"도구 없이 답할 문항 중 부르지 않은 문항 {count(tools['no_tool_questions']['without_tool'])}")
+                     f"도구를 쓰지 않아야 하는 문항(NT) 중 부르지 않은 문항 {count(tools['no_tool_questions']['without_tool'])}")
     behavior = overall.get("behavior")
     if behavior is not None:
         rows = [f"{expected} → " + ", ".join(f"{actual} {n}" for actual, n in actuals.items() if n)

@@ -166,7 +166,7 @@ python -m evaluation.agent.agent_run --questions data/evaluation/agent/V0/agent_
 | `tool_selection.targets_found` | 정답 근거의 공고와 고객사가 도구 인자나 결과에 모두 나온 문항 수 | 대상을 맞게 골랐는지 |
 | `tool_selection.extra_calls_by_kind`, `duplicate_calls` | 필수가 아닌 종류를 부른 호출 수, 같은 문항에서 이름과 인자가 같은 호출을 다시 한 횟수. 실패가 아니라 효율 | 도구 호출 한도(Case 12) |
 | `tool_selection.questions_with_error_call`, `error_calls_by_name` | 오류로 끝난 호출(없는 도구, 틀린 인자)이 있는 문항 수와 도구별 횟수 | 도구 설명을 고칠 곳 |
-| `tool_selection.no_tool_questions` | 도구가 필요 없는 문항(`expected_tools`가 `[]`)에서 도구를 부르지 않은 문항 수와 호출 수 분포 | 불필요한 호출 |
+| `tool_selection.no_tool_questions` | 도구를 쓰지 않아야 하는 유형(`NT`: 인사, 기능 문의)에서 도구를 부르지 않은 문항 수와 호출 수 분포. `expected_tools`가 `[]`인 되묻기 문항은 세지 않습니다 | 불필요한 호출 |
 | `behavior.expected_vs_actual` | 기대 행동(`answer`, `abstain`, `ask_user`) × 실제 행동의 문항 수. 실제 행동은 채점 모델의 `asked_user`, `refused`로 정하고, 생성 실패나 채점 못 함은 `none`. 채점 뒤 `--summarize`로 계산 | `abstain → answer`는 지어낸 답, `answer → abstain`은 과한 기권, `ask_user → answer`는 되묻기 누락, `answer → ask_user`는 과한 되묻기. abstain(6단계)과 되묻기(7단계)를 만들 근거 |
 | `behavior.conclusion_correct` | `answer` 문항 중 결론(첫 `key_facts`)을 말했고 `must_not`에 걸리지 않은 문항 수. 에이전트 질문셋만 | 판정(가능·불가)은 맞았는데 해결책이 모자란 문항과 판정부터 틀린 문항을 나눔 |
 | `tokens.agent_input_tokens_per_call` | agent node 호출 한 번의 입력 토큰 평균. 도구 결과가 쌓일수록 커짐 | 도구 결과를 줄일지 |
