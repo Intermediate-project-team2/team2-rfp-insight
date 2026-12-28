@@ -52,9 +52,11 @@ hits = await retriever.retrieve(query, doc_ids=doc_ids, top_k=settings.retrieval
 
 | 호출 | 반환값 | 용도 |
 |---|---|---|
-| `await retriever.retrieve(query, doc_ids, top_k)` | `list[RetrievedChunk]` | 첫 줄 머리말을 제외한 본문, 문서·청크 ID, 페이지 범위, 유사도를 반환한다. |
+| `await retriever.retrieve(query, doc_ids, top_k)` | `list[RetrievedChunk]` | 첫 줄 머리말을 제외한 본문, 문서·청크 ID, 페이지 범위, 유사도, spans를 반환한다.|
 | `format_context(results, documents)` | `str` | CLI가 출력하는 문자열이다. 각 본문 앞에 문서 ID, 기관명, 사업명, 페이지를 붙인다. |
 | 평가용 [`search_chroma()`](../../evaluation/retrieval/baseline.py) | `list[RetrievedChunk]` | 청크 ID, 문서 ID, 본문, 페이지 범위와 유사도 점수(`1 - 거리`)를 반환한다. |
+
+`spans`는 본문을 이루는 조각마다 `[앞 조각과의 구분자, 페이지, 시작, 끝]`을 적은 목록이다. API 서버는 답변의 citation에 인용문의 출처 페이지를 넣을 때 쓴다. Chroma 색인에는 청크의 페이지 범위만 있고, LLM이 인용한 인용문의 정확한 페이지에 대한 정보는 없으므로 [`create_retriever()`](../../src/retrieval/factory.py)가 청크 파일에서 `chunk_id → spans` 딕셔너리를 만들어 `ChromaRetriever`를 생성할 때 함께 넘긴다. `ChromaRetriever`객체 생성 시 이 딕셔너리를 넘기지 않는다면 `RetrievedChunk`의 `spans`는 항상 빈 리스트이다.
 
 **결과 해석** · 점수 하한이 없어 관련성이 낮은 청크도 반환될 수 있다. 필터에 맞는 문서가 없으면 빈 목록을 반환한다.
 

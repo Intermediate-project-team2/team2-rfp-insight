@@ -7,11 +7,13 @@
 - 되묻기: interrupt(Clarification)으로 멈춘다. 사용자의 다음 message가 그 답이 된다(Command(resume=content)).
 """
 
-from typing import Annotated, Literal, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict
 
 from langchain_core.messages import AnyMessage
 from langgraph.config import get_stream_writer
 from langgraph.graph.message import add_messages
+
+from src.retrieval.contract import Span
 
 # verify는 BACKLOG 6단계부터 보낸다.
 Step = Literal["analyze", "find", "search", "calculate", "answer", "verify"]
@@ -35,12 +37,15 @@ class Source(TypedDict):
     source_id: str
     doc_id: str
     title: str
-    # 공고 자체를 가리키는 출처는 위치가 없다.
+    # 공고 자체를 가리키는 출처는 위치가 없다. 본문 chunk는 시작 page이고, 인용문이 있는 page는 answer node가 spans로 찾는다.
     page: int | None
     # metadata 값이면 그 근거 원문, 본문이면 chunk 전체
     text: str | None
     # True면 text가 그대로 quote다(metadata 값). False면 LLM이 text에서 문장을 고른다.
     quote_is_text: bool
+    # 본문 chunk만 있다. text를 이루는 조각의 (구분자, page, 시작, 끝). checkpoint에서 읽으면 tuple이 list로 바뀐다.
+    # 이 값이 생기기 전에 저장된 출처에는 없다.
+    spans: NotRequired[list[Span]]
 
 
 class AgentResult(TypedDict):

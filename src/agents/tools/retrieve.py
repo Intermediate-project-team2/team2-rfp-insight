@@ -54,6 +54,7 @@ def build_retrieve_tool(
                     page=chunk.page_start,
                     text=chunk.text,
                     quote_is_text=False,
+                    spans=chunk.spans,
                 )
             )
         content: dict = {"chunks": described}

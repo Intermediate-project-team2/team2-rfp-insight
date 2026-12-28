@@ -531,7 +531,7 @@ graph가 반복되므로 순서는 정해져 있지 않고, 같은 `step`이 다
 | citations[].number | `content`의 `[1]`과 대응하는 번호 | Integer | ❌ | 1 |
 | citations[].doc_id | 공고 식별자 | String | ❌ | R923 |
 | citations[].title | 사업명 | String | ❌ | 스마트 가로등 통합관제 |
-| citations[].page | PDF page 번호. 1부터 시작. 공고 자체를 가리키는 citation은 null이고 첫 page를 표시 | Integer | ⭕ | 12 |
+| citations[].page | PDF page 번호. 1부터 시작. `quote`가 있으면 그 문장이 있는 page. 공고 자체를 가리키는 citation은 null이고 첫 page를 표시 | Integer | ⭕ | 12 |
 | citations[].quote | 근거 원문. 500자 이내. `page`가 null이면 null | String | ⭕ | 사업예산: 350,000,000원 (VAT 포함) |
 | options | clarification의 선택지. 없으면 빈 리스트 `[]` | Array&lt;String&gt; | ❌ | Case 9 참고 |
 | created_at | 생성 시각 | String | ❌ | 2026-12-19T10:00:05+09:00 |

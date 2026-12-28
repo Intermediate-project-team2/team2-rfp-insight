@@ -81,8 +81,43 @@ def _one_line(text: str) -> str:
     return " ".join(text.split())
 
 
+def _quote_page(text: str, spans: list, quote: str) -> int | None:
+    """chunk의 text에서 quote가 시작하는 곳의 page. spans가 없거나 text와 맞지 않으면 None.
+
+    spans는 text를 이루는 조각의 (앞 조각과의 구분자, page, 시작, 끝)이다. 시작과 끝은 원문 그 page의 위치라서,
+    조각과 구분자의 길이를 앞에서부터 더해 text 안의 위치로 바꾼다. 첫 조각의 구분자는 text에 없다.
+    같은 문구가 여러 번 나오면 처음 나온 곳, quote가 두 page에 걸치면 시작하는 page다.
+    """
+    # 조각이 text에서 끝나는 위치와 그 조각의 page
+    ends: list[tuple[int, int]] = []
+    cursor = 0
+    for index, (separator, page, start, end) in enumerate(spans):
+        if index:
+            cursor += len(separator)
+        cursor += end - start
+        ends.append((cursor, page))
+    if cursor != len(text):
+        return None
+    # quote는 _one_line을 거쳤으므로 text도 같은 규칙으로 바꾸고, 바꾼 글자마다 text에서의 위치를 적어 둔다.
+    line: list[str] = []
+    positions: list[int] = []
+    for word in re.finditer(r"\S+", text):
+        if line:
+            line.append(" ")
+            positions.append(word.start())
+        line.extend(word.group())
+        positions.extend(range(word.start(), word.end()))
+    found = "".join(line).find(quote)
+    if not quote or found < 0:
+        return None
+    return next(page for end, page in ends if positions[found] < end)
+
+
 def build_citations(draft: AnswerDraft, sources: dict[str, Source]) -> list[Citation]:
-    """LLM이 고른 source_id를 Citation으로 바꾼다. doc_id, title, page는 도구가 찾은 값만 쓴다."""
+    """LLM이 고른 source_id를 Citation으로 바꾼다. doc_id, title, page는 도구가 찾은 값만 쓴다.
+
+    본문 chunk의 page는 chunk의 시작 page가 아니라 quote가 있는 page다. 찾지 못하면 시작 page다.
+    """
     used = {int(number) for number in _MARKER.findall(draft.content)}
     if used != set(range(1, len(draft.citations) + 1)):
         raise AnswerFormatError(
@@ -94,6 +129,7 @@ def build_citations(draft: AnswerDraft, sources: dict[str, Source]) -> list[Cita
     citations: list[Citation] = []
     for number, cited in enumerate(draft.citations, start=1):
         source = sources[cited.source_id]
+        page = source["page"]
         quote = None
         if source["text"] is not None:
             if source["quote_is_text"]:
@@ -101,12 +137,16 @@ def build_citations(draft: AnswerDraft, sources: dict[str, Source]) -> list[Cita
             elif cited.quote is not None and _one_line(cited.quote) in _one_line(source["text"]):
                 # 원문에 없는 문장은 quote로 내보내지 않는다.
                 quote = _one_line(cited.quote)
+                # 이전에 저장된 출처에는 spans가 없다.
+                found = _quote_page(source["text"], source.get("spans") or [], quote)
+                if found is not None:
+                    page = found
         citations.append(
             Citation(
                 number=number,
                 doc_id=source["doc_id"],
                 title=source["title"],
-                page=source["page"],
+                page=page,
                 quote=quote[:MAX_QUOTE_LENGTH] if quote else None,
             )
         )
