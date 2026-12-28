@@ -253,7 +253,7 @@ secrets/
 !/data/evaluation/v0/README.md
 # 에이전트 평가 질문(AG-V0). 공고 8건의 인용문과 가상 고객사만 들어 있다
 !/data/evaluation/agent/README.md
-!/data/evaluation/agent/V0/agent_v0_questions_50.json
+!/data/evaluation/agent/v0/agent_v0_questions_50.json
 
 # Model weights and checkpoints
 *.pt

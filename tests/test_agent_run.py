@@ -415,7 +415,7 @@ def test_own_question_file_is_answered_scored_and_summarized(data_dir):
 
 
 # 에이전트 질문셋(data/evaluation/agent/README.md)의 문항. 근거는 공고와 고객사 프로필이고, 질문한 날과 필수 도구 종류가 있다.
-AGENT_FILE = "agent/V0/agent_questions.json"
+AGENT_FILE = "agent/v0/agent_questions.json"
 ELIGIBILITY = {
     "qid": "AGENT-R-MT-01", "version": "AGENT", "scenario": "R", "category": "MT", "as_of_date": "2024-05-10",
     "history": [], "question": "가람웨어가 스마트 가로등 통합관제 사업에 들어갈 수 있어?",

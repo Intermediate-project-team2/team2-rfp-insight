@@ -6,7 +6,7 @@ from evaluation.generation.files import load_questions, question_set_path
 from evaluation.generation.schema import EvalInputError, Judgment
 from generation_eval_helpers import V1_PATH, make_question, make_verdict
 
-AGENT_V0_PATH = V1_PATH.parents[1] / "agent" / "V0" / "agent_v0_questions_50.json"
+AGENT_V0_PATH = V1_PATH.parents[1] / "agent" / "v0" / "agent_v0_questions_50.json"
 
 
 def test_v1_loads_50_questions_in_file_order():

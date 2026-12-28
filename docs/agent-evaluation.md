@@ -65,7 +65,7 @@ V0와 AG-V0의 범위는 검색 평가, 생성 베이스라인과 같은 [corpus
 
 ### 에이전트 질문셋 (AG-V0)
 
-[agent_v0_questions_50.json](../data/evaluation/agent/V0/agent_v0_questions_50.json) 50문항입니다. 필드, 유형, 채점 규칙은 [data/evaluation/agent/README.md](../data/evaluation/agent/README.md)에 있습니다. V0, V1과 다른 점은 세 가지입니다.
+[agent_v0_questions_50.json](../data/evaluation/agent/v0/agent_v0_questions_50.json) 50문항입니다. 필드, 유형, 채점 규칙은 [data/evaluation/agent/README.md](../data/evaluation/agent/README.md)에 있습니다. V0, V1과 다른 점은 세 가지입니다.
 
 - **질문한 날(`as_of_date`)**: 공고 8건의 마감이 2024-04 ~ 2025-02라서 실제 오늘을 주면 모든 공고가 마감된 것으로 보입니다. `agent_run.py`의 `QuestionDate`가 문항마다 이 날짜를 지시문의 "오늘 날짜"와 고객사 도구의 기준일로 넣습니다. `as_of_date`가 없는 질문셋은 실제 오늘을 씁니다. 넣은 날짜는 `agent_records.jsonl`의 `today`에 남습니다.
 - **필수 도구 종류(`expected_tools`)**: 도구 이름이 아니라 종류(`notices`, `retrieve`, `clients`, `calculate`)로 적습니다. 종류와 도구 이름의 짝은 `agent_run.py`의 `TOOL_KINDS`에 있습니다. 모르는 값이 있으면 LLM을 부르기 전에 멈춥니다.
@@ -105,7 +105,7 @@ python -m evaluation.generation score --run 01-baseline --target agent
 python -m evaluation.agent.agent_run --summarize
 
 # 에이전트 질문셋(AG-V0): 유형이 7개이므로 7문항으로 먼저 확인
-python -m evaluation.agent.agent_run --questions data/evaluation/agent/V0/agent_v0_questions_50.json --limit 7
+python -m evaluation.agent.agent_run --questions data/evaluation/agent/v0/agent_v0_questions_50.json --limit 7
 ```
 
 다른 설정으로 실행할 때는 명령 앞에 `RFP_CONFIG_FILE=configs/02-top-k-9.toml`을 붙입니다. 실험 이름은 실험설정 파일 이름입니다([실험 이름 규칙](experiment-naming.md)).

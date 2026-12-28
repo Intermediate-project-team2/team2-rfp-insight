@@ -34,7 +34,7 @@ def test_v0_questions_only_need_v0_documents():
 
 
 def test_agent_v0_questions_only_need_the_eight_notices():
-    path = PROJECT_ROOT / "data/evaluation/agent/V0/agent_v0_questions_50.json"
+    path = PROJECT_ROOT / "data/evaluation/agent/v0/agent_v0_questions_50.json"
     questions = json.loads(path.read_text(encoding="utf-8"))
     assert {q["version"] for q in questions} == {"AG-V0"}
     used = {e["doc_id"] for q in questions for e in q["evidence"] if "doc_id" in e}
