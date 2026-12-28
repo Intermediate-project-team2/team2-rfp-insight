@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from langchain_core.messages import AIMessage
 
 from evaluation.generation import baseline
-from evaluation.generation.techniques.compose import build_system_prompt
+from evaluation.generation.techniques.compose import build_system_prompt, prompt_record
 from evaluation.generation.techniques.history import REWRITE_PROMPT, history_messages, rewrite_question
 from evaluation.generation.techniques.usage import TokenMeter
 from src.config import GenerationConfig
@@ -123,6 +123,15 @@ def test_all_off_sends_the_baseline_request():
                   "[R902 | 나래공사 | 홈페이지 | p.1]\n기간은 3개월이다.\n\n질문:\n기간은?"),
     ]]
     assert build_system_prompt(baseline.SYSTEM_PROMPT, GenerationConfig()) == baseline.SYSTEM_PROMPT
+
+
+def test_prompt_record():
+    # 끄면 지금까지의 prompt.txt와 같아야 예전 실험과 비교할 수 있다
+    base = baseline.SYSTEM_PROMPT
+    assert prompt_record(base, GenerationConfig()) == base
+    # 켜면 따로 보내는 지시문도 남는다
+    assert prompt_record(base, GenerationConfig(history=True)) == (
+        f"{base}\n=== 질문 다시 쓰기 (history) ===\n{REWRITE_PROMPT}")
 
 
 def test_history_off_ignores_dialogue():

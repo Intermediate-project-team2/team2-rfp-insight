@@ -23,7 +23,7 @@ from langchain_core.messages import AIMessage
 from evaluation import runs
 from evaluation.corpus import ScopedRetriever, search_doc_ids
 from evaluation.generation.judge import check_tracing_off
-from evaluation.generation.techniques.compose import build_messages, build_system_prompt
+from evaluation.generation.techniques.compose import build_messages, build_system_prompt, prompt_record
 from evaluation.generation.techniques.history import rewrite_question
 from evaluation.generation.techniques.usage import TokenMeter
 from src.chunking.embedding_input import read_structure
@@ -315,6 +315,8 @@ def save_run_info(
 ):
     """실험 설정 및 재현에 필요한 정보를 저장한다."""
 
+    prompt = prompt_record(SYSTEM_PROMPT, settings.generation)   # 켠 기법의 지시문까지 넣은 글
+
     run_info = {
         "run_id": run_id,
         "created_at": datetime.now().isoformat(timespec="seconds"),
@@ -322,6 +324,7 @@ def save_run_info(
         "context_mode": "retrieved",
         "changed": changed,
         "generation": settings.llm.model_dump(),
+        "techniques": settings.generation.model_dump(),
         "retrieval": settings.retrieval.model_dump(),
         "search_doc_ids": search_doc_ids(question_set),
         "question_data": {
@@ -346,7 +349,7 @@ def save_run_info(
         "prompt": {
             "version": PROMPT_VERSION,
             "sha256": hashlib.sha256(
-                SYSTEM_PROMPT.encode("utf-8")
+                prompt.encode("utf-8")
             ).hexdigest(),
         },
         "code": get_code_version(),
@@ -356,7 +359,7 @@ def save_run_info(
         json.dump(run_info, file, ensure_ascii=False, indent=2)
 
     (run_dir / "prompt.txt").write_text(
-        SYSTEM_PROMPT,
+        prompt,
         encoding="utf-8",
     )
 

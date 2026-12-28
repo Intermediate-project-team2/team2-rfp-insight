@@ -237,7 +237,8 @@ def test_evaluate_question_fatal_api_error(error_class, status_code):
 
 # 4. 실험 재현 정보 검증
 
-def test_save_run_info(tmp_path, monkeypatch):
+@pytest.mark.parametrize("generation", [GenerationConfig(), GenerationConfig(history=True)])
+def test_save_run_info(tmp_path, monkeypatch, generation):
     question_path = tmp_path / "questions.json"
     question_path.write_text("[]", encoding="utf-8")
 
@@ -263,7 +264,7 @@ def test_save_run_info(tmp_path, monkeypatch):
             top_k=4,
             metadata_similarity_threshold=1.0,
         ),
-        generation=GenerationConfig(),
+        generation=generation,
     )
 
     spec = IndexSpec(
@@ -313,7 +314,12 @@ def test_save_run_info(tmp_path, monkeypatch):
     assert info["code"]["commit_sha"] == "test-commit"
 
     assert (run_dir.parent / "setting.toml").is_file()
-    assert (run_dir / "prompt.txt").is_file()
+
+    # 어떤 기법을 켰는지와, 켠 기법까지 넣은 실제 지시문이 남아야 한다
+    prompt = baseline.prompt_record(baseline.SYSTEM_PROMPT, generation)
+    assert info["techniques"] == generation.model_dump()
+    assert (run_dir / "prompt.txt").read_text(encoding="utf-8") == prompt
+    assert info["prompt"]["sha256"] == hashlib.sha256(prompt.encode("utf-8")).hexdigest()
 
 # 5. 전체 실행 흐름 검증
 

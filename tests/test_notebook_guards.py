@@ -7,12 +7,14 @@ import ast
 import asyncio
 import inspect
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
 
 from evaluation import runs
 from scripts.clean_notebook import ROOT, TEMPLATE
+from src.config import GenerationConfig
 
 CELLS = {cell["id"]: "".join(cell["source"])
          for cell in json.loads((ROOT / TEMPLATE).read_text(encoding="utf-8"))["cells"]}
@@ -38,6 +40,7 @@ def space(tmp_path, monkeypatch):
     settings = SimpleNamespace(
         config_file=config, openai_api_key="test-key", local_embedding_base_url=None, local_llm_base_url=None,
         embedding=SimpleNamespace(provider="openai"), llm=SimpleNamespace(provider="openai"),
+        generation=GenerationConfig(),
     )
     calls = []
     space = dict(
@@ -169,6 +172,35 @@ def test_good_trial_allows_full_generation(space, tmp_path):
     write_trial(space, tmp_path / "trial")
     run_on(space, "exp-23")
     assert [call[0] for call in space["calls"]] == ["evaluation.generation.baseline"]
+
+
+def test_trial_check_uses_the_enabled_techniques(space, tmp_path):
+    write_trial(space, tmp_path / "trial")   # prompt.txt에 SYSTEM_PROMPT만 있다
+    space["settings"].generation = GenerationConfig(history=True)
+    with pytest.raises(AssertionError, match="바뀌었습니다"):
+        run_on(space, "exp-23")
+    assert space["calls"] == []
+
+    baseline = space["baseline"]
+    prompt = baseline.prompt_record(baseline.SYSTEM_PROMPT, space["settings"].generation)
+    (tmp_path / "trial/prompt.txt").write_text(prompt, encoding="utf-8")
+    run_on(space, "exp-23")
+    assert len(space["calls"]) == 1
+
+
+def test_trial_check_reads_edited_technique_files(space, tmp_path, monkeypatch):
+    """노트북을 연 뒤에 기법 파일을 고쳐도, 커널에 남은 옛 코드가 아니라 지금 파일과 비교해야 한다."""
+    write_trial(space, tmp_path / "trial")
+    baseline = space["baseline"]
+    space["settings"].generation = GenerationConfig(history=True)
+    prompt = baseline.prompt_record(baseline.SYSTEM_PROMPT, space["settings"].generation)
+    (tmp_path / "trial/prompt.txt").write_text(prompt, encoding="utf-8")   # 지금 파일로 만든 5문항
+
+    # 커널에 옛 코드가 남은 상태를 흉내 낸다
+    compose = sys.modules["evaluation.generation.techniques.compose"]
+    monkeypatch.setattr(compose, "prompt_record", lambda base, options: "옛 지시문")
+    run_on(space, "exp-23")
+    assert len(space["calls"]) == 1
 
 
 @pytest.mark.parametrize(("options", "changes", "message"), [

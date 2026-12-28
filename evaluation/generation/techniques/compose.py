@@ -3,7 +3,7 @@
 기법 파일은 서로를 모르고, 어떤 순서로 붙일지는 여기서만 정한다.
 """
 
-from evaluation.generation.techniques.history import history_messages
+from evaluation.generation.techniques.history import REWRITE_PROMPT, history_messages
 from src.config import GenerationConfig
 
 
@@ -13,6 +13,17 @@ def build_system_prompt(base: str, options: GenerationConfig) -> str:
     history는 지시문을 더하지 않는다. 더하면 앞 대화가 없는 문항의 요청까지 달라진다.
     """
     return base
+
+
+def prompt_record(base: str, options: GenerationConfig) -> str:
+    """이 설정으로 실행할 때 쓰는 지시문 전체. prompt.txt에 남겨, 나중에 어떤 지시문으로 만든 답변인지 알 수 있게 한다.
+
+    시스템 프롬프트 뒤에, 답변 생성과 따로 보내는 지시문을 이름을 붙여 잇는다.
+    """
+    record = build_system_prompt(base, options)
+    if options.history:
+        record += f"\n=== 질문 다시 쓰기 (history) ===\n{REWRITE_PROMPT}"
+    return record
 
 
 def build_messages(
