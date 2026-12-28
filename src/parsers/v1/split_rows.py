@@ -23,7 +23,7 @@ PDF 에 가로선이 없으면 여러 행이 한 행으로 뭉쳐 '가<br>나<br
 원본에 더 가까워(어긋난 자리 80 대 1,607) 본문의 줄을 표 파일의 글로 다시 적고, 원본이 없는 문서에서는 넘어간 줄을 이어 놓은 본문의
 글을 표 파일에 적는다. 글자는 바꾸지 않는다.
 
-사용: python -I -X utf8 src/parsers/split_rows.py <데이터 폴더> [PDF 폴더]      (restore_spacing.py 다음에)
+사용: python -I -X utf8 src/parsers/v1/split_rows.py <데이터 폴더> [PDF 폴더]      (restore_spacing.py 다음에)
 입력·갱신: data/parsed/pages_clean.jsonl, data/parsed/tables.jsonl / 기록: data/parsed/hwp_cell_layout.csv
 """
 import csv
@@ -38,7 +38,7 @@ from pathlib import Path
 
 import pymupdf
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])    # 이 폴더와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402
 from glyphs import page_chars, plain  # noqa: E402
 from make_doc_ids import read_numbers  # noqa: E402

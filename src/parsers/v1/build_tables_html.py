@@ -1,6 +1,6 @@
 """PDF 의 표를 원본 셀 좌표 기준 HTML(rowspan/colspan)로 저장한다. 셀 내용을 복제하지 않는다.
 
-사용: python -I -X utf8 src/parsers/build_tables_html.py <데이터 폴더>
+사용: python -I -X utf8 src/parsers/v1/build_tables_html.py <데이터 폴더>
 출력: data/parsed/tables.jsonl  (표 1개 = 1줄: table_id, doc, page, bbox, n_rows, n_cols, html, text)
 """
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pymupdf
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])    # 이 폴더와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402
 from make_doc_ids import read_numbers  # noqa: E402
 from table_grid import page_tables, table_bbox  # noqa: E402

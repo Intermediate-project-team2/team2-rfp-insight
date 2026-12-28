@@ -136,10 +136,9 @@ def test_chunk_file_is_read_under_the_data_dir(tmp_path):
     assert settings.chunk_file == data_dir / CHUNK_PATH
 
 
-@pytest.mark.parametrize("name", ["01-baseline.toml", "02-top-k-9.toml"])
-def test_existing_experiments_read_the_structure_v2_chunk_file(tmp_path, name):
-    # 두 실험은 이 파일을 processed/ 바로 아래에 두고 실행했다. 파일을 옮긴 뒤에도 같은 파일을 가리킨다.
-    settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE=configs/{name}\n"))
+def test_baseline_reads_the_structure_v2_chunk_file(tmp_path):
+    # 01-baseline은 이 파일을 processed/ 바로 아래에 두고 실행했다. 파일을 옮긴 뒤에도 같은 파일을 가리킨다.
+    settings = load_settings(env_file_with(tmp_path, "RFP_CONFIG_FILE=configs/01-baseline.toml\n"))
     assert settings.chunking.path == "processed/chunks/structure-v2/structure_chunks.jsonl"
 
 

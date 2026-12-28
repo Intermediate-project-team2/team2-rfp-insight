@@ -1,6 +1,6 @@
 """파싱 결과 JSONL 스키마 검증 (Pydantic).
 
-사용: python -I -X utf8 src/parsers/validate_schema.py <데이터 폴더>
+사용: python -I -X utf8 src/parsers/v1/validate_schema.py <데이터 폴더>
 대상: data/parsed/pages.jsonl, data/parsed/pages_clean.jsonl, data/parsed/tables.jsonl
 출력: data/parsed/schema_validation.md (요약), data/parsed/schema_failures.csv (실패 레코드)
 주의: 스키마 통과는 '형식이 맞다'는 뜻이지 '원본과 내용이 같다'는 뜻이 아니다.
@@ -17,7 +17,7 @@ from typing import List
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])    # 이 폴더와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402
 
 CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")

@@ -33,6 +33,7 @@ PAGES_CLEAN_PDF_ONLY = f"{PARSED}/pages_clean_pdf_only.jsonl"   # HWP 로 고치
 TABLES_PDF_ONLY = f"{PARSED}/tables_pdf_only.jsonl"
 OCR_RAW = f"{PARSED}/ocr_raw.jsonl"                 # 빈 쪽 OCR 원문
 OCR_FIGURES_RAW = f"{PARSED}/ocr_figures_raw.jsonl"  # 그림 쪽 OCR 원문
+PICTURE_READINGS = f"{PARSED}/picture_readings.jsonl"   # 모델이 그림에서 읽은 글(v1_trim/with_ocr.py). 같은 그림은 다시 읽지 않는다
 
 # 중간 결과의 기록 (사람이 확인하는 파일)
 EXTRACT_SUMMARY = f"{PARSED}/extract_summary.csv"
