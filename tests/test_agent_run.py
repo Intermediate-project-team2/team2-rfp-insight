@@ -12,6 +12,7 @@ import openai
 import pytest
 from fake_llm import ScriptedChatModel, answer, call, ready
 from langchain_core.messages import AIMessage
+from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from evaluation import corpus
 from evaluation.agent.agent_run import RunStopped, _build_parser, run
@@ -82,9 +83,10 @@ def questions_file(name: str):
 V1_FILE = "v1/v1_questions_50.json"
 
 
-def execute(responses: list, *options: str, questions: str | None = V1_FILE) -> tuple[int, ScriptedChatModel]:
+def execute(responses: list, *options: str, questions: str | None = V1_FILE,
+            model: type[ScriptedChatModel] = ScriptedChatModel) -> tuple[int, ScriptedChatModel]:
     """questions는 data/evaluation/ 안의 질문셋 파일. None이면 --questions를 주지 않는다."""
-    llm = ScriptedChatModel(responses=responses)
+    llm = model(responses=responses)
     args = _build_parser().parse_args(["--run", RUN, "--yes", *(["--questions", str(questions_file(questions))] if questions else []), *options])
     code = asyncio.run(run(args, llm=llm, retriever=SampleRetriever()))
     return code, llm
@@ -215,6 +217,51 @@ def test_resume_runs_only_the_remaining_questions(data_dir):
 
     assert [row["qid"] for row in read_jsonl(paths.answers)] == ["V1-F-01", "V1-N-01"]
     assert len(llm.calls) == 2
+
+
+class BindingChatModel(ScriptedChatModel):
+    """실제 모델처럼 bind_tools가 도구 설명을 호출 인자(tools)에 넣는 가짜 LLM."""
+
+    def bind_tools(self, tools, **kwargs):
+        return self.bind(tools=[convert_to_openai_tool(tool) for tool in tools])
+
+
+def test_prompts_and_tool_descriptions_given_to_the_llm_are_recorded_per_node(data_dir):
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01", model=BindingChatModel)
+    paths = run_paths(data_dir, RUN, "agent")
+
+    inputs = load_run_info(paths.run_info).raw["agent"]["llm_inputs"]
+    assert set(inputs) == {"agent", "answer"}
+    # 지시문은 오늘 날짜를 채운, 모델이 받은 그대로다.
+    assert "오늘 날짜" in inputs["agent"]["system_prompt"] and "{today}" not in inputs["agent"]["system_prompt"]
+    assert inputs["answer"]["system_prompt"] != inputs["agent"]["system_prompt"]
+    tools = {tool["function"]["name"]: tool["function"] for tool in inputs["agent"]["tools"]}
+    assert set(tools) == {"select_rfp_with_metadata", "select_metadata_with_doc_ids", "retrieve_with_query_and_doc_ids",
+                          "select_clients_with_profile", "select_profile_with_client_ids", "calculate", "days_between"}
+    assert tools["retrieve_with_query_and_doc_ids"]["description"].startswith("공고 본문에서")
+    assert "query" in tools["retrieve_with_query_and_doc_ids"]["parameters"]["properties"]
+    # answer node는 답변 형식(AnswerDraft)을 받는다.
+    assert [tool["function"]["name"] for tool in inputs["answer"]["tools"]] == ["AnswerDraft"]
+
+    # 이어서 실행해도 처음 실행한 때의 값을 지킨다.
+    info = json.loads(paths.run_info.read_text(encoding="utf-8"))
+    info["agent"]["llm_inputs"]["agent"]["system_prompt"] = "처음 값"
+    paths.run_info.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+    execute([ready(), answer("두 번째 답변")], "--qid", "V1-N-01", "--resume", model=BindingChatModel)
+    assert load_run_info(paths.run_info).raw["agent"]["llm_inputs"]["agent"]["system_prompt"] == "처음 값"
+
+
+def test_node_inputs_are_recorded_even_when_the_run_stops(data_dir):
+    response = httpx.Response(401, request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
+    error = openai.AuthenticationError("Incorrect API key provided: sk-proj-secret", response=response, body=None)
+
+    with pytest.raises(RunStopped):
+        execute([error], "--qid", "V1-F-01")
+
+    inputs = load_run_info(run_paths(data_dir, RUN, "agent").run_info).raw["agent"]["llm_inputs"]
+    # 가짜 LLM의 bind_tools는 도구를 넘기지 않으므로 tools는 null이다. answer는 부르기 전에 멈췄다.
+    assert set(inputs) == {"agent"} and inputs["agent"]["tools"] is None
+    assert "sk-proj-secret" not in json.dumps(inputs)
 
 
 def test_authentication_failure_stops_the_run_without_recording(data_dir):

@@ -14,7 +14,7 @@ data/runs/01-baseline/
 ├── retrieval/, generation/  같은 설정의 검색 평가와 생성 베이스라인 (다른 명령이 만듦)
 └── agent/
     ├── answers.jsonl        답변과 모델에게 준 자료(contexts). 채점기가 읽음
-    ├── run_info.json        실험 설정(모델, top_k, 색인 이름, commit, 반복 한도)
+    ├── run_info.json        실험 설정(모델, top_k, 색인 이름, commit, 반복 한도)과 node마다 LLM이 받은 지시문·도구 설명
     ├── agent_records.jsonl  문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), metadata로 받은 예산·기간, 받은 고객사 프로필의 종류, 출처, 출처가 틀려 버린 답변
     ├── agent_summary.json   숫자만 든 요약
     └── judgments.jsonl 등   score가 만듦 (evaluation/generation/README.md)
@@ -25,7 +25,23 @@ data/runs/01-baseline/
 | 파일 | 공유 |
 |---|---|
 | `answers.jsonl`, `agent_records.jsonl` | **안 함.** RFP 내용과 검색어가 들어 있습니다. `data/`는 Git에서 제외되어 있습니다 |
-| `run_info.json`, `agent_summary.json` | 가능. 숫자와 설정만 들어 있습니다 |
+| `run_info.json`, `agent_summary.json` | 가능. 숫자, 설정, 지시문과 도구 설명만 들어 있습니다 |
+
+### LLM이 받은 지시문과 도구 설명 (`run_info.json`의 `agent.llm_inputs`)
+
+node(`agent`, `answer`)마다 그 node가 LLM을 처음 부를 때 넘긴 값을 적습니다. `score`가 `run_info.json`을 `summary.json`의 `run_info`에 그대로 옮기므로 채점 뒤에는 `summary.json`에서도 볼 수 있습니다.
+
+| 칸 | 내용 |
+|---|---|
+| `system_prompt` | 지시문. `{today}`에 날짜를 채운, 모델이 받은 그대로입니다 |
+| `tools` | 도구마다 이름, 설명(`description`), 인자의 형식과 설명(`parameters`). `agent`에만 있습니다 |
+| `response_format` | 답변 형식(`AnswerDraft`)의 JSON schema. `answer`에만 있습니다 |
+
+- 코드의 상수를 읽지 않고 모델 client로 넘어가는 값을 받아 적습니다(`agent_run.py`의 `NodeInputRecorder`). 도구의 docstring과 인자 설명이 모델에게 어떤 모양으로 가는지 여기서 확인합니다.
+- 지시문의 오늘 날짜는 처음 푼 문항의 날짜입니다. 문항마다의 날짜는 `agent_records.jsonl`의 `today`에 있습니다.
+- `answer`가 출처가 틀린 답변을 다시 쓰게 할 때 덧붙이는 message(`src/agents/prompts.py`의 `REWRITE_PROMPT`)는 적지 않습니다.
+- `--resume`으로 이어서 실행해도 처음 적은 값을 그대로 둡니다. 그사이 지시문이나 도구를 고쳤는지는 검사하지 않으므로, 고쳤으면 설정 파일을 새 번호로 복사해 새 실험으로 실행합니다.
+- commit하지 않은 수정이 있는 채로 실행하면 `git_commit`은 그 수정을 담지 못합니다. 이 칸은 그때도 실제로 넘긴 값을 적습니다.
 
 서버 API 대신 그래프를 직접 부르는 이유는 API로는 아래 값을 알 수 없기 때문입니다. 그래프와 도구는 `src/main.py`의 `build_agent_graph`를 그대로 씁니다. 평가에서 바꾸는 것은 검색 범위와 오늘 날짜(`today`)뿐입니다.
 
@@ -175,4 +191,4 @@ python -m evaluation.agent.agent_run --questions data/evaluation/agent/V0/agent_
 
 - 팀 전체 OpenAI 한도는 $20입니다. 생성과 채점 모두 `--limit 5`로 먼저 비용을 잽니다.
 - 생성 비용은 `configs/generation_judge.json`의 `prices_per_1m_tokens`에 있는 생성 모델(`gpt-6-luna`)의 단가로 채점기 요약에 계산됩니다. 캐시 할인은 반영하지 않습니다.
-- V0, V1은 유형별 10문항이라 1문항이 10%p입니다. 같은 조건으로 2~3번 실행해 흔들림을 먼저 보고, 개선 전후는 같은 조건으로 비교합니다. 한 실험의 `agent/`에는 결과를 하나만 두므로, 반복할 때도 설정 파일을 새 번호로 복사합니다. `run_info.json`에 commit, 설정 파일, 색인 이름, 반복 한도가 남습니다.
+- V0, V1은 유형별 10문항이라 1문항이 10%p입니다. 같은 조건으로 2~3번 실행해 흔들림을 먼저 보고, 개선 전후는 같은 조건으로 비교합니다. 한 실험의 `agent/`에는 결과를 하나만 두므로, 반복할 때도 설정 파일을 새 번호로 복사합니다. `run_info.json`에 commit, 설정 파일, 색인 이름, 반복 한도, 지시문과 도구 설명이 남습니다.

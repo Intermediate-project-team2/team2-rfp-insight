@@ -16,7 +16,8 @@ V0(문항의 version이 V0)는 본문 검색과 metadata 조회 모두 V0 문서
 문항에 as_of_date(질문한 날)가 있으면 지시문의 오늘 날짜와 고객사 도구의 기준일에 그 날짜를 넣는다. 없으면 실제 오늘이다.
 
 실험 이름은 실험설정 파일 이름이다(docs/experiment-naming.md). {RFP_DATA_DIR}/runs/{실험 이름}/agent/에 쓰는 파일
-- answers.jsonl, run_info.json: evaluation/generation/README.md의 형식. 채점기가 읽는다
+- answers.jsonl, run_info.json: evaluation/generation/README.md의 형식. 채점기가 읽는다.
+  run_info.json의 agent.llm_inputs에는 node마다 LLM이 받은 지시문, 도구 설명, 답변 형식을 적는다
 - agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), metadata로 받은 예산·기간, 받은 고객사 프로필의 종류, 출처, 출처가 틀려 버린 답변. RFP 내용이 있으므로 공유하지 않는다
 - agent_summary.json: 숫자만 든 요약(evaluation/agent/agent_metrics.py). 공유할 수 있다
 """
@@ -42,6 +43,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMes
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.errors import GraphRecursionError
 from langgraph.graph.state import CompiledStateGraph
+from pydantic import BaseModel
 
 from evaluation import runs
 from evaluation.corpus import ScopedRetriever, scoped_session_factory, search_doc_ids
@@ -176,6 +178,43 @@ class UsageRecorder(BaseCallbackHandler):
     def on_llm_error(self, error, *, run_id, **kwargs) -> None:
         self.calls.append({"node": self._nodes.pop(run_id, None), "input_tokens": None, "output_tokens": None,
                            "cached_input_tokens": None, "reasoning_tokens": None, "failed": True})
+
+
+def _jsonable(value: Any) -> Any:
+    """JSON 파일에 쓸 수 있는 값으로 바꾼다. 답변 형식으로 넘긴 pydantic class는 JSON schema로 적는다."""
+    def default(item: Any) -> Any:
+        if isinstance(item, type) and issubclass(item, BaseModel):
+            return item.model_json_schema()
+        return str(item)
+
+    return json.loads(json.dumps(value, ensure_ascii=False, default=default))
+
+
+class NodeInputRecorder(BaseCallbackHandler):
+    """node마다 LLM에 처음 넘긴 지시문(system message), 도구 설명(tools), 답변 형식(response_format)을 남긴다.
+
+    코드의 상수를 읽지 않고 모델 client로 넘어가는 값을 받아 적으므로, 모델이 실제로 받는 내용이다.
+    실행 한 번에 하나만 만들어 모든 문항이 함께 쓴다. 지시문의 오늘 날짜는 그 node를 처음 부른 문항의 날짜이고,
+    문항마다의 날짜는 agent_records.jsonl의 today에 있다. answer가 답변을 다시 쓰게 할 때 덧붙이는 message는 적지 않는다.
+    """
+
+    run_inline = True
+
+    def __init__(self):
+        self.nodes: dict[str, dict] = {}
+
+    def on_chat_model_start(self, serialized, messages, *, run_id, metadata=None, invocation_params=None,
+                            **kwargs) -> None:
+        node = (metadata or {}).get("langgraph_node")
+        if node is None or node in self.nodes:
+            return
+        params = invocation_params or {}
+        first = messages[0][0] if messages and messages[0] else None
+        self.nodes[node] = {
+            "system_prompt": first.content if first is not None and first.type == "system" else None,
+            "tools": _jsonable(params.get("tools")),
+            "response_format": _jsonable(params.get("response_format")),
+        }
 
 
 def to_messages(question: Question) -> list[AnyMessage]:
@@ -335,10 +374,12 @@ async def answer_question(
     model: str,
     recursion_limit: int,
     today: QuestionDate | None = None,
+    node_inputs: NodeInputRecorder | None = None,
 ) -> tuple[dict, dict]:
     """문항 하나를 새 thread에서 풀고 (answers.jsonl의 한 줄, agent_records.jsonl의 한 줄)을 돌려준다.
 
     today는 그래프를 만들 때 넘긴 것과 같은 객체여야 한다. 주면 이 문항의 as_of_date가 지시문의 오늘 날짜가 된다.
+    node_inputs를 주면 node마다 LLM이 받은 지시문과 도구 설명을 거기에 남긴다.
     """
     if today is not None:
         today.start(question)
@@ -346,7 +387,7 @@ async def answer_question(
     config = {
         "configurable": {"thread_id": f"eval-{question.qid}-{uuid.uuid4().hex}"},
         "recursion_limit": recursion_limit,
-        "callbacks": [usage],
+        "callbacks": [usage, *([node_inputs] if node_inputs is not None else [])],
     }
     retriever.start(lambda: len(usage.calls))
     failure: Exception | None = None
@@ -422,13 +463,15 @@ async def run_questions(
     model: str,
     recursion_limit: int,
     today: QuestionDate | None = None,
+    node_inputs: NodeInputRecorder | None = None,
     progress: Callable[[str], None] = print,
 ) -> int:
     """문항을 하나씩 풀고 끝날 때마다 바로 저장한다. 중간에 멈춰도 끝낸 문항은 남는다. 저장한 문항 수를 돌려준다."""
     records_path = paths.dir / RECORDS_FILE
     for number, question in enumerate(questions, start=1):
         answer_row, record = await answer_question(
-            graph, retriever, question, model=model, recursion_limit=recursion_limit, today=today
+            graph, retriever, question, model=model, recursion_limit=recursion_limit, today=today,
+            node_inputs=node_inputs,
         )
         _append(paths.answers, answer_row)
         _append(records_path, record)
@@ -482,6 +525,19 @@ def build_run_info(run_id: str, changed: str, settings: Settings, *, question_se
         },
         "agent": {"graph": "agent ⇄ tools → answer (BACKLOG 5단계)", "recursion_limit": recursion_limit},
     }
+
+
+def add_llm_inputs(path: Path, nodes: dict[str, dict]) -> None:
+    """run_info.json의 agent.llm_inputs에 node별 LLM 입력(NodeInputRecorder.nodes)을 적는다.
+
+    이미 적힌 node는 그대로 둔다. 이어서 실행해도 처음 실행한 때의 값이 남는다.
+    """
+    info = json.loads(path.read_text(encoding="utf-8"))
+    recorded = info["agent"].setdefault("llm_inputs", {})
+    added = {node: value for node, value in nodes.items() if node not in recorded}
+    if added:
+        recorded.update(added)
+        path.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -649,8 +705,13 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
             info = build_run_info(name, args.changed, settings, question_set=question_set, question_data=question_data,
                                   index=index, recursion_limit=args.recursion_limit)
             paths.run_info.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
-        await run_questions(graph, recorder, chosen, paths, model=settings.llm.model,
-                            recursion_limit=args.recursion_limit, today=today)
+        node_inputs = NodeInputRecorder()
+        try:
+            await run_questions(graph, recorder, chosen, paths, model=settings.llm.model,
+                                recursion_limit=args.recursion_limit, today=today, node_inputs=node_inputs)
+        finally:
+            # 중간에 멈춰도 그때까지 부른 node의 입력은 남긴다.
+            add_llm_inputs(paths.run_info, node_inputs.nodes)
     finally:
         if client is not None:
             client.close()
