@@ -1,4 +1,4 @@
-"""평가 실행기(evaluation/agent_run.py). RFP_DATABASE_URL이 있을 때만 실행한다.
+"""평가 실행기(evaluation/agent/agent_run.py). RFP_DATABASE_URL이 있을 때만 실행한다.
 
 LLM만 가짜(tests/fake_llm.py)이고 그래프, 도구, DB는 서버와 같다. 검색은 가상 공고(SampleRetriever)를 쓴다.
 """
@@ -14,7 +14,7 @@ from fake_llm import ScriptedChatModel, answer, call, ready
 from langchain_core.messages import AIMessage
 
 from evaluation import corpus
-from evaluation.agent_run import RunStopped, _build_parser, run
+from evaluation.agent.agent_run import RunStopped, _build_parser, run
 from evaluation.generation.__main__ import main as score_main
 from evaluation.generation.files import load_answers, load_questions, load_run_info, run_paths, run_question_path
 from evaluation.generation.schema import EvalInputError

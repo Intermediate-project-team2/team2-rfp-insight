@@ -7,7 +7,7 @@ RAG의 각 단계를 V0·V1 질문셋으로 평가하는 코드입니다. 평가
 |---|---|---|---|
 | [retrieval/](retrieval/) | 검색 | V0(기본) 또는 V1 문항으로 상위 K개 청크가 필수 근거를 찾았는지(Recall, Hit, MRR), 정답 문서가 상위에 있는지, 검색이 얼마나 걸리는지 잽니다 | [retrieval-evaluation.md](../docs/retrieval/retrieval-evaluation.md) |
 | [generation/](generation/) | 생성 | RAG가 만든 답변을 채점 모델로 채점하고, 요약하고, 실행끼리 비교합니다 | [generation/README.md](generation/README.md) |
-| `agent_run.py`, `agent_metrics.py` | 에이전트 | 서버와 같은 에이전트 그래프로 질문셋 파일(V0, V1, 에이전트 질문셋 AG-V0, 직접 만든 것)을 풀고 도구 호출, 토큰, 검색, 출처, 도구 선택을 기록합니다. 채점은 `generation/`의 채점기가 합니다 | [agent-evaluation.md](../docs/agent-evaluation.md) |
+| [agent/](agent/) | 에이전트 | 서버와 같은 에이전트 그래프로 질문셋 파일(V0, V1, 에이전트 질문셋 AG-V0, 직접 만든 것)을 풀고 도구 호출, 토큰, 검색, 출처, 도구 선택을 기록합니다. 채점은 `generation/`의 채점기가 합니다 | [agent-evaluation.md](../docs/agent-evaluation.md) |
 | [v0/](v0/) | V0 질문셋 | 기준 커밋의 코드를 임시 사본에서 돌려 V0 50문항의 검색·생성·채점 흐름을 확인합니다. `sources/`는 그때의 코드 사본이라 고치지 않습니다 | [v0/README.md](v0/README.md) |
 
 ## 실행
@@ -27,7 +27,7 @@ python -m evaluation.generation score --run 02-top-k-9
 python -m evaluation.generation compare
 
 # 에이전트 평가: 같은 실험설정으로 답변을 만들어 runs/02-top-k-9/agent/에 쓰고 채점 (유료)
-RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.agent_run --questions data/evaluation/v0/v0_questions_50.json --changed "top_k 4 → 9"
+RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.agent.agent_run --questions data/evaluation/v0/v0_questions_50.json --changed "top_k 4 → 9"
 python -m evaluation.generation score --run 02-top-k-9 --target agent
 ```
 

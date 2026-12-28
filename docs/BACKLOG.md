@@ -867,7 +867,7 @@ sequenceDiagram
 >
 > - `api`는 `RFP_CHROMA_HOST`가 있으면 시작할 때 색인 CLI가 만든 색인을 열어 검색합니다. 색인이 없거나 청크 파일과 맞지 않으면 시작하지 않습니다. 색인을 만드는 방법은 [development.md](development.md#chroma-서버와-색인)에 있습니다.
 > - 임베딩 제공자는 `[embedding] provider`(`openai`, `local`)로 고릅니다. `local`이면 `.env`에 `RFP_LOCAL_EMBEDDING_BASE_URL`이 필요합니다.
-> - 50문항은 API 대신 `python -m evaluation.agent_run`으로 서버와 같은 그래프를 직접 불러 실행합니다. 생성 평가가 채점할 파일과 함께 도구 호출 수, 토큰, 검색 결과, 출처를 기록합니다. 사용법과 요약 지표는 [agent-evaluation.md](agent-evaluation.md)에 있습니다.
+> - 50문항은 API 대신 `python -m evaluation.agent.agent_run`으로 서버와 같은 그래프를 직접 불러 실행합니다. 생성 평가가 채점할 파일과 함께 도구 호출 수, 토큰, 검색 결과, 출처를 기록합니다. 사용법과 요약 지표는 [agent-evaluation.md](agent-evaluation.md)에 있습니다.
 
 ```mermaid
 ---
@@ -879,7 +879,7 @@ flowchart LR
   REAL["실제 검색"] --> T1{"계약 테스트<br/>통과?"}
   T1 -- "아니요" --> FIX["계약에 맞게 수정"] --> REAL
   T1 -- "예" --> SWAP["SampleRetriever<br/>교체<br/><b>TC-SRCH-01 ~ 03</b>"]
-  SWAP --> EV["50문항 실행<br/>evaluation.agent_run"]
+  SWAP --> EV["50문항 실행<br/>evaluation.agent.agent_run"]
   EV --> E1["<b>TC-EVAL-01</b><br/>단순 사실 10"] & E2["<b>TC-EVAL-02</b><br/>문서 1개 10"] & E3["<b>TC-EVAL-03</b><br/>여러 문서 10"] & E4["<b>TC-EVAL-04</b><br/>문서에 없음 10"] & E5["<b>TC-EVAL-05</b><br/>맥락 유지 10"]
   E1 & E2 & E3 & E4 & E5 --> REC["유형별 점수와<br/>도구 호출·토큰 기록"]
 ```
@@ -897,7 +897,7 @@ flowchart LR
 | TC-SRCH-01 | 정상  | 1. 구조 청크 파일을 `data/processed/structure_chunks.jsonl`에 둠<br/>2. `python -m src.pipelines.rag.build_index --openai`로 색인<br/>3. 실제 metadata CSV 적재 | 1. `docker compose up -d --build`<br/>2. login 후 실제 공고 하나의 본문 내용을 질문 | 1. `api` 정상 시작. log에 `검색 색인: rfp-structure-v2-openai-...`<br/>2. `result`의 citation이 실제 공고의 `doc_id`, page, quote를 가리킴 | Pass |
 | TC-SRCH-02 | 예외  | 색인을 만들지 않음(`chroma-data` 볼륨이 비어 있음)                                                                                                             | `docker compose up -d --build`                                       | `api`가 시작하지 않음. log에 `색인 없음: ...`                                                                                      | Pass |
 | TC-SRCH-03 | 예외  | `data/processed/structure_chunks.jsonl`이 없음                                                                                                     | `docker compose up -d --build`                                       | `api`가 시작하지 않음. log에 `구조 청크 파일이 없습니다`                                                                                  | Pass |
-| TC-EVAL-01 | 정상 | 1. TC-SRCH-01의 색인과 metadata 적재<br/>2. `.env`에 `RFP_DATABASE_URL`, `OPENAI_API_KEY`<br/>3. 같은 명령을 `--resume` 대신 `--limit 5`로 먼저 실행해 비용 확인 | 1. `python -m evaluation.agent_run --questions data/evaluation/v1/v1_questions_50.json --resume`<br/>2. `python -m evaluation.generation score --run 01-baseline --target agent`<br/>3. `python -m evaluation.agent_run --summarize`<br/>4. 단순 사실(F) 10문항을 봄 | 1. 10문항 모두 `error` 없음<br/>2. `summary.json`에 F의 성공 수, `agent_summary.json`에 F의 도구 호출 수, 토큰, 출처 쪽 일치를 기록 | - |
+| TC-EVAL-01 | 정상 | 1. TC-SRCH-01의 색인과 metadata 적재<br/>2. `.env`에 `RFP_DATABASE_URL`, `OPENAI_API_KEY`<br/>3. 같은 명령을 `--resume` 대신 `--limit 5`로 먼저 실행해 비용 확인 | 1. `python -m evaluation.agent.agent_run --questions data/evaluation/v1/v1_questions_50.json --resume`<br/>2. `python -m evaluation.generation score --run 01-baseline --target agent`<br/>3. `python -m evaluation.agent.agent_run --summarize`<br/>4. 단순 사실(F) 10문항을 봄 | 1. 10문항 모두 `error` 없음<br/>2. `summary.json`에 F의 성공 수, `agent_summary.json`에 F의 도구 호출 수, 토큰, 출처 쪽 일치를 기록 | - |
 | TC-EVAL-02 | 정상 | TC-EVAL-01과 같은 실행 | 문서 1개 참고(S) 10문항을 봄 | 1. 10문항 모두 `error` 없음<br/>2. S의 성공 수, 도구 호출 수, 토큰, 출처 쪽 일치를 기록 | - |
 | TC-EVAL-03 | 정상 | TC-EVAL-01과 같은 실행 | 여러 문서 참고(M) 10문항을 봄 | 1. 10문항 모두 `error` 없음<br/>2. M의 성공 수, 도구 호출 수, 토큰, 출처 쪽 일치를 기록 | - |
 | TC-EVAL-04 | 예외 | TC-EVAL-01과 같은 실행 | 문서에 없는 질문(N) 10문항을 봄 | 1. 8문항은 정보가 없다고 답함. 1문항은 질문의 틀린 내용을 바로잡고, 1문항은 문서에 있는 것만 답함<br/>2. N의 성공 수, `must_not_hit` 수, `no_answer_citations`를 기록 | - |

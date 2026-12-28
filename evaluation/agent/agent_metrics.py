@@ -26,8 +26,8 @@ from statistics import fmean, median
 from src.config import Settings
 from src.retrieval.contract import RetrievedChunk
 
-from .generation.files import load_questions, load_run_info, run_question_path
-from .generation.schema import CATEGORY_ORDER, Question
+from ..generation.files import load_questions, load_run_info, run_question_path
+from ..generation.schema import CATEGORY_ORDER, Question
 
 RECORDS_FILE = "agent_records.jsonl"
 SUMMARY_FILE = "agent_summary.json"
@@ -237,8 +237,8 @@ def match_searches(records: list[dict], dataset, lookup, *, first_only: bool = F
     K는 그 문항에서 검색한 chunk 수다. 라벨상 검색으로 채점하지 않는 문항(문서에 없음 등)은 넣지 않는다.
     검색 평가(evaluation.retrieval.experiment)는 질문으로 한 번만 검색하지만, 여기서는 에이전트가 고른 질의와 범위로 부른 검색을 모두 합친다.
     """
-    from .retrieval.matching import match_results
-    from .retrieval.scoring import score_question
+    from ..retrieval.matching import match_results
+    from ..retrieval.scoring import score_question
 
     cases = {case.qid: case for case in dataset.cases}
     scores, found = {}, {}
@@ -322,7 +322,7 @@ def failure_causes(records: list[dict], judgments: dict[str, dict], found: dict,
 
 
 def _ok_kinds(record: dict) -> set[str]:
-    """오류 없이 끝난 호출의 도구 종류(notices, retrieve, clients, calculate). evaluation/agent_run.py가 호출마다 적는다."""
+    """오류 없이 끝난 호출의 도구 종류(notices, retrieve, clients, calculate). evaluation/agent/agent_run.py가 호출마다 적는다."""
     return {call["kind"] for call in record["tool_calls"] if call["status"] == "ok" and call.get("kind")}
 
 
@@ -582,8 +582,8 @@ def _load_retrieval_inputs(settings: Settings, question_set: str, questions_path
 
     검색 라벨은 V0, V1에만 있고 질문셋 파일과 같은 폴더에 둔다.
     """
-    from .retrieval.chunk_lookup import ChunkLookup
-    from .retrieval.experiment import QUESTION_SETS
+    from ..retrieval.chunk_lookup import ChunkLookup
+    from ..retrieval.experiment import QUESTION_SETS
 
     structure = settings.chunk_file
     if not structure.is_file():

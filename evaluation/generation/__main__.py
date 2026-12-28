@@ -92,7 +92,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     for command in (estimate, score):
         command.add_argument("--target", choices=runs.ANSWER_TARGETS, default=runs.GENERATION,
-                             help="채점할 답변. generation(생성 베이스라인, 기본) 또는 agent(evaluation.agent_run)")
+                             help="채점할 답변. generation(생성 베이스라인, 기본) 또는 agent(evaluation.agent.agent_run)")
 
     commands.add_parser("compare", help="실행끼리 비교하고 V1 판정 보기")
     return parser

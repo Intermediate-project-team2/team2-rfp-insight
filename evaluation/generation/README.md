@@ -18,7 +18,7 @@ data/runs/{실험 이름}/generation/               실험 하나 = 폴더 하�
 configs/generation_judge.json                  채점 모델, 단가, 예산
 ```
 
-에이전트의 답변(`python -m evaluation.agent_run`, [사용법](../../docs/agent-evaluation.md))은 같은 형식으로 `data/runs/{실험 이름}/agent/`에 있습니다. `--target agent`를 주면 `generation/` 대신 그 폴더를 채점합니다.
+에이전트의 답변(`python -m evaluation.agent.agent_run`, [사용법](../../docs/agent-evaluation.md))은 같은 형식으로 `data/runs/{실험 이름}/agent/`에 있습니다. `--target agent`를 주면 `generation/` 대신 그 폴더를 채점합니다.
 
 | 파일 | 공유 |
 |---|---|

@@ -62,7 +62,7 @@ def build_agent_graph(
     """질문에 답하는 그래프. llm을 주지 않으면 설정 파일의 [llm]에 따라 OpenAI API 또는 로컬 모델에 연결한다.
 
     retriever는 lifespan이 고른다(Chroma 색인 또는 가상 공고). 평가 실행기도 같은 함수에 검색기를 넘겨 서버와 같은 그래프를 만든다.
-    today는 지시문과 고객사 도구가 쓰는 오늘 날짜다. 서버는 바꾸지 않고, evaluation/agent_run.py가 문항의 as_of_date로 고정한다.
+    today는 지시문과 고객사 도구가 쓰는 오늘 날짜다. 서버는 바꾸지 않고, evaluation/agent/agent_run.py가 문항의 as_of_date로 고정한다.
     """
     if llm is None:
         llm = create_llm(settings.llm, settings.openai_api_key, settings.local_llm_base_url)

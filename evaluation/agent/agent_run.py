@@ -2,7 +2,7 @@
 
 실제 LLM과 실제 임베딩을 부르므로 비용이 든다. 저장소 루트에서 실행한다.
 
-    python -m evaluation.agent_run --questions data/evaluation/v0/v0_questions_50.json --limit 5
+    python -m evaluation.agent.agent_run --questions data/evaluation/v0/v0_questions_50.json --limit 5
     python -m evaluation.generation score --run 01-baseline --target agent
 
 서버 API를 거치지 않고 그래프를 직접 부르는 이유는 API로는 알 수 없는 값을 남기기 위해서다.
@@ -18,7 +18,7 @@ V0(문항의 version이 V0)는 본문 검색과 metadata 조회 모두 V0 문서
 실험 이름은 실험설정 파일 이름이다(docs/experiment-naming.md). {RFP_DATA_DIR}/runs/{실험 이름}/agent/에 쓰는 파일
 - answers.jsonl, run_info.json: evaluation/generation/README.md의 형식. 채점기가 읽는다
 - agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), metadata로 받은 예산·기간, 받은 고객사 프로필의 종류, 출처, 출처가 틀려 버린 답변. RFP 내용이 있으므로 공유하지 않는다
-- agent_summary.json: 숫자만 든 요약(evaluation/agent_metrics.py). 공유할 수 있다
+- agent_summary.json: 숫자만 든 요약(evaluation/agent/agent_metrics.py). 공유할 수 있다
 """
 
 import argparse
@@ -50,8 +50,7 @@ from src.config import PROJECT_ROOT, ConfigurationError, Settings, load_settings
 from src.retrieval.contract import Retriever, RetrievedChunk
 from src.vectorstore.chroma import IndexUnavailable
 
-from .agent_metrics import RECORDS_FILE, format_summary, write_summary
-from .generation.files import (
+from ..generation.files import (
     RunPaths,
     load_questions,
     load_run_info,
@@ -60,9 +59,10 @@ from .generation.files import (
     run_paths,
     run_question_path,
 )
-from .generation.judge import TRACING_VARIABLES, TRUE_WORDS
-from .generation.runner import select_qids
-from .generation.schema import EvalInputError, Question
+from ..generation.judge import TRACING_VARIABLES, TRUE_WORDS
+from ..generation.runner import select_qids
+from ..generation.schema import EvalInputError, Question
+from .agent_metrics import RECORDS_FILE, format_summary, write_summary
 
 # 그래프 step 수. agent와 tools를 한 번 오가면 2 step이므로 도구 호출로는 약 12번이다.
 DEFAULT_RECURSION_LIMIT = 25
@@ -465,7 +465,7 @@ def build_run_info(run_id: str, changed: str, settings: Settings, *, question_se
         "search_doc_ids": search_doc_ids(question_set),
         "context_mode": "retrieved",
         "changed": changed,
-        "runner": "evaluation.agent_run",
+        "runner": "evaluation.agent.agent_run",
         "git_commit": git_commit(),
         "config_file": settings.config_file.name,
         "generation": {
@@ -485,7 +485,7 @@ def build_run_info(run_id: str, changed: str, settings: Settings, *, question_se
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python -m evaluation.agent_run", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(prog="python -m evaluation.agent.agent_run", description=__doc__.split("\n\n")[0])
     parser.add_argument("--run", help="실험 이름. 기본은 RFP_CONFIG_FILE로 고른 실험설정 파일 이름이고, 실행할 때는 그 이름과 같아야 한다")
     parser.add_argument("--changed", default="5단계 그래프 베이스라인", help="이 실험에서 바꾼 것 한 줄(compare 표에 나옴)")
     parser.add_argument("--questions", type=Path,

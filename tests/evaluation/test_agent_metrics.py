@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from evaluation.agent_metrics import format_summary, quoted_in_metadata, searched_chunks, summarize, write_summary
+from evaluation.agent.agent_metrics import format_summary, quoted_in_metadata, searched_chunks, summarize, write_summary
 from evaluation.retrieval.chunk_lookup import ChunkLookup
 from evaluation.retrieval.dataset import load_v1
 from evaluation.generation.files import load_questions

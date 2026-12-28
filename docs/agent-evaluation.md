@@ -1,13 +1,13 @@
-# 에이전트 베이스라인 평가 (`evaluation/agent_run.py`)
+# 에이전트 베이스라인 평가 (`evaluation/agent/agent_run.py`)
 
 서버와 같은 에이전트 그래프(BACKLOG 5단계, `agent ⇄ tools → answer`)로 질문셋을 풀고, 생성 평가가 채점할 파일과 비용·도구 호출·검색·출처 기록을 남깁니다. 6단계(grade, rewrite, verify, abstain)를 만들기 전에 무엇이 필요한지 측정하려는 것입니다.
 
 ## 1. 한눈에 보기
 
 ```text
-python -m evaluation.agent_run --questions 질문셋.json                  LLM과 임베딩을 부름 (유료)
+python -m evaluation.agent.agent_run --questions 질문셋.json                  LLM과 임베딩을 부름 (유료)
 python -m evaluation.generation score --run 01-baseline --target agent 채점 모델을 부름 (유료)
-python -m evaluation.agent_run --summarize                             채점 결과로 실패 원인 다시 계산 (무료)
+python -m evaluation.agent.agent_run --summarize                             채점 결과로 실패 원인 다시 계산 (무료)
 
 data/runs/01-baseline/
 ├── setting.toml             실험설정 파일 사본
@@ -79,17 +79,17 @@ V0와 AG-V0의 범위는 검색 평가, 생성 베이스라인과 같은 [corpus
 
 ```bash
 # 유형마다 1문항씩 5문항만 먼저 실행해 비용과 동작을 확인
-python -m evaluation.agent_run --questions data/evaluation/v0/v0_questions_50.json --limit 5
+python -m evaluation.agent.agent_run --questions data/evaluation/v0/v0_questions_50.json --limit 5
 python -m evaluation.generation score --run 01-baseline --target agent --limit 5
 # 나머지 45문항을 이어서 실행
-python -m evaluation.agent_run --resume
+python -m evaluation.agent.agent_run --resume
 # 채점(유료). 이미 채점한 5문항은 건너뜀. 사용법은 evaluation/generation/README.md
 python -m evaluation.generation score --run 01-baseline --target agent
 # 채점 결과를 넣어 요약을 다시 만듦(무료)
-python -m evaluation.agent_run --summarize
+python -m evaluation.agent.agent_run --summarize
 
 # 에이전트 질문셋(AG-V0): 유형이 7개이므로 7문항으로 먼저 확인
-python -m evaluation.agent_run --questions data/evaluation/agent/V0/agent_v0_questions_50.json --limit 7
+python -m evaluation.agent.agent_run --questions data/evaluation/agent/V0/agent_v0_questions_50.json --limit 7
 ```
 
 다른 설정으로 실행할 때는 명령 앞에 `RFP_CONFIG_FILE=configs/02-top-k-9.toml`을 붙입니다. 실험 이름은 실험설정 파일 이름입니다([실험 이름 규칙](experiment-naming.md)).

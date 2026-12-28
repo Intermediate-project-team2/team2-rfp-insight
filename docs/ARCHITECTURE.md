@@ -19,7 +19,7 @@
 |2026-12-23 | BACKLOG 10단계 구현. `GET /conversations`의 mock을 실제 조회로 교체. `title`과 `updated_at`은 `conversations`테이블에 별도 컬럼으로 저장하지 않고 `messages`에서 계산. 3장 갱신 |
 |2026-12-24 | BACKLOG 12단계 구현. 청크 파일을 설정 `[chunking] path`로 고름. 서버, 색인, 검색 확인, 검색 평가, 생성 평가가 같은 값을 읽고, CLI의 `--structure` 옵션은 삭제. 청크 파일 위치를 `processed/chunks/{청크 버전}/`으로 옮김. 3장, 4.1, 5.2 그림, 8장 갱신 |
 |2026-12-27 | BACKLOG 14단계 구현. 고객사 프로필 테이블 4개와 적재 명령(`load-clients`), 고객사 도구 2개(`agents/tools/clients.py`) 추가. citation에 `client_id`, `field`, SSE에 `client` step 추가. 3장, 5.1, 7장, 8장 갱신 |
-|2026-12-28 | 에이전트 질문셋 AG-V0(50문항, `data/evaluation/agent/`) 추가. 공고 8건과 가상 고객사 5곳으로 도구 선택, 행동(`answer`, `abstain`, `ask_user`), 판단을 잼. `evaluation/agent_run.py`가 문항의 `as_of_date`를 지시문의 오늘 날짜로 넣고, `build_agent_graph`와 `build_tools`가 `today`를 받음. 채점 프롬프트를 `judge-v2`로 올려 되묻기(`asked_user`)를 판단. `agent_summary.json`에 `tool_selection`, `evidence`, `behavior`, `tokens`, `by_scenario` 추가. 사용법은 [agent-evaluation.md](agent-evaluation.md). 3장 갱신 |
+|2026-12-28 | 에이전트 질문셋 AG-V0(50문항, `data/evaluation/agent/`) 추가. 공고 8건과 가상 고객사 5곳으로 도구 선택, 행동(`answer`, `abstain`, `ask_user`), 판단을 잼. `evaluation/agent/agent_run.py`가 문항의 `as_of_date`를 지시문의 오늘 날짜로 넣고, `build_agent_graph`와 `build_tools`가 `today`를 받음. 채점 프롬프트를 `judge-v2`로 올려 되묻기(`asked_user`)를 판단. `agent_summary.json`에 `tool_selection`, `evidence`, `behavior`, `tokens`, `by_scenario` 추가. `agent_run.py`, `agent_metrics.py`를 `evaluation/agent/`로 옮겨 실행 명령이 `python -m evaluation.agent.agent_run`으로 바뀜. 사용법은 [agent-evaluation.md](agent-evaluation.md). 3장 갱신 |
 
 ## 1. 기술 스택
 
@@ -163,8 +163,9 @@ team2-rfp-insight/
 │   ├── README.md             # 폴더별 역할, 실행 명령, 결과 위치
 │   ├── corpus.py             # 질문셋별 검색·metadata 조회 범위: V0는 문서 10건, AG-V0는 공고 8건, V1은 전체
 │   ├── runs.py               # 실험 결과 폴더 위치({RFP_DATA_DIR}/runs/{실험 이름}/)와 실험 이름 검사
-│   ├── agent_run.py          # 에이전트 그래프로 질문셋 파일을 풀어 생성 평가 파일과 도구 호출·토큰 기록을 남김
-│   ├── agent_metrics.py      # 위 기록으로 도구 호출 수, 토큰, 출처 정확도, 다시 쓴 답변, 근거 재현율, 도구 선택, 기대 행동 × 실제 행동 요약
+│   ├── agent/                # 에이전트 평가: 서버와 같은 그래프로 질문셋을 풀고 기록을 요약 (채점은 generation/)
+│   │   ├── agent_run.py      # 에이전트 그래프로 질문셋 파일을 풀어 생성 평가 파일과 도구 호출·토큰 기록을 남김
+│   │   └── agent_metrics.py  # 위 기록으로 도구 호출 수, 토큰, 출처 정확도, 다시 쓴 답변, 근거 재현율, 도구 선택, 기대 행동 × 실제 행동 요약
 │   ├── retrieval/            # 검색 평가: V0(기본)·V1 문항으로 근거 Recall, MRR, 문서 Hit, 지연 시간 측정
 │   │   ├── experiment.py     # 평가 CLI, 색인 검증 및 실험 설정 기록
 │   │   ├── dataset.py        # V0·V1 질문 파일 검증 및 검색 라벨 연결
