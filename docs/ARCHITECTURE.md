@@ -107,6 +107,9 @@ team2-rfp-insight/
 │   │   ├── migrate.py        # 서버를 켤 때 테이블 구조를 최신 revision으로 맞춤
 │   │   └── migrations/       # Alembic 실행 환경(env.py)과 revision(versions/)
 │   ├── parsers/              # 문서 파싱
+│   │   ├── data_paths.py     # 데이터 폴더 안의 폴더·파일 이름. 파싱, 청킹, 실행기가 함께 읽음
+│   │   ├── v1/               # 기준 파싱. run_pipeline.py가 부르는 단계 스크립트
+│   │   └── v1_trim/          # V1에서 목차와 빈칸 서식을 뺀 실험용 파싱. python -m src.parsers.v1_trim으로 따로 실행
 │   ├── chunking/             # 텍스트 분할
 │   │   └── embedding_input.py # 청크 JSONL 로딩(read_chunks, 해시와 함께 읽는 read_structure) 및 임베딩 입력 변환
 │   ├── embeddings/           # 임베딩 모델 연동
@@ -146,7 +149,7 @@ team2-rfp-insight/
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
 │   ├── 01-baseline.toml      # 팀 기준 설정이자 첫 실험. 서버의 기본 설정 (검색, 임베딩, 컬렉션, LLM 및 공고 이름 유사도 설정)
-│   ├── 02-top-k-9.toml       # 실험설정. {번호}-{바꾼 점}.toml, 파일 이름이 실험 이름 (docs/experiment-naming.md)
+│   ├── 03-chunk-structure-v3.toml # 실험설정. {번호}-{바꾼 점}.toml, 파일 이름이 실험 이름 (docs/experiment-naming.md)
 │   └── generation_judge.json # 생성 평가 채점 모델 설정과 단가
 │
 ├── data/                     # 데이터 관리
@@ -486,7 +489,7 @@ flowchart TB
 1. `pipelines/`는 `parsers/`, `chunking/`, `embeddings/`, `vectorstore/`, `retrieval/` 같은 기능 폴더를 가져다 쓰고, 기능 폴더는 `pipelines/`를 import하지 않습니다.
     - 서버(`main.py`)와 평가(`evaluation/`)도 같은 기능 함수를 씁니다. 예를 들어 색인을 준비하는 `prepare_index()`는 CLI가 아니라 `vectorstore/index.py`에 둡니다.
 2. 검색 구현은 `retrieval/contract.py`의 `Retriever` 계약만 지키면 바꿀 수 있습니다. 에이전트 도구는 계약만 알고, 어떤 검색기를 쓸지는 `main.py`가 정합니다.
-3. `parsers/`와 `chunking/`의 스크립트는 `python -I src/...`처럼 파일 경로로 실행하므로, 옮길 때는 데이터 담당과 먼저 정합니다.
+3. `parsers/v1/`과 `chunking/`의 스크립트는 `python -I src/...`처럼 파일 경로로 실행하므로, 옮길 때는 데이터 담당과 먼저 정합니다.
 
 
 ## 6. 사용자 질문 하나가 처리되는 흐름

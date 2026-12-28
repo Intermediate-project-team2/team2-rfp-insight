@@ -126,18 +126,19 @@ def input_digests(root: Path, parse_version: str | None, override_file: Path | N
             OVERRIDES: text_sha256(override_file) if override_file else None}
 
 
-def code_state() -> dict:
-    """청킹 코드의 커밋과, 커밋하지 않은 수정이 있는지. 저장소 밖으로 복사한 코드이거나 git 이 없으면 둘 다 None."""
+def code_state(file: Path = Path(__file__), used: tuple = (".", "../parsers/data_paths.py")) -> dict:
+    """코드의 커밋과, 커밋하지 않은 수정이 있는지. 저장소 밖으로 복사한 코드이거나 git 이 없으면 둘 다 None.
+    file: 결과를 만든 코드 파일, used: 그 폴더에서 본 수정을 살필 경로. 생략하면 청킹 코드."""
     def git(*args) -> str | None:
         try:
-            done = subprocess.run(["git", *args], cwd=Path(__file__).resolve().parent, capture_output=True, encoding="utf-8")
+            done = subprocess.run(["git", *args], cwd=file.resolve().parent, capture_output=True, encoding="utf-8")
         except OSError:
             return None
         return done.stdout.strip() if done.returncode == 0 else None
 
-    if git("ls-files", "--error-unmatch", Path(__file__).name) is None:
+    if git("ls-files", "--error-unmatch", file.name) is None:
         return {"commit": None, "uncommitted_changes": None}
-    changed = git("status", "--porcelain", "--", ".", "../parsers/data_paths.py")
+    changed = git("status", "--porcelain", "--", *used)
     return {"commit": git("rev-parse", "HEAD"), "uncommitted_changes": None if changed is None else bool(changed)}
 
 

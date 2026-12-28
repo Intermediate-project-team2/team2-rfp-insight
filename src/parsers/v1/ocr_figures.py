@@ -1,6 +1,6 @@
 """그림(이미지) 쪽의 그림 영역만 OCR 해서, 본문에 없는 글자를 '[그림 속 글자(OCR)]' 블록으로 덧붙인다.
 
-사용: python -I -X utf8 src/parsers/ocr_figures.py <데이터 폴더> <rapidocr 설치 폴더>
+사용: python -I -X utf8 src/parsers/v1/ocr_figures.py <데이터 폴더> <rapidocr 설치 폴더>
 - 대상: data/parsed/graphic_pages.csv 에서 종류에 '이미지'가 든 쪽 (그림 면적 15% 이상)
 - 그림 영역(get_image_info bbox, 쪽의 5% 이상)만 150dpi 로 잘라 OCR, 신뢰도 0.6 미만·2자 미만 줄은 버린다
 - 본문에 이미 있는 줄(공백·기호 제외 비교)은 덧붙이지 않는다. 원본 OCR 결과는 data/parsed/ocr_figures_raw.jsonl 에 보존
@@ -13,7 +13,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])    # 이 폴더와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402
 from ocr_common import load_engine  # noqa: E402
 

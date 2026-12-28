@@ -3,8 +3,8 @@
 번호표는 데이터 담당자가 만들어 공유하는 입력이다. 평가 정답과 서버 DB 가 이 번호로 문서를 찾으므로, 파싱은 번호를 매기지 않고 읽기만 한다.
 
 사용:
-  python -I -X utf8 src/parsers/make_doc_ids.py <데이터 폴더> --check   쪽·표 파일의 번호가 번호표와 맞는지 본다(파싱 단계). 아무것도 쓰지 않는다
-  python -I -X utf8 src/parsers/make_doc_ids.py <데이터 폴더>           담당자가 문서를 추가할 때. 원본과 PDF 를 폴더에 넣고 실행한다
+  python -I -X utf8 src/parsers/v1/make_doc_ids.py <데이터 폴더> --check   쪽·표 파일의 번호가 번호표와 맞는지 본다(파싱 단계). 아무것도 쓰지 않는다
+  python -I -X utf8 src/parsers/v1/make_doc_ids.py <데이터 폴더>           담당자가 문서를 추가할 때. 원본과 PDF 를 폴더에 넣고 실행한다
 - 이미 있는 번호는 다시 매기지 않는다. 새 문서만 가장 큰 번호 다음을 받는다.
 - 오류가 하나라도 있으면 번호표를 고치지 않는다.
 - 추가한 뒤에는 새 번호표를 공유하고, 찍힌 해시를 data_paths.py 의 DOC_IDS_SHA256 에 적는다.
@@ -16,7 +16,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])    # 이 폴더와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402
 
 FIELDS = ["doc_id", "doc", "original_file", "original_sha256"]

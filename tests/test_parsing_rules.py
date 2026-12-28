@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from src.parsers import build_final, clean_pages, make_doc_ids
+from src.parsers.v1 import build_final, clean_pages, make_doc_ids
 from src.parsers import data_paths as P
-from src.parsers.build_metadata import to_won
+from src.parsers.v1.build_metadata import to_won
 
 
 @pytest.mark.parametrize("text, won", [
@@ -162,7 +162,7 @@ def test_check_compares_pages_and_tables_with_the_table_and_writes_nothing(tmp_p
 def test_tables_take_their_number_from_the_table_not_from_the_file_order(tmp_path):
     """앞 번호 문서의 PDF 가 폴더에 없어도 뒤 문서의 표 번호가 밀리지 않는다."""
     pymupdf = pytest.importorskip("pymupdf")
-    from src.parsers import build_tables_html
+    from src.parsers.v1 import build_tables_html
     root = numbered_root(tmp_path)
     for name in ("가", "나"):
         (root / P.PDF / f"{name}.pdf").unlink()
@@ -185,7 +185,7 @@ def test_tables_take_their_number_from_the_table_not_from_the_file_order(tmp_pat
 def test_split_rows_numbers_new_tables_with_the_number_table(tmp_path):
     """행 나누기가 번호를 다시 매길 때도 번호표의 번호를 쓴다(쪽에 나온 순서가 아니다)."""
     pymupdf = pytest.importorskip("pymupdf")
-    from src.parsers import split_rows
+    from src.parsers.v1 import split_rows
     root = numbered_root(tmp_path)
     d = pymupdf.open()
     d.new_page().insert_text((100, 100), "text")
@@ -310,7 +310,7 @@ def metadata_row(doc_id, **changed):
 
 def test_team_decisions_merge_duplicates_and_convert_duration_to_days():
     pytest.importorskip("openpyxl")
-    from src.parsers import apply_team_decisions as A
+    from src.parsers.v1 import apply_team_decisions as A
 
     src = [metadata_row("005", duration_value="1", duration_unit="년"),
            metadata_row("006", project_name="사업(2차)", budget_krw=""),
@@ -340,7 +340,7 @@ def read_csv(path):
 
 
 def make_metadata(root, final=None):
-    from src.parsers import apply_team_decisions, build_metadata
+    from src.parsers.v1 import apply_team_decisions, build_metadata
     build_metadata.main(root, final)
     apply_team_decisions.main(root, final)
 
@@ -352,7 +352,7 @@ def budgets(folder):
 def metadata_root(tmp_path, monkeypatch):
     """문서 둘의 기준 최종본(예산 1억 원)과, 가의 예산만 2억 원으로 읽은 p2."""
     pytest.importorskip("openpyxl")
-    from src.parsers import apply_team_decisions
+    from src.parsers.v1 import apply_team_decisions
     monkeypatch.setattr(apply_team_decisions, "DUPLICATES", {})      # 문서가 둘뿐이라 팀이 정한 쌍이 없다
     root = numbered_root(tmp_path, ("가", "나"))
     (root / P.DOCUMENT_LIST).write_text("파일명,발주기관,사업명,예산(추출값)\n", encoding="utf-8")
@@ -419,7 +419,7 @@ def test_clean_pages_removes_repeated_header_and_page_number_but_keeps_amounts(t
 
 def test_extract_pdf_exits_with_1_when_a_pdf_cannot_be_read(tmp_path):
     pymupdf = pytest.importorskip("pymupdf")
-    from src.parsers import extract_pdf
+    from src.parsers.v1 import extract_pdf
 
     (tmp_path / P.PDF).mkdir(parents=True)
     good = pymupdf.open()
@@ -437,7 +437,7 @@ def test_extract_pdf_exits_with_1_when_a_pdf_cannot_be_read(tmp_path):
 
 def test_extract_pdf_finishes_normally_when_every_pdf_is_read(tmp_path):
     pymupdf = pytest.importorskip("pymupdf")
-    from src.parsers import extract_pdf
+    from src.parsers.v1 import extract_pdf
 
     (tmp_path / P.PDF).mkdir(parents=True)
     good = pymupdf.open()
@@ -451,7 +451,7 @@ def test_extract_pdf_finishes_normally_when_every_pdf_is_read(tmp_path):
 
 def test_hwp_reference_exits_with_1_when_a_hwp_cannot_be_read(tmp_path, capsys):
     pytest.importorskip("olefile")
-    from src.parsers import hwp_reference
+    from src.parsers.v1 import hwp_reference
 
     (tmp_path / P.ORIGINALS).mkdir(parents=True)
     (tmp_path / P.PARSED).mkdir(parents=True)

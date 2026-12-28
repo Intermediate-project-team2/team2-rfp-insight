@@ -1,6 +1,6 @@
 """파싱 최종본을 한 폴더(기본 data/parsed/final/)에 모은다.
 
-사용: python -I -X utf8 src/parsers/build_final.py <데이터 폴더> [최종본 폴더]
+사용: python -I -X utf8 src/parsers/v1/build_final.py <데이터 폴더> [최종본 폴더]
 - 최종본 폴더를 주면 거기에 쓴다(데이터 폴더 기준 상대경로나 절대경로). 기준 최종본을 덮어쓰지 않고 실험할 때 쓴다
 - rfp_parsed_final.jsonl : 쪽 1개 = 1줄. 정제 글(text) + 그 쪽의 HTML 표(tables)
 - 문서 번호는 팀 결정대로 R001 형식으로 쓴다 (번호표의 001 과 같은 번호). 표 번호도 R001_p001_t01 로 쓴다.
@@ -16,7 +16,7 @@ import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])    # 이 폴더와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402
 from make_doc_ids import read_numbers  # noqa: E402
 
@@ -129,7 +129,7 @@ def readme_text(n_page: int, n_docs: int, n_tab: int, duplicate_of: dict, restor
 - 칸 안에 들어 있는 표는 그 칸에 `[표 안의 표]` 표시만 남기고, 바깥 표 바로 뒤에 따로 적는다(표 번호도 따로 있다). 일정표에서 색칠한 칸은 ■ 로 적는다.
 - PDF에 빈칸 글자가 없이 자리만 벌어진 곳은 글자 간격을 재서 빈칸을 넣었다.
 {hwp_note}
-- 코드: `src/parsers/` (extract_pdf → clean_pages → ocr_empty_pages → build_tables_html → ocr_figures{hwp_steps} → build_final). 한 번에 실행: `src/pipelines/run_pipeline.py --reparse`
+- 코드: `src/parsers/v1/` (extract_pdf → clean_pages → ocr_empty_pages → build_tables_html → ocr_figures{hwp_steps} → build_final). 한 번에 실행: `src/pipelines/run_pipeline.py --reparse`
 
 """
 

@@ -41,9 +41,9 @@ import time
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1]
-PARSERS, CHUNKING = SRC / "parsers", SRC / "chunking"
+PARSERS, CHUNKING = SRC / "parsers" / "v1", SRC / "chunking"
 
-sys.path.insert(0, str(PARSERS))
+sys.path[:0] = [str(PARSERS), str(PARSERS.parent)]    # V1 단계 스크립트와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402  (데이터 폴더 안의 이름. 파싱·청킹 스크립트와 같은 파일을 읽는다)
 from build_metadata import warn_missing_sources  # noqa: E402
 from make_doc_ids import input_problems, read_rows  # noqa: E402

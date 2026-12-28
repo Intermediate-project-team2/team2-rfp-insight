@@ -17,11 +17,11 @@
 # 로컬 임베딩으로 실행 흐름 확인 → {RFP_DATA_DIR}/runs/_demo/
 python -m evaluation.retrieval.experiment
 
-# 실제 성능 측정 · OPENAI_API_KEY 필요, 유료 → {RFP_DATA_DIR}/runs/02-top-k-9/retrieval/
-RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
+# 실제 성능 측정 · OPENAI_API_KEY 필요, 유료 → {RFP_DATA_DIR}/runs/03-chunk-structure-v3/retrieval/
+RFP_CONFIG_FILE=configs/03-chunk-structure-v3.toml python -m evaluation.retrieval.experiment --openai
 
 # 설정 파일의 [embedding] provider(openai 또는 local)로 측정
-RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --configs-provider
+RFP_CONFIG_FILE=configs/03-chunk-structure-v3.toml python -m evaluation.retrieval.experiment --configs-provider
 ```
 
 기본 질문셋은 V0다. V1로 측정하려면 `--question-set V1`을 붙인다. 문항과 근거가 다르므로 **V0와 V1의 점수를 서로 비교하지 않는다.** 어떤 질문셋이었는지는 `config.json`의 `question_set`에 남는다. 실험 하나의 `retrieval/`에는 질문셋 하나의 결과만 있으므로, 다른 질문셋으로도 재려면 `--output`으로 폴더를 따로 준다.

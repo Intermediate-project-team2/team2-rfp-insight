@@ -3,7 +3,7 @@
 - 본문은 일반 추출, 표는 find_tables 로 뽑아 마크다운 표로 바꿔 제자리에 끼워 넣는다.
 - 결과: data/parsed/pages.jsonl (문서, 쪽, 텍스트) + data/parsed/extract_summary.csv
 
-사용: python -I -X utf8 src/parsers/extract_pdf.py <데이터 폴더>
+사용: python -I -X utf8 src/parsers/v1/extract_pdf.py <데이터 폴더>
   <데이터 폴더>/data/raw/PDF/*.pdf 를 읽어 <데이터 폴더>/data/parsed/ 에 저장한다.
 """
 import csv
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pymupdf
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])    # 이 폴더와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402
 from glyphs import line_text, page_blocks, page_numbers  # noqa: E402
 from table_cell_text import BULLET, SENT_END, join_wrapped, line_places, new_item, wide  # noqa: E402

@@ -1,11 +1,17 @@
 # 데이터 파트(파싱·청킹·검증 노트북) 의존성. API 이미지에는 넣지 않는다.
-# src/parsers
+# src/parsers/v1
 pymupdf==1.28.2
 rapidocr==3.10.1
 onnxruntime==1.32.0
 olefile==0.47
 openpyxl==3.1.5
 pydantic==2.12.5
+# src/parsers/v1_trim 의 그림 읽기. torch, torchvision, transformers 는 그림의 글을 읽는 모델(picture_model.py)을 돌린다
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+torch==2.16.0
+torchvision==0.29.2
+transformers==5.27.1
 # 표 경계 판정 파일 지정(RFP_OVERRIDE_FILE)을 읽는 src/config.py
 python-dotenv==1.2.4
 

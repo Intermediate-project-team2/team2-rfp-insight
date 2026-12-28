@@ -4,7 +4,7 @@
 - 표 줄('|' 시작), 금액·비율·점수가 든 줄(1,000원, 30%, 5점)은 지우지 않는다. (숫자·단위·표 머리글 보존)
 - 입력: data/parsed/pages.jsonl -> 출력: data/parsed/pages_clean.jsonl, data/parsed/removed_lines.csv (확인용)
 
-사용: python -I -X utf8 src/parsers/clean_pages.py <데이터 폴더>
+사용: python -I -X utf8 src/parsers/v1/clean_pages.py <데이터 폴더>
 """
 import csv
 import json
@@ -13,7 +13,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])    # 이 폴더와, data_paths 가 있는 위 폴더
 import data_paths as P  # noqa: E402
 
 REPEAT_RATIO = 0.30   # 쪽의 30% 이상에 반복되면 머리말·꼬리말로 본다
