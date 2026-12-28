@@ -63,7 +63,8 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 |---|---|
 | `run_id` | 실험 이름과 같게. 실험 이름은 실험설정 파일 이름입니다([실험 이름 규칙](../../docs/experiment-naming.md)) |
 | `created_at` | 실험한 날짜·시각. 반드시 `2026-12-18T10:00:00` 형식(`YYYY-MM-DDTHH:MM:SS`, 시간대 없음)이어야 하고, 다른 형식이면 오류가 납니다. `compare`가 이 순서로 기준 실험을 정합니다. Python에서는 `datetime.now().isoformat(timespec="seconds")`로 만들 수 있습니다 |
-| `question_set` | `"V0"` 또는 `"V1"` |
+| `question_set` | 질문셋 이름. 문항의 `version`과 같음(`"V0"`, `"V1"`, 직접 만든 이름) |
+| `question_data.path` | (선택) 질문셋 파일 위치. `RFP_DATA_DIR` 기준 상대경로. 있으면 채점기가 이 파일을 읽고, 없으면 `question_set`이 `V0`, `V1`일 때만 정해진 위치에서 찾습니다 |
 | `context_mode` | `"gold"`(정답 근거 방식) 또는 `"retrieved"`(검색까지 하는 전체 방식) |
 | `changed` | 이 실험에서 바꾼 것 한 줄. `compare` 표에 나옵니다 |
 

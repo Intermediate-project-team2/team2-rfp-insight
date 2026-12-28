@@ -13,10 +13,14 @@ import pytest
 from fake_llm import ScriptedChatModel, answer, call, ready
 from langchain_core.messages import AIMessage
 
+from evaluation import corpus
 from evaluation.agent_run import RunStopped, _build_parser, run
-from evaluation.generation.files import load_answers, load_questions, load_run_info, run_paths
+from evaluation.generation.__main__ import main as score_main
+from evaluation.generation.files import load_answers, load_questions, load_run_info, run_paths, run_question_path
 from evaluation.generation.schema import EvalInputError
-from src.config import DEFAULT_CONFIG_FILE, PROJECT_ROOT, ConfigurationError
+from src.config import DEFAULT_CONFIG_FILE, PROJECT_ROOT, ConfigurationError, load_settings
+from src.db import crud
+from src.db.database import create_engine, create_session_factory
 from src.retrieval.sample_retriever import SampleRetriever
 
 # 실험 이름은 실험설정 파일 이름과 같아야 한다.
@@ -59,7 +63,7 @@ def data_dir(tmp_path, monkeypatch, sample_documents):
     directory = tmp_path / "data"
     questions = directory / "evaluation/v1/v1_questions_50.json"
     questions.parent.mkdir(parents=True)
-    questions.write_text(json.dumps([FACT, ABSENT, FOLLOW_UP], ensure_ascii=False), encoding="utf-8")
+    questions.write_text(json.dumps([{**q, "version": "V1"} for q in (FACT, ABSENT, FOLLOW_UP)], ensure_ascii=False), encoding="utf-8")
     monkeypatch.setenv("RFP_DATA_DIR", str(directory))
     config_file = tmp_path / f"{RUN}.toml"
     config_file.write_bytes((PROJECT_ROOT / DEFAULT_CONFIG_FILE).read_bytes())
@@ -69,9 +73,18 @@ def data_dir(tmp_path, monkeypatch, sample_documents):
     return directory
 
 
-def execute(responses: list, *options: str) -> tuple[int, ScriptedChatModel]:
+def questions_file(name: str):
+    """data_dir fixture가 정한 데이터 폴더 안의 질문셋 파일."""
+    return load_settings().data_dir / "evaluation" / name
+
+
+V1_FILE = "v1/v1_questions_50.json"
+
+
+def execute(responses: list, *options: str, questions: str | None = V1_FILE) -> tuple[int, ScriptedChatModel]:
+    """questions는 data/evaluation/ 안의 질문셋 파일. None이면 --questions를 주지 않는다."""
     llm = ScriptedChatModel(responses=responses)
-    args = _build_parser().parse_args(["--run", RUN, "--yes", *options])
+    args = _build_parser().parse_args(["--run", RUN, "--yes", *(["--questions", str(questions_file(questions))] if questions else []), *options])
     code = asyncio.run(run(args, llm=llm, retriever=SampleRetriever()))
     return code, llm
 
@@ -274,9 +287,149 @@ def test_searches_called_together_share_a_turn(data_dir):
     assert turns == {"보안": 1, "인증": 1, "암호화": 2}
 
 
+@pytest.fixture
+def v0_questions(data_dir, monkeypatch):
+    """V0 질문 하나. V0 문서 범위는 가상 공고 두 건(R923, R931)으로 바꾼다. R947, R952는 범위 밖이다."""
+    monkeypatch.setattr(corpus, "V0_DOC_IDS", ("R923", "R931"))
+    path = data_dir / "evaluation/v0/v0_questions_50.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps([{**FACT, "qid": "V0-F-01", "version": "V0"}], ensure_ascii=False), encoding="utf-8")
+
+
+def test_v0_sees_only_its_documents_in_search_and_metadata(data_dir, v0_questions):
+    code, _ = execute([
+        call("select_rfp_with_metadata", sort="budget_desc"),
+        call("select_metadata_with_doc_ids", doc_ids=["R923", "R947"]),
+        call("retrieve_with_query_and_doc_ids", query="학사정보시스템", doc_ids=["R947"]),
+        call("retrieve_with_query_and_doc_ids", query="보안 시스템 구축 요구사항"),
+        ready(), answer("답변"),
+    ], questions="v0/v0_questions_50.json")
+
+    assert code == 0
+    paths = run_paths(data_dir, RUN, "agent")
+    info = load_run_info(paths.run_info)
+    assert (info.question_set, info.raw["search_doc_ids"]) == ("V0", ["R923", "R931"])
+    [record] = read_jsonl(paths.dir / "agent_records.jsonl")
+    assert {value["doc_id"] for value in record["metadata"]} == {"R923", "R931"}
+    outside, everywhere = record["searches"]
+    assert outside["hits"] == []
+    assert {hit["doc_id"] for hit in everywhere["hits"]} <= {"R923", "R931"} and everywhere["hits"]
+    assert json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))["question_set"] == "V0"
+
+
+def test_document_counts_are_limited_to_the_question_set(data_dir, v0_questions):
+    """건수(total)만 세는 조회도 범위를 따라야 LLM이 범위 밖 공고가 있다고 답하지 않는다."""
+    async def totals() -> list[int]:
+        engine = create_engine(load_settings().database_url)
+        try:
+            factory = create_session_factory(engine)
+            counts = []
+            for question_set in ("V0", "V1"):
+                async with corpus.scoped_session_factory(factory, question_set)() as session:
+                    counts.append((await crud.search_documents(session, min_name_similarity=0.6)).total)
+            return counts
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(totals()) == [2, 4]
+
+
+def write_questions(data_dir, name: str, items: list[dict]) -> None:
+    path = data_dir / "evaluation" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
+
+
+CUSTOM_FILE = "agent/agent_questions.json"
+CUSTOM = {**FACT, "qid": "AGENT-01", "version": "AGENT", "category": "tool_choice"}
+
+
+def test_own_question_file_is_answered_scored_and_summarized(data_dir):
+    write_questions(data_dir, CUSTOM_FILE, [CUSTOM])
+
+    code, _ = execute([call("select_rfp_with_metadata", sort="budget_desc"), ready(), answer("답변")],
+                      questions=CUSTOM_FILE)
+
+    assert code == 0
+    paths = run_paths(data_dir, RUN, "agent")
+    info = load_run_info(paths.run_info)
+    # 데이터 폴더 기준 상대경로로 남겨야 다른 컴퓨터에서도 채점할 수 있다. 문서는 전체에서 찾는다.
+    assert info.raw["question_data"]["path"] == f"evaluation/{CUSTOM_FILE}"
+    assert (info.question_set, info.raw["search_doc_ids"]) == ("AGENT", None)
+    [record] = read_jsonl(paths.dir / "agent_records.jsonl")
+    # 예산이 비어 있는 R947은 예산순 조회에서 빠진다.
+    assert {value["doc_id"] for value in record["metadata"]} == {"R923", "R931", "R952"}
+    # 정해 둔 유형이 아니어도 유형별 요약에 나온다.
+    summary = json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))
+    assert list(summary["by_category"]) == ["tool_choice"]
+    # 채점기도 같은 파일을 읽는다(채점 모델은 부르지 않는다).
+    assert score_main(["estimate", "--run", RUN, "--target", "agent"]) == 0
+
+
+def test_question_file_outside_the_data_dir_is_recorded_as_an_absolute_path(data_dir, tmp_path):
+    outside = tmp_path / "elsewhere.json"
+    outside.write_text(json.dumps([CUSTOM], ensure_ascii=False), encoding="utf-8")
+
+    assert execute([ready(), answer("답변")], questions=str(outside))[0] == 0
+
+    info = load_run_info(run_paths(data_dir, RUN, "agent").run_info)
+    assert run_question_path(data_dir, info) == outside.resolve()
+
+
+@pytest.mark.parametrize(("questions", "message"), [
+    ("agent/없는_파일.json", "질문셋 파일이 없습니다: .*없는_파일.json"),
+    ("agent", "질문셋 파일이 없습니다"),
+    (None, "--questions로 주세요"),
+])
+def test_missing_question_file_stops_before_anything_is_written(data_dir, questions, message):
+    with pytest.raises(EvalInputError, match=message):
+        execute([], questions=questions)
+    assert not (data_dir / "runs").exists()
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    ({"version": None}, "같은 version"),
+    ({"history": [{"role": "system", "content": "x"}]}, "history의 role"),
+])
+def test_wrong_question_file_stops_before_calling_the_llm(data_dir, change, message):
+    write_questions(data_dir, CUSTOM_FILE, [{**CUSTOM, **change}])
+
+    with pytest.raises(EvalInputError, match=message):
+        execute([], questions=CUSTOM_FILE)
+    assert not (data_dir / "runs").exists()
+
+
+def test_resume_without_questions_uses_the_first_file(data_dir):
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+
+    execute([ready(), answer("둘째 답변")], "--qid", "V1-N-01", "--resume", questions=None)
+
+    assert [row["qid"] for row in read_jsonl(run_paths(data_dir, RUN, "agent").answers)] == ["V1-F-01", "V1-N-01"]
+
+
+def test_resume_with_another_or_changed_question_file_stops(data_dir):
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    write_questions(data_dir, CUSTOM_FILE, [CUSTOM])
+
+    with pytest.raises(EvalInputError, match="다른 파일이거나"):
+        execute([], "--resume", questions=CUSTOM_FILE)
+    write_questions(data_dir, V1_FILE, [{**FACT, "version": "V1", "question": "바꾼 질문"}])
+    with pytest.raises(EvalInputError, match="내용이 바뀌었습니다"):
+        execute([], "--resume")
+    assert len(read_jsonl(run_paths(data_dir, RUN, "agent").answers)) == 1
+
+
+def test_summarize_needs_no_question_file_option(data_dir):
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+
+    code, llm = execute([], "--summarize", questions=None)
+
+    assert (code, llm.calls) == (0, [])
+
+
 def test_cancel_writes_nothing(data_dir):
     llm = ScriptedChatModel(responses=[])
-    args = _build_parser().parse_args(["--run", RUN, "--qid", "V1-F-01"])
+    args = _build_parser().parse_args(["--run", RUN, "--questions", str(questions_file(V1_FILE)), "--qid", "V1-F-01"])
 
     assert asyncio.run(run(args, input_fn=lambda _: "n", llm=llm, retriever=SampleRetriever())) == 0
     assert not run_paths(data_dir, RUN, "agent").dir.exists()

@@ -1,11 +1,11 @@
 # 에이전트 베이스라인 평가 (`evaluation/agent_run.py`)
 
-서버와 같은 에이전트 그래프(BACKLOG 5단계, `agent ⇄ tools → answer`)로 V1 50문항을 풀고, 생성 평가가 채점할 파일과 비용·도구 호출·검색·출처 기록을 남깁니다. 6단계(grade, rewrite, verify, abstain)를 만들기 전에 무엇이 필요한지 측정하려는 것입니다.
+서버와 같은 에이전트 그래프(BACKLOG 5단계, `agent ⇄ tools → answer`)로 질문셋을 풀고, 생성 평가가 채점할 파일과 비용·도구 호출·검색·출처 기록을 남깁니다. 6단계(grade, rewrite, verify, abstain)를 만들기 전에 무엇이 필요한지 측정하려는 것입니다.
 
 ## 1. 한눈에 보기
 
 ```text
-python -m evaluation.agent_run                                         LLM과 임베딩을 부름 (유료)
+python -m evaluation.agent_run --questions 질문셋.json                  LLM과 임베딩을 부름 (유료)
 python -m evaluation.generation score --run 01-baseline --target agent 채점 모델을 부름 (유료)
 python -m evaluation.agent_run --summarize                             채점 결과로 실패 원인 다시 계산 (무료)
 
@@ -34,12 +34,32 @@ data/runs/01-baseline/
 - 맥락 유지 문항의 이전 assistant 답. API로는 질문만 넣을 수 있습니다
 - 반복 한도. 서버에는 한도가 없습니다(`langgraph` 1.3.4의 기본값 10007)
 
+### 질문셋과 문서 범위
+
+질문셋은 JSON 파일 경로(`--questions`)로 줍니다. 파일이 없거나 형식이 틀리면 LLM을 부르기 전에 멈춥니다.
+
+| 질문셋(문항의 `version`) | 본문 검색과 metadata 조회 범위 | 쓰임 |
+|---|---|---|
+| `V0` | V0 문서 10건 | 같은 설정의 생성 베이스라인(단순 RAG)과 비교 |
+| `V1`, 직접 만든 질문셋 | 전체 문서. 서버와 같음 | 실제 서비스와 같은 조건의 성능 |
+
+V0의 범위는 검색 평가, 생성 베이스라인과 같은 [corpus.py](../evaluation/corpus.py)에서 정합니다. 본문 검색만 좁히면 metadata 도구가 10건 밖의 공고를 찾아 오므로, `documents` 테이블을 읽을 때도 10건만 보이게 합니다. 공고 건수와 "값 미기재 N건"도 10건 안에서 셉니다.
+
+**질문셋을 직접 만들 때**
+- `data/evaluation/` 아래에 둡니다. 데이터 폴더 안이면 `run_info.json`에 상대경로가 남아 다른 컴퓨터에서도 채점할 수 있습니다. 밖이면 절대경로가 남습니다.
+- 문항 형식은 V1과 같습니다(`data/evaluation/v1/README.md`). 필수 칸은 [schema.py](../evaluation/generation/schema.py)의 `QUESTION_FIELDS`이고, 모든 문항에 같은 `version`을 적습니다. `V0`, `V1`이 아닌 새 이름(예: `AGENT-V1`)을 씁니다.
+- `category`에는 새 유형을 써도 됩니다. 유형별 요약에 그대로 나옵니다.
+- `evidence`의 `doc_id`는 `documents` 테이블에 있어야 합니다.
+- 검색 라벨은 아직 V0, V1만 지원합니다. 새 질문셋은 `retrieval`이 비고 `failure_causes`가 `failed_unlabeled`로 나옵니다. 도구 호출, 토큰, 출처 지표와 채점은 됩니다.
+
+한 실험의 `agent/`에는 질문셋 하나의 결과만 둡니다. 다른 파일로 `--resume`하거나 그사이 파일 내용이 바뀌었으면 멈춥니다. 같은 설정을 두 질문셋으로 재려면 설정 파일을 새 번호로 복사합니다.
+
 ## 2. 준비
 
 1. [Chroma 서버와 색인](development.md#chroma-서버와-색인)의 순서로 색인을 만듭니다. 실행기는 서버와 같은 설정 파일(`RFP_CONFIG_FILE`)로 같은 색인을 엽니다.
 2. 실제 metadata CSV를 `documents` 테이블에 적재합니다([공고 메타데이터 적재](development.md#공고-메타데이터-적재)). 질문셋 근거의 공고가 테이블에 없으면 시작하지 않습니다.
 3. `.env`에 `RFP_DATABASE_URL`(Compose의 db, 예: `localhost:5432`)과 `OPENAI_API_KEY`를 둡니다. Chroma는 `RFP_CHROMA_HOST`가 없으면 `localhost`로 연결합니다.
-4. 검색 지표까지 보려면 `v1_retrieval_labels.json`과 `v1_questions_50.sha256`을 `data/evaluation/v1/`에 둡니다([검색 평가](retrieval/retrieval-evaluation.md)). 없으면 검색 지표만 비워 두고 나머지는 계산합니다.
+4. 검색 지표까지 보려면 질문셋 파일과 같은 폴더에 검색 라벨과 해시 파일이 있어야 합니다. V0는 저장소에 들어 있습니다. V1은 `v1_retrieval_labels.json`과 `v1_questions_50.sha256`을 `data/evaluation/v1/`에 둡니다([검색 평가](retrieval/retrieval-evaluation.md)). 없으면 검색 지표만 비워 두고 나머지는 계산합니다.
 
 실행기는 컨테이너가 아니라 저장소 루트에서 호스트의 Python으로 실행합니다. 이미지에는 `evaluation/`이 들어 있지 않습니다.
 
@@ -47,7 +67,7 @@ data/runs/01-baseline/
 
 ```bash
 # 유형마다 1문항씩 5문항만 먼저 실행해 비용과 동작을 확인
-python -m evaluation.agent_run --changed "5단계 그래프 베이스라인" --limit 5
+python -m evaluation.agent_run --questions data/evaluation/v0/v0_questions_50.json --limit 5
 python -m evaluation.generation score --run 01-baseline --target agent --limit 5
 # 나머지 45문항을 이어서 실행
 python -m evaluation.agent_run --resume
@@ -62,6 +82,7 @@ python -m evaluation.agent_run --summarize
 | 옵션 | 뜻 |
 |---|---|
 | `--run ID` | 실험 이름. 기본값은 실험설정 파일 이름. 실행할 때 설정 파일 이름과 다르면 멈춥니다. `--summarize`에서는 다른 실험 이름도 쓸 수 있습니다 |
+| `--questions 경로` | 질문셋 JSON 파일. 새로 실행할 때는 꼭 줍니다. `--resume`에서 생략하면 처음 실행한 파일을 쓰고, `--summarize`는 `run_info.json`에 적힌 파일을 씁니다 |
 | `--changed 글` | 이 실험에서 바꾼 것 한 줄. `compare` 표에 나옵니다. 기본값은 "5단계 그래프 베이스라인" |
 | `--limit N` | N문항만. 유형(F, S, M, N, C)을 돌아가며 고릅니다 |
 | `--qid ID` | 이 문항만. 여러 번 쓸 수 있습니다. `--limit`과 같이 쓸 수 없습니다 |
@@ -93,7 +114,7 @@ python -m evaluation.agent_run --summarize
 | `citations.answers_with_citation` | 답해야 하는 문항 중 출처가 하나 이상 있는 답변 비율 | |
 | `citations.citations_with_quote` | quote가 있는 출처 비율 | |
 | `citations.citation_doc_in_evidence` | 출처의 공고가 정답 근거의 공고인 비율 | verify(Case 13) |
-| `citations.citation_page_in_evidence` | 출처 chunk의 쪽 범위 안에 정답 근거의 쪽이 있는 비율. 인용한 공고의 정답 근거에 쪽이 모두 적혀 있는 출처만 셉니다. V1 근거는 대부분 쪽이 비어 있어 `of`(대조한 출처 수)가 작으므로 함께 봅니다 | verify(Case 13) |
+| `citations.citation_page_in_evidence` | 출처 chunk의 쪽 범위 안에 정답 근거의 쪽이 있는 비율. 인용한 공고의 정답 근거에 쪽이 모두 적혀 있는 출처만 셉니다. V0 근거에는 쪽이 모두 있습니다. V1 근거는 대부분 쪽이 비어 있어 `of`(대조한 출처 수)가 작으므로 함께 봅니다 | verify(Case 13) |
 | `citations.no_answer_citations` | 문서에 없는 질문의 답변에 붙은 출처 수 | grade, abstain(Case 11) |
 | `retrieval.first_search_recall` | 첫 검색만으로 찾은 필수 근거의 비율. LLM이 한 번에 함께 부른 검색은 모두 첫 검색으로 칩니다. `evidence_recall`과의 차이가 추가 검색으로 더 찾은 만큼입니다 | grade, rewrite(Case 11) |
 | `retrieval.evidence_recall` | 에이전트가 검색한 chunk 전체에 필수 근거가 들어 있는 비율. 검색 라벨이 있을 때만 | grade, rewrite(Case 11) |

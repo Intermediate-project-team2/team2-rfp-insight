@@ -202,12 +202,16 @@ def test_write_summary_keeps_only_numbers(structure_path, tmp_path):
     run_dir.mkdir()
     (run_dir / "agent_records.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in RECORDS),
                                                  encoding="utf-8")
+    (run_dir / "run_info.json").write_text(json.dumps({
+        "run_id": "01-baseline", "created_at": "2026-12-27T10:00:00", "question_set": "V1",
+        "context_mode": "retrieved", "changed": ""}), encoding="utf-8")
 
     written = write_summary(run_dir, load_settings())
 
     text = (run_dir / "agent_summary.json").read_text(encoding="utf-8")
     assert json.loads(text) == written
     assert written["overall"]["retrieval"]["scored"] == 2
+    assert written["question_set"] == "V1"
     # 질문, 인용문, 검색어는 요약에 없다.
     for content in ("인용", "사업 예산", '"q"', "버린 답변", "X#0001"):
         assert content not in text

@@ -1,9 +1,14 @@
-"""질문셋마다 검색할 문서 범위. 검색 평가와 답변 생성이 같은 범위를 쓰도록 여기서만 정한다.
+"""질문셋마다 검색할 문서 범위. 검색 평가, 답변 생성, 에이전트 평가가 같은 범위를 쓰도록 여기서만 정한다.
 
 V0는 질문을 만들 때 쓴 문서 10건에서만, V1은 전체 문서에서 찾는다.
 색인은 둘 다 전체 문서로 만든 것 하나를 쓴다. V0용으로 따로 임베딩하지 않고 검색할 때 문서 번호로 거른다.
 """
 
+from sqlalchemy import event
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import ORMExecuteState, Session, with_loader_criteria
+
+from src.db.models import Document
 from src.retrieval.contract import RetrievedChunk, Retriever
 
 # data/evaluation/v0/README.md에 적힌 V0 대표 문서 10건
@@ -28,3 +33,25 @@ class ScopedRetriever:
         if self._scope is not None:
             doc_ids = self._scope if doc_ids is None else [d for d in doc_ids if d in self._scope]
         return await self._retriever.retrieve(query, doc_ids=doc_ids, top_k=top_k)
+
+
+def scoped_session_factory(
+    session_factory: async_sessionmaker[AsyncSession], question_set: str
+) -> async_sessionmaker[AsyncSession]:
+    """documents 테이블을 읽을 때도 질문셋의 문서 범위만 보이게 한다. 에이전트의 metadata 도구에 쓴다.
+
+    본문 검색만 좁히면 metadata 도구가 범위 밖 공고를 찾아 온다. 도구와 조회 코드는 고치지 않고 SELECT마다 조건을 더한다.
+    """
+    scope = search_doc_ids(question_set)
+    if scope is None:
+        return session_factory
+
+    class ScopedSession(Session):
+        pass
+
+    @event.listens_for(ScopedSession, "do_orm_execute")
+    def only_scope(state: ORMExecuteState) -> None:
+        if state.is_select:
+            state.statement = state.statement.options(with_loader_criteria(Document, Document.doc_id.in_(scope)))
+
+    return async_sessionmaker(**session_factory.kw, sync_session_class=ScopedSession)

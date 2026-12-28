@@ -4,7 +4,7 @@
 - 실패: 오류 종류(반복 한도, 답변 형식 오류 등)별 문항 수
 - 다시 쓰기: answer가 출처가 틀려 답변을 다시 쓴 문항 수와 틀린 종류
 - 출처: 출처가 있는 답변 비율, quote가 있는 출처 비율, 정답 근거와 문서·쪽이 맞는 출처 비율
-- 검색: 에이전트가 실제로 검색한 chunk에 정답 근거가 있었는지, 첫 검색만으로는 얼마나 찾았는지, metadata까지 더하면 얼마나 찾았는지. V1 검색 라벨과 청크 파일이 있을 때만 계산한다
+- 검색: 에이전트가 실제로 검색한 chunk에 정답 근거가 있었는지, 첫 검색만으로는 얼마나 찾았는지, metadata까지 더하면 얼마나 찾았는지. 질문셋의 검색 라벨과 청크 파일이 있을 때만 계산한다
 - 실패 원인: 채점 결과(judgments.jsonl)가 있으면 실패한 문항을 "근거를 찾았는데 실패", "근거를 못 찾음", "못 찾았고 검색도 하지 않음"으로 나눈다
 
 요약에는 숫자와 설정만 넣는다. 질문, 답변, 검색어, 원문은 넣지 않는다.
@@ -19,7 +19,7 @@ from statistics import fmean, median
 from src.config import Settings
 from src.retrieval.contract import RetrievedChunk
 
-from .generation.files import load_questions, question_set_path
+from .generation.files import load_questions, load_run_info, run_question_path
 from .generation.schema import CATEGORY_ORDER, Question
 
 RECORDS_FILE = "agent_records.jsonl"
@@ -301,28 +301,35 @@ def summarize(records: list[dict], questions: dict[str, Question], *, aliases: d
         }
 
     by_category = {}
-    for category in CATEGORY_ORDER:
+    # 정해 둔 유형을 먼저, 새 질문셋에만 있는 유형은 처음 나온 순서로 뒤에 둔다.
+    for category in dict.fromkeys([*CATEGORY_ORDER, *(record["category"] for record in records)]):
         group = [record for record in records if record["category"] == category]
         if group:
             by_category[category] = section(group)
     return {"overall": section(records), "by_category": by_category}
 
 
-def _load_retrieval_inputs(settings: Settings):
-    """V1 검색 라벨과 청크 파일이 모두 있을 때만 (dataset, lookup, aliases). 없으면 (None, None, aliases 또는 {})."""
+def _load_retrieval_inputs(settings: Settings, question_set: str, questions_path: Path):
+    """질문셋의 검색 라벨과 청크 파일이 모두 있을 때만 (dataset, lookup, aliases). 없으면 (None, None, aliases 또는 {}).
+
+    검색 라벨은 V0, V1에만 있고 질문셋 파일과 같은 폴더에 둔다.
+    """
     from .retrieval.chunk_lookup import ChunkLookup
-    from .retrieval.dataset import load_v1
+    from .retrieval.experiment import QUESTION_SETS
 
     structure = settings.chunk_file
-    v1_dir = settings.data_dir / "evaluation/v1"
     if not structure.is_file():
         return None, None, {}
     from src.chunking.embedding_input import read_chunks
 
     lookup = ChunkLookup(read_chunks(structure))
-    if not (v1_dir / "v1_retrieval_labels.json").is_file() or not (v1_dir / "v1_questions_50.sha256").is_file():
+    if question_set not in QUESTION_SETS:
         return None, None, lookup.aliases
-    return load_v1(v1_dir), lookup, lookup.aliases
+    _, files, load_cases = QUESTION_SETS[question_set]
+    # 이름이 다른 파일은 V0, V1을 고친 사본일 수 있어 원본의 라벨과 짝짓지 않는다.
+    if questions_path.name != files[0] or not all((questions_path.parent / name).is_file() for name in files):
+        return None, None, lookup.aliases
+    return load_cases(questions_path.parent), lookup, lookup.aliases
 
 
 def _load_judgments(path: Path) -> dict[str, dict]:
@@ -333,14 +340,17 @@ def _load_judgments(path: Path) -> dict[str, dict]:
 
 
 def write_summary(run_dir: Path, settings: Settings) -> dict:
-    """실험 폴더의 agent_records.jsonl을 읽어 agent_summary.json을 쓰고 그 내용을 돌려준다."""
+    """실험 폴더의 agent_records.jsonl을 읽어 agent_summary.json을 쓰고 그 내용을 돌려준다. 질문셋은 run_info.json을 따른다."""
+    run_info = load_run_info(run_dir / "run_info.json")
+    questions_path = run_question_path(settings.data_dir, run_info)
     records = load_records(run_dir / RECORDS_FILE)
-    questions = load_questions(question_set_path(settings.data_dir, "V1"))
-    dataset, lookup, aliases = _load_retrieval_inputs(settings)
+    questions = load_questions(questions_path)
+    dataset, lookup, aliases = _load_retrieval_inputs(settings, run_info.question_set, questions_path)
     summary = summarize(records, questions, aliases=aliases, dataset=dataset, lookup=lookup,
                         judgments=_load_judgments(run_dir / "judgments.jsonl"))
+    summary["question_set"] = run_info.question_set
     summary["notes"] = {
-        "retrieval": None if dataset is not None else "V1 검색 라벨(v1_retrieval_labels.json, v1_questions_50.sha256)이나 청크 파일이 없어 계산하지 않음",
+        "retrieval": None if dataset is not None else "질문셋의 검색 라벨이나 청크 파일이 없어 계산하지 않음(검색 라벨은 V0, V1만 지원)",
         "failure_causes": None if summary["overall"]["failure_causes"] is not None else "judgments.jsonl이 없어 계산하지 않음. score 뒤에 --summarize로 다시 만든다",
     }
     (run_dir / SUMMARY_FILE).write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -350,7 +360,7 @@ def write_summary(run_dir: Path, settings: Settings) -> dict:
 def format_summary(summary: dict) -> str:
     """터미널에 보여 줄 유형별 한 줄 요약. 자세한 값은 agent_summary.json에 있다."""
     names = {"simple_fact": "단순 사실", "single_document": "문서 1개", "multi_document": "여러 문서",
-             "not_in_document": "문서에 없음", "follow_up": "맥락 유지"}
+             "not_in_document": "문서에 없음", "follow_up": "맥락 유지", "overall": "전체"}
 
     def value(section: dict, *keys, scale: float = 1, digits: int = 1) -> str:
         current = section
@@ -364,7 +374,7 @@ def format_summary(summary: dict) -> str:
     for key, section in [*summary["by_category"].items(), ("overall", summary["overall"])]:
         errors = sum(section["errors"].values())
         lines.append(" | ".join([
-            names.get(key, "전체"), str(section["questions"]), str(errors),
+            names.get(key, key), str(section["questions"]), str(errors),
             str(section["answer_rewrites"]["questions_rewritten"]["count"]),
             f"{value(section, 'tool_calls', 'mean')}/{value(section, 'tool_calls', 'max', digits=0)}",
             value(section, "llm_calls", "mean"),

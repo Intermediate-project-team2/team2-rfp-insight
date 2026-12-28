@@ -16,7 +16,7 @@ from evaluation import runs
 
 from .schema import Answer, Context, EvalInputError, Judgment, Question, RunInfo, Verdict
 
-# 질문셋 버전 → data 폴더 안의 위치. V2를 만들면 여기에 한 줄 추가한다.
+# 질문셋 버전 → data 폴더 안의 위치. run_info.json에 질문셋 파일 위치(question_data.path)가 없는 실행에만 쓴다.
 QUESTION_SET_FILES = {
     "V0": ("evaluation", "v0", "v0_questions_50.json"),
     "V1": ("evaluation", "v1", "v1_questions_50.json"),
@@ -207,6 +207,29 @@ def question_set_path(data_dir: Path, question_set: str) -> Path:
     if question_set not in QUESTION_SET_FILES:
         raise EvalInputError(f"모르는 질문셋 버전입니다: {question_set}")
     return data_dir.joinpath(*QUESTION_SET_FILES[question_set])
+
+
+def recorded_question_path(data_dir: Path, path: Path) -> str:
+    """run_info.json에 남길 질문셋 파일 위치. 데이터 폴더 안이면 상대경로로 적어 다른 컴퓨터에서도 채점할 수 있게 한다."""
+    path, root = path.resolve(), data_dir.resolve()
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+
+
+def run_question_path(data_dir: Path, run_info: RunInfo) -> Path:
+    """이 실행이 쓴 질문셋 파일. 파일 위치를 남기지 않은 예전 실행은 버전 이름으로 찾는다."""
+    question_data = run_info.raw.get("question_data")
+    recorded = question_data.get("path") if isinstance(question_data, dict) else None
+    # 절대경로면 data_dir은 무시된다
+    return data_dir / recorded if recorded else question_set_path(data_dir, run_info.question_set)
+
+
+def question_set_version(path: Path) -> str:
+    """질문셋의 이름. 모든 문항의 version이 같아야 한다. load_questions로 형식을 확인한 파일에 쓴다."""
+    versions = {item.get("version") for item in json.loads(path.read_text(encoding="utf-8-sig"))}
+    version = versions.pop() if len(versions) == 1 else None
+    if not isinstance(version, str) or not version:
+        raise EvalInputError(f"질문셋 파일의 모든 문항에 같은 version을 적어야 합니다: {path.name}")
+    return version
 
 
 def load_questions(path: Path) -> dict[str, Question]:

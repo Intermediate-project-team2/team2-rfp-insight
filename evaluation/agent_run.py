@@ -1,8 +1,8 @@
-"""V1 질문셋을 서버와 같은 에이전트 그래프로 풀고, 생성 평가(evaluation.generation)가 채점할 파일을 만든다.
+"""질문셋 파일을 서버와 같은 에이전트 그래프로 풀고, 생성 평가(evaluation.generation)가 채점할 파일을 만든다.
 
 실제 LLM과 실제 임베딩을 부르므로 비용이 든다. 저장소 루트에서 실행한다.
 
-    RFP_CONFIG_FILE=configs/01-baseline.toml python -m evaluation.agent_run --changed "5단계 그래프 베이스라인" --limit 5
+    python -m evaluation.agent_run --questions data/evaluation/v0/v0_questions_50.json --limit 5
     python -m evaluation.generation score --run 01-baseline --target agent
 
 서버 API를 거치지 않고 그래프를 직접 부르는 이유는 API로는 알 수 없는 값을 남기기 위해서다.
@@ -11,6 +11,8 @@
 - 맥락 유지 문항의 이전 assistant 답. API로는 질문만 넣을 수 있다
 - 반복 한도. 서버에는 한도가 없다(langgraph 기본값 10007)
 그래프와 도구는 src/main.py의 build_agent_graph를 그대로 쓰고, 에이전트 코드는 고치지 않는다.
+V0(문항의 version이 V0)는 본문 검색과 metadata 조회 모두 V0 문서 10건 안에서만 한다(evaluation/corpus.py).
+그 밖의 질문셋은 서버처럼 전체 문서를 쓴다.
 
 실험 이름은 실험설정 파일 이름이다(docs/experiment-naming.md). {RFP_DATA_DIR}/runs/{실험 이름}/agent/에 쓰는 파일
 - answers.jsonl, run_info.json: evaluation/generation/README.md의 형식. 채점기가 읽는다
@@ -20,6 +22,7 @@
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import subprocess
@@ -40,13 +43,22 @@ from langgraph.errors import GraphRecursionError
 from langgraph.graph.state import CompiledStateGraph
 
 from evaluation import runs
+from evaluation.corpus import ScopedRetriever, scoped_session_factory, search_doc_ids
 from src.agents.nodes import AnswerFormatError
 from src.config import PROJECT_ROOT, ConfigurationError, Settings, load_settings
 from src.retrieval.contract import Retriever, RetrievedChunk
 from src.vectorstore.chroma import IndexUnavailable
 
 from .agent_metrics import RECORDS_FILE, format_summary, write_summary
-from .generation.files import RunPaths, load_questions, question_set_path, run_paths
+from .generation.files import (
+    RunPaths,
+    load_questions,
+    load_run_info,
+    question_set_version,
+    recorded_question_path,
+    run_paths,
+    run_question_path,
+)
 from .generation.judge import TRACING_VARIABLES, TRUE_WORDS
 from .generation.runner import select_qids
 from .generation.schema import EvalInputError, Question
@@ -386,12 +398,17 @@ def git_commit() -> str | None:
     return result.stdout.strip() or None
 
 
-def build_run_info(run_id: str, changed: str, settings: Settings, *, index: dict | None, recursion_limit: int) -> dict:
+def build_run_info(run_id: str, changed: str, settings: Settings, *, question_set: str,
+                   question_data: dict, index: dict | None, recursion_limit: int) -> dict:
     """run_info.json. 이름이 정해진 5개 필드 말고는 채점기가 summary.json에 그대로 옮긴다. RFP 내용은 넣지 않는다."""
     return {
         "run_id": run_id,
         "created_at": datetime.now().isoformat(timespec="seconds"),
-        "question_set": "V1",
+        "question_set": question_set,
+        # 채점기와 요약기가 이 위치(path)의 질문셋을 읽는다
+        "question_data": question_data,
+        # 검색과 metadata 조회의 문서 범위. null이면 전체 문서다
+        "search_doc_ids": search_doc_ids(question_set),
         "context_mode": "retrieved",
         "changed": changed,
         "runner": "evaluation.agent_run",
@@ -417,9 +434,11 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m evaluation.agent_run", description=__doc__.split("\n\n")[0])
     parser.add_argument("--run", help="실험 이름. 기본은 RFP_CONFIG_FILE로 고른 실험설정 파일 이름이고, 실행할 때는 그 이름과 같아야 한다")
     parser.add_argument("--changed", default="5단계 그래프 베이스라인", help="이 실험에서 바꾼 것 한 줄(compare 표에 나옴)")
+    parser.add_argument("--questions", type=Path,
+                        help="질문셋 JSON 파일 경로. 새로 실행할 때는 꼭 준다. --resume, --summarize는 run_info.json에 적힌 파일을 쓴다")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--limit", type=int, help="N문항만. 유형(F, S, M, N, C)을 돌아가며 고른다")
-    selection.add_argument("--qid", action="append", help="이 문항만(반복 가능). 예: --qid V1-F-01")
+    selection.add_argument("--qid", action="append", help="이 문항만(반복 가능). 예: --qid V0-F-01")
     parser.add_argument("--recursion-limit", type=int, default=DEFAULT_RECURSION_LIMIT,
                         help=f"그래프 step 한도(기본 {DEFAULT_RECURSION_LIMIT})")
     parser.add_argument("--resume", action="store_true", help="이미 있는 agent/ 폴더에서 끝내지 않은 문항만 이어서 실행")
@@ -438,6 +457,22 @@ def _choose(questions: dict[str, Question], args) -> list[Question]:
     if args.limit is not None and args.limit < 1:
         raise EvalInputError("--limit은 1 이상이어야 합니다")
     return [questions[qid] for qid in select_qids(questions, args.limit)]
+
+
+def _questions_path(args, paths: RunPaths, data_dir: Path) -> Path:
+    """이번 실행의 질문셋 파일. 이어서 할 때 --questions를 생략하면 처음 실행한 파일을 쓴다."""
+    path = args.questions
+    if path is None and args.resume and paths.run_info.is_file():
+        path = run_question_path(data_dir, load_run_info(paths.run_info))
+    if path is None:
+        raise EvalInputError("질문셋 파일을 --questions로 주세요. 예: --questions data/evaluation/v0/v0_questions_50.json")
+    if not path.is_file():
+        raise EvalInputError(f"질문셋 파일이 없습니다: {path}")
+    return path
+
+
+def _file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 async def _check_documents(session_factory, questions: list[Question]) -> None:
@@ -482,12 +517,27 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
         raise EvalInputError("--recursion-limit은 2 이상이어야 합니다")
     check_tracing_off(os.environ, dotenv_values(PROJECT_ROOT / ".env"))
 
-    questions = load_questions(question_set_path(settings.data_dir, "V1"))
+    questions_path = _questions_path(args, paths, settings.data_dir)
+    questions = load_questions(questions_path)
+    question_set = question_set_version(questions_path)
+    question_data = {
+        "path": recorded_question_path(settings.data_dir, questions_path),
+        "sha256": _file_sha256(questions_path),
+        "count": len(questions),
+    }
     chosen = _choose(questions, args)
+    for question in chosen:
+        # 앞 대화 형식이 틀린 문항은 LLM을 부르기 전에 알린다.
+        to_messages(question)
     if paths.dir.exists() and any(paths.dir.iterdir()):
         if not args.resume:
             raise EvalInputError(f"에이전트 결과가 이미 있습니다: {paths.dir}. 이어서 하려면 --resume, "
                                  "바꾼 것이 있으면 새 번호로 실험설정 파일을 만드세요(docs/experiment-naming.md).")
+        recorded = load_run_info(paths.run_info).raw.get("question_data") or {}
+        if recorded.get("sha256") != question_data["sha256"]:
+            # 한 폴더에 서로 다른 질문셋의 답변이 섞이면 채점과 요약을 할 수 없다.
+            raise EvalInputError(f"처음 실행한 질문셋({recorded.get('path')})과 다른 파일이거나 그 뒤에 내용이 바뀌었습니다: {questions_path}. "
+                                 "다른 질문셋으로 재려면 새 번호로 실험설정 파일을 만드세요(docs/experiment-naming.md).")
         done = answered_qids(paths.dir / RECORDS_FILE)
         chosen = [q for q in chosen if q.qid not in done]
     if not chosen:
@@ -508,10 +558,11 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
             client = create_client(settings.chroma_host or "localhost", settings.chroma_port)
             retriever, spec = open_index(settings, client)
             index = {"collection": spec.name, "structure_sha256": spec.source_sha256, "chunk_count": spec.chunk_count}
-        recorder = RecordingRetriever(retriever)
-        graph = build_agent_graph(InMemorySaver(), session_factory, settings, recorder, llm=llm)
+        recorder = RecordingRetriever(ScopedRetriever(retriever, question_set))
+        graph = build_agent_graph(InMemorySaver(), scoped_session_factory(session_factory, question_set),
+                                  settings, recorder, llm=llm)
 
-        print(f"문항 {len(chosen)}개를 {settings.llm.provider}/{settings.llm.model}로 실행합니다. "
+        print(f"질문셋 {question_set}의 문항 {len(chosen)}개를 {settings.llm.provider}/{settings.llm.model}로 실행합니다. "
               f"실제 LLM과 임베딩을 부르므로 비용이 듭니다(반복 한도 {args.recursion_limit} step).")
         if not args.yes and input_fn("진행할까요? (y/N) ").strip().lower() != "y":
             print("취소했습니다.")
@@ -523,7 +574,8 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
             raise EvalInputError(str(error)) from None
         paths.dir.mkdir(parents=True, exist_ok=True)
         if not paths.run_info.is_file():
-            info = build_run_info(name, args.changed, settings, index=index, recursion_limit=args.recursion_limit)
+            info = build_run_info(name, args.changed, settings, question_set=question_set, question_data=question_data,
+                                  index=index, recursion_limit=args.recursion_limit)
             paths.run_info.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
         await run_questions(graph, recorder, chosen, paths, model=settings.llm.model,
                             recursion_limit=args.recursion_limit)

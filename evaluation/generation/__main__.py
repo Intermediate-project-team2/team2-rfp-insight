@@ -34,8 +34,8 @@ from .files import (
     load_overrides,
     load_questions,
     load_run_info,
-    question_set_path,
     run_paths,
+    run_question_path,
     runs_dir,
     spent_judge_cost,
 )
@@ -139,7 +139,7 @@ def _load_run(run_id: str, target: str) -> LoadedRun:
     if not paths.dir.is_dir():
         raise EvalInputError(f"실행 폴더가 없습니다: runs/{run_id}/{target}")
     run_info = load_run_info(paths.run_info)
-    questions = load_questions(question_set_path(data_dir, run_info.question_set))
+    questions = load_questions(run_question_path(data_dir, run_info))
     answers, answer_warnings = load_answers(paths.answers, questions)
     # 사람이 고친 값은 여기서 모두 검사한다. 예상 비용을 보여 주거나 채점 모델을 부르기 전에 멈추려는 것이다
     overrides = check_overrides(questions, load_overrides(paths.overrides, questions))

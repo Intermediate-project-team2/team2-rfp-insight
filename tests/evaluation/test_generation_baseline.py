@@ -304,6 +304,8 @@ def test_save_run_info(tmp_path, monkeypatch):
     assert info["run_id"] == "01-baseline"
     assert info["question_set"] == "V0"
     assert info["question_data"]["count"] == 1
+    # 데이터 폴더 밖의 파일이므로 절대경로다. 채점기가 이 위치를 읽는다.
+    assert info["question_data"]["path"] == str(question_path.resolve())
     assert info["question_data"]["qids"] == ["TEST-01"]
     assert info["chunk_data"]["sha256"] == spec.source_sha256
     assert info["chunk_data"]["count"] == 1

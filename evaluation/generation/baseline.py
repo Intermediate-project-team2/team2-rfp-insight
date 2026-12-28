@@ -22,6 +22,7 @@ from langchain_core.messages import AIMessage
 
 from evaluation import runs
 from evaluation.corpus import ScopedRetriever, search_doc_ids
+from evaluation.generation.files import recorded_question_path
 from evaluation.generation.judge import check_tracing_off
 from src.chunking.embedding_input import read_structure
 from src.config import PROJECT_ROOT, ConfigurationError, load_settings, require_chunk_file
@@ -300,6 +301,8 @@ def save_run_info(
         "retrieval": settings.retrieval.model_dump(),
         "search_doc_ids": search_doc_ids(question_set),
         "question_data": {
+            # 채점기가 이 위치의 질문셋을 읽는다
+            "path": recorded_question_path(settings.data_dir, question_set_path),
             "file": question_set_path.name,
             "sha256": get_file_sha256(question_set_path),
             "limit": limit,
