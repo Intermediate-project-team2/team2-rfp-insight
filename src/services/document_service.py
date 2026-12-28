@@ -40,27 +40,27 @@ _DOC_ID = re.compile(r"R\d{3}")
 _DEADLINE_FORMATS = ("%Y-%m-%d", "%Y-%m-%dT%H:%M")
 
 
-class DocumentCsvError(ValueError):
-    """적재할 수 없는 CSV. errors는 화면에 한 줄씩 그대로 표시할 수 있다."""
+class CsvError(ValueError):
+    """적재할 수 없는 CSV. errors는 화면에 한 줄씩 그대로 표시할 수 있다. 고객사 적재(client_service.py)도 함께 쓴다."""
 
     def __init__(self, errors: list[str]) -> None:
         super().__init__("; ".join(errors))
         self.errors = errors
 
 
-def _positive_integer(value: str) -> int:
+def positive_integer(value: str) -> int:
     if not value.isascii() or not value.isdigit() or int(value) == 0:
         raise ValueError("1 이상의 정수가 아닙니다")
     return int(value)
 
 
-def _boolean(value: str) -> bool:
+def boolean(value: str) -> bool:
     if value not in ("true", "false"):
         raise ValueError("true 또는 false가 아닙니다")
     return value == "true"
 
 
-def _date(value: str) -> date:
+def iso_date(value: str) -> date:
     try:
         return datetime.strptime(value, "%Y-%m-%d").date()
     except ValueError:
@@ -111,9 +111,9 @@ def _convert(raw: dict[str, str]) -> tuple[dict, list[tuple[str, str]]]:
     for column in LIST_COLUMNS:
         row[column] = [item.strip() for item in value[column].split(";") if item.strip()]
     for column in POSITIVE_INTEGER_COLUMNS:
-        convert(column, _positive_integer)
-    convert("vat_included", _boolean)
-    convert("notice_date", _date)
+        convert(column, positive_integer)
+    convert("vat_included", boolean)
+    convert("notice_date", iso_date)
 
     row.update(bid_deadline_date=None, bid_deadline_time=None, bid_deadline_raw=None)
     if value["bid_deadline"]:
@@ -125,15 +125,15 @@ def _convert(raw: dict[str, str]) -> tuple[dict, list[tuple[str, str]]]:
 
 
 def read_documents_csv(path: Path) -> list[dict]:
-    """CSV를 documents에 넣을 행 목록으로 바꾼다. 틀린 곳이 하나라도 있으면 모두 모아 DocumentCsvError."""
+    """CSV를 documents에 넣을 행 목록으로 바꾼다. 틀린 곳이 하나라도 있으면 모두 모아 CsvError."""
     with path.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file)
         missing = [name for name in CSV_COLUMNS if name not in (reader.fieldnames or [])]
         if missing:
-            raise DocumentCsvError([f"필요한 열이 없습니다: {', '.join(missing)}"])
+            raise CsvError([f"필요한 열이 없습니다: {', '.join(missing)}"])
         raw_rows = list(reader)
     if not raw_rows:
-        raise DocumentCsvError(["공고가 한 건도 없습니다."])
+        raise CsvError(["공고가 한 건도 없습니다."])
 
     rows: list[dict] = []
     errors: list[str] = []
@@ -153,7 +153,7 @@ def read_documents_csv(path: Path) -> list[dict]:
         if original is not None and (original == row["doc_id"] or original not in doc_ids):
             errors.append(f"{row['doc_id']}: duplicate_of, 이 파일에 있는 다른 공고가 아닙니다 ({original})")
     if errors:
-        raise DocumentCsvError(errors)
+        raise CsvError(errors)
     return rows
 
 

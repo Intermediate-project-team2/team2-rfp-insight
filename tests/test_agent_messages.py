@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
 
+from src.agents.tools.clients import row_source_id
 from src.config import ConfigurationError, load_settings
 from src.main import build_agent_graph, create_app
 from src.retrieval.contract import Retriever
@@ -86,6 +87,8 @@ def test_metadata_question_is_answered_with_the_page_and_quote_of_the_document(s
             "title": "스마트 가로등 통합관제",
             "page": 12,
             "quote": "사업예산: 350,000,000원 (VAT 포함)",
+            "client_id": None,
+            "field": None,
         }
     ]
     assert history(client, conversation_id)["messages"][-1] == result
@@ -140,12 +143,99 @@ def test_answer_cites_the_page_of_the_chunk_found_in_chroma(start, new_conversat
 
     assert events[-1][1]["citations"] == [
         {"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": 44,
-         "quote": "제안서 평가는 기술 80점, 가격 20점으로 한다."},
+         "quote": "제안서 평가는 기술 80점, 가격 20점으로 한다.", "client_id": None, "field": None},
     ]
     # LLM이 받은 검색 결과에는 색인용 머리말 없이 본문과 쪽 범위가 있다.
     found = llm.calls[1][-1].content
     assert '"page_start": 44' in found and '"page_end": 45' in found
     assert "[가온시청 | 스마트 가로등 통합관제]" not in found
+
+
+# 고객사 하위 행의 source_id는 그 행의 글로 만든다(row_source_id).
+YOON = (
+    "이름: 윤태호, 역할: PM, 기술등급: 특급, 입사일: 2019-03-01, 정규직: 예, "
+    '경력: [{"field": "ISP", "years": null, "project_cnt": 3}], 투입 가능일: 제약 없음'
+)
+GROUPWARE = "실적: 그룹웨어 구축, 분류: 그룹웨어, 계약 금액(원): 420,000,000, 지분율(%): 100, 완료일: 2023-06-30, 하도급: 아니오"
+
+
+def test_client_question_is_answered_with_the_row_of_the_profile(start, sample_clients, new_conversation, ask):
+    # TC-CLT-03. 이름으로 고객사를 찾고 프로필을 조회해, 그 행을 출처로 붙인다.
+    client, llm = start(
+        [
+            call("select_clients_with_profile", name="나루컨설팅"),
+            call("select_profile_with_client_ids", client_ids=["C002"]),
+            ready(),
+            answer(
+                "나루컨설팅은 서울에 있는 소기업입니다. [1] 윤태호 PM은 2019년 3월 1일에 입사한 특급기술자입니다. [2]",
+                ("C002", None),
+                (row_source_id("C002", "staff", YOON), None),
+            ),
+        ]
+    )
+    conversation_id = new_conversation(client)
+
+    events = ask(client, conversation_id, "나루컨설팅의 윤태호 PM 등급이랑 입사일 알려줘")
+
+    assert events[1:-1] == [
+        ("status", {"step": "analyze", "message": "질문을 분석하는 중입니다"}),
+        ("status", {"step": "client", "message": "고객사 정보를 확인하는 중입니다"}),
+        ("status", {"step": "analyze", "message": "질문을 분석하는 중입니다"}),
+        ("status", {"step": "client", "message": "고객사 정보를 확인하는 중입니다"}),
+        ("status", {"step": "analyze", "message": "질문을 분석하는 중입니다"}),
+        ("status", {"step": "answer", "message": "답변을 작성하는 중입니다"}),
+    ]
+    result = events[-1][1]
+    assert result["citations"] == [
+        {
+            "number": 1,
+            "doc_id": None,
+            "title": "나루컨설팅",
+            "page": None,
+            "quote": "고객사 번호: C002, 고객사: 나루컨설팅, 주력 사업: ISP 컨설팅, 기업 규모: 소기업, 본점 소재지: 서울, "
+            "상호출자제한기업집단 소속: 아니오, 부정당 제재 종료일: 제재 없음, 선호 분야: ISP·ISMP, 선호 최소 예산(원): 100,000,000",
+            "client_id": "C002",
+            "field": "clients",
+        },
+        {
+            "number": 2,
+            "doc_id": None,
+            "title": "나루컨설팅",
+            "page": None,
+            "quote": YOON,
+            "client_id": "C002",
+            "field": "staff",
+        },
+    ]
+    # 고객사 출처도 대화 기록에 그대로 남는다.
+    assert history(client, conversation_id)["messages"][-1] == result
+    # 이름으로 찾은 결과에서 LLM이 client_id를 읽을 수 있다.
+    assert '"client_id": "C002"' in llm.calls[1][-1].content
+
+
+def test_notice_requirement_and_client_profile_are_cited_in_one_answer(start, sample_clients, new_conversation, ask):
+    # TC-CLT-05 ~ 08의 모양. 공고 본문과 고객사 프로필을 함께 보고 답하면 두 종류의 출처가 한 답변에 붙는다.
+    client, _ = start(
+        [
+            call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]),
+            call("select_clients_with_profile", qualification_type="소프트웨어사업자", project_tags=["그룹웨어"]),
+            ready(),
+            answer(
+                "공고는 개인정보 암호화를 요구합니다. [1] 가람웨어는 그룹웨어 구축 실적이 있습니다. [2]",
+                ("R923#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
+                (row_source_id("C001", "projects", GROUPWARE), None),
+            ),
+        ]
+    )
+
+    events = ask(client, new_conversation(client), "스마트 가로등 통합관제에 그룹웨어 실적이 있는 고객사가 참여할 수 있어?")
+
+    assert [data["step"] for _, data in events[1:-1]] == ["analyze", "search", "analyze", "client", "analyze", "answer"]
+    assert [(c["doc_id"], c["page"], c["client_id"], c["field"], c["title"]) for c in events[-1][1]["citations"]] == [
+        ("R923", 31, None, None, "스마트 가로등 통합관제"),
+        (None, None, "C001", "projects", "가람웨어"),
+    ]
+    assert events[-1][1]["citations"][1]["quote"] == GROUPWARE
 
 
 def test_value_from_the_procurement_site_is_answered_without_a_citation(start, new_conversation, ask):
@@ -245,5 +335,5 @@ def test_status_messages_no_longer_include_summary(start, new_conversation, ask)
     from src.agents.state import Step
     from src.schemas.chat import STATUS_MESSAGES
 
-    assert get_args(Step) == ("analyze", "find", "search", "calculate", "answer", "verify")
+    assert get_args(Step) == ("analyze", "find", "client", "search", "calculate", "answer", "verify")
     assert set(STATUS_MESSAGES) == set(get_args(Step))

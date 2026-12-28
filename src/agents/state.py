@@ -15,16 +15,22 @@ from langgraph.graph.message import add_messages
 
 from src.retrieval.contract import Span
 
-# verify는 BACKLOG 6단계부터 보낸다.
-Step = Literal["analyze", "find", "search", "calculate", "answer", "verify"]
+# verify는 BACKLOG 6단계부터 보낸다. client는 고객사 도구(BACKLOG 14단계)를 부를 때 보낸다.
+Step = Literal["analyze", "find", "client", "search", "calculate", "answer", "verify"]
 
 
 class Citation(TypedDict):
+    """답변의 출처 하나. 공고 문서를 가리키면 doc_id가, 고객사 프로필을 가리키면 client_id와 field가 있다."""
+
     number: int
-    doc_id: str
+    doc_id: str | None
+    # 공고는 사업명, 고객사 프로필은 고객사 이름
     title: str
     page: int | None
     quote: str | None
+    client_id: str | None
+    # clients(회사 기본값), qualifications, projects, staff 중 하나
+    field: str | None
 
 
 class Source(TypedDict):
@@ -34,18 +40,25 @@ class Source(TypedDict):
     """
 
     # 공고 자체는 "R023", metadata 값은 "R023:budget", 본문 chunk는 "R023#0006"
+    # 고객사의 회사 기본값은 "C001", 자격·실적·인력의 한 행은 "C001:projects:9f3a1c2e"(끝은 그 행의 글의 해시)
     source_id: str
-    doc_id: str
+    # 고객사 프로필에서 나온 근거는 공고 문서가 없으므로 None이다.
+    doc_id: str | None
+    # 공고는 사업명, 고객사 프로필은 고객사 이름
     title: str
     # 공고 자체를 가리키는 출처는 위치가 없다. 본문 chunk는 시작 page이고, 인용문이 있는 page는 answer node가 spans로 찾는다.
     page: int | None
     # metadata 값이면 그 근거 원문, 본문이면 chunk 전체
     text: str | None
-    # True면 text가 그대로 quote다(metadata 값). False면 LLM이 text에서 문장을 고른다.
+    # True면 text가 그대로 quote다(metadata 값, 고객사 프로필). False면 LLM이 text에서 문장을 고른다.
     quote_is_text: bool
     # 본문 chunk만 있다. text를 이루는 조각의 (구분자, page, 시작, 끝). checkpoint에서 읽으면 tuple이 list로 바뀐다.
     # 이 값이 생기기 전에 저장된 출처에는 없다.
     spans: NotRequired[list[Span]]
+    # 고객사 프로필에서 나온 근거에만 있다. 이 key가 없던 때 저장한 checkpoint도 읽으므로 없을 수 있다.
+    # field는 clients(회사 기본값), qualifications, projects, staff 중 하나다.
+    client_id: NotRequired[str | None]
+    field: NotRequired[str | None]
 
 
 class AgentResult(TypedDict):
