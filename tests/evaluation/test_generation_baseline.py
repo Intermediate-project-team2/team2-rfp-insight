@@ -18,7 +18,7 @@ from evaluation.generation.baseline import (
     evaluate_question,
     save_run_info,
 )
-from src.config import LLMConfig, RetrievalConfig
+from src.config import GenerationConfig, LLMConfig, RetrievalConfig
 from src.retrieval.contract import RetrievedChunk
 from src.vectorstore.chroma import IndexSpec
 
@@ -263,6 +263,7 @@ def test_save_run_info(tmp_path, monkeypatch):
             top_k=4,
             metadata_similarity_threshold=1.0,
         ),
+        generation=GenerationConfig(),
     )
 
     spec = IndexSpec(
@@ -375,6 +376,7 @@ def test_main_end_to_end(tmp_path, monkeypatch):
             top_k=4,
             metadata_similarity_threshold=1.0,
         ),
+        generation=GenerationConfig(),
     )
 
     spec = IndexSpec(

@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.config import PROJECT_ROOT, ConfigurationError, load_settings
+from src.config import PROJECT_ROOT, ConfigurationError, GenerationConfig, load_settings
 
 
 @pytest.fixture(autouse=True)
@@ -257,3 +257,27 @@ def test_llm_model_whitespace_is_stripped(tmp_path):
     )
 
     assert settings.llm.model == "test-model"
+
+
+def test_generation_section_is_optional(tmp_path):
+    # 01-baseline.toml에는 [generation]이 없다. 결과가 나온 설정 파일은 고칠 수 없으므로 없어도 읽혀야 한다
+    settings = load_settings(env_file_with(tmp_path))
+    assert settings.generation == GenerationConfig()
+    assert not any(settings.generation.model_dump().values())
+
+
+def test_generation_switch_is_read(tmp_path):
+    config_file = config_file_with(tmp_path, valid_config() + "[generation]\nhistory = true\n")
+    settings = load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
+    assert settings.generation.history is True
+
+
+@pytest.mark.parametrize(("line", "location"), [
+    ("histroy = true", "generation.histroy"),   # 오타를 넘기면 기법이 꺼진 채로 실험하게 된다
+    ("history = 1", "generation.history"),
+    ('history = "true"', "generation.history"),
+])
+def test_wrong_generation_value_is_rejected(tmp_path, line, location):
+    config_file = config_file_with(tmp_path, valid_config() + f"[generation]\n{line}\n")
+    with pytest.raises(ConfigurationError, match=location):
+        load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
