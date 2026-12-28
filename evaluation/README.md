@@ -31,7 +31,7 @@ RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.agent.agent_run --q
 python -m evaluation.generation score --run 02-top-k-9 --target agent
 ```
 
-검색 평가와 생성 베이스라인은 같은 질문셋(기본 V0)으로 실행합니다. 검색 평가를 V1로 하려면 `--question-set V1`을 붙입니다. 생성 베이스라인과 에이전트 평가는 질문셋 파일 경로를 `--questions`로 받습니다. 직접 만든 질문셋도 쓸 수 있습니다([agent-evaluation.md](../docs/agent-evaluation.md#질문셋과-문서-범위)).
+검색 평가와 생성 베이스라인은 같은 질문셋(기본 V0)으로 실행합니다. 검색 평가를 V1로 하려면 `--question-set V1`을 붙입니다. 생성 베이스라인과 에이전트 평가는 질문셋 파일 경로를 `--questions`로 받습니다. 직접 만든 질문셋도 쓸 수 있습니다([agent-evaluation.md](../docs/agent-evaluation.md)).
 
 후속 질문의 근거 Recall은 저장된 답변의 근거로 계산합니다([answer_evidence.py](retrieval/answer_evidence.py), 노트북 9장). 검색 평가는 단순 사실, 단일 문서, 복수 문서만 잽니다.
 
