@@ -3,6 +3,7 @@
 사용(저장소 루트에서, v1-trim 을 만든 뒤에):
   python -X utf8 -m src.parsers.v1_trim.with_ocr --root <데이터 폴더>          # -> data/parsed/v1-trim-ocr/
   --originals <폴더>      원본 HWP 가 있는 폴더. 생략하면 data/raw/originals
+  --base-version <이름>   읽을 v1_trim 파싱본. data/parsed/<이름>/ 에서 읽는다. 생략하면 v1-trim
   --parse-version <이름>  결과를 data/parsed/<이름>/ 에 쓴다. 생략하면 v1-trim-ocr
 
 - 첨부물의 그림은 모두 읽고, 본문의 그림은 표일 때만 읽는다. 표가 아닌 본문 그림에서 V1 이 읽은 글은 뺀다.
@@ -102,13 +103,13 @@ def read_all(pictures, path, model=None):
     return done
 
 
-def main(root, originals=None, version=VERSION, model=None):
+def main(root, originals=None, version=VERSION, model=None, base_version=BASE):
     out = root / P.final_dir(version)
     if out.exists() and any(out.iterdir()):
         sys.exit(f"이미 있는 파싱 버전은 덮어쓰지 않는다: {out}. 다른 버전 이름을 준다.")
-    base = C.final_file(root, BASE)
+    base = C.final_file(root, base_version)
     if not base.exists():
-        sys.exit(f"{base} 가 없다. python -m src.parsers.v1_trim 을 먼저 실행한다.")
+        sys.exit(f"{base} 가 없다. python -m src.parsers.v1_trim --parse-version {base_version} 을 먼저 실행한다.")
     rows = [json.loads(line) for line in open(base, encoding="utf-8")]
     v1, trimmed = defaultdict(dict), defaultdict(dict)
     for r in map(json.loads, open(C.final_file(root), encoding="utf-8")):
@@ -144,14 +145,14 @@ def main(root, originals=None, version=VERSION, model=None):
     out.mkdir(parents=True, exist_ok=True)
     with open(out / P.FINAL_PAGES, "w", encoding="utf-8", newline="\n") as f:
         f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
-    (out / P.FINAL_METADATA).write_bytes(C.metadata_file(root, BASE).read_bytes())
+    (out / P.FINAL_METADATA).write_bytes(C.metadata_file(root, base_version).read_bytes())
     with open(out / PICTURES, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, COLUMNS)
         w.writeheader()
         w.writerows(log)
     used = "".join(json.dumps(read[k], ensure_ascii=False, sort_keys=True) for k in sorted({key_of(p) for ps, _ in found.values() for q in ps.values() for p in q}))
     record = {"parse_version": version, **C.code_state(Path(__file__), USED), "model": {"name": picture_model.NAME, "revision": picture_model.REVISION},
-              "inputs": {BASE: C.file_sha256(base), "readings": hashlib.sha256(used.encode()).hexdigest()},
+              "inputs": {base_version: C.file_sha256(base), "readings": hashlib.sha256(used.encode()).hexdigest()},
               "output": {P.FINAL_PAGES: {"sha256": C.file_sha256(out / P.FINAL_PAGES), "pages": len(rows)}, PICTURES: {"sha256": C.file_sha256(out / PICTURES)}}}
     (out / RECORD).write_text(json.dumps(record, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"{out}: 문서 {len(names)}건, {len(rows):,}쪽")
@@ -163,6 +164,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", type=Path, default=Path("."))
     ap.add_argument("--originals", type=Path)
+    ap.add_argument("--base-version", default=BASE)
     ap.add_argument("--parse-version", default=VERSION)
     a = ap.parse_args()
-    main(a.root, a.originals, a.parse_version)
+    main(a.root, a.originals, a.parse_version, base_version=a.base_version)

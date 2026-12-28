@@ -63,6 +63,7 @@ python -X utf8 -m src.parsers.v1_trim                      # v1-trim 이 없을 
 python -X utf8 -m src.parsers.v1_trim.with_ocr --root <데이터 폴더>
 ```
 
+- `v1-trim`이 아닌 이름으로 만든 파싱본은 `--base-version`으로 고른다. 결과 이름도 `--parse-version`으로 함께 준다(예: `--base-version v1-trim-b --parse-version v1-trim-b-ocr`). 무엇을 읽었는지는 `version.json`의 `inputs`에 남는다.
 - 처음 한 번 모델 약 1.9GB를 내려받는다. 문서는 이 컴퓨터에서만 읽는다.
 - 읽은 글은 `data/parsed/picture_readings.jsonl`에 쌓인다. 멈췄다 다시 실행하면 이어서 읽고, 이 파일이 있으면 모델 없이 같은 결과를 만든다.
 - 첨부물(서식, 붙임, 별첨, 별표)의 그림은 모두 읽고, 본문의 그림은 표일 때만 읽는다. 표가 아닌 본문 그림(구성도 등)에서 V1이 읽은 글은 뺀다. 쪽마다 반복되는 머리 띠는 읽지 않는다.

@@ -6,6 +6,7 @@ import pymupdf
 import pytest
 from PIL import Image, ImageDraw
 
+from src.chunking import chunk_common as C
 from src.parsers import data_paths as P
 from src.parsers.v1_trim import build, picture_areas, picture_model, with_ocr
 from src.parsers.v1_trim.from_v1 import FIGURE
@@ -212,3 +213,22 @@ def test_nothing_is_written_without_the_trimmed_version_or_the_pdf(data):
     with pytest.raises(SystemExit, match="먼저 실행"):
         with_ocr.main(data, model=FakeModel())
     assert not (data / P.final_dir(with_ocr.VERSION)).exists()
+
+
+def test_reads_the_base_version_it_is_given(data):
+    """v1-trim 과 다른 이름으로 만든 파싱본이 함께 있으면, 준 이름의 글과 메타데이터를 읽고 그 해시를 적는다."""
+    old, new = data / P.final_dir(build.VERSION), data / P.final_dir("v1-trim-b")
+    new.mkdir()
+    (new / P.FINAL_PAGES).write_text((old / P.FINAL_PAGES).read_text(encoding="utf-8").replace("2. 본문", "2. 새 규칙의 본문"), encoding="utf-8")
+    (new / P.FINAL_METADATA).write_text("doc_id\nR001\nR002\n", encoding="utf-8")
+    out = with_ocr.main(data, version="v1-trim-b-ocr", model=FakeModel(), base_version="v1-trim-b")
+    assert "2. 새 규칙의 본문" in (out / P.FINAL_PAGES).read_text(encoding="utf-8")
+    assert (out / P.FINAL_METADATA).read_bytes() == (new / P.FINAL_METADATA).read_bytes()
+    inputs = json.loads((out / build.RECORD).read_text(encoding="utf-8"))["inputs"]
+    assert inputs["v1-trim-b"] == C.file_sha256(new / P.FINAL_PAGES) and build.VERSION not in inputs
+
+
+def test_missing_base_version_is_named_in_the_message(data):
+    with pytest.raises(SystemExit, match="--parse-version v1-trim-b 을 먼저 실행"):
+        with_ocr.main(data, version="v1-trim-b-ocr", model=FakeModel(), base_version="v1-trim-b")
+    assert not (data / P.final_dir("v1-trim-b-ocr")).exists()
