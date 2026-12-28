@@ -1,0 +1,20 @@
+# 04 노트북 전용. 03에서 선정한 각 그룹의 Parent를 9개 조건에 공통으로 사용한다.
+# 기존 24·25번 실험과 별도로 26~34번은 A, 35~43번은 B에 배정한다.
+[common]
+parse_version = "v1-trim-ocr-v0"
+direct_matrix = "experiment_matrix_v1-trim-ocr-v0.toml"
+child_splitter = "recursive"
+child_separators = ["\n\n", "\n", "<br>", " ", ""]
+candidate_k = 20
+parent_top_k = 4
+
+# 그룹 → 본문 상한 → 겹침 비율 순으로 조합한다. 겹침 비율이 가장 먼저 바뀐다.
+# 예시: 26 = A-PC-150-O00, 27 = A-PC-150-O10, 43 = B-PC-600-O20
+[grid]
+first_experiment_number = 26
+source_groups = ["A", "B"]
+
+# 머리말은 제외하고 겹친 본문은 길이 상한에 포함한다.
+child_body_max_chars = [150, 300, 600]
+# 겹침 목표 글자 수 = 본문 상한 × 비율 / 100
+child_overlap_percent = [0, 10, 20]
