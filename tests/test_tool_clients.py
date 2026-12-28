@@ -304,3 +304,32 @@ def test_search_rejects_values_outside_the_choices(call):
     for args in ({"company_size": "medium"}, {"staff_min_grade": "senior"}, {"region": "서울특별시"}):
         with pytest.raises(ValidationError):
             call("select_clients_with_profile", **args)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        # 연도가 0 이하가 되는 재직 개월 수, DB의 BIGINT에 들어가지 않는 금액
+        {"staff_min_tenure_months": 30_000},
+        {"staff_min_tenure_months": 1201},
+        {"project_min_amount_krw": 2**63},
+    ],
+)
+def test_search_rejects_numbers_too_large_to_search_with(call, args):
+    from pydantic import ValidationError
+
+    # ValidationError여야 run_tools가 LLM에게 인자를 고치라고 알려 준다. 다른 오류는 답변 실패로 끝난다.
+    with pytest.raises(ValidationError):
+        call("select_clients_with_profile", **args)
+
+
+def test_search_accepts_the_largest_numbers(search):
+    assert search(staff_min_tenure_months=1200)[0] == []
+    assert search(project_min_amount_krw=2**63 - 1)[0] == []
+
+
+def test_search_by_tenure_on_a_date_too_early_to_count_back_finds_nobody(search):
+    # 0001-03-01에서 6개월 전은 date로 적을 수 없다. 그만큼 재직한 사람은 없다.
+    found, content, _ = search(staff_min_tenure_months=6, as_of_date="0001-03-01")
+
+    assert (found, content["total"]) == ([], 0)

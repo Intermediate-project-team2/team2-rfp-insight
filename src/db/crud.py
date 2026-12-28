@@ -26,6 +26,12 @@ from src.db.models import (
     Message,
 )
 
+# 검색 조건으로 받는 값의 상한. 넘는 값은 DB에 보내기 전에 도구의 인자 검사에서 거른다.
+# BIGINT 컬럼(예산, 계약 금액)과 비교할 수 있는 가장 큰 값
+MAX_BIGINT = 2**63 - 1
+# 개월 수(사업기간, 재직 기간). 100년이다.
+MAX_MONTHS = 1200
+
 
 async def get_consultant(session: AsyncSession, consultant_id: int) -> Consultant | None:
     return await session.get(Consultant, consultant_id)
@@ -368,8 +374,10 @@ class ClientSearchResult:
 
 
 def _months_before(day: date, months: int) -> date:
-    """day에서 months개월 전의 같은 날. 그 달에 같은 날이 없으면 말일이다."""
+    """day에서 months개월 전의 같은 날. 그 달에 같은 날이 없으면 말일이다. date로 적을 수 없을 만큼 앞이면 date.min이다."""
     year, month = divmod(day.year * 12 + day.month - 1 - months, 12)
+    if year < date.min.year:
+        return date.min
     return date(year, month + 1, min(day.day, calendar.monthrange(year, month + 1)[1]))
 
 
