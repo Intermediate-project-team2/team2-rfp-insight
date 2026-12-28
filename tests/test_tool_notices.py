@@ -153,3 +153,28 @@ def test_sort_and_limit(call):
 def test_wrong_argument_is_rejected(call, args):
     with pytest.raises(Exception, match="validation error"):
         call("select_rfp_with_metadata", **args)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        # DB의 BIGINT(예산)와 INTEGER(사업기간의 일수)에 들어가지 않는 값
+        {"budget_min": 2**63},
+        {"budget_max": 2**63},
+        {"duration_months_min": 1e300},
+        {"duration_months_max": 1200.5},
+    ],
+)
+def test_number_too_large_to_search_with_is_rejected(call, args):
+    from pydantic import ValidationError
+
+    # ValidationError여야 run_tools가 LLM에게 인자를 고치라고 알려 준다. 다른 오류는 답변 실패로 끝난다.
+    with pytest.raises(ValidationError):
+        call("select_rfp_with_metadata", **args)
+
+
+def test_largest_numbers_are_accepted(call):
+    content, _ = call("select_rfp_with_metadata", budget_min=2**63 - 1)
+    assert content["total"] == 0
+    content, _ = call("select_rfp_with_metadata", duration_months_min=1200)
+    assert content["total"] == 0

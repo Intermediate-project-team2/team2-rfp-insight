@@ -19,6 +19,7 @@ OPTIONS = ["R923: 스마트 가로등 통합관제", "R931: 스마트 가로등 
 STATUSES = [
     {"step": "analyze", "message": "질문을 분석하는 중입니다"},
     {"step": "find", "message": "공고를 찾는 중입니다"},
+    {"step": "client", "message": "고객사 정보를 확인하는 중입니다"},
     {"step": "search", "message": "공고 본문을 검색하는 중입니다"},
     {"step": "calculate", "message": "계산하는 중입니다"},
     {"step": "answer", "message": "답변을 작성하는 중입니다"},
@@ -50,7 +51,7 @@ def test_question_is_saved_and_answered_over_the_stream(logged_in_client, new_co
 
     events = ask(logged_in_client, conversation_id, QUESTION)
 
-    assert [event for event, _ in events] == ["accepted", *["status"] * 6, "result"]
+    assert [event for event, _ in events] == ["accepted", *["status"] * len(STATUSES), "result"]
     accepted, result = events[0][1], events[-1][1]
     assert re.fullmatch(KST_TIME, accepted.pop("created_at"))
     assert accepted == {
@@ -68,7 +69,7 @@ def test_question_is_saved_and_answered_over_the_stream(logged_in_client, new_co
         "role": "assistant",
         "type": "answer",
         "content": "예산은 3억 5천만 원입니다. [1]",
-        "citations": [{"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": 12, "quote": None}],
+        "citations": [{"number": 1, "doc_id": "R923", "title": "스마트 가로등 통합관제", "page": 12, "quote": None, "client_id": None, "field": None}],
         "options": [],
     }
 
@@ -105,7 +106,7 @@ def test_clarification_is_answered_with_an_option(logged_in_client, new_conversa
 
     second = ask(logged_in_client, conversation_id, OPTIONS[0])
 
-    assert [event for event, _ in second] == ["accepted", *["status"] * 6, "result"]
+    assert [event for event, _ in second] == ["accepted", *["status"] * len(STATUSES), "result"]
     assert (second[0][1]["role"], second[0][1]["content"]) == ("user", OPTIONS[0])
     assert second[-1][1]["type"] == "answer"
     saved = history(logged_in_client, conversation_id)["messages"]
@@ -141,7 +142,7 @@ def test_clarification_can_be_answered_after_the_server_restarts(
         assert client.post("/api/auth/login", json=LOGIN_BODY).status_code == 200
         events = ask(client, conversation_id, OPTIONS[0])
 
-    assert [event for event, _ in events] == ["accepted", *["status"] * 6, "result"]
+    assert [event for event, _ in events] == ["accepted", *["status"] * len(STATUSES), "result"]
     assert events[-1][1]["type"] == "answer"
 
 

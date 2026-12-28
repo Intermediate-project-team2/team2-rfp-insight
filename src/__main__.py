@@ -2,6 +2,7 @@
 
 계정 등록: python -m src add-consultant --email consultant1@example.com --name 김입찰
 공고 적재: python -m src load-documents --file data/processed/metadata_100.csv
+고객사 적재: python -m src load-clients --file data/raw/clients_profiles.csv
 """
 
 import argparse
@@ -17,7 +18,8 @@ from .config import ConfigurationError, Settings, load_settings
 from .db.database import create_engine, create_session_factory
 from .db.migrate import upgrade_to_head
 from .services.auth_service import AuthService, DuplicateEmailError, InvalidPasswordError
-from .services.document_service import DocumentCsvError, DocumentService, find_pdf, pdf_name, read_documents_csv
+from .services.client_service import CHILD_TABLES, ClientService, read_clients_csv
+from .services.document_service import CsvError, DocumentService, find_pdf, pdf_name, read_documents_csv
 
 
 def check(env_file: Path | None) -> int:
@@ -102,17 +104,23 @@ async def store_documents(database_url: str, rows: list[dict]) -> tuple[int, int
         await engine.dispose()
 
 
-def load_documents(file: Path, env_file: Path | None) -> int:
-    """CSV에 틀린 곳이 하나라도 있으면 모두 출력하고 아무것도 저장하지 않는다. PDF가 없는 공고는 저장하고 경고만 한다."""
+def read_csv(read, file: Path) -> list[dict] | None:
+    """적재 명령이 함께 쓴다. read(file)의 결과를 돌려주고, CSV가 틀리면 틀린 곳을 모두 출력하고 None."""
     try:
-        rows = read_documents_csv(file)
-    except DocumentCsvError as error:
+        return read(file)
+    except CsvError as error:
         print(f"FAIL: CSV에 틀린 곳이 {len(error.errors)}개 있어 적재하지 않았습니다.", file=sys.stderr)
         for line in error.errors:
             print(f"  {line}", file=sys.stderr)
-        return 1
     except (OSError, UnicodeDecodeError, csv.Error):
         print("FAIL: CSV 파일을 읽을 수 없습니다 (경로와 UTF-8 encoding 확인).", file=sys.stderr)
+    return None
+
+
+def load_documents(file: Path, env_file: Path | None) -> int:
+    """CSV에 틀린 곳이 하나라도 있으면 모두 출력하고 아무것도 저장하지 않는다. PDF가 없는 공고는 저장하고 경고만 한다."""
+    rows = read_csv(read_documents_csv, file)
+    if rows is None:
         return 1
     settings = read_database_settings(env_file)
     if settings is None:
@@ -133,6 +141,35 @@ def load_documents(file: Path, env_file: Path | None) -> int:
     return 0
 
 
+async def store_clients(database_url: str, clients: list[dict]) -> None:
+    # 서버와 같은 순서로 DB 구조를 최신으로 맞춘 뒤 적재한다.
+    engine = create_engine(database_url)
+    try:
+        await upgrade_to_head(engine)
+        async with create_session_factory(engine)() as session:
+            await ClientService(session).load(clients)
+    finally:
+        await engine.dispose()
+
+
+def load_clients(file: Path, env_file: Path | None) -> int:
+    """CSV에 틀린 곳이 하나라도 있으면 모두 출력하고 아무것도 저장하지 않는다. 적재하면 고객사 테이블 전체가 CSV의 내용으로 바뀐다."""
+    clients = read_csv(read_clients_csv, file)
+    if clients is None:
+        return 1
+    settings = read_database_settings(env_file)
+    if settings is None:
+        return 1
+    try:
+        asyncio.run(store_clients(settings.database_url, clients))
+    except (OperationalError, OSError):
+        print("FAIL: DB에 연결할 수 없습니다 (RFP_DATABASE_URL 확인).", file=sys.stderr)
+        return 1
+    counts = ", ".join(f"{table} {sum(len(client[name]) for client in clients)}행" for table, name in CHILD_TABLES.items())
+    print(f"OK: 고객사 {len(clients)}곳 적재 ({counts})")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="RFP Insight 로컬 환경 점검 (외부 API 호출 없음)")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -145,6 +182,9 @@ def main(argv: list[str] | None = None) -> int:
     load_parser = commands.add_parser("load-documents", help="공고 metadata CSV를 documents 테이블에 적재")
     load_parser.add_argument("--file", type=Path, required=True, help="데이터 파트가 만든 metadata CSV 경로")
     load_parser.add_argument("--env-file", type=Path, help="선택할 환경변수 파일 경로")
+    clients_parser = commands.add_parser("load-clients", help="고객사 프로필 CSV로 고객사 테이블 4개의 내용을 바꿈")
+    clients_parser.add_argument("--file", type=Path, required=True, help="data/raw/clients_profiles.csv 경로")
+    clients_parser.add_argument("--env-file", type=Path, help="선택할 환경변수 파일 경로")
     args = parser.parse_args(argv)
 
     if sys.version_info[:2] != (3, 12):
@@ -154,6 +194,8 @@ def main(argv: list[str] | None = None) -> int:
         return add_consultant(args.email, args.name, args.env_file)
     if args.command == "load-documents":
         return load_documents(args.file, args.env_file)
+    if args.command == "load-clients":
+        return load_clients(args.file, args.env_file)
     return check(args.env_file)
 
 

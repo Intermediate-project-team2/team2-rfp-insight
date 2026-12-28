@@ -34,9 +34,9 @@ class ScriptedChatModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=response)])
 
 
-def call(name: str, **args) -> AIMessage:
-    """agent가 도구 하나를 부르는 응답."""
-    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": f"call_{next(_call_ids)}"}])
+def call(tool_name: str, /, **args) -> AIMessage:
+    """agent가 도구 하나를 부르는 응답. 도구의 인자에 name이 있어도 겹치지 않게 도구 이름은 위치로만 받는다."""
+    return AIMessage(content="", tool_calls=[{"name": tool_name, "args": args, "id": f"call_{next(_call_ids)}"}])
 
 
 def ready() -> AIMessage:

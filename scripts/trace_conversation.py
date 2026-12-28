@@ -151,9 +151,14 @@ def print_run(number: int, run: list[CheckpointTuple], seen: set[str], source_co
                 lines.append(f"  버린 답변: {one_line(draft['content'], full)}")
             lines.append(f"{result['type']}: {one_line(result['content'], full)}")
             for citation in result["citations"]:
-                page = "위치 없음" if citation["page"] is None else f"{citation['page']}쪽"
                 quote = "" if citation["quote"] is None else f" “{one_line(citation['quote'], full)}”"
-                lines.append(f"  [{citation['number']}] {citation['doc_id']} {page}{quote}")
+                if citation.get("client_id") is not None:
+                    # 고객사 프로필의 출처는 공고 문서가 아니라서 doc_id와 page가 없다.
+                    where = f"{citation['client_id']} {citation['field']}"
+                else:
+                    page = "위치 없음" if citation["page"] is None else f"{citation['page']}쪽"
+                    where = f"{citation['doc_id']} {page}"
+                lines.append(f"  [{citation['number']}] {where}{quote}")
 
         print(head + (lines[0] if lines else ""))
         for line in lines[1:]:

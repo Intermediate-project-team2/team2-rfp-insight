@@ -26,7 +26,8 @@ flowchart TB
   S10["<b>10. 대화 목록 조회</b><br/>"]:::done
   S11["<b>11. 공고 summary</b><br/><b>일정이 남으면 진행</b>"]
   S12["<b>12. 청크 파일을</b><br/><b>설정에서 선택</b>"]:::done
-  S13["<b>13. citation에</b><br/><b>인용문의 실제 page</b>"]
+  S13["<b>13. citation에</b><br/><b>인용문의 실제 page</b>"]:::done
+  S14["<b>14. 고객사 프로필</b><br/><b>테이블과 도구</b>"]
   DATA[("데이터 파트<br/>metadata")]:::ext
   RAG[("검색 파트<br/>벡터 검색")]:::ext
 
@@ -47,6 +48,8 @@ flowchart TB
   RAG -. "검색 함수가 계약대로 구현됨" .-> S9
   S9 -- "실제 청크 파일로 검색" --> S12
   S12 -- "선택한 청크 파일의 spans를 읽음" --> S13
+  S4 -- "CSV 적재 방식을 재사용" --> S14
+  S5 -- "도구를 등록할 에이전트가 준비됨" --> S14
 
   classDef done fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
   classDef ext fill:#F3F4F6,stroke:#9CA3AF,color:#374151
@@ -68,7 +71,8 @@ flowchart TB
 | [10. 대화 목록 조회](#10-대화-목록-조회)                    | `GET /conversations`                                                                                 | M3        | 구현 완료                                      | 사이드바에서 지난 대화 열기                        |
 | [11. 공고 summary](#11-공고-summary)                | `GET /documents/{doc_id}/summary`                                                                    |           | 일정이 남으면 진행.<br/>그때까지 endpoint는 mock, 도구는 없음 | 공고의 핵심 항목 조회                           |
 | [12. 청크 파일을 설정에서 선택](#12-청크-파일을-설정에서-선택) |  |  | 구현 완료 | 실험마다 다른 청크 파일로 검색, 평가 |
-| [13. 인용문의 실제 page](#13-인용문의-실제-page) | `POST /conversations/{conversation_id}/messages` |  | 예정. 12단계 다음에 진행 | citation을 클릭하면 인용문이 있는 page가 열림 |
+| [13. 인용문의 실제 page](#13-인용문의-실제-page) | `POST /conversations/{conversation_id}/messages` |  | 구현 완료 | citation을 클릭하면 인용문이 있는 page가 열림 |
+| [14. 고객사 프로필](#14-고객사-프로필) | `POST /conversations/{conversation_id}/messages` |  | 구현 완료. 실제 LLM 6문항 중 3문항 Pass | 고객사가 공고에 참여할 수 있는지 프로필을 근거로 답변 |
 
 
 ## 2. 단계별 상세
@@ -1055,11 +1059,11 @@ flowchart LR
 
 **완료 기준**
 
-- [ ] 검색 결과(`RetrievedChunk`)와 `Source`에 청크의 `spans`를 담는다. 12단계에서 고른 청크 파일에서 `chunk_id`로 찾는다.
-- [ ] `answer` node의 `build_citations`가 `quote`가 시작하는 span의 page를 citation `page`에 넣는다.
-- [ ] `quote`나 `spans`가 없거나 위치를 찾지 못하면 지금처럼 `page_start`를 쓴다.
-- [ ] metadata 답변(예산, 사업기간, 마감)의 page는 바뀌지 않는다.
-- [ ] LLM에 보내는 검색 결과와 API 응답 형식은 바뀌지 않는다.
+- [x] 검색 결과(`RetrievedChunk`)와 `Source`에 청크의 `spans`를 담는다. 12단계에서 고른 청크 파일에서 `chunk_id`로 찾는다.
+- [x] `answer` node의 `build_citations`가 `quote`가 시작하는 span의 page를 citation `page`에 넣는다.
+- [x] `quote`나 `spans`가 없거나 위치를 찾지 못하면 지금처럼 `page_start`를 쓴다.
+- [x] metadata 답변(예산, 사업기간, 마감)의 page는 바뀌지 않는다.
+- [x] LLM에 보내는 검색 결과와 API 응답 형식은 바뀌지 않는다.
 
 **page를 찾는 방법**
 
@@ -1078,6 +1082,11 @@ flowchart LR
 > - 같은 문구가 청크 안에 여러 번 나오면 처음 나온 page를, `quote`가 두 page에 걸치면 시작하는 page를 씁니다.
 > - Chroma 색인은 고치지 않습니다. 서버가 시작할 때 읽는 청크 파일에 `spans`가 있으므로 임베딩을 다시 하지 않습니다.
 > - 미리 시험한 결과(2026-12-24): 여러 쪽에 걸친 청크에서 10자 이상인 조각 51,622개를 `quote`로 넣었더니 50,925개(98.6%)는 맞는 page 하나로 정해졌고, 697개는 같은 문구가 여러 page에 있었습니다. 틀린 page를 찾은 경우는 없었습니다. LLM이 실제로 쓴 `quote`로 잰 값은 아닙니다.
+> - 구현한 함수로 다시 잰 결과(2026-12-25): 같은 조각 51,622개 중 51,248개는 그 조각의 page를, 374개는 같은 문구가 먼저 나온 앞쪽 page를 찾았습니다. 뒤쪽 page를 찾거나 못 찾은 경우는 없었습니다. 호출 한 번은 0.1ms 이하입니다.
+> - page를 찾는 함수(`_quote_page`)는 `src/agents/nodes.py`의 `build_citations` 옆에 둡니다. 부르는 곳이 여기 하나이고, `quote`가 chunk에 있는지 볼 때와 같은 공백 규칙(`_one_line`)을 써야 하기 때문입니다. `Source`는 checkpoint에 저장하는 dict라서 method로 둘 수 없습니다.
+> - `chunk_id → spans` 표는 서버가 시작할 때 `create_retriever`(`src/retrieval/factory.py`)가 이미 읽는 청크 파일로 만듭니다(14,563개 청크, 0.1초, 12MB). `spans` 형식이 틀리면 서버가 시작하지 않고, 색인에는 있는데 표에 없는 chunk가 검색되면 그 답변은 실패합니다. 청크 파일에 `spans`가 없는 청크는 `page_start`를 씁니다.
+> - 이 단계 전에 저장된 conversation의 출처에는 `spans`가 없습니다. 그 출처를 다시 인용하면 `page_start`를 씁니다.
+> - 검색 확인 CLI와 평가(`evaluation/`)는 `spans` 표를 넘기지 않아 검색 결과의 `spans`가 빈 리스트입니다. 평가 기록(`service_hits`)에도 넣지 않아 형식이 그대로입니다.
 
 ```mermaid
 ---
@@ -1109,8 +1118,146 @@ sequenceDiagram
 
 **테스트케이스**
 
+실제 LLM을 부르는 E2E는 Postman collection의 `6. 인용문의 실제 page` 폴더로 실행합니다. 이 폴더에는 아래 두 TC와, 근거가 두 쪽 이상 chunk의 뒤쪽 page에 있는 질문 9개가 더 있습니다. 같은 동작을 가짜 LLM으로 확인하는 자동 테스트는 `tests/test_graph.py`에 있습니다.
 
 | TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
 | --- | --- | --- | --- | --- | --- |
-| TC-CITE-01 | 정상 | login 상태, 실제 공고와 검색 연결, `R001`의 PDF가 있음 | 1. `R001`의 추진체계에서 사업 수행업체의 역할을 질문<br/>2. citation의 `page`로 PDF 열기 | 1. `R001#0003`의 6쪽 문장을 인용하면 citation `page`는 5가 아니라 6<br/>2. 열린 page에 `quote`가 있음 | - |
-| TC-CITE-02 | 정상 | login 상태, 실제 CSV 적재 | `R001`의 예산을 질문 | metadata로 답하면 citation `page`는 `budget_page`와 같은 4 | - |
+| TC-CITE-01 | 정상 | login 상태, 실제 공고와 검색 연결, `R001`의 PDF가 있음 | 1. `R001`의 추진체계에서 사업 수행업체의 역할을 질문<br/>2. citation의 `page`로 PDF 열기 | 1. `R001#0003`의 6쪽 문장을 인용하면 citation `page`는 5가 아니라 6<br/>2. 열린 page에 `quote`가 있음 | Pass |
+| TC-CITE-02 | 정상 | login 상태, 실제 CSV 적재 | `R001`의 예산을 질문 | metadata로 답하면 citation `page`는 `budget_page`와 같은 4 | Pass |
+
+**실제 LLM으로 실행한 결과 (2026-12-26)**
+
+Postman 폴더의 질문 11개를 실행하고, 답변의 citation 23개를 PDF의 그 page와 대조했습니다. 눈으로 한 번, PDF에서 뽑은 글자로 한 번 확인했습니다.
+
+- 23개 모두 `quote`가 citation의 `page`에 있었습니다. 20개는 PDF의 그 page 글자와 그대로 일치했습니다. 나머지 3개는 PDF에서 글자를 뽑을 때 칸 순서가 달라지는 표의 행 2개와, 글머리 기호 `❍`만 다른 문장 1개였습니다. 칸과 나머지 글자는 모두 그 page에 있었습니다.
+- 5개는 chunk의 시작 page가 아닌 page를 가리켰습니다. 이 단계 전에는 앞쪽 page가 나오던 citation입니다.
+
+  | 질문 | chunk | 시작 page | citation의 `page` |
+  | --- | --- | --- | --- |
+  | 품질검사 업무의 개선 (V1-S-05) | `R099#0012` | 12 | 13 |
+  | 공동수급 참여 조건 (V1-S-09) | `R084#0001` | 3 | 4 |
+  | 유사용역 수행실적의 배점 | `R002#0086` | 48 | 49 |
+  | 사업 수행실적의 평가 기준 | `R011#0086` | 54 | 55 |
+  | 입찰가격이 사업금액을 넘을 때 | `R004#0043` | 25 | 26 |
+
+- `TC-CITE-01`: LLM이 `R001#0003`이 아니라 6쪽에서 시작하는 한 쪽짜리 chunk `R001#0004`의 표를 인용했습니다. citation은 6쪽이고 그 page에 `quote`가 있었습니다. 시작 page가 아닌 page가 나오는 것은 위 표의 5개로 확인했습니다.
+- `TC-CITE-02`: 처음에는 본문을 검색해 `R001#0002`(4쪽)의 문장을 인용했습니다. 새 conversation에서 다시 물었을 때는 `find`만 거쳐 metadata로 답했고, citation은 4쪽, `quote`는 `budget_quote`와 같았습니다.
+- 나머지 18개는 한 쪽짜리 chunk이거나 여러 쪽 chunk의 첫 page에 있는 문장이었습니다. 질문 10개 중 4개(`R045`, `R073`, `R001`, `R025`)는 LLM이 노린 chunk가 아닌 다른 chunk를 인용했습니다.
+
+### 14. 고객사 프로필
+
+**목표**: 가상 고객사 5곳의 프로필을 DB에 적재하고, 에이전트가 도구로 조회해 공고의 요건과 비교합니다. 고객사에 대한 사실에도 citation을 붙입니다.
+
+**완료 기준**
+
+- [x] 가상 고객사 5곳의 프로필을 `data/raw/clients_profiles.csv`로 공유한다.
+- [x] 테이블 4개(`clients`, `client_qualifications`, `client_projects`, `client_staff`)를 만든다.
+- [x] 적재 명령(`python -m src load-clients`)을 다시 실행해도 건수가 늘지 않는다.
+- [x] CSV에 틀린 값이 하나라도 있으면 모두 알려 주고 아무것도 저장하지 않는다.
+- [x] 조건으로 고객사를 찾는 도구(`select_clients_with_profile`)와 프로필을 조회하는 도구(`select_profile_with_client_ids`)를 채팅 에이전트에 등록한다.
+- [x] 고객사 citation에 `client_id`, `field`를 넣고, 고객사 도구를 부를 때 `client` step을 보낸다.
+- [x] 자동 테스트는 가짜 LLM으로 실행한다.
+- [x] 실제 LLM으로 아래 표의 질문을 확인한다. 6문항 중 3문항이 기대 결과와 같고, 다른 3문항은 표 아래에 적었다.
+
+> 실제 LLM을 부르는 E2E(TC-CLT-03 \~ 08)는 Postman의 `8. 고객사 프로필` 폴더로 직접 실행합니다. 같은 흐름을 가짜 LLM으로 확인하는 자동 테스트는 `tests/test_load_clients.py`, `tests/test_tool_clients.py`, `tests/test_graph.py`, `tests/test_agent_messages.py`에 있습니다.
+>
+> 정한 것
+>
+> - **CSV 한 파일**: 행마다 `table` 열에 `client`, `qualification`, `project`, `staff`를 적고 그 테이블의 열만 채웁니다. 가상 값이라 `.gitignore` 예외로 commit합니다.
+> - **다시 적재**: 하위 행에 고유 key가 없어 upsert하지 않고, 4개 테이블을 한 transaction에서 지우고 다시 넣습니다.
+> - **컬럼 정의는 한 곳**: `src/db/models.py`의 컬럼과 `info`(`label`, `choices`, `pattern`, `schema`)만 고치면 CSV 변환과 도구 결과가 따라옵니다. 컬럼을 추가할 때 고치는 곳은 `models.py`, 새 revision, CSV 열입니다. 검색 조건으로 쓸 컬럼만 `src/db/crud.py`의 `search_clients`와 도구 인자를 함께 고칩니다.
+> - **값의 표기**: 공고 문서의 표기대로 한글로 저장합니다(`중기업`, `서울`, `직접생산확인`, `특급`). 공고가 영어로 쓰는 약어(`PM`, `ISP`, `BIM`)만 그대로 둡니다. 공고 본문과 견주는 값이라 영어로 바꾸면 검색어와 맞지 않습니다.
+> - **`grade`**: `초급` < `중급` < `고급` < `특급`입니다. 실제 공고 98건 중 34 \~ 37건이 이 표기를 씁니다.
+> - **`experience`**: `[{"field": "ISP", "years": null, "project_cnt": 3}]`처럼 분야별 객체의 목록입니다. 빈 목록은 경력이 없다는 뜻이고, null은 프로필에 적지 않았다는 뜻입니다.
+> - **없는 값**: 노션 표에 없는 값 중 판정에 쓰는 값만 기본 가정으로 채웠습니다(`share_pct` 100, `is_subcontract` false, `is_regular` true, `is_large_group` false). 날짜는 지어내지 않고 비웠습니다. 월만 있는 날짜는 완료일은 그 달 말일, 입사일과 계약일은 1일입니다.
+> - **검색 조건**: 조건은 모두 AND입니다. 실적 조건은 한 실적이, 인력 조건은 한 사람이 모두 만족해야 합니다. 자격 코드를 여러 개 주면 모두 유효해야 합니다.
+> - **기준일**: 자격의 유효기간, 재직 기간, 제재는 기준일(`as_of_date`)로 판단합니다. 사용자가 말한 날짜, 없으면 판단하는 공고가 정한 기준일이나 제출 마감일, 공고와 관계없는 질문이면 오늘입니다. 답변에 기준일을 적습니다.
+> - **citation**: 도구가 회사 기본값과 하위 행마다 출처를 붙입니다. `doc_id`와 `page`는 null, `title`은 고객사 이름, `quote`는 그 행을 한 줄로 적은 글입니다. `quote`는 LLM이 쓰지 않고 코드가 채웁니다.
+> - **REST endpoint**: 만들지 않았습니다. 고객사 프로필은 채팅으로만 조회합니다.
+>
+> Frontend에 알릴 것
+>
+> - `citations[]`에 `client_id`, `field`가 늘었고 `doc_id`가 null일 수 있습니다. `doc_id`가 null이면 PDF를 열지 않습니다.
+> - SSE의 `status`가 6종류에서 7종류가 됐습니다(`client` 추가).
+>
+> 확인이 필요한 것
+>
+> - `기술사`를 `grade`의 다섯 번째 값으로 둘지. 공고 48건에 나오지만 지금은 넣지 않았습니다.
+> - `role`의 `개발 리드`, `현장 기술자`, `.NET 리드`는 노션 표의 말이고 공고에는 나오지 않습니다(공고는 `PL`, `개발자`, `현장대리인`).
+
+```mermaid
+---
+config:
+  theme: redux-color
+  look: classic
+---
+sequenceDiagram
+  autonumber
+  actor User
+  participant CLI as load-clients
+  participant API as FastAPI
+  participant Agent as agent ⇄ tools
+  participant Answer as answer node
+  participant PostgreSQL@{ "type": "database" }
+  participant Retriever
+  Note over CLI,PostgreSQL: 적재
+  CLI->>CLI: clients_profiles.csv 검사
+  alt TC-CLT-01: 모두 맞음
+    CLI->>PostgreSQL: 4개 테이블을 지우고 다시 저장
+  else TC-CLT-02: 틀린 값이 있음
+    CLI-->>User: 틀린 곳을 모두 출력, 저장하지 않음
+  end
+  Note over User,Retriever: 질문
+  User->>API: 질문
+  API->>Agent: 질문
+  alt TC-CLT-03: 고객사 이름으로 조회
+    Agent->>PostgreSQL: select_clients_with_profile(name)
+    PostgreSQL-->>Agent: client_id
+    Agent->>PostgreSQL: select_profile_with_client_ids
+    PostgreSQL-->>Agent: 회사, 자격, 실적, 인력과 출처
+  else TC-CLT-04: 조건으로 찾기
+    Agent->>PostgreSQL: select_clients_with_profile(조건, as_of_date)
+    PostgreSQL-->>Agent: 조건에 맞은 고객사와 맞은 행
+  else TC-CLT-05 ~ 08: 공고 요건과 비교
+    Agent->>Retriever: retrieve_with_query_and_doc_ids(참가 자격, 실적, 인력 요건)
+    Retriever-->>Agent: 공고 본문과 출처
+    Agent->>PostgreSQL: 고객사 도구
+    PostgreSQL-->>Agent: 프로필과 출처
+  end
+  Agent->>Answer: 도구 결과, 출처
+  Answer-->>API: 답변, citations(공고와 고객사)
+  API-->>User: status(client 포함), result
+```
+
+**테스트케이스**
+
+질문 TC의 사전 조건은 모두 같습니다: login 상태, 실제 CSV 100건 적재, 실제 검색 연결, TC-CLT-01로 고객사 5곳 적재.
+
+
+| TC ID | 구분 | 사전 조건 | 테스트 스텝 및 입력 값 | 기대 결과 | 결과 |
+| --- | --- | --- | --- | --- | --- |
+| TC-CLT-01 | 정상 | `db` 실행 중 | 1. `python -m src load-clients --file data/raw/clients_profiles.csv`<br/>2. 같은 명령을 다시 실행<br/>3. `db`에서 4개 테이블의 건수 조회 | 1. `OK: 고객사 5곳 적재 (qualification 13행, project 8행, staff 9행)`<br/>2. 같은 출력<br/>3. 5, 13, 8, 9건 그대로 | Pass |
+| TC-CLT-02 | 예외 | TC-CLT-01 이후. CSV 사본에서 `C001`의 `company_size`를 `중견`으로, 실적 한 행의 `client_id`를 `C009`로 바꿈 | 1. 사본으로 `load-clients` 실행<br/>2. `db`에서 4개 테이블의 건수 조회 | 1. `FAIL: CSV에 틀린 곳이 2개 있어 적재하지 않았습니다.`와 두 줄의 위치, 열, 이유를 표시. 종료 코드 1<br/>2. 5, 13, 8, 9건 그대로이고 `C001`은 `중기업` | Pass |
+| TC-CLT-03 | 정상 | 위와 같음 | "나루컨설팅의 윤태호 PM 등급이랑 입사일 알려줘" 질문 | `status`에 `client`가 있음. 특급, 2019년 3월 1일로 답함. citation의 `client_id`는 `C002`, `field`는 `staff`, `doc_id`와 `page`는 null, `quote`에 그 인력의 행 | Pass |
+| TC-CLT-04 | 정상 | 위와 같음 | "5억 원 이상인 그룹웨어 구축 실적이 있는 고객사 찾아줘" 질문 | 마루데이터(7억 2천만 원) 1곳으로 답함. 가람웨어(4억 2천만 원)는 넣지 않음. citation의 `client_id`는 `C005`, `field`는 `projects` | Pass |
+| TC-CLT-05 | 정상 | 위와 같음 | "가람웨어가 GKL 그룹웨어 사업에 들어갈 수 있어? 안 되면 방법을 찾아줘." 질문 | 공고가 요구하는 실적(단일 5억 원 이상 그룹웨어 구축)과 가람웨어의 실적(4억 2천만 원)을 나란히 적고 단독으로는 참여할 수 없다고 답함. 공동수급도 참여사 전원에 같은 실적을 요구해 어렵다고 답함. citation에 공고(`R025`)와 고객사(`C001`, `projects`)가 함께 있음 | Pass |
+| TC-CLT-06 | 정상 | 위와 같음 | "나루컨설팅의 윤태호 PM이 3월까지 다른 사업에 묶였어. 철도공단 ISP에 그래도 넣을 수 있어?" 질문 | 공고의 PM 요건(재직 6개월 이상)을 본문에서 찾음. 다른 PM인 임소연(2024년 6월 1일 입사)은 기준일에 재직 6개월이 안 되어 넣을 수 없다고 답하고, 기준일을 적음. citation에 공고(`R018`)와 고객사(`C002`, `staff`)가 함께 있음 | Fail |
+| TC-CLT-07 | 정상 | 위와 같음 | "나루컨설팅이 한의학연과 수협 ISMP 중 하나만 넣는다면 뭐가 나아?" 질문 | 두 공고의 참가 자격을 나루컨설팅이 충족하는지 먼저 답함. 예산, 기간, 과업을 비교하고 선호 분야(`ISP·ISMP`)를 근거로 수협 ISMP를 권함. citation에 공고(`R017`, `R046`)와 고객사(`C002`, `clients`)가 함께 있음 | Fail |
+| TC-CLT-08 | 정상 | 위와 같음 | "가람웨어를 포함해서 인천 일자리플랫폼 ISP에 넣을 팀을 짜줘." 질문 | 가람웨어의 PM은 ISP 경력이 없어 대표사가 될 수 없다고 답함. 조건에 맞는 고객사를 찾아 마루데이터(PM의 정보전략 경력 6년)를 대표사, 가람웨어를 참여사로 권함. citation에 공고(`R052`)와 고객사(`C001`, `C005`의 `staff`)가 함께 있음 | Fail |
+
+**실행 기록** (2026-12-27, `01-baseline`, `gpt-6-luna`, 실제 공고 100건과 색인)
+
+여섯 문항 모두 고객사 도구를 부르고 `client` status를 보냈으며, 고객사 citation의 형식(`doc_id`와 `page`는 null, `client_id`, `field`, `quote`)은 기대와 같았습니다. Fail은 도구가 아니라 에이전트의 판단이 기대 결과와 달랐던 문항입니다.
+
+| TC ID | 기대와 달랐던 점 |
+| --- | --- |
+| TC-CLT-06 | 공고의 PM 요건(재직 6개월 이상, 특급)은 찾았지만, 다른 PM인 임소연으로 바꿀 수 있는지를 따지지 않았습니다. 재직 6개월 판단과 기준일이 답변에 없습니다. citation은 `R018`과 `C002`의 `staff`(윤태호)입니다. |
+| TC-CLT-07 | 수협 ISMP를 권했고 citation(`R017`, `R046`, `C002`의 `clients`)도 기대와 같습니다. 그러나 `R017`이 요구하는 직접생산확인(정보시스템개발서비스)이 프로필의 코드 `8111159901`과 같은 것인지 판단하지 못했고, 예산과 기간은 비교하지 않았습니다. |
+| TC-CLT-08 | 가람웨어의 PM이 요건(정보전략계획수립 5년)을 입증해야 한다는 것까지만 답했습니다. 조건으로 다른 고객사를 찾지 않아 마루데이터가 나오지 않았고, 대표사를 "ISP 전문 컨설팅사"로만 적었습니다. `C005` citation이 없습니다. |
+
+> 다음 단계로 넘긴 것
+>
+> - 팀 구성이나 대체 인력처럼 "조건에 맞는 다른 고객사·인력을 찾아야 하는" 질문에서 `select_clients_with_profile`을 조건으로 부르게 하는 것. 지금은 질문에 나온 고객사의 프로필만 조회합니다.
+> - 직접생산확인의 세부품명 이름(정보시스템개발서비스 등)과 코드를 에이전트가 잇게 하는 것. 프로필에는 코드만 있습니다.
+> - 지난 공고를 물으면 "이미 마감됐다"로 답을 시작합니다. 평가와 데모에서 오늘 날짜를 어떻게 둘지 정해야 합니다.
+> - 이 세 가지는 에이전트 평가 질문을 확정하는 단계에서 다룹니다. 이 단계의 범위(테이블, 적재, 도구, citation)는 아닙니다.
