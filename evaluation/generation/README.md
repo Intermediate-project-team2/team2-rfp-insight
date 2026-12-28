@@ -44,6 +44,7 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 | `model` | 아니요 | 생성 모델 이름. 단가를 알면 생성 비용을 계산합니다 |
 | `latency_sec` | 아니요 | 질문을 보낸 순간부터 답변이 끝날 때까지(초) |
 | `input_tokens`, `output_tokens` | 아니요 | LLM을 여러 번 불렀다면 합계. 모르면 `null` |
+| `technique` | 아니요 | 켠 [답변 생성 기법](techniques/README.md)이 남긴 기록. 예: `{"search_query": "다시 쓴 질문"}`. 채점에는 쓰지 않습니다 |
 
 - `question`, `history`는 넣지 않습니다. 코드가 `qid`로 질문셋에서 찾습니다.
 - 질문셋에 있는데 답변 파일에 없는 문항은 "생성 실패"로 셉니다.

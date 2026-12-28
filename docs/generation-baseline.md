@@ -68,10 +68,12 @@ RFP_CONFIG_FILE=configs/01-baseline.toml python -m evaluation.generation.baselin
 
 | 파일 | 내용 |
 |---|---|
-| `answers.jsonl` | 문항별 답변, 검색 근거(문서 ID, 청크 ID, 기관명, 사업명, 페이지, 본문), 모델명, 응답시간, 토큰 수, 오류 |
-| `run_info.json` | 데이터 해시, 평가 조건, 임베딩 및 색인 정보, 프롬프트 및 코드 버전 |
+| `answers.jsonl` | 문항별 답변, 검색 근거(문서 ID, 청크 ID, 기관명, 사업명, 페이지, 본문), 모델명, 응답시간, 토큰 수, 오류. 답변 생성 기법을 켰으면 기법이 남긴 기록(`technique`) |
+| `run_info.json` | 데이터 해시, 평가 조건, 켠 답변 생성 기법(`techniques`), 임베딩 및 색인 정보, 프롬프트 및 코드 버전 |
 | `setting.toml` | 실험설정 파일 사본. 전체 평가에서는 한 단계 위인 `runs/{실험 이름}/`에 둔다 |
-| `prompt.txt` | 시스템 프롬프트 원문 |
+| `prompt.txt` | 실제로 쓴 지시문. 기법을 모두 끄면 시스템 프롬프트만, 켜면 기법이 따로 보내는 지시문도 이어 붙인다 |
+
+답변 생성 기법은 설정 파일의 `[generation]`에서 켠다. 방법은 [답변 생성 기법](../evaluation/generation/techniques/README.md)을 참고한다.
 
 생성 모델에 전달한 검색 근거는 출처 정보와 함께 저장하며, 채점 시 동일한 근거를 활용한다.
 

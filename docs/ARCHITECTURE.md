@@ -18,6 +18,7 @@
 |2026-12-23 | BACKLOG 10단계 구현. `GET /conversations`의 mock을 실제 조회로 교체. `title`과 `updated_at`은 `conversations`테이블에 별도 컬럼으로 저장하지 않고 `messages`에서 계산. 3장 갱신 |
 |2026-12-24 | BACKLOG 12단계 구현. 청크 파일을 설정 `[chunking] path`로 고름. 서버, 색인, 검색 확인, 검색 평가, 생성 평가가 같은 값을 읽고, CLI의 `--structure` 옵션은 삭제. 청크 파일 위치를 `processed/chunks/{청크 버전}/`으로 옮김. 3장, 4.1, 5.2 그림, 8장 갱신 |
 |2026-12-27 | BACKLOG 14단계 구현. 고객사 프로필 테이블 4개와 적재 명령(`load-clients`), 고객사 도구 2개(`agents/tools/clients.py`) 추가. citation에 `client_id`, `field`, SSE에 `client` step 추가. 3장, 5.1, 7장, 8장 갱신 |
+|2026-12-28 | 답변 생성 기법을 `evaluation/generation/techniques/`에 모듈로 두고, 설정 `[generation]`에서 켜고 끔. 첫 기법은 앞 대화 반영(`history`). `[generation]`은 적지 않아도 되는 유일한 section이고 서버는 쓰지 않음. 3장, 4.1, 4.3 갱신 |
 
 ## 1. 기술 스택
 
@@ -176,7 +177,8 @@ team2-rfp-insight/
 │   │   ├── analysis.py       # 실험 결과 비교표 및 실패 사례 분석
 │   │   └── metrics/          # 근거 검색, 문서 순위 및 지연 시간 지표
 │   ├── generation/           # 생성 평가: 채점 모델로 채점, 요약, 실행 비교
-│   │   └── baseline.py       # 생성 베이스라인: 검색 결과로 답변을 만들어 채점 입력을 남김
+│   │   ├── baseline.py       # 생성 베이스라인: 검색 결과로 답변을 만들어 채점 입력을 남김
+│   │   └── techniques/       # 답변 생성 기법. 설정의 [generation]에서 켬. 파일 목록과 사용법은 techniques/README.md
 │   └── v0/                   # V0 질문셋 검증: 기준 커밋의 코드를 임시 사본에서 실행
 │
 ├── notebooks/                # 개별 기능 검증, 데이터 분석 및 모델 실험
@@ -241,7 +243,7 @@ team2-rfp-insight/
 | --- | ------------------------------------------ | --- |
 | 담는 값 | 실행하는 PC, 서버마다 다른 값과 비밀 값                   | 팀이 함께 정하는 기능, 실험 값 |
 | Git | commit하지 않음. 새 key는 `.env.example`에 예시로 추가 | commit함. 값을 바꾸면 PR로 리뷰 |
-| 값이 없을 때 | 코드의 기본값을 사용. `RFP_DATABASE_URL`, `RFP_SESSION_SECRET`, `[llm]`의 `provider`에 맞는 LLM 연결 값은 서버 시작에 필수. `RFP_CHROMA_HOST`가 있으면 `[embedding]`의 `provider`에 맞는 임베딩 연결 값도 필수 | 서버가 시작하지 않음. 코드에 기본값을 두지 않음 |
+| 값이 없을 때 | 코드의 기본값을 사용. `RFP_DATABASE_URL`, `RFP_SESSION_SECRET`, `[llm]`의 `provider`에 맞는 LLM 연결 값은 서버 시작에 필수. `RFP_CHROMA_HOST`가 있으면 `[embedding]`의 `provider`에 맞는 임베딩 연결 값도 필수 | 서버가 시작하지 않음. 코드에 기본값을 두지 않음. `[generation]`만 예외(4.3) |
 | 우선 순위 | 프로세스 환경변수 → `.env` → 코드의 기본값               | `.env`의 `RFP_CONFIG_FILE`이 가리키는 파일 하나. |
 
 - `RFP_CONFIG_FILE`은 어느 파일을 읽을지만 정합니다.
@@ -304,6 +306,7 @@ sequenceDiagram
 - **소스코드에서 설정을 직접 읽지 않습니다.** `os.environ`, `.env`, `configs/`의 파일을 열거나 `src.config`에서 값을 import하지 않고, `Settings`의 값을 인자로 받습니다. 그래야 테스트에서 값을 바꾸기 쉽고, 설정을 읽는 곳이 `src/config.py` 하나로 유지됩니다.
 - **`top_k`처럼 검색 방식을 정하는 값은 LLM이 고르는 도구 인자로 열지 않습니다.** 검색 도구의 인자는 `query`, `doc_ids`뿐입니다.
 - **`configs/`에 key를 추가하면 `src/config.py`의 model(`FileConfig` 등)에도 추가합니다.** model에 없는 key나 section은 오타로 보고 서버가 시작하지 않습니다. 모든 key가 필수이므로, 평가용으로 만든 다른 설정 파일에도 같은 key를 넣어야 합니다.
+- **`[generation]`만 적지 않아도 됩니다.** 답변 생성 기법의 스위치이고, 적지 않으면 모두 꺼진 것으로 봅니다. 결과가 나온 실험설정 파일은 고칠 수 없어서, 필수로 하면 예전 실험설정을 읽을 수 없게 됩니다. 답변 생성 평가만 이 값을 쓰고 서버와 검색 평가는 쓰지 않습니다. 켜는 방법은 [techniques/README.md](../evaluation/generation/techniques/README.md)에 있습니다.
 - **`src/retrieval/contract.py`의 `top_k=4` 기본값은 함수를 단독으로 부를 때(테스트 등)만 쓰입니다.** 서버에서는 항상 `Settings`의 값을 넘깁니다.
 - **환경변수를 추가하면 `.env.example`과 `compose.yaml`의 `environment`에도 추가합니다.** `compose.yaml`에서 빠지면 Docker에서는 `.env`에 적은 값이 아니라 코드의 기본값이 쓰입니다.
 - **`RFP_CONFIG_FILE`은 저장소 기준 상대경로(`configs/...`)로 씁니다.** image에는 `configs/`만 복사되므로 PC의 절대경로는 컨테이너에서 찾을 수 없습니다.
