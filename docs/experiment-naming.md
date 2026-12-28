@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 질문셋 | `V{번호}` | `V1` | `data/evaluation/v1/` |
 | 청크 버전 | `{방법}-v{번호}` | `structure-v2` | `processed/chunks/structure-v2/` |
-| 실험설정 | `{번호}-{바꾼 점}` | `02-top-k-9` | `configs/02-top-k-9.toml`, `runs/02-top-k-9/`, `notebooks/02-top-k-9.ipynb` |
+| 실험설정 | `{번호}-{바꾼 점}` | `03-chunk-structure-v3` | `configs/03-chunk-structure-v3.toml`, `runs/03-chunk-structure-v3/`, `notebooks/03-chunk-structure-v3.ipynb` |
 | 색인 접두사 | `rfp-{청크 버전}` | `rfp-structure-v2` | 설정 TOML의 `vectorstore.collection_name` |
 
 ## 1. 공통 규칙
@@ -23,7 +23,7 @@
 실험설정 하나는 `configs/` 바로 아래의 `{번호}-{바꾼 점}.toml` 파일 하나입니다. 같은 폴더의 `generation_judge.json`(채점 모델 설정)은 실험설정이 아닙니다. 파일 이름(확장자 제외)이 곧 실험 이름이고, 결과 폴더 `{RFP_DATA_DIR}/runs/{실험 이름}/`의 이름이 됩니다. 실행할 때는 `RFP_CONFIG_FILE`로 그 파일을 고릅니다.
 
 ```bash
-RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experiment --openai
+RFP_CONFIG_FILE=configs/03-chunk-structure-v3.toml python -m evaluation.retrieval.experiment --openai
 ```
 
 코드는 이름이 규칙(영어 소문자, 숫자, 하이픈)에 맞지 않으면 멈춥니다. 같은 실험의 결과가 이미 있거나, 결과가 나온 뒤 설정 파일을 고쳤으면 검색 평가와 생성 베이스라인을 시작하지 않습니다. 결과 폴더의 모양은 [evaluation/README.md](../evaluation/README.md)에 있습니다.
@@ -34,9 +34,9 @@ RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experimen
 - **파일 맨 위 주석**: 기준 실험과 바꾼 점을 적습니다. 검색 평가나 생성 베이스라인을 처음 실행할 때 이 파일이 `runs/{실험 이름}/setting.toml`로 복사되므로, 결과와 함께 남습니다. RFP 내용은 적지 않습니다.
 
 ```toml
-# 실험: 02-top-k-9
+# 실험: 03-chunk-structure-v3
 # 기준: 01-baseline
-# 바꾼 점: retrieval.top_k 4 → 9 (멀티 문서 질문의 근거 누락이 많아서)
+# 바꾼 점: 청크 structure-v2 → structure-v3 (한 청크에 여러 내용이 섞이는 것을 줄이려고)
 ```
 
 ### 예
@@ -44,7 +44,6 @@ RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experimen
 | 이름 | 기준 | 바꾼 점 |
 |---|---|---|
 | `01-baseline` | 없음 | 없음. 팀 기준 설정이고 서버의 기본 설정 |
-| `02-top-k-9` | `01` | `retrieval.top_k` 4 → 9 |
 | `03-chunk-structure-v3` | `01` | 청크 `structure-v2` → `structure-v3` |
 | `04-llm-qwen` | `01` | 로컬 모델 `qwen3.5-9b` |
 | `05-gold` | `01` | 생성 평가를 정답 근거 방식(`gold`)으로. 검색 결과 없음 |
@@ -72,7 +71,7 @@ RFP_CONFIG_FILE=configs/02-top-k-9.toml python -m evaluation.retrieval.experimen
 
 ### 팀 기준 설정
 
-따로 된 기준 설정 파일은 없습니다. `{번호}-baseline` 실험설정이 곧 팀 기준 설정이고, 서버는 `RFP_CONFIG_FILE`이 없으면 `src/config.py`의 `DEFAULT_CONFIG_FILE`(지금은 `configs/01-baseline.toml`)을 읽습니다. 실험에서 더 나은 값을 찾으면 팀에서 정한 뒤 그 값으로 새 번호의 기준 실험을 만들고(예: `10-baseline`), `DEFAULT_CONFIG_FILE`, `.env.example`, `compose.yaml`의 기본 경로를 함께 바꿉니다. 옛 기준 실험 파일은 결과와 짝이 맞아야 하므로 고치거나 지우지 않습니다. `01-baseline`과 `02-top-k-9`(예전 `configs/experiment_sample.toml`)은 이미 만들어 두었습니다.
+따로 된 기준 설정 파일은 없습니다. `{번호}-baseline` 실험설정이 곧 팀 기준 설정이고, 서버는 `RFP_CONFIG_FILE`이 없으면 `src/config.py`의 `DEFAULT_CONFIG_FILE`(지금은 `configs/01-baseline.toml`)을 읽습니다. 실험에서 더 나은 값을 찾으면 팀에서 정한 뒤 그 값으로 새 번호의 기준 실험을 만들고(예: `10-baseline`), `DEFAULT_CONFIG_FILE`, `.env.example`, `compose.yaml`의 기본 경로를 함께 바꿉니다. 옛 기준 실험 파일은 결과와 짝이 맞아야 하므로 고치거나 지우지 않습니다.
 
 ## 3. 청크 버전: `{방법}-v{번호}`
 

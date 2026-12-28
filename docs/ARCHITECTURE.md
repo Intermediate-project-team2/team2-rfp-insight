@@ -149,7 +149,7 @@ team2-rfp-insight/
 │
 ├── configs/                  # 모델, 시나리오 및 실행 환경별 설정을 관리
 │   ├── 01-baseline.toml      # 팀 기준 설정이자 첫 실험. 서버의 기본 설정 (검색, 임베딩, 컬렉션, LLM 및 공고 이름 유사도 설정)
-│   ├── 02-top-k-9.toml       # 실험설정. {번호}-{바꾼 점}.toml, 파일 이름이 실험 이름 (docs/experiment-naming.md)
+│   ├── 03-chunk-structure-v3.toml # 실험설정. {번호}-{바꾼 점}.toml, 파일 이름이 실험 이름 (docs/experiment-naming.md)
 │   └── generation_judge.json # 생성 평가 채점 모델 설정과 단가
 │
 ├── data/                     # 데이터 관리
