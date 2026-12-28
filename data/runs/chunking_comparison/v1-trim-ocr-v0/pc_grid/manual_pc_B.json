@@ -1,0 +1,14 @@
+{
+  "selected_id": "B-PC-300-O10",
+  "parent": {
+    "selected_id": "B-R00",
+    "direct_commit": "522de3ee64b959ad76b17cef38d09feff641818c",
+    "selection_sha256": "fa3c26a16bdff6d165e11240eb4beda65192f1aa203d33a4cb61db43ae82e08a",
+    "config_sha256": "2061c3cd7ad0b6eccac61bb866edb76d8b505cd338e6a7fc54126f1ba54750ca",
+    "chunk_path": "processed/chunks/v1-trim-ocr-v0-structure-v16/structure_chunks.jsonl",
+    "chunk_sha256": "cb2f52857b23f9ba3417e540332cebabdeae99b5063fd4d043db5da42c67d846"
+  },
+  "commit": "66e9a9b108c76ea526014a97149fcb6abb0f251e",
+  "chunk_sha256": "d90d1f98a99d6aac9ee7db85eb2426c11eb7231679ff575eab958dc8086f4219",
+  "config_sha256": "fe81adc473b759bb609e2452c0137b4a605f397e824d1100434583bb38627b31"
+}

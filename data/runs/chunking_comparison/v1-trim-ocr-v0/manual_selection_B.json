@@ -1,0 +1,10 @@
+{
+  "group": "B",
+  "status": "selected",
+  "selection_mode": "manual",
+  "reason": "사용자 선택",
+  "selected_id": "B-R00",
+  "config_sha256": "2061c3cd7ad0b6eccac61bb866edb76d8b505cd338e6a7fc54126f1ba54750ca",
+  "chunk_sha256": "cb2f52857b23f9ba3417e540332cebabdeae99b5063fd4d043db5da42c67d846",
+  "chunk_path": "processed/chunks/v1-trim-ocr-v0-structure-v16/structure_chunks.jsonl"
+}
