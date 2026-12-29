@@ -4,14 +4,15 @@ conftest.py의 라벨에서 V1-F-01의 정답 근거는 A#0000, V1-F-02의 정�
 """
 
 import dataclasses
-import hashlib
 import json
 
 import pytest
 
+from evaluation import runs
 from evaluation.agent.agent_metrics import format_summary, quoted_in_metadata, searched_chunks, summarize, write_summary
 from evaluation.retrieval.chunk_lookup import ChunkLookup
 from evaluation.retrieval.dataset import load_v1
+from evaluation.retrieval.experiment import digest
 from evaluation.generation.files import load_questions
 from evaluation.generation.schema import EvalInputError, Question
 from src.chunking.embedding_input import read_chunks
@@ -219,29 +220,14 @@ def test_write_summary_keeps_only_numbers(structure_path, tmp_path):
         assert content not in text
 
 
-def test_parent_child_results_are_compared_with_the_parent_file(parent_child, tmp_path):
-    # 검색 기록의 chunk_id는 parent의 것이라 [chunking] path의 child 파일에는 없다.
-    run_dir = tmp_path / "run"
+def write_run(run_dir, structure_sha256: str, parent_child: dict | None = None) -> None:
     run_dir.mkdir()
     (run_dir / "agent_records.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in RECORDS),
                                                  encoding="utf-8")
     (run_dir / "run_info.json").write_text(json.dumps({
         "run_id": "01-baseline", "created_at": "2026-12-27T10:00:00", "question_set": "V1",
-        "context_mode": "retrieved", "changed": ""}), encoding="utf-8")
-
-    written = write_summary(run_dir, load_settings())
-
-    assert written["by_category"]["simple_fact"]["retrieval"]["evidence_recall"] == {"mean": 0.5, "count": 2}
-
-
-def write_run(run_dir, structure_sha256: str) -> None:
-    run_dir.mkdir()
-    (run_dir / "agent_records.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in RECORDS),
-                                                 encoding="utf-8")
-    (run_dir / "run_info.json").write_text(json.dumps({
-        "run_id": "01-baseline", "created_at": "2026-12-27T10:00:00", "question_set": "V1",
-        "context_mode": "retrieved", "changed": "", "retrieval": {"structure_sha256": structure_sha256}}),
-        encoding="utf-8")
+        "context_mode": "retrieved", "changed": "",
+        "retrieval": {"structure_sha256": structure_sha256, "parent_child": parent_child}}), encoding="utf-8")
 
 
 def test_write_summary_stops_when_chunk_file_differs_from_the_run(structure_path, tmp_path):
@@ -257,9 +243,43 @@ def test_write_summary_stops_when_chunk_file_differs_from_the_run(structure_path
 
 def test_write_summary_accepts_the_chunk_file_of_the_run(structure_path, tmp_path):
     run_dir = tmp_path / "run"
-    write_run(run_dir, hashlib.sha256(structure_path.read_bytes()).hexdigest())
+    write_run(run_dir, digest(structure_path))
 
     assert write_summary(run_dir, load_settings())["overall"]["retrieval"]["scored"] == 2
+
+
+def test_parent_child_results_are_compared_with_the_parent_file(parent_child, structure_path, tmp_path):
+    # 검색 기록의 chunk_id는 parent의 것이라 [chunking] path의 child 파일에는 없다. structure_sha256은 child 파일의 해시다.
+    run_dir = tmp_path / "run"
+    write_run(run_dir, digest(structure_path), runs.parent_child_record(load_settings()))
+
+    written = write_summary(run_dir, load_settings())
+
+    assert written["by_category"]["simple_fact"]["retrieval"]["evidence_recall"] == {"mean": 0.5, "count": 2}
+
+
+def test_write_summary_stops_when_parent_file_differs_from_the_run(parent_child, structure_path, tmp_path):
+    # child 파일은 실행할 때와 같고 parent 파일만 다르다.
+    run_dir = tmp_path / "run"
+    write_run(run_dir, digest(structure_path), {"parent_sha256": "0" * 64})
+
+    with pytest.raises(EvalInputError, match="retrieval.parent_child.parent_sha256"):
+        write_summary(run_dir, load_settings())
+
+    assert not (run_dir / "agent_summary.json").exists()
+
+
+@pytest.mark.parametrize("ran_with_parent_child", [True, False])
+def test_write_summary_stops_when_only_one_side_uses_parent_child(ran_with_parent_child, parent_child, structure_path, tmp_path):
+    # [chunking] path는 같고 [parent_child]만 켜거나 끈 설정이다. 검색 결과의 chunk_id가 있는 파일이 서로 다르다.
+    run_dir = tmp_path / "run"
+    settings = load_settings()
+    without = dataclasses.replace(settings, parent_child=None)
+    ran, now = (settings, without) if ran_with_parent_child else (without, settings)
+    write_run(run_dir, digest(structure_path), runs.parent_child_record(ran))
+
+    with pytest.raises(EvalInputError, match="청크 파일과 다릅니다"):
+        write_summary(run_dir, now)
 
 
 def test_format_summary_shows_one_line_per_category(structure_path):

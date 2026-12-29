@@ -159,7 +159,7 @@
 - 검색 라벨은 V0, V1만 지원합니다. 라벨이 없는 질문셋은 `retrieval`이 비고, 대신 정답 근거의 인용문이 LLM이 받은 자료에 있는지로 근거 발견(`evidence`)과 `failure_causes`를 계산합니다.
 - 한 실험의 `agent/`에는 질문셋 하나의 결과만 둡니다. 다른 파일로 `--resume`하거나 그사이 파일 내용이 바뀌었으면 멈춥니다. 같은 설정을 두 질문셋으로 재려면 설정 파일을 새 번호로 복사합니다.
 - 결과가 나온 뒤 실험설정 파일을 고치면 `setting.toml`과 달라져 시작하지 않습니다. 에이전트의 프롬프트나 그래프는 설정 파일에 없으므로, 바꿔서 다시 측정할 때는 새 번호의 설정 파일(예: `03-prompt-2`)을 만듭니다.
-- `--summarize`는 지금 설정(`RFP_CONFIG_FILE`)의 청크 파일로 검색 결과를 대조합니다. 그 청크 파일이 실행할 때의 것(`run_info.json`의 `retrieval.structure_sha256`)과 다르면 멈춥니다. `chunk_id`는 청크 파일마다 같은 값을 다시 쓰므로, 다른 파일로 대조하면 오류 없이 틀린 검색 지표가 나오기 때문입니다. 그 실험의 설정 파일을 `RFP_CONFIG_FILE`로 주고 실행합니다.
+- `--summarize`는 지금 설정(`RFP_CONFIG_FILE`)의 청크 파일로 검색 결과를 대조합니다. 그 청크 파일이 실행할 때의 것(`run_info.json`의 `retrieval.structure_sha256`)과 다르면 멈춥니다. parent-child 검색이면 parent 청크 파일로 대조하고 `retrieval.parent_child.parent_sha256`과 비교합니다. `chunk_id`는 청크 파일마다 같은 값을 다시 쓰므로, 다른 파일로 대조하면 오류 없이 틀린 검색 지표가 나오기 때문입니다. 그 실험의 설정 파일을 `RFP_CONFIG_FILE`로 주고 실행합니다.
 - 문항마다 새 thread에서 실행합니다. 맥락 유지 문항은 `history`를 user, assistant message로 먼저 넣고 질문합니다.
 - 문항 하나가 끝날 때마다 바로 저장합니다. 중간에 멈추면 `--resume`으로 이어서 실행합니다.
 - 반복 한도를 넘으면(`recursion_limit`) 그 문항은 생성 실패로 기록하고 다음 문항으로 갑니다. 그때까지 받은 도구 결과는 `contexts`에 남습니다.
