@@ -470,3 +470,31 @@ def test_spent_judge_cost_skips_line_cut_in_korean(tmp_path):
     good = json.dumps(judgment_dict(judge_cost_usd=0.25), ensure_ascii=False).encode("utf-8") + b"\n"
     paths.judgments.write_bytes(good + cut_in_korean(judgment_dict("T-F-02", verdict=make_verdict(reason="금액").model_dump())))
     assert spent_judge_cost(paths) == pytest.approx(0.25)
+
+
+def test_run_question_path_looks_for_a_named_question_set_when_the_recorded_file_is_missing(tmp_path):
+    from pathlib import Path
+
+    from evaluation.generation.files import run_question_path
+    from evaluation.generation.schema import RunInfo
+
+    def info(question_set: str, path: str | None) -> RunInfo:
+        raw = {"question_data": {"path": path}} if path else {}
+        return RunInfo(run_id="01-baseline", created_at="2026-12-29T10:00:00", question_set=question_set,
+                       context_mode="retrieved", changed="처음", raw=raw)
+
+    standard = tmp_path / "evaluation/agent/v0/agent_v0_questions_50.json"
+    standard.parent.mkdir(parents=True)
+    standard.write_text("[]", encoding="utf-8")
+    copy = tmp_path / "evaluation/agent/v0/copy.json"
+    copy.write_text("[]", encoding="utf-8")
+
+    # 다른 컴퓨터에서 실행해 그 컴퓨터의 절대경로가 남은 실행: 이 컴퓨터의 데이터 폴더에서 이름으로 찾는다.
+    elsewhere = "/Users/someone/repo/data/evaluation/agent/v0/agent_v0_questions_50.json"
+    assert run_question_path(tmp_path, info("AG-V0", elsewhere)) == standard
+    # 남긴 위치에 파일이 있으면 그 파일을 쓴다.
+    assert run_question_path(tmp_path, info("AG-V0", "evaluation/agent/v0/copy.json")) == copy
+    # 위치를 남기지 않은 예전 실행.
+    assert run_question_path(tmp_path, info("AG-V0", None)) == standard
+    # 이름을 모르는 질문셋은 남긴 위치 그대로다(부르는 쪽이 파일이 없다고 알린다).
+    assert run_question_path(tmp_path, info("MINE", "/nowhere/mine.json")) == Path("/nowhere/mine.json")

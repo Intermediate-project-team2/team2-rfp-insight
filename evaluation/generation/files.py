@@ -27,10 +27,12 @@ from .schema import (
     Verdict,
 )
 
-# 질문셋 버전 → data 폴더 안의 위치. run_info.json에 질문셋 파일 위치(question_data.path)가 없는 실행에만 쓴다.
+# 질문셋 버전 → data 폴더 안의 위치. run_info.json에 남긴 질문셋 파일 위치(question_data.path)에 파일이 없거나
+# 위치를 남기지 않은 실행에 쓴다(run_question_path).
 QUESTION_SET_FILES = {
     "V0": ("evaluation", "v0", "v0_questions_50.json"),
     "V1": ("evaluation", "v1", "v1_questions_50.json"),
+    "AG-V0": ("evaluation", "agent", "v0", "agent_v0_questions_50.json"),
 }
 
 # answers.jsonl: 꼭 있어야 하는 필드와, 없으면 None으로 두는 필드
@@ -153,6 +155,26 @@ def read_jsonl(path: Path) -> list[dict]:
     return [_parse_line(path, n, line) for n, line in _numbered_lines(path)]
 
 
+def read_appended_jsonl(path: Path) -> tuple[list[tuple[int, dict]], int | None]:
+    """프로그램이 한 줄씩 덧붙여 쓰는 JSONL을 읽는다. (줄 번호, 내용) 목록과, 깨져서 버린 마지막 줄의 번호(없으면 None).
+
+    마지막 줄만 깨졌으면 쓰다가 멈춘 것이므로 그 줄만 버린다. 중간 줄이 깨졌으면 파일이 망가진 것이라 멈춘다.
+    줄마다 따로 읽으므로 한글 중간에서 끊긴 마지막 줄 때문에 전체가 막히지 않는다.
+    """
+    lines = _decoded_lines(path)
+    records: list[tuple[int, dict]] = []
+    for i, (n, line) in enumerate(lines):
+        try:
+            if line is None:
+                raise EvalInputError(f"{path.name} {n}번째 줄: UTF-8로 읽을 수 없는 글자가 있습니다")
+            records.append((n, _parse_line(path, n, line)))
+        except EvalInputError:
+            if i == len(lines) - 1:
+                return records, n
+            raise
+    return records, None
+
+
 def _fix_unfinished_tail(path: Path) -> None:
     """파일이 줄바꿈으로 끝나지 않으면 덧붙이기 전에 끝을 정리한다.
 
@@ -227,11 +249,19 @@ def recorded_question_path(data_dir: Path, path: Path) -> str:
 
 
 def run_question_path(data_dir: Path, run_info: RunInfo) -> Path:
-    """이 실행이 쓴 질문셋 파일. 파일 위치를 남기지 않은 예전 실행은 버전 이름으로 찾는다."""
+    """이 실행이 쓴 질문셋 파일. 남긴 위치에 파일이 없거나 위치를 남기지 않은 실행은 버전 이름으로 찾는다.
+
+    데이터 폴더 밖의 질문셋으로 실행하면 그 컴퓨터의 절대경로가 남는다(recorded_question_path). 실행 결과를 받은
+    다른 컴퓨터에는 그 경로가 없으므로, 이름을 아는 질문셋(QUESTION_SET_FILES)이면 자기 데이터 폴더의 정해진 위치에서 찾는다.
+    이름을 모르는 질문셋은 남긴 위치를 그대로 돌려주어, 부르는 쪽이 그 파일이 없다고 알리게 한다.
+    """
     question_data = run_info.raw.get("question_data")
     recorded = question_data.get("path") if isinstance(question_data, dict) else None
-    # 절대경로면 data_dir은 무시된다
-    return data_dir / recorded if recorded else question_set_path(data_dir, run_info.question_set)
+    if recorded:
+        path = data_dir / recorded  # 절대경로면 data_dir은 무시된다
+        if path.is_file() or run_info.question_set not in QUESTION_SET_FILES:
+            return path
+    return question_set_path(data_dir, run_info.question_set)
 
 
 def question_set_version(path: Path) -> str:
@@ -434,21 +464,13 @@ def load_judgments(path: Path) -> tuple[dict[str, Judgment], list[str]]:
     """
     if not path.exists():
         return {}, []
-    lines = _decoded_lines(path)  # 줄마다 따로 읽는다(한글 중간에서 끊긴 마지막 줄 때문에 전체가 막히지 않게)
+    # 마지막 줄만 깨짐 = Ctrl+C로 쓰다가 멈춤. 그 줄만 버리면 이어서 채점할 수 있다.
+    records, broken = read_appended_jsonl(path)
     judgments: dict[str, Judgment] = {}
     warnings: list[str] = []
-    for i, (n, line) in enumerate(lines):
-        try:
-            if line is None:
-                raise EvalInputError(f"{path.name} {n}번째 줄: UTF-8로 읽을 수 없는 글자가 있습니다")
-            record = _parse_line(path, n, line)
-        except EvalInputError:
-            if i == len(lines) - 1:
-                # 마지막 줄만 깨짐 = Ctrl+C로 쓰다가 멈춤. 그 줄만 버리면 이어서 채점할 수 있다.
-                warnings.append(f"{path.name}의 마지막 줄({n}번째)이 깨져 있어 무시했습니다. 그 문항은 다시 채점합니다.")
-                break
-            # 중간 줄이 깨짐 = 파일이 망가짐. 멈춘다.
-            raise
+    if broken is not None:
+        warnings.append(f"{path.name}의 마지막 줄({broken}번째)이 깨져 있어 무시했습니다. 그 문항은 다시 채점합니다.")
+    for n, record in records:
         try:
             judgment = Judgment.from_dict(record)
         except (TypeError, ValidationError):

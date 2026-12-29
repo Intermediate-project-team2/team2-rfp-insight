@@ -54,6 +54,7 @@ from src.vectorstore.chroma import IndexUnavailable
 
 from ..generation.files import (
     RunPaths,
+    append_jsonl,
     load_questions,
     load_run_info,
     question_set_version,
@@ -64,7 +65,7 @@ from ..generation.files import (
 from ..generation.judge import TRACING_VARIABLES, TRUE_WORDS
 from ..generation.runner import select_qids
 from ..generation.schema import EvalInputError, Question
-from .agent_metrics import RECORDS_FILE, format_summary, write_summary
+from .agent_metrics import RECORDS_FILE, format_summary, load_records, write_summary
 
 # 그래프 step 수. agent와 tools를 한 번 오가면 2 step이므로 도구 호출로는 약 12번이다.
 DEFAULT_RECURSION_LIMIT = 25
@@ -315,12 +316,18 @@ def client_fields(sources: dict) -> list[dict]:
 
 
 def _is_fatal(error: BaseException) -> bool:
-    """인증 실패, 권한 없음, 사용 한도 초과는 다음 문항도 실패하므로 실행을 멈춘다."""
+    """에이전트의 실패가 아니라 API 쪽 문제면 그 문항을 기록하지 않고 실행을 멈춘다. --resume으로 그 문항부터 다시 푼다.
+
+    - 인증 실패, 권한 없음, 사용 한도 초과(RateLimitError의 insufficient_quota): 다음 문항도 실패한다.
+    - 분당 한도(RateLimitError), 타임아웃과 연결 오류(APIConnectionError), 서버 오류(InternalServerError):
+      다시 하면 되는 실패다. 문항의 결과로 기록하면 --resume이 건너뛰어 되돌릴 수 없다.
+    SDK가 설정의 max_retries만큼 다시 시도한 뒤에도 실패했을 때만 여기로 온다.
+    """
     import openai
 
-    if isinstance(error, (openai.AuthenticationError, openai.PermissionDeniedError)):
-        return True
-    return isinstance(error, openai.RateLimitError) and getattr(error, "code", None) == "insufficient_quota"
+    # APITimeoutError는 APIConnectionError의 한 종류다.
+    return isinstance(error, (openai.AuthenticationError, openai.PermissionDeniedError, openai.RateLimitError,
+                              openai.APIConnectionError, openai.InternalServerError))
 
 
 def rejection_kind(reason: str) -> str:
@@ -397,7 +404,8 @@ async def answer_question(
         await graph.ainvoke({"messages": to_messages(question), "result": None}, config)
     except Exception as error:  # noqa: BLE001 - 문항 하나의 실패는 기록하고 다음 문항으로 간다
         if _is_fatal(error):
-            raise RunStopped(f"{type(error).__name__}: 인증이나 사용 한도 문제로 실행을 멈춥니다.") from None
+            raise RunStopped(f"{type(error).__name__}: API 오류(인증, 사용 한도, 연결)로 실행을 멈춥니다. {question.qid}은(는) "
+                             "기록하지 않았습니다. 원인을 해결한 뒤 --resume으로 이어서 실행하세요.") from None
         failure = error
     latency = round(perf_counter() - started, 3)
 
@@ -442,16 +450,27 @@ async def answer_question(
     return answer_row, record
 
 
-def _append(path: Path, row: dict) -> None:
-    with path.open("a", encoding="utf-8") as stream:
-        stream.write(json.dumps(row, ensure_ascii=False) + "\n")
-
-
 def answered_qids(records_path: Path) -> set[str]:
-    """이어서 실행할 때 이미 끝낸 문항. 기록 파일과 답변 파일은 문항마다 함께 쓴다."""
+    """이어서 실행할 때 이미 끝낸 문항. 문항마다 답변을 먼저, 기록을 나중에 쓰므로 기록이 있는 문항이 끝난 문항이다."""
     if not records_path.is_file():
         return set()
-    return {json.loads(line)["qid"] for line in records_path.read_text(encoding="utf-8").splitlines() if line.strip()}
+    return {record["qid"] for record in load_records(records_path)}
+
+
+def drop_unrecorded_answers(answers_path: Path, done: set[str]) -> int:
+    """이어서 실행하기 전에 answers.jsonl에서 끝나지 않은 문항(done에 없음)의 줄을 지운다. 지운 줄 수를 돌려준다.
+
+    답변을 쓰고 기록을 쓰기 전에 멈추면 답변만 남는다. 그 문항을 다시 풀면 같은 qid가 두 줄이 되어
+    채점(load_answers)이 멈추므로, 다시 풀 문항의 옛 답변은 지우고 시작한다.
+    """
+    if not answers_path.is_file():
+        return 0
+    rows = load_records(answers_path)
+    kept = [row for row in rows if row["qid"] in done]
+    if len(kept) < len(rows):
+        answers_path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in kept),
+                                encoding="utf-8", newline="\n")
+    return len(rows) - len(kept)
 
 
 async def run_questions(
@@ -473,8 +492,9 @@ async def run_questions(
             graph, retriever, question, model=model, recursion_limit=recursion_limit, today=today,
             node_inputs=node_inputs,
         )
-        _append(paths.answers, answer_row)
-        _append(records_path, record)
+        # 답변을 먼저, 기록을 나중에 쓴다. 기록이 있어야 끝난 문항이다(answered_qids).
+        append_jsonl(paths.answers, answer_row)
+        append_jsonl(records_path, record)
         status = record["error_kind"] or "ok"
         rewrites = f" 출처가 틀려 다시 씀 {len(record['rejected_drafts'])}회" if record["rejected_drafts"] else ""
         progress(f"[{number}/{len(questions)}] {question.qid} {status} 도구 {len(record['tool_calls'])}회 "
@@ -649,6 +669,7 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
         "count": len(questions),
     }
     chosen = _choose(questions, args)
+    done: set[str] | None = None
     kinds = set(TOOL_KINDS.values())
     for question in chosen:
         # 앞 대화 형식이나 도구 종류가 틀린 문항은 LLM을 부르기 전에 알린다.
@@ -711,6 +732,10 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
         except ValueError as error:
             raise EvalInputError(str(error)) from None
         paths.dir.mkdir(parents=True, exist_ok=True)
+        if done is not None:
+            dropped = drop_unrecorded_answers(paths.answers, done)
+            if dropped:
+                print(f"{paths.answers.name}에서 기록({RECORDS_FILE})이 없는 답변 {dropped}줄을 지웠습니다. 그 문항은 다시 풉니다.")
         if not paths.run_info.is_file():
             info = build_run_info(name, args.changed, settings, question_set=question_set, question_data=question_data,
                                   index=index, recursion_limit=args.recursion_limit)

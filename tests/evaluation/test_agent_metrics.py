@@ -134,6 +134,22 @@ def test_page_is_checked_only_when_every_evidence_page_of_the_document_is_known(
     assert page_ratio([known, {**known, "page": None}])["of"] == 0
 
 
+def test_cited_page_must_be_the_evidence_page_wherever_it_is_in_the_chunk(structure_path):
+    questions = load_questions(structure_path.parents[3] / "evaluation/v1/v1_questions_50.json")
+    [known] = questions["V1-F-01"].evidence
+    question = dataclasses.replace(questions["V1-F-01"], evidence=[{**known, "page": 6}])
+    # 3~7쪽 chunk를 검색했다. 인용한 쪽이 chunk의 시작 쪽이든 아니든 정답 근거의 쪽(6)과 같아야 맞다.
+    searched = [[{**hit("A#0000"), "page_start": 3, "page_end": 7}]]
+
+    def page_ratio(page: int) -> dict:
+        rows = [record("V1-F-01", "simple_fact", searches=searched, citations=[citation("A", page)])]
+        return summarize(rows, {"V1-F-01": question})["overall"]["citations"]["citation_page_in_evidence"]
+
+    assert page_ratio(3) == {"rate": 0.0, "count": 0, "of": 1}
+    assert page_ratio(5) == {"rate": 0.0, "count": 0, "of": 1}
+    assert page_ratio(6) == {"rate": 1.0, "count": 1, "of": 1}
+
+
 def test_questions_answered_without_search_are_counted_apart(structure_path):
     v1_dir = structure_path.parents[3] / "evaluation/v1"
     lookup = ChunkLookup(read_chunks(structure_path))

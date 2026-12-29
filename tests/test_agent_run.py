@@ -250,6 +250,44 @@ def test_resume_runs_only_the_remaining_questions(data_dir):
     assert len(llm.calls) == 2
 
 
+def test_resume_drops_an_answer_written_without_its_record(data_dir, capsys):
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    paths = run_paths(data_dir, RUN, "agent")
+    # 답변을 쓰고 기록을 쓰기 전에 멈춘 문항: answers.jsonl에만 줄이 있다.
+    [first] = read_jsonl(paths.answers)
+    with paths.answers.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps({**first, "qid": "V1-N-01", "answer": "멈추기 전의 답변"}, ensure_ascii=False) + "\n")
+
+    execute([ready(), answer("다시 푼 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
+
+    assert "답변 1줄을 지웠습니다" in capsys.readouterr().out
+    assert [row["qid"] for row in read_jsonl(paths.answers)] == ["V1-F-01", "V1-N-01"]
+    assert [row["qid"] for row in read_jsonl(paths.dir / "agent_records.jsonl")] == ["V1-F-01", "V1-N-01"]
+    # 같은 qid가 두 줄이면 채점이 여기서 멈춘다.
+    answers, _ = load_answers(paths.answers, load_questions(questions_file(V1_FILE)))
+    assert answers["V1-N-01"].answer != "멈추기 전의 답변"
+
+
+def test_resume_and_summarize_ignore_a_last_line_cut_while_writing(data_dir, capsys):
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    paths = run_paths(data_dir, RUN, "agent")
+    records = paths.dir / "agent_records.jsonl"
+    # 쓰다가 멈춘 줄: 줄바꿈이 없고 한글 글자의 중간에서 끊겼다.
+    cut = '{"qid": "V1-N-01", "answer": "없습니'.encode()[:-1]
+    for path in (paths.answers, records):
+        with path.open("ab") as stream:
+            stream.write(cut)
+
+    assert execute([], "--summarize", questions=None)[0] == 0
+    assert "agent_records.jsonl의 마지막 줄(2번째)이 깨져 있어 무시했습니다" in capsys.readouterr().err
+    assert json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))["overall"]["questions"] == 1
+
+    execute([ready(), answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
+
+    assert [row["qid"] for row in read_jsonl(paths.answers)] == ["V1-F-01", "V1-N-01"]
+    assert [row["qid"] for row in read_jsonl(records)] == ["V1-F-01", "V1-N-01"]
+
+
 class BindingChatModel(ScriptedChatModel):
     """실제 모델처럼 bind_tools가 도구 설명을 호출 인자(tools)에 넣는 가짜 LLM."""
 
@@ -304,6 +342,45 @@ def test_authentication_failure_stops_the_run_without_recording(data_dir):
 
     assert "sk-proj-secret" not in str(stopped.value)
     assert not run_paths(data_dir, RUN, "agent").answers.exists()
+
+
+def _api_errors() -> list:
+    request = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+    return [
+        openai.RateLimitError("Rate limit reached", response=httpx.Response(429, request=request),
+                              body={"code": "rate_limit_exceeded"}),
+        openai.APITimeoutError(request=request),
+        openai.APIConnectionError(request=request),
+        openai.InternalServerError("Server error", response=httpx.Response(500, request=request), body=None),
+    ]
+
+
+@pytest.mark.parametrize("error", _api_errors(), ids=lambda error: type(error).__name__)
+def test_temporary_api_error_stops_the_run_and_resume_answers_that_question(data_dir, error):
+    # 분당 한도, 타임아웃, 연결 오류, 서버 오류는 다시 하면 되는 실패라 문항의 결과로 남기지 않는다.
+    with pytest.raises(RunStopped, match="--resume"):
+        execute([ready(), answer("첫 답변"), error], "--qid", "V1-F-01", "--qid", "V1-N-01")
+    paths = run_paths(data_dir, RUN, "agent")
+    assert [row["qid"] for row in read_jsonl(paths.answers)] == ["V1-F-01"]
+    assert [row["qid"] for row in read_jsonl(paths.dir / "agent_records.jsonl")] == ["V1-F-01"]
+
+    execute([ready(), answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
+
+    rows = read_jsonl(paths.answers)
+    assert [(row["qid"], row["error"]) for row in rows] == [("V1-F-01", None), ("V1-N-01", None)]
+
+
+def test_other_error_is_recorded_as_the_result_of_that_question(data_dir):
+    # 잘못된 요청(입력이 너무 긴 경우 등)은 다시 해도 같으므로 그 문항의 실패로 남기고 다음 문항으로 간다.
+    request = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+    error = openai.BadRequestError("context_length_exceeded sk-proj-secret",
+                                   response=httpx.Response(400, request=request), body=None)
+
+    execute([error, ready(), answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01")
+
+    records = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
+    assert [(row["qid"], row["error_kind"], row["error"]) for row in records] == [
+        ("V1-F-01", "other", "BadRequestError"), ("V1-N-01", None, None)]
 
 
 def test_tracing_must_be_off(data_dir, monkeypatch):
@@ -443,6 +520,42 @@ def test_own_question_file_is_answered_scored_and_summarized(data_dir):
     assert list(summary["by_category"]) == ["tool_choice"]
     # 채점기도 같은 파일을 읽는다(채점 모델은 부르지 않는다).
     assert score_main(["estimate", "--run", RUN, "--target", "agent"]) == 0
+
+
+def test_summary_uses_only_the_judgments_the_scorer_would_use(data_dir):
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    paths = run_paths(data_dir, RUN, "agent")
+    # 사람이 실패로 고친 판정. 채점 모델을 부르지 않고 judgments.jsonl에 적힌다.
+    override = {"qid": "V1-F-01", "refused": False, "must_not_hit": False, "matched_key_facts": [],
+                "faithful": True, "context_kept": None}
+    paths.overrides.write_text(json.dumps(override) + "\n", encoding="utf-8")
+    assert score_main(["score", "--run", RUN, "--target", "agent", "--no-call", "--limit", "1"], environ={}) == 0
+
+    def summarized() -> dict:
+        assert execute([], "--summarize", questions=None)[0] == 0
+        return json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))
+
+    summary = summarized()
+    assert summary["overall"]["failure_causes"]["failed"] == 1
+    assert summary["overall"]["behavior"]["expected_vs_actual"]["answer"]["answer"] == 1
+
+    # 채점한 뒤 채점 기준을 고치면 그 판정은 옛 기준의 점수다. summary.json처럼 agent_summary.json에서도 뺀다.
+    path = questions_file(V1_FILE)
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    rows[0]["key_facts"] = ["개인정보 암호화", "안전한 알고리즘"]
+    path.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+
+    summary = summarized()
+    assert summary["overall"]["failure_causes"] is None and summary["overall"]["behavior"] is None
+    assert "맞는 채점 결과" in summary["notes"]["failure_causes"]
+
+    # 새 기준으로 다시 적으면(사람 값은 채점 모델 없이 적힌다) 다시 쓴다.
+    assert score_main(["score", "--run", RUN, "--target", "agent", "--no-call", "--limit", "1"], environ={}) == 0
+    assert summarized()["overall"]["failure_causes"]["failed"] == 1
+
+    # overrides.jsonl에서 줄을 지우면 그 사람 판정은 쓰지 않는다.
+    paths.overrides.write_text("", encoding="utf-8")
+    assert summarized()["overall"]["failure_causes"] is None
 
 
 # 에이전트 질문셋(data/evaluation/agent/README.md)의 문항. 근거는 공고와 고객사 프로필이고, 질문한 날과 필수 도구 종류가 있다.
