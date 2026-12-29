@@ -315,12 +315,18 @@ def client_fields(sources: dict) -> list[dict]:
 
 
 def _is_fatal(error: BaseException) -> bool:
-    """인증 실패, 권한 없음, 사용 한도 초과는 다음 문항도 실패하므로 실행을 멈춘다."""
+    """에이전트의 실패가 아니라 API 쪽 문제면 그 문항을 기록하지 않고 실행을 멈춘다. --resume으로 그 문항부터 다시 푼다.
+
+    - 인증 실패, 권한 없음, 사용 한도 초과(RateLimitError의 insufficient_quota): 다음 문항도 실패한다.
+    - 분당 한도(RateLimitError), 타임아웃과 연결 오류(APIConnectionError), 서버 오류(InternalServerError):
+      다시 하면 되는 실패다. 문항의 결과로 기록하면 --resume이 건너뛰어 되돌릴 수 없다.
+    SDK가 설정의 max_retries만큼 다시 시도한 뒤에도 실패했을 때만 여기로 온다.
+    """
     import openai
 
-    if isinstance(error, (openai.AuthenticationError, openai.PermissionDeniedError)):
-        return True
-    return isinstance(error, openai.RateLimitError) and getattr(error, "code", None) == "insufficient_quota"
+    # APITimeoutError는 APIConnectionError의 한 종류다.
+    return isinstance(error, (openai.AuthenticationError, openai.PermissionDeniedError, openai.RateLimitError,
+                              openai.APIConnectionError, openai.InternalServerError))
 
 
 def rejection_kind(reason: str) -> str:
@@ -397,7 +403,8 @@ async def answer_question(
         await graph.ainvoke({"messages": to_messages(question), "result": None}, config)
     except Exception as error:  # noqa: BLE001 - 문항 하나의 실패는 기록하고 다음 문항으로 간다
         if _is_fatal(error):
-            raise RunStopped(f"{type(error).__name__}: 인증이나 사용 한도 문제로 실행을 멈춥니다.") from None
+            raise RunStopped(f"{type(error).__name__}: API 오류(인증, 사용 한도, 연결)로 실행을 멈춥니다. {question.qid}은(는) "
+                             "기록하지 않았습니다. 원인을 해결한 뒤 --resume으로 이어서 실행하세요.") from None
         failure = error
     latency = round(perf_counter() - started, 3)
 

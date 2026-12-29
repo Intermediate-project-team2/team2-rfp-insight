@@ -275,6 +275,45 @@ def test_authentication_failure_stops_the_run_without_recording(data_dir):
     assert not run_paths(data_dir, RUN, "agent").answers.exists()
 
 
+def _api_errors() -> list:
+    request = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+    return [
+        openai.RateLimitError("Rate limit reached", response=httpx.Response(429, request=request),
+                              body={"code": "rate_limit_exceeded"}),
+        openai.APITimeoutError(request=request),
+        openai.APIConnectionError(request=request),
+        openai.InternalServerError("Server error", response=httpx.Response(500, request=request), body=None),
+    ]
+
+
+@pytest.mark.parametrize("error", _api_errors(), ids=lambda error: type(error).__name__)
+def test_temporary_api_error_stops_the_run_and_resume_answers_that_question(data_dir, error):
+    # 분당 한도, 타임아웃, 연결 오류, 서버 오류는 다시 하면 되는 실패라 문항의 결과로 남기지 않는다.
+    with pytest.raises(RunStopped, match="--resume"):
+        execute([ready(), answer("첫 답변"), error], "--qid", "V1-F-01", "--qid", "V1-N-01")
+    paths = run_paths(data_dir, RUN, "agent")
+    assert [row["qid"] for row in read_jsonl(paths.answers)] == ["V1-F-01"]
+    assert [row["qid"] for row in read_jsonl(paths.dir / "agent_records.jsonl")] == ["V1-F-01"]
+
+    execute([ready(), answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
+
+    rows = read_jsonl(paths.answers)
+    assert [(row["qid"], row["error"]) for row in rows] == [("V1-F-01", None), ("V1-N-01", None)]
+
+
+def test_other_error_is_recorded_as_the_result_of_that_question(data_dir):
+    # 잘못된 요청(입력이 너무 긴 경우 등)은 다시 해도 같으므로 그 문항의 실패로 남기고 다음 문항으로 간다.
+    request = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+    error = openai.BadRequestError("context_length_exceeded sk-proj-secret",
+                                   response=httpx.Response(400, request=request), body=None)
+
+    execute([error, ready(), answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01")
+
+    records = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
+    assert [(row["qid"], row["error_kind"], row["error"]) for row in records] == [
+        ("V1-F-01", "other", "BadRequestError"), ("V1-N-01", None, None)]
+
+
 def test_tracing_must_be_off(data_dir, monkeypatch):
     monkeypatch.setenv("LANGSMITH_TRACING", "true")
 
