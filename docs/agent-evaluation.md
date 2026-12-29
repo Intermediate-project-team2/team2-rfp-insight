@@ -161,6 +161,7 @@
 - 결과가 나온 뒤 실험설정 파일을 고치면 `setting.toml`과 달라져 시작하지 않습니다. 에이전트의 프롬프트나 그래프는 설정 파일에 없으므로, 바꿔서 다시 측정할 때는 새 번호의 설정 파일(예: `03-prompt-2`)을 만듭니다.
 - `--summarize`는 지금 설정(`RFP_CONFIG_FILE`)의 청크 파일로 검색 결과를 대조합니다. 그 청크 파일이 실행할 때의 것(`run_info.json`의 `retrieval.structure_sha256`)과 다르면 멈춥니다. `chunk_id`는 청크 파일마다 같은 값을 다시 쓰므로, 다른 파일로 대조하면 오류 없이 틀린 검색 지표가 나오기 때문입니다. 그 실험의 설정 파일을 `RFP_CONFIG_FILE`로 주고 실행합니다.
 - 채점 결과를 쓰는 지표(`failure_causes`, `behavior`, `tokens`의 성공·실패)는 채점기의 `summary.json`과 같은 판정만 씁니다. 채점한 뒤 문항(채점 기준)이나 답변이 바뀌었거나 `overrides.jsonl`과 맞지 않는 판정은 `summary.json`에서 "아직 채점 안 함"이고, `agent_summary.json`에서도 뺍니다. `score`로 다시 채점한 뒤 `--summarize`를 실행합니다.
+- `run_info.json`의 `question_data.path`는 질문셋 파일이 데이터 폴더(`RFP_DATA_DIR`) 안에 있으면 상대경로, 밖에 있으면 그 컴퓨터의 절대경로입니다. 실행 결과를 다른 컴퓨터에서 채점하거나 요약할 때 그 경로에 파일이 없으면, V0, V1, AG-V0는 자기 데이터 폴더의 정해진 위치(AG-V0는 `evaluation/agent/v0/agent_v0_questions_50.json`)에서 찾습니다. 그 밖의 질문셋은 같은 위치에 파일을 두어야 합니다.
 - 문항마다 새 thread에서 실행합니다. 맥락 유지 문항은 `history`를 user, assistant message로 먼저 넣고 질문합니다.
 - 문항 하나가 끝날 때마다 바로 저장합니다. 중간에 멈추면 `--resume`으로 이어서 실행합니다. 끝난 문항은 `agent_records.jsonl`에 줄이 있는 문항입니다. 답변만 쓰고 멈춘 문항의 `answers.jsonl` 줄은 이어서 실행할 때 지우고 다시 풉니다. 쓰다가 멈춰 깨진 마지막 줄은 무시합니다.
 - 반복 한도를 넘으면(`recursion_limit`) 그 문항은 생성 실패로 기록하고 다음 문항으로 갑니다. 그때까지 받은 도구 결과는 `contexts`에 남습니다.

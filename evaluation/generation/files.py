@@ -27,10 +27,12 @@ from .schema import (
     Verdict,
 )
 
-# 질문셋 버전 → data 폴더 안의 위치. run_info.json에 질문셋 파일 위치(question_data.path)가 없는 실행에만 쓴다.
+# 질문셋 버전 → data 폴더 안의 위치. run_info.json에 남긴 질문셋 파일 위치(question_data.path)에 파일이 없거나
+# 위치를 남기지 않은 실행에 쓴다(run_question_path).
 QUESTION_SET_FILES = {
     "V0": ("evaluation", "v0", "v0_questions_50.json"),
     "V1": ("evaluation", "v1", "v1_questions_50.json"),
+    "AG-V0": ("evaluation", "agent", "v0", "agent_v0_questions_50.json"),
 }
 
 # answers.jsonl: 꼭 있어야 하는 필드와, 없으면 None으로 두는 필드
@@ -247,11 +249,19 @@ def recorded_question_path(data_dir: Path, path: Path) -> str:
 
 
 def run_question_path(data_dir: Path, run_info: RunInfo) -> Path:
-    """이 실행이 쓴 질문셋 파일. 파일 위치를 남기지 않은 예전 실행은 버전 이름으로 찾는다."""
+    """이 실행이 쓴 질문셋 파일. 남긴 위치에 파일이 없거나 위치를 남기지 않은 실행은 버전 이름으로 찾는다.
+
+    데이터 폴더 밖의 질문셋으로 실행하면 그 컴퓨터의 절대경로가 남는다(recorded_question_path). 실행 결과를 받은
+    다른 컴퓨터에는 그 경로가 없으므로, 이름을 아는 질문셋(QUESTION_SET_FILES)이면 자기 데이터 폴더의 정해진 위치에서 찾는다.
+    이름을 모르는 질문셋은 남긴 위치를 그대로 돌려주어, 부르는 쪽이 그 파일이 없다고 알리게 한다.
+    """
     question_data = run_info.raw.get("question_data")
     recorded = question_data.get("path") if isinstance(question_data, dict) else None
-    # 절대경로면 data_dir은 무시된다
-    return data_dir / recorded if recorded else question_set_path(data_dir, run_info.question_set)
+    if recorded:
+        path = data_dir / recorded  # 절대경로면 data_dir은 무시된다
+        if path.is_file() or run_info.question_set not in QUESTION_SET_FILES:
+            return path
+    return question_set_path(data_dir, run_info.question_set)
 
 
 def question_set_version(path: Path) -> str:
