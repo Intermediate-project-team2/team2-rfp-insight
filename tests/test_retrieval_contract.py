@@ -29,7 +29,23 @@ def chroma_retriever(spans=None):
     return ChromaRetriever(build_store(chunks, DemoEmbeddings()), spans=spans)
 
 
-RETRIEVERS = [SampleRetriever, chroma_retriever]
+def parent_child_retriever():
+    """child 하나가 parent 하나에 속한 가장 단순한 모양. 합치는 규칙은 test_chroma_store.py에서 본다."""
+    from src.retrieval.chroma_retriever import ParentChildRetriever
+
+    parents = [
+        RetrievedChunk(chunk_id=f"{doc_id}#{page}:parent", doc_id=doc_id, text=text, page_start=page, page_end=page, score=0)
+        for doc_id, page, text in [
+            ("R923", 31, "개인정보 암호화 저장과 접근 통제"),
+            ("R923", 12, "사업예산과 지급 조건"),
+            ("R931", 3, "사업예산 및 기간과 장소"),
+        ]
+    ]
+    parent_of = {parent.chunk_id.removesuffix(":parent"): parent for parent in parents}
+    return ParentChildRetriever(chroma_retriever(), parent_of, candidate_k=20)
+
+
+RETRIEVERS = [SampleRetriever, chroma_retriever, parent_child_retriever]
 
 
 @pytest.fixture(params=RETRIEVERS)

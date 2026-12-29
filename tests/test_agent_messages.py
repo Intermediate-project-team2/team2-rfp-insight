@@ -151,6 +151,35 @@ def test_answer_cites_the_page_of_the_chunk_found_in_chroma(start, new_conversat
     assert "[가온시청 | 스마트 가로등 통합관제]" not in found
 
 
+def test_answer_from_a_parent_chunk_cites_the_page_of_the_quote(start, new_conversation, ask):
+    # child로 찾아도 LLM은 parent 본문을 받고, 인용문이 child 밖에 있어도 parent의 spans로 그 쪽을 찾는다.
+    from src.retrieval.chroma_retriever import ParentChildRetriever
+    from src.retrieval.contract import RetrievedChunk
+
+    first, second = "제안서 평가는 기술 80점, 가격 20점으로 한다.", "기술 점수가 68점 미만이면 협상에서 제외한다."
+    parent = RetrievedChunk(chunk_id="R923#0040", doc_id="R923", text=f"{first}\n\n{second}", page_start=44, page_end=45,
+                            score=0, spans=[("", 44, 100, 100 + len(first)), ("\n\n", 45, 0, len(second))])
+
+    class Children:
+        async def retrieve(self, query, doc_ids=None, top_k=4):
+            return [parent.model_copy(update={"chunk_id": "R923#0040:c0001", "text": first, "page_end": 44, "score": 0.9})]
+
+    client, llm = start(
+        [
+            call("retrieve_with_query_and_doc_ids", query="평가 배점", doc_ids=["R923"]),
+            ready(),
+            answer("기술 점수가 68점 미만이면 협상에서 제외합니다. [1]", ("R923#0040", second)),
+        ],
+        retriever=ParentChildRetriever(Children(), {"R923#0040:c0001": parent}, candidate_k=20),
+    )
+
+    events = ask(client, new_conversation(client), "스마트 가로등 통합관제 협상 기준은?")
+
+    citation, = events[-1][1]["citations"]
+    assert (citation["doc_id"], citation["page"], citation["quote"]) == ("R923", 45, second)
+    assert second in llm.calls[1][-1].content
+
+
 # 고객사 하위 행의 source_id는 그 행의 글로 만든다(row_source_id).
 YOON = (
     "이름: 윤태호, 역할: PM, 기술등급: 특급, 입사일: 2019-03-01, 정규직: 예, "
