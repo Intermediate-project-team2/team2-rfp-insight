@@ -13,12 +13,13 @@ import chromadb
 import pytest
 
 from src import main
+from src.chunking.embedding_input import read_chunks
 from src.config import ConfigurationError, ParentChildConfig, load_settings
 from src.embeddings import openai_embeddings
 from src.embeddings.demo_embeddings import DemoEmbeddings
 from src.pipelines.rag import build_index
 from src.retrieval.chroma_retriever import ChromaRetriever, ParentChildRetriever
-from src.retrieval.factory import create_retriever
+from src.retrieval.factory import create_retriever, read_parents
 from src.retrieval.sample_retriever import SampleRetriever
 from src.vectorstore import chroma
 
@@ -348,6 +349,34 @@ def test_parent_file_that_does_not_match_the_children_stops_the_server(parent_ch
 
     with pytest.raises(ConfigurationError, match="짝이 맞지 않습니다.*R947#0000:c0001"):
         create_retriever(parent_child_settings, child_index)
+
+
+def test_parent_file_may_have_another_method(parent_child_settings):
+    # [chunking] method는 색인하는 child의 것이다. child와 parent를 다른 방법으로 나눴어도 짝이 맞으면 쓴다.
+    settings = replace(parent_child_settings, chunking=parent_child_settings.chunking.model_copy(update={"method": "child_v1"}))
+    write_rows(settings.chunk_file, [dict(row, method="child_v1") for row in CHILD_ROWS])
+
+    parent_of = read_parents(settings, read_chunks(settings.chunk_file))
+
+    assert {child: parent.chunk_id for child, parent in parent_of.items()} == {
+        "R006#0000:c0001": "R006#0000", "R006#0000:c0002": "R006#0000", "R947#0000:c0001": "R947#0000"}
+
+
+@pytest.mark.parametrize("line, reason", [
+    ("{", "JSON 형식 오류"),
+    ("[]", "객체"),
+    (json.dumps({**PARENT_ROWS[1], "spans": [["", "31쪽", 0, 20]]}), "spans 형식"),
+    (json.dumps({key: value for key, value in PARENT_ROWS[1].items() if key != "text"}), "text 없음"),
+    (json.dumps({**PARENT_ROWS[1], "org": None}), "메타데이터 누락: org"),
+])
+def test_malformed_parent_file_is_reported_with_its_path(parent_child_settings, child_index, line, reason):
+    # 명령줄 진입점은 ConfigurationError만 안내 문구로 보여 준다. 다른 예외는 traceback이 나온다.
+    path = parent_child_settings.parent_chunk_file
+    path.write_text(json.dumps(PARENT_ROWS[0], ensure_ascii=False) + "\n" + line, encoding="utf-8")
+
+    with pytest.raises(ConfigurationError, match=reason) as error:
+        create_retriever(parent_child_settings, child_index)
+    assert str(path) in str(error.value) and "[parent_child]" in str(error.value)
 
 
 def test_chunk_file_without_parent_ids_cannot_be_the_child_file(parent_child_settings, child_index):

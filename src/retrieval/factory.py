@@ -41,16 +41,22 @@ def read_spans(rows: list[dict]) -> dict[str, list[Span]]:
 def read_parents(settings: Settings, child_rows: list[dict]) -> dict[str, RetrievedChunk]:
     """[parent_child] parent_path의 청크 파일을 읽어 child의 chunk_id → parent 표를 만든다. parent는 색인하지 않는다.
 
-    child 파일과 짝이 맞지 않으면 ConfigurationError다. chunk_id는 문서 안의 순번이라서 다른 방법으로 나눈 청크 파일에도
-    같은 ID가 있다. 그래서 ID뿐 아니라 child의 본문이 parent 본문 안에 있는지도 본다.
+    파일의 형식이 틀렸거나 child 파일과 짝이 맞지 않으면 ConfigurationError다. chunk_id는 문서 안의 순번이라서 다른 방법으로
+    나눈 청크 파일에도 같은 ID가 있다. 그래서 ID뿐 아니라 child의 본문이 parent 본문 안에 있는지도 본다.
+    [chunking] method는 색인하는 child의 값이라 parent와는 대조하지 않는다.
     """
     path = require_parent_chunk_file(settings)
-    rows, _ = read_structure(path)
-    spans = read_spans(rows)
-    parents = {
-        document.id: to_retrieved_chunk(document, 0, spans[document.id])
-        for document in structure_documents(rows, settings.chunking.method)
-    }
+    try:
+        rows, _ = read_structure(path)
+        spans = read_spans(rows)
+        parents = {
+            document.id: to_retrieved_chunk(document, 0, spans[document.id])
+            for document in structure_documents(rows, method=None)
+        }
+    except (KeyError, TypeError, ValueError) as error:
+        raise ConfigurationError(
+            f"parent 청크 파일의 형식이 틀렸습니다: {path}. "
+            f"설정 파일({settings.config_file.name})의 [parent_child] parent_path를 확인하세요. 이유: {error}") from error
     parent_of = {}
     for row in child_rows:
         parent = parents.get(row.get("parent_chunk_id"))

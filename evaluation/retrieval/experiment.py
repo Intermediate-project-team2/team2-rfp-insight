@@ -50,6 +50,7 @@ def load_structure(path, expected_hash, method):
     """청크 파일의 행, 색인에 넣는 Document, 정답 대조용 조회표를 돌려준다.
 
     원본 ID와 머리말을 유지한다. 인덱스에는 검색과 출처에 필요한 메타데이터만 넣는다.
+    method는 설정의 [chunking] method다. 그 설정이 가리키지 않는 parent 청크 파일은 None을 넣어 대조하지 않는다.
     """
     rows, source_hash = read_structure(path)
     if source_hash != expected_hash:
@@ -143,8 +144,7 @@ async def _run():
         parser.error(str(exc))
     parent_record = runs.parent_child_record(settings)
     if parent_record is not None:
-        _, results, lookup = load_structure(
-            settings.parent_chunk_file, parent_record["parent_sha256"], settings.chunking.method)
+        _, results, lookup = load_structure(settings.parent_chunk_file, parent_record["parent_sha256"], method=None)
     by_id = {c.metadata["chunk_id"]: c for c in results}
     docs = {c.metadata["doc_id"]: c.metadata for c in chunks}
     missing = {lookup.canonical(d) for c in cases for d in c.label.relevant_doc_ids} - docs.keys()

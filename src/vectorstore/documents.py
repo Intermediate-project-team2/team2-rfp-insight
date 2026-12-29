@@ -24,13 +24,16 @@ def document_aliases(documents: Iterable[tuple[str, list[str]]]) -> dict[str, st
     return aliases
 
 
-def structure_documents(rows: list[dict], method: str) -> list[Document]:
-    """이미 청킹된 본문과 머리말, 원본 ID, 출처를 유지한다. method는 설정의 chunking.method."""
+def structure_documents(rows: list[dict], method: str | None) -> list[Document]:
+    """이미 청킹된 본문과 머리말, 원본 ID, 출처를 유지한다.
+
+    method는 설정의 chunking.method이고, 모든 행이 이 값이어야 한다. parent 청크처럼 그 설정이 가리키지 않는 파일은 None을 넣어 대조하지 않는다.
+    """
     if not rows:
         raise ValueError("색인할 청크가 없습니다.")
     documents = []
     for row in rows:
-        if row.get("method") != method:
+        if method is not None and row.get("method") != method:
             raise ValueError(f"설정의 chunking.method({method})와 다른 청크가 있습니다: {row.get('method')}")
         for field in ("doc_id", "org", "biz", "page_start", "page_end"):
             if row.get(field) is None:

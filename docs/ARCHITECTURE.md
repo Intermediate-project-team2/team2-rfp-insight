@@ -263,7 +263,7 @@ team2-rfp-insight/
 
 `chunking.path`는 색인, 서버, 검색 평가, 생성 평가가 함께 읽는 청크 파일이다. `RFP_DATA_DIR` 기준 상대경로로 적어 PC와 컨테이너가 같은 설정을 쓰고, 절대경로와 `..`은 받지 않는다. 경로는 `Settings.chunk_file`에서만 만들고, 명령줄 옵션으로는 바꿀 수 없다. 색인 이름에는 경로가 아니라 파일 내용의 해시가 들어가므로, 파일을 옮기고 `path`만 고치면 기존 색인을 그대로 쓴다.
 
-`chunking.method`는 색인할 청크 파일의 `method` 값이다. 색인 생성, 검색, 평가가 청크 파일을 읽을 때 모든 행이 이 값인지 확인하고, Chroma 컬렉션 메타데이터의 `chunk_method`와도 대조한다. 다른 청크 방법을 쓰려면 이 값만 바꾸는 것으로는 부족하고, 머리말·본문을 나누는 코드(`vectorstore/documents.py`)도 그 형식을 지원해야 한다.
+`chunking.method`는 색인할 청크 파일의 `method` 값이다. 색인 생성, 검색, 평가가 청크 파일을 읽을 때 모든 행이 이 값인지 확인하고, Chroma 컬렉션 메타데이터의 `chunk_method`와도 대조한다. 색인하지 않는 parent 청크 파일(`parent_child.parent_path`)은 이 값과 대조하지 않는다. 다른 청크 방법을 쓰려면 이 값만 바꾸는 것으로는 부족하고, 머리말·본문을 나누는 코드(`vectorstore/documents.py`)도 그 형식을 지원해야 한다.
 
 `parent_child`는 parent-child 검색을 켜는 section이다. 있으면 `chunking.path`는 child 청크 파일이고, `parent_child.parent_path`가 parent 청크 파일이다. 색인은 child로만 만들고 parent는 서버가 시작할 때 파일에서 읽어 메모리에 둔다. 그래서 `vectorstore.collection_name`도 child의 것 하나뿐이다. 질문마다 child를 `parent_child.candidate_k`개 찾아 서로 다른 parent를 최대 `retrieval.top_k`개 돌려준다. 두 파일의 짝이 맞지 않으면 서버가 시작하지 않는다. 동작은 [검색 문서](retrieval/retrieval.md#parent-child-검색)에 있다.
 
