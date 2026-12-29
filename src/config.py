@@ -75,8 +75,21 @@ class DocumentSearchConfig(_FileSection):
     min_name_similarity: float = Field(ge=0, le=1, strict=True)
 
 
+class GenerationConfig(_FileSection):
+    """답변 생성 기법의 스위치. 답변 생성 평가(evaluation/generation/baseline.py)만 쓴다.
+
+    서버와 검색 평가도 같은 파일을 읽지만 이 값은 쓰지 않는다.
+    다른 칸과 달리 적지 않아도 되고, 적지 않으면 모두 꺼진 것으로 본다. 결과가 나온 실험설정 파일은 고칠 수 없어서
+    (evaluation/runs.py의 keep_setting), 필수로 하면 예전 설정 파일을 모두 읽을 수 없게 된다.
+    """
+
+    # strict: 1이나 "true"를 켜짐으로 바꾸지 않는다.
+    # 앞 대화를 보고 질문을 다시 써서 검색하고, 앞 대화를 답변 생성에도 넣는다.
+    history: bool = Field(default=False, strict=True)
+
+
 class FileConfig(_FileSection):
-    """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 모든 key가 필수다."""
+    """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 generation을 뺀 모든 key가 필수다."""
 
     retrieval: RetrievalConfig
     embedding: EmbeddingConfig
@@ -84,6 +97,7 @@ class FileConfig(_FileSection):
     vectorstore: VectorStoreConfig
     llm: LLMConfig
     document_search: DocumentSearchConfig
+    generation: GenerationConfig = GenerationConfig()
 
 
 @dataclass(frozen=True)
@@ -109,6 +123,8 @@ class Settings:
     local_embedding_base_url: str | None = None
     # session cookie의 서명 key. 서버를 켤 때만 필요하다.
     session_secret: str | None = field(default=None, repr=False)
+    # 답변 생성 평가에서만 쓰는 기법 스위치
+    generation: GenerationConfig = GenerationConfig()
 
     @property
     def chunk_file(self) -> Path:
@@ -222,6 +238,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         chroma_port=int(port),
         llm=file_config.llm,
         document_search=file_config.document_search,
+        generation=file_config.generation,
         openai_api_key=read_or_none("OPENAI_API_KEY"),
         local_llm_base_url=read_or_none("RFP_LOCAL_LLM_BASE_URL"),
         local_embedding_base_url=read_or_none("RFP_LOCAL_EMBEDDING_BASE_URL"),
