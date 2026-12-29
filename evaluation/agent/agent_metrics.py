@@ -129,16 +129,11 @@ def answer_rewrites(records: list[dict]) -> dict:
     }
 
 
-def _cited_range(record: dict, doc_id: str, page: int, canonical) -> tuple[int, int]:
-    """출처가 가리키는 chunk의 쪽 범위. 검색 결과에서 같은 문서, 같은 시작 쪽의 chunk를 찾는다. 없으면 그 쪽 하나."""
-    ends = [hit["page_end"] for search in record["searches"] for hit in search["hits"]
-            if canonical(hit["doc_id"]) == doc_id and hit["page_start"] == page]
-    return page, max(ends, default=page)
-
-
 def citation_quality(records: list[dict], questions: dict[str, Question], aliases: dict[str, str]) -> dict:
-    """출처가 근거 인용의 핵심이므로 코드로 센다. 쪽은 출처 chunk의 쪽 범위 안에 정답 근거의 쪽이 있으면 맞은 것으로 본다.
+    """출처가 근거 인용의 핵심이므로 코드로 센다. 쪽은 출처의 쪽이 정답 근거의 쪽과 같을 때만 맞은 것으로 본다.
 
+    출처의 쪽은 사용자에게 보이는 값이다. answer node(build_citations)가 quote가 있는 쪽으로 적고, 찾지 못하면 chunk의 시작 쪽을 적는다.
+    chunk의 쪽 범위로 넓혀 비교하지 않는다. 같은 chunk 안에서도 인용한 쪽에 따라 기준이 달라지기 때문이다.
     V1 정답 근거는 대부분 쪽이 비어 있다(page: null). 인용한 공고의 정답 근거에 쪽이 모두 적혀 있을 때만 쪽을 대조한다.
     공고가 틀린 출처는 citation_doc_in_evidence에서 세므로 쪽 대조에서는 뺀다.
     """
@@ -184,8 +179,7 @@ def citation_quality(records: list[dict], questions: dict[str, Question], aliase
             if citation["page"] is None or doc not in evidence_docs or doc in docs_without_page:
                 continue
             page_checked += 1
-            start, end = _cited_range(record, doc, citation["page"], canonical)
-            page_matched += any(d == doc and start <= p <= end for d, p in evidence)
+            page_matched += (doc, citation["page"]) in evidence
     return {
         "answers_with_citation": _ratio(cited_answers, answered),
         "citations_with_quote": _ratio(with_quote, citations),
