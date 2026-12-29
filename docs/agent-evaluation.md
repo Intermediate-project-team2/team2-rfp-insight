@@ -7,163 +7,151 @@
 ### 1.1. 사전 준비
 
 1. 질문 세트를 준비한다.
-    - 예시: 
-        ```text
-        data/evaluation/agent/v0/agent_v0_questions_50.json
-        ``` 
-
+   - 예시: 
+     ```text
+     data/evaluation/agent/v0/agent_v0_questions_50.json
+     ```
 2. TOML 파일을 준비한다.
-    - 예시:
-        ```text
-        configs/25-agent-baseline-v1-trim-ocr-structure-v2.toml
-        ``` 
-        ```toml
-        [chunking]
-        method = "structure_v2"
-        path = "processed/chunks/v1-trim-ocr-structure-v2/structure_chunks.jsonl"
-
-        [vectorstore]
-        collection_name = "rfp-v1-trim-ocr-structure-v2"
-        ```
-
-3. .env를 수정한다. 
-    ```text
-    RFP_CONFIG_FILE=            # 새로 만든 TOML 파일을 가리켜야 함
-    RFP_DATABASE_URL=           # localhost:5432를 가리켜야 함
-    OPENAI_API_KEY=             # 동작하는 실제 API Key를 넣어야 함
-    RFP_SESSION_SECRET=         # docker compose 명령을 실행하려면 있어야 함
-    ```
-
-4. 청크 파일, 가상 고객사 파일, 메타데이터 파일을 준비한다. 
-    - 예시:
-        ```text
-        data/processed/chunks/v1-trim-ocr-structure-v2/structure_chunks.jsonl
-        data/raw/clients_profiles.csv
-        data/parsed/final/metadata_98.csv
-        ```
-
+   - 예시:
+     ```text
+     configs/25-agent-baseline-v1-trim-ocr-structure-v2.toml
+     ```
+     ```toml
+     [chunking]
+     method = "structure_v2"
+     path = "processed/chunks/v1-trim-ocr-structure-v2/structure_chunks.jsonl"
+     
+     [vectorstore]
+     collection_name = "rfp-v1-trim-ocr-structure-v2"
+     ```
+3. .env를 수정한다.
+   ```text
+   RFP_CONFIG_FILE=            # 새로 만든 TOML 파일을 가리켜야 함
+   RFP_DATABASE_URL=           # localhost:5432를 가리켜야 함
+   OPENAI_API_KEY=             # 동작하는 실제 API Key를 넣어야 함
+   RFP_SESSION_SECRET=         # docker compose 명령을 실행하려면 있어야 함
+   ```
+4. 청크 파일, 가상 고객사 파일, 메타데이터 파일을 준비한다.
+   - 예시:
+     ```text
+     data/processed/chunks/v1-trim-ocr-structure-v2/structure_chunks.jsonl
+     data/raw/clients_profiles.csv
+     data/parsed/final/metadata_98.csv
+     ```
 5. DB를 켜고 공고 메타데이터, 고객사 프로필을 적재한다.
-    - 예시:
-        ```bash
-        compose up -d --wait db     # DB만 켜기
-        python -m src load-documents --file data/parsed/final/metadata_98.csv
-        python -m src load-clients --file data/raw/clients_profiles.csv
-        ```
-
-6. 공유 Chroma에 연결한다. 
-    - 예시:
-        ```bash
-        ssh -N -L 8000:127.0.0.1:18000 rfp-vm
-        ```
+   - 예시:
+     ```bash
+     compose up -d --wait db     # DB만 켜기
+     python -m src load-documents --file data/parsed/final/metadata_98.csv
+     python -m src load-clients --file data/raw/clients_profiles.csv
+     ```
+6. 공유 Chroma에 연결한다.
+   - 예시:
+     ```bash
+     ssh -N -L 8000:127.0.0.1:18000 rfp-vm
+     ```
 
 ### 1.2. 에이전트로 답변 생성하기
 
 생성
+
 - 예시: `category`별로 1개씩, 총 7개만 생성하기
-    ```bash
-    python -m evaluation.agent.agent_run --questions data/evaluation/agent/v0/agent_v0_questions_50.json --limit 7
-    ```
-
+  ```bash
+  python -m evaluation.agent.agent_run --questions data/evaluation/agent/v0/agent_v0_questions_50.json --limit 7
+  ```
 - 예시: 이어서 전체 모두 생성하기
-    ```bash
-    python -m evaluation.agent.agent_run --questions data/evaluation/agent/v0/agent_v0_questions_50.json --resume
-    ```
-
+  ```bash
+  python -m evaluation.agent.agent_run --questions data/evaluation/agent/v0/agent_v0_questions_50.json --resume
+  ```
 - 예시: 한 번에 전체 문항 모두 생성하기
-    ```bash
-    python -m evaluation.agent.agent_run --questions data/evaluation/agent/v0/agent_v0_questions_50.json
-    ```
-
+  ```bash
+  python -m evaluation.agent.agent_run --questions data/evaluation/agent/v0/agent_v0_questions_50.json
+  ```
 - 생성되는 파일
-    ```text
-    data/runs/25-agent-baseline-v1-trim-ocr-structure-v2/
-        ├── setting.toml             실험설정 파일 사본
-        └── agent/
-            ├── answers.jsonl        답변과 모델에게 준 자료(contexts). 채점기가 읽음
-            ├── run_info.json        실험 설정(모델, top_k, 색인 이름, commit, 반복 한도, 질문셋 파일)과 node마다 LLM이 받은 지시문·도구 설명
-            ├── agent_records.jsonl  문항마다 LLM 호출, 도구 호출, 검색 결과, 출처, 버린 답변
-            └── agent_summary.json   숫자만 든 요약
-    ```
-    - `setting.toml`, `run_info.json`은 "진행할까요?"에 `y`로 답한 뒤에 만듭니다.
-    - `answers.jsonl`, `agent_records.jsonl`은 문항 하나가 끝날 때마다 한 줄씩 늘어납니다.
-    - `agent_summary.json`은 실행이 끝까지 갔을 때 만듭니다. 중간에 멈췄으면 `--resume`으로 끝내거나 `--summarize`로 만듭니다.
-    
+  ```text
+  data/runs/25-agent-baseline-v1-trim-ocr-structure-v2/
+      ├── setting.toml             실험설정 파일 사본
+      └── agent/
+          ├── answers.jsonl        답변과 모델에게 준 자료(contexts). 채점기가 읽음
+          ├── run_info.json        실험 설정(모델, top_k, 색인 이름, commit, 반복 한도, 질문셋 파일)과 node마다 LLM이 받은 지시문·도구 설명
+          ├── agent_records.jsonl  문항마다 LLM 호출, 도구 호출, 검색 결과, 출처, 버린 답변
+          └── agent_summary.json   숫자만 든 요약
+  ```
+  - `setting.toml`, `run_info.json`은 "진행할까요?"에 `y`로 답한 뒤에 만듭니다.
+  - `answers.jsonl`, `agent_records.jsonl`은 문항 하나가 끝날 때마다 한 줄씩 늘어납니다.
+  - `agent_summary.json`은 실행이 끝까지 갔을 때 만듭니다. 중간에 멈췄으면 `--resume`으로 끝내거나 `--summarize`로 만듭니다.
 - 인자 설명
-    | 옵션                    | 뜻                                                                                                         |
-    | --------------------- | --------------------------------------------------------------------------------------------------------- |
-    | `--run ID`            | 실험 이름. 기본값은 실험설정 파일 이름. 실행할 때 설정 파일 이름과 다르면 멈춥니다. `--summarize`에서는 다른 실험 이름도 쓸 수 있습니다                     |
-    | `--questions 경로`      | 질문셋 JSON 파일. 새로 실행할 때는 꼭 줍니다. `--resume`에서 생략하면 처음 실행한 파일을 쓰고, `--summarize`는 `run_info.json`에 적힌 파일을 씁니다 |
-    | `--changed 글`         | 이 실험에서 바꾼 것 한 줄. `compare` 표에 나옵니다. 기본값은 "5단계 그래프 베이스라인"                                                  |
-    | `--limit N`           | N문항만. 질문셋의 유형을 돌아가며 고릅니다(V0, V1은 F, S, M, N, C의 5개, AG-V0는 7개)                                            |
-    | `--qid ID`            | 이 문항만. 여러 번 쓸 수 있습니다. `--limit`과 같이 쓸 수 없습니다                                                              |
-    | `--recursion-limit N` | 그래프 step 한도. 기본값 25. agent와 tools를 한 번 오가면 2 step이므로 도구 호출로는 약 12번입니다                                     |
-    | `--resume`            | 이미 있는 `agent/` 폴더에서 끝내지 않은 문항만 이어서 실행                                                                     |
-    | `--yes`               | 비용 확인을 묻지 않고 진행                                                                                           |
-    | `--summarize`         | LLM을 부르지 않고 `agent_records.jsonl`로 `agent_summary.json`만 다시 만듦                                            |
-
+  
+  | 옵션                    | 뜻                                                                                                         |
+  | --------------------- | --------------------------------------------------------------------------------------------------------- |
+  | `--run ID`            | 실험 이름. 기본값은 실험설정 파일 이름. 실행할 때 설정 파일 이름과 다르면 멈춥니다. `--summarize`에서는 다른 실험 이름도 쓸 수 있습니다                     |
+  | `--questions 경로`      | 질문셋 JSON 파일. 새로 실행할 때는 꼭 줍니다. `--resume`에서 생략하면 처음 실행한 파일을 쓰고, `--summarize`는 `run_info.json`에 적힌 파일을 씁니다 |
+  | `--changed 글`         | 이 실험에서 바꾼 것 한 줄. `compare` 표에 나옵니다. 기본값은 "5단계 그래프 베이스라인"                                                  |
+  | `--limit N`           | N문항만. 질문셋의 유형을 돌아가며 고릅니다(V0, V1은 F, S, M, N, C의 5개, AG-V0는 7개)                                            |
+  | `--qid ID`            | 이 문항만. 여러 번 쓸 수 있습니다. `--limit`과 같이 쓸 수 없습니다                                                              |
+  | `--recursion-limit N` | 그래프 step 한도. 기본값 25. agent와 tools를 한 번 오가면 2 step이므로 도구 호출로는 약 12번입니다                                     |
+  | `--resume`            | 이미 있는 `agent/` 폴더에서 끝내지 않은 문항만 이어서 실행                                                                     |
+  | `--yes`               | 비용 확인을 묻지 않고 진행                                                                                           |
+  | `--summarize`         | LLM을 부르지 않고 `agent_records.jsonl`로 `agent_summary.json`만 다시 만듦                                            |
+  
 
 ### 1.3. LLM-as-a-judge 채점하기
+
 1. 채점
-    - 예시: 7개 문항 예상 비용만 확인하기: 실제 LLM 호출 없음. 비용 무료. 
-        ```bash
-        python -m evaluation.generation estimate --run 25-agent-baseline-v1-trim-ocr-structure-v2 --target agent --limit 7
-        ```
-
-    - 예시: 전체 문항 예상 비용 확인하기: 실제 LLM 호출 없음. 비용 무료. 
-        ```bash
-        python -m evaluation.generation estimate --run 25-agent-baseline-v1-trim-ocr-structure-v2 --target agent
-        ```
-
-    - 예시: 7개 문항 채점하기: 실제 LLM 호출. 비용 부과.
-        ```bash
-        python -m evaluation.generation score --run 25-agent-baseline-v1-trim-ocr-structure-v2 --target agent --limit 7
-        ```
-
-    - 예시: 전체 문항 채점하기: 실제 LLM 호출. 비용 부과.
-        ```bash
-        python -m evaluation.generation score --run 25-agent-baseline-v1-trim-ocr-structure-v2 --target agent
-        ```
-
-    - 생성되는 파일
-        ```text
-        data/runs/25-agent-baseline-v1-trim-ocr-structure-v2/
-            └── agent/
-                ├── judgments.jsonl   문항별 채점 결과. 문항 하나를 채점할 때마다 한 줄씩 늘어남
-                ├── summary.json      정확성, 충실성, 유형별 성공 수, 비용. run_info.json의 내용도 함께 들어감
-                └── failures.md       실패했거나 아직 채점하지 않은 문항의 질문, 답변, 모범 답안
-        ```
-        - `estimate`는 파일을 만들지 않습니다.
-        - `summary.json`, `failures.md`는 `score`를 실행할 때마다 새로 씁니다. 비용 상한에 닿아 중간에 멈춰도 그때까지의 결과로 만듭니다.
-        - `--rescore`를 쓰면 앞선 채점 결과를 `judgments.{날짜-시각}.bak.jsonl`로 옮깁니다.
-        - 채점 결과를 사람이 고치려면 같은 폴더에 `overrides.jsonl`을 직접 만듭니다(`evaluation/generation/README.md`).
-    - 인자 설명
-        | 옵션            | 명령                | 뜻                                                                                                                                              |
-        | ------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-        | `--run ID`    | `estimate`, `score` | 실험 이름(`data/runs/` 아래 폴더 이름). 꼭 줍니다                                                                                                            |
-        | `--target 값`  | `estimate`, `score` | 채점할 답변. `agent`를 줍니다. 생략하면 `generation`(생성 베이스라인)이라 `runs/{실험 이름}/generation` 폴더를 찾습니다                                                        |
-        | `--limit N`   | `estimate`, `score` | N문항만. `agent_run`의 `--limit`과 같은 방법으로 고르므로 같은 N이면 같은 문항입니다. 생략하면 질문셋 전체이고, 답변이 없는 문항은 생성 실패로 기록합니다                                        |
-        | `--budget 달러` | `score`           | 이번 실행의 비용 상한. 기본값은 `configs/generation_judge.json`의 `default_budget_usd`(1.0). 상한에 닿으면 멈추고, 다시 실행하면 이어서 채점합니다                              |
-        | `--yes`       | `score`           | 비용 확인을 묻지 않고 진행                                                                                                                                |
-        | `--rescore`   | `estimate`, `score` | 이미 채점한 문항도 처음부터 다시 채점. `estimate`에서는 그때의 비용을 보여 줍니다. `--limit`, `--no-call`과 같이 쓸 수 없습니다                                                   |
-        | `--no-call`   | `score`           | 채점 모델을 부르지 않고 `summary.json`, `failures.md`만 다시 만듦                                                                                             |
-
-        - 이미 채점한 문항은 건너뜁니다. 답변, 질문셋의 채점 기준, `overrides.jsonl`이 바뀐 문항만 다시 채점합니다.
-        - 생성 실패로 기록한 문항은 나중에 답변이 생기면 다음 `score`에서 채점합니다.
-
+   - 예시: 7개 문항 예상 비용만 확인하기: 실제 LLM 호출 없음. 비용 무료. 
+     ```bash
+     python -m evaluation.generation estimate --run 25-agent-baseline-v1-trim-ocr-structure-v2 --target agent --limit 7
+     ```
+   - 예시: 전체 문항 예상 비용 확인하기: 실제 LLM 호출 없음. 비용 무료. 
+     ```bash
+     python -m evaluation.generation estimate --run 25-agent-baseline-v1-trim-ocr-structure-v2 --target agent
+     ```
+   - 예시: 7개 문항 채점하기: 실제 LLM 호출. 비용 부과.
+     ```bash
+     python -m evaluation.generation score --run 25-agent-baseline-v1-trim-ocr-structure-v2 --target agent --limit 7
+     ```
+   - 예시: 전체 문항 채점하기: 실제 LLM 호출. 비용 부과.
+     ```bash
+     python -m evaluation.generation score --run 25-agent-baseline-v1-trim-ocr-structure-v2 --target agent
+     ```
+   - 생성되는 파일
+     ```text
+     data/runs/25-agent-baseline-v1-trim-ocr-structure-v2/
+         └── agent/
+             ├── judgments.jsonl   문항별 채점 결과. 문항 하나를 채점할 때마다 한 줄씩 늘어남
+             ├── summary.json      정확성, 충실성, 유형별 성공 수, 비용. run_info.json의 내용도 함께 들어감
+             └── failures.md       실패했거나 아직 채점하지 않은 문항의 질문, 답변, 모범 답안
+     ```
+     - `estimate`는 파일을 만들지 않습니다.
+     - `summary.json`, `failures.md`는 `score`를 실행할 때마다 새로 씁니다. 비용 상한에 닿아 중간에 멈춰도 그때까지의 결과로 만듭니다.
+     - `--rescore`를 쓰면 앞선 채점 결과를 `judgments.{날짜-시각}.bak.jsonl`로 옮깁니다.
+     - 채점 결과를 사람이 고치려면 같은 폴더에 `overrides.jsonl`을 직접 만듭니다(`evaluation/generation/README.md`).
+   - 인자 설명
+     
+     | 옵션            | 명령                  | 뜻                                                                                                             |
+     | ------------- | ------------------- | ------------------------------------------------------------------------------------------------------------- |
+     | `--run ID`    | `estimate`, `score` | 실험 이름(`data/runs/` 아래 폴더 이름). 꼭 줍니다                                                                           |
+     | `--target 값`  | `estimate`, `score` | 채점할 답변. `agent`를 줍니다. 생략하면 `generation`(생성 베이스라인)이라 `runs/{실험 이름}/generation` 폴더를 찾습니다                        |
+     | `--limit N`   | `estimate`, `score` | N문항만. `agent_run`의 `--limit`과 같은 방법으로 고르므로 같은 N이면 같은 문항입니다. 생략하면 질문셋 전체이고, 답변이 없는 문항은 생성 실패로 기록합니다            |
+     | `--budget 달러` | `score`             | 이번 실행의 비용 상한. 기본값은 `configs/generation_judge.json`의 `default_budget_usd`(1.0). 상한에 닿으면 멈추고, 다시 실행하면 이어서 채점합니다 |
+     | `--yes`       | `score`             | 비용 확인을 묻지 않고 진행                                                                                               |
+     | `--rescore`   | `estimate`, `score` | 이미 채점한 문항도 처음부터 다시 채점. `estimate`에서는 그때의 비용을 보여 줍니다. `--limit`, `--no-call`과 같이 쓸 수 없습니다                      |
+     | `--no-call`   | `score`             | 채점 모델을 부르지 않고 `summary.json`, `failures.md`만 다시 만듦                                                            |
+     
+     - 이미 채점한 문항은 건너뜁니다. 답변, 질문셋의 채점 기준, `overrides.jsonl`이 바뀐 문항만 다시 채점합니다.
+     - 생성 실패로 기록한 문항은 나중에 답변이 생기면 다음 `score`에서 채점합니다.
 2. 요약
-    - 채점 결과가 생긴 뒤에 다시 만들면 `behavior`, `failure_causes`가 채워짐. 
-    - 비용 무료
-
-    ```bash
-    python -m evaluation.agent.agent_run --summarize --run 25-agent-baseline-v1-trim-ocr-structure-v2
-    ```
-
-    - 수정되는 파일:
-        ```text
-        data/runs/25-agent-baseline-v1-trim-ocr-structure-v2/            
-            └── agent/
-                └── agent_summary.json
-            ```
+   - 채점 결과가 생긴 뒤에 다시 만들면 `behavior`, `failure_causes`가 채워짐. 
+   - 비용 무료
+   ```bash
+   python -m evaluation.agent.agent_run --summarize --run 25-agent-baseline-v1-trim-ocr-structure-v2
+   ```
+   - 수정되는 파일:
+     ```text
+     data/runs/25-agent-baseline-v1-trim-ocr-structure-v2/            
+         └── agent/
+             └── agent_summary.json
+     ```
 
 ## 2. 참고사항
 
