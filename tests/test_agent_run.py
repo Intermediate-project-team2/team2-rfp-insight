@@ -491,6 +491,42 @@ def test_own_question_file_is_answered_scored_and_summarized(data_dir):
     assert score_main(["estimate", "--run", RUN, "--target", "agent"]) == 0
 
 
+def test_summary_uses_only_the_judgments_the_scorer_would_use(data_dir):
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    paths = run_paths(data_dir, RUN, "agent")
+    # 사람이 실패로 고친 판정. 채점 모델을 부르지 않고 judgments.jsonl에 적힌다.
+    override = {"qid": "V1-F-01", "refused": False, "must_not_hit": False, "matched_key_facts": [],
+                "faithful": True, "context_kept": None}
+    paths.overrides.write_text(json.dumps(override) + "\n", encoding="utf-8")
+    assert score_main(["score", "--run", RUN, "--target", "agent", "--no-call", "--limit", "1"], environ={}) == 0
+
+    def summarized() -> dict:
+        assert execute([], "--summarize", questions=None)[0] == 0
+        return json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))
+
+    summary = summarized()
+    assert summary["overall"]["failure_causes"]["failed"] == 1
+    assert summary["overall"]["behavior"]["expected_vs_actual"]["answer"]["answer"] == 1
+
+    # 채점한 뒤 채점 기준을 고치면 그 판정은 옛 기준의 점수다. summary.json처럼 agent_summary.json에서도 뺀다.
+    path = questions_file(V1_FILE)
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    rows[0]["key_facts"] = ["개인정보 암호화", "안전한 알고리즘"]
+    path.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+
+    summary = summarized()
+    assert summary["overall"]["failure_causes"] is None and summary["overall"]["behavior"] is None
+    assert "맞는 채점 결과" in summary["notes"]["failure_causes"]
+
+    # 새 기준으로 다시 적으면(사람 값은 채점 모델 없이 적힌다) 다시 쓴다.
+    assert score_main(["score", "--run", RUN, "--target", "agent", "--no-call", "--limit", "1"], environ={}) == 0
+    assert summarized()["overall"]["failure_causes"]["failed"] == 1
+
+    # overrides.jsonl에서 줄을 지우면 그 사람 판정은 쓰지 않는다.
+    paths.overrides.write_text("", encoding="utf-8")
+    assert summarized()["overall"]["failure_causes"] is None
+
+
 # 에이전트 질문셋(data/evaluation/agent/README.md)의 문항. 근거는 공고와 고객사 프로필이고, 질문한 날과 필수 도구 종류가 있다.
 AGENT_FILE = "agent/v0/agent_questions.json"
 ELIGIBILITY = {
