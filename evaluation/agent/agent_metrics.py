@@ -19,6 +19,7 @@
 
 import json
 import re
+import sys
 from collections import Counter
 from pathlib import Path
 from statistics import fmean, median
@@ -26,7 +27,7 @@ from statistics import fmean, median
 from src.config import Settings
 from src.retrieval.contract import RetrievedChunk
 
-from ..generation.files import load_questions, load_run_info, run_question_path
+from ..generation.files import load_questions, load_run_info, read_appended_jsonl, run_question_path
 from ..generation.schema import CATEGORY_ORDER, EvalInputError, Question
 
 RECORDS_FILE = "agent_records.jsonl"
@@ -43,7 +44,12 @@ _UNITS = {"": 1, "천": 10**3, "백만": 10**6, "억": 10**8}
 
 
 def load_records(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    """agent_records.jsonl이나 answers.jsonl의 줄들. 쓰다가 멈춰 마지막 줄만 깨졌으면 그 줄은 알리고 버린다."""
+    records, broken = read_appended_jsonl(path)
+    if broken is not None:
+        print(f"경고: {path.name}의 마지막 줄({broken}번째)이 깨져 있어 무시했습니다. "
+              "그 문항은 --resume으로 다시 풉니다.", file=sys.stderr)
+    return [record for _, record in records]
 
 
 def _distribution(values: list[float | int | None]) -> dict:

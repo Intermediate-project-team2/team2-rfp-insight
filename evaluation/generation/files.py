@@ -153,6 +153,26 @@ def read_jsonl(path: Path) -> list[dict]:
     return [_parse_line(path, n, line) for n, line in _numbered_lines(path)]
 
 
+def read_appended_jsonl(path: Path) -> tuple[list[tuple[int, dict]], int | None]:
+    """프로그램이 한 줄씩 덧붙여 쓰는 JSONL을 읽는다. (줄 번호, 내용) 목록과, 깨져서 버린 마지막 줄의 번호(없으면 None).
+
+    마지막 줄만 깨졌으면 쓰다가 멈춘 것이므로 그 줄만 버린다. 중간 줄이 깨졌으면 파일이 망가진 것이라 멈춘다.
+    줄마다 따로 읽으므로 한글 중간에서 끊긴 마지막 줄 때문에 전체가 막히지 않는다.
+    """
+    lines = _decoded_lines(path)
+    records: list[tuple[int, dict]] = []
+    for i, (n, line) in enumerate(lines):
+        try:
+            if line is None:
+                raise EvalInputError(f"{path.name} {n}번째 줄: UTF-8로 읽을 수 없는 글자가 있습니다")
+            records.append((n, _parse_line(path, n, line)))
+        except EvalInputError:
+            if i == len(lines) - 1:
+                return records, n
+            raise
+    return records, None
+
+
 def _fix_unfinished_tail(path: Path) -> None:
     """파일이 줄바꿈으로 끝나지 않으면 덧붙이기 전에 끝을 정리한다.
 
@@ -434,21 +454,13 @@ def load_judgments(path: Path) -> tuple[dict[str, Judgment], list[str]]:
     """
     if not path.exists():
         return {}, []
-    lines = _decoded_lines(path)  # 줄마다 따로 읽는다(한글 중간에서 끊긴 마지막 줄 때문에 전체가 막히지 않게)
+    # 마지막 줄만 깨짐 = Ctrl+C로 쓰다가 멈춤. 그 줄만 버리면 이어서 채점할 수 있다.
+    records, broken = read_appended_jsonl(path)
     judgments: dict[str, Judgment] = {}
     warnings: list[str] = []
-    for i, (n, line) in enumerate(lines):
-        try:
-            if line is None:
-                raise EvalInputError(f"{path.name} {n}번째 줄: UTF-8로 읽을 수 없는 글자가 있습니다")
-            record = _parse_line(path, n, line)
-        except EvalInputError:
-            if i == len(lines) - 1:
-                # 마지막 줄만 깨짐 = Ctrl+C로 쓰다가 멈춤. 그 줄만 버리면 이어서 채점할 수 있다.
-                warnings.append(f"{path.name}의 마지막 줄({n}번째)이 깨져 있어 무시했습니다. 그 문항은 다시 채점합니다.")
-                break
-            # 중간 줄이 깨짐 = 파일이 망가짐. 멈춘다.
-            raise
+    if broken is not None:
+        warnings.append(f"{path.name}의 마지막 줄({broken}번째)이 깨져 있어 무시했습니다. 그 문항은 다시 채점합니다.")
+    for n, record in records:
         try:
             judgment = Judgment.from_dict(record)
         except (TypeError, ValidationError):

@@ -219,6 +219,44 @@ def test_resume_runs_only_the_remaining_questions(data_dir):
     assert len(llm.calls) == 2
 
 
+def test_resume_drops_an_answer_written_without_its_record(data_dir, capsys):
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    paths = run_paths(data_dir, RUN, "agent")
+    # 답변을 쓰고 기록을 쓰기 전에 멈춘 문항: answers.jsonl에만 줄이 있다.
+    [first] = read_jsonl(paths.answers)
+    with paths.answers.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps({**first, "qid": "V1-N-01", "answer": "멈추기 전의 답변"}, ensure_ascii=False) + "\n")
+
+    execute([ready(), answer("다시 푼 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
+
+    assert "답변 1줄을 지웠습니다" in capsys.readouterr().out
+    assert [row["qid"] for row in read_jsonl(paths.answers)] == ["V1-F-01", "V1-N-01"]
+    assert [row["qid"] for row in read_jsonl(paths.dir / "agent_records.jsonl")] == ["V1-F-01", "V1-N-01"]
+    # 같은 qid가 두 줄이면 채점이 여기서 멈춘다.
+    answers, _ = load_answers(paths.answers, load_questions(questions_file(V1_FILE)))
+    assert answers["V1-N-01"].answer != "멈추기 전의 답변"
+
+
+def test_resume_and_summarize_ignore_a_last_line_cut_while_writing(data_dir, capsys):
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    paths = run_paths(data_dir, RUN, "agent")
+    records = paths.dir / "agent_records.jsonl"
+    # 쓰다가 멈춘 줄: 줄바꿈이 없고 한글 글자의 중간에서 끊겼다.
+    cut = '{"qid": "V1-N-01", "answer": "없습니'.encode()[:-1]
+    for path in (paths.answers, records):
+        with path.open("ab") as stream:
+            stream.write(cut)
+
+    assert execute([], "--summarize", questions=None)[0] == 0
+    assert "agent_records.jsonl의 마지막 줄(2번째)이 깨져 있어 무시했습니다" in capsys.readouterr().err
+    assert json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))["overall"]["questions"] == 1
+
+    execute([ready(), answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
+
+    assert [row["qid"] for row in read_jsonl(paths.answers)] == ["V1-F-01", "V1-N-01"]
+    assert [row["qid"] for row in read_jsonl(records)] == ["V1-F-01", "V1-N-01"]
+
+
 class BindingChatModel(ScriptedChatModel):
     """실제 모델처럼 bind_tools가 도구 설명을 호출 인자(tools)에 넣는 가짜 LLM."""
 

@@ -161,7 +161,7 @@
 - 결과가 나온 뒤 실험설정 파일을 고치면 `setting.toml`과 달라져 시작하지 않습니다. 에이전트의 프롬프트나 그래프는 설정 파일에 없으므로, 바꿔서 다시 측정할 때는 새 번호의 설정 파일(예: `03-prompt-2`)을 만듭니다.
 - `--summarize`는 지금 설정(`RFP_CONFIG_FILE`)의 청크 파일로 검색 결과를 대조합니다. 그 청크 파일이 실행할 때의 것(`run_info.json`의 `retrieval.structure_sha256`)과 다르면 멈춥니다. `chunk_id`는 청크 파일마다 같은 값을 다시 쓰므로, 다른 파일로 대조하면 오류 없이 틀린 검색 지표가 나오기 때문입니다. 그 실험의 설정 파일을 `RFP_CONFIG_FILE`로 주고 실행합니다.
 - 문항마다 새 thread에서 실행합니다. 맥락 유지 문항은 `history`를 user, assistant message로 먼저 넣고 질문합니다.
-- 문항 하나가 끝날 때마다 바로 저장합니다. 중간에 멈추면 `--resume`으로 이어서 실행합니다.
+- 문항 하나가 끝날 때마다 바로 저장합니다. 중간에 멈추면 `--resume`으로 이어서 실행합니다. 끝난 문항은 `agent_records.jsonl`에 줄이 있는 문항입니다. 답변만 쓰고 멈춘 문항의 `answers.jsonl` 줄은 이어서 실행할 때 지우고 다시 풉니다. 쓰다가 멈춰 깨진 마지막 줄은 무시합니다.
 - 반복 한도를 넘으면(`recursion_limit`) 그 문항은 생성 실패로 기록하고 다음 문항으로 갑니다. 그때까지 받은 도구 결과는 `contexts`에 남습니다.
 - 답변의 번호와 출처가 맞지 않거나 도구 결과에 없는 출처를 인용하면 서버와 같이 `answer`가 한 번 다시 씁니다. 버린 답변은 `agent_records.jsonl`의 `rejected_drafts`에 이유, 본문, `source_id`, 틀린 종류(`marker_mismatch`, `unknown_source`)와 함께 남습니다. 두 번 다 틀리면 생성 실패(`answer_format`)이고, 오류 칸에는 횟수와 마지막 이유만 씁니다.
 - API 쪽 문제는 에이전트의 실패가 아니므로 실행 전체를 멈춥니다. 인증 실패, 권한 없음, 사용 한도 초과, 분당 한도(`RateLimitError`), 타임아웃과 연결 오류(`APIConnectionError`), 서버 오류(`InternalServerError`)가 해당합니다. SDK가 설정의 `max_retries`만큼 다시 시도한 뒤에도 실패했을 때입니다. 그 문항은 기록하지 않으므로 `--resume`으로 그 문항부터 다시 실행할 수 있습니다.
