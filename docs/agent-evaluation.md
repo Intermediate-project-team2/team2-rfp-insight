@@ -73,7 +73,7 @@
       ├── setting.toml             실험설정 파일 사본
       └── agent/
           ├── answers.jsonl        답변과 모델에게 준 자료(contexts). 채점기가 읽음
-          ├── run_info.json        실험 설정(모델, top_k, 색인 이름, commit, 반복 한도, 질문셋 파일)과 node마다 LLM이 받은 지시문·도구 설명
+          ├── run_info.json        실험 설정(모델, top_k, 색인 이름, parent-child 검색의 parent 파일과 `candidate_k`, commit, 반복 한도, 질문셋 파일)과 node마다 LLM이 받은 지시문·도구 설명
           ├── agent_records.jsonl  문항마다 LLM 호출, 도구 호출, 검색 결과, 출처, 버린 답변
           └── agent_summary.json   숫자만 든 요약
   ```

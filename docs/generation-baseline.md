@@ -69,7 +69,7 @@ RFP_CONFIG_FILE=configs/01-baseline.toml python -m evaluation.generation.baselin
 | 파일 | 내용 |
 |---|---|
 | `answers.jsonl` | 문항별 답변, 검색 근거(문서 ID, 청크 ID, 기관명, 사업명, 페이지, 본문), 모델명, 응답시간, 토큰 수, 오류. 답변 생성 기법을 켰으면 기법이 남긴 기록(`technique`) |
-| `run_info.json` | 데이터 해시, 평가 조건, 켠 답변 생성 기법(`techniques`), 임베딩 및 색인 정보, 프롬프트 및 코드 버전 |
+| `run_info.json` | 데이터 해시, 평가 조건, 켠 답변 생성 기법(`techniques`), parent-child 검색 설정(`retrieval.parent_child`, 쓰지 않으면 `null`), 임베딩 및 색인 정보, 프롬프트 및 코드 버전 |
 | `setting.toml` | 실험설정 파일 사본. 전체 평가에서는 한 단계 위인 `runs/{실험 이름}/`에 둔다 |
 | `prompt.txt` | 실제로 쓴 지시문. 기법을 모두 끄면 시스템 프롬프트만, 켜면 기법이 따로 보내는 지시문도 이어 붙인다 |
 

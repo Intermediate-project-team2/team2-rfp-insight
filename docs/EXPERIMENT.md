@@ -298,10 +298,12 @@ SSH 터널링으로 연결했든 JupyterHub에 접속했든 상관없이 테스�
 | 프롬프트 | `evaluation/generation/baseline.py`의 `SYSTEM_PROMPT`와 `PROMPT_VERSION`을 함께 | 필요 없음 |
 | 답변 생성 기법 (예: 앞 대화 반영) | 설정 파일의 `[generation]`([사용법](../evaluation/generation/techniques/README.md)) | 필요 없음 |
 | 검색 방식 (예: 문서별 검색) | 실험 노트북 안의 새 코드([아래 원칙](#새-코드는-노트북에만-둡니다)). 무엇을 바꿨는지 설정 파일 맨 위 주석에도 적기 | 대개 필요 없음 |
+| parent-child 검색 (2026-12-29 채택) | 설정 파일의 `[parent_child]`([사용법](retrieval/retrieval.md#parent-child-검색)). `[chunking] path`에는 child 청크 파일을 적기 | child 색인이 **필요함. 먼저 팀과 정하기**. parent는 색인하지 않음 |
 | 임베딩 모델 | 설정 파일의 `[embedding]` | **필요함. 먼저 팀과 정하기** |
 | 청크 | 새 청크 파일을 `data/processed/chunks/{청크 버전}/`에 두고, 설정 파일의 `[chunking] path`에 그 경로를 적기 | **필요함. 먼저 팀과 정하기** |
 
 - 새 색인은 전체 문서를 다시 임베딩하는 비용이 들고 공유 Chroma에 추가됩니다. 만드는 방법은 [임베딩과 저장](retrieval/embedding-indexing.md)에 있습니다.
+- `[parent_child]`를 켠 설정은 에이전트 평가와 생성 베이스라인에서 쓸 수 있습니다. 검색 평가(`evaluation.retrieval.experiment`)와, 이를 부르는 노트북 템플릿(`experiment_template.ipynb`)은 아직 지원하지 않습니다.
 - 코드나 프롬프트를 바꿨다면 **커밋한 뒤에 실행합니다.** 결과에는 커밋 번호만 기록되므로, 커밋하지 않은 변경은 나중에 확인할 수 없습니다.
 
 #### 새 코드는 노트북에만 둡니다

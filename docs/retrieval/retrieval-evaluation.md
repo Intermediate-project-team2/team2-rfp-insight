@@ -13,6 +13,8 @@
 
 프로젝트 루트에서 아래 명령 중 하나를 실행한다. 먼저 [색인 CLI](embedding-indexing.md)로 같은 모델과 구조 청크를 색인한다. 평가 실행기는 기존 색인을 HTTP로 열며 새로 만들지 않는다.
 
+설정 파일에 `[parent_child]`가 있으면 실행하지 않고 멈춘다. 이 평가는 상위 50개까지의 순위를 재는데, [parent-child 검색](retrieval.md#parent-child-검색)은 child `candidate_k`개에서 나온 parent만 돌려주기 때문이다.
+
 ```bash
 # 로컬 임베딩으로 실행 흐름 확인 → {RFP_DATA_DIR}/runs/_demo/
 python -m evaluation.retrieval.experiment
