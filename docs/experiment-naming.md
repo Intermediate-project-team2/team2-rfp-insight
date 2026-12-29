@@ -59,6 +59,7 @@ RFP_CONFIG_FILE=configs/03-chunk-structure-v3.toml python -m evaluation.retrieva
 | 임베딩 모델 | `emb-{small \| large}` | `emb-large` |
 | 생성 모델 | `llm-{모델}` | `llm-qwen` |
 | 프롬프트 | `prompt-{번호}` | `prompt-2` |
+| 답변 생성 기법 | `gen-{[generation]의 항목 이름}`. 밑줄은 하이픈으로 바꿈 | `gen-history` |
 | 정답 근거 방식 | `gold` | `05-gold` |
 
 ### 이렇게 짓지 않습니다

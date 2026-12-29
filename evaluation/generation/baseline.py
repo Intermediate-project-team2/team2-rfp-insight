@@ -23,8 +23,11 @@ from langchain_core.messages import AIMessage
 from evaluation import runs
 from evaluation.corpus import ScopedRetriever, search_doc_ids
 from evaluation.generation.judge import check_tracing_off
+from evaluation.generation.techniques.compose import build_messages, build_system_prompt, prompt_record
+from evaluation.generation.techniques.history import rewrite_question
+from evaluation.generation.techniques.usage import TokenMeter
 from src.chunking.embedding_input import read_structure
-from src.config import PROJECT_ROOT, ConfigurationError, load_settings, require_chunk_file
+from src.config import PROJECT_ROOT, ConfigurationError, GenerationConfig, load_settings, require_chunk_file
 from src.llm.client import create_llm
 from src.retrieval.chroma_retriever import ChromaRetriever
 from src.retrieval.context import format_context
@@ -132,22 +135,20 @@ def build_contexts(
     return contexts
 
 
-def generate_answer(llm, question: str, contexts: list[dict], system_prompt: str = SYSTEM_PROMPT):
-    """검색 결과를 기반으로 답변을 생성한다."""
+def generate_answer(
+    llm,
+    question: str,
+    contexts: list[dict],
+    system_prompt: str = SYSTEM_PROMPT,
+    *,
+    history=(),
+    options: GenerationConfig = GenerationConfig(),
+):
+    """검색 결과를 기반으로 답변을 생성한다. history와 options를 주지 않으면 기법 없이 답한다."""
 
-    context_text = "\n\n".join(
-        context["text"] for context in contexts
+    return llm.invoke(
+        build_messages(system_prompt, question, contexts, history, options)
     )
-
-    messages = [
-        ("system", system_prompt),
-        (
-            "human",
-            f"참고 문서:\n{context_text}\n\n질문:\n{question}",
-        ),
-    ]
-
-    return llm.invoke(messages)
 
 
 def evaluate_question(
@@ -157,8 +158,9 @@ def evaluate_question(
     model: str,
     top_k: int,
     documents: dict,
+    options: GenerationConfig = GenerationConfig(),
 ) -> dict:
-    """문항 하나의 검색, 답변 생성 및 실행 정보를 기록한다."""
+    """문항 하나의 검색, 답변 생성 및 실행 정보를 기록한다. options에서 켠 기법을 차례로 적용한다."""
 
     start = perf_counter()
 
@@ -168,19 +170,37 @@ def evaluate_question(
     output_tokens = None
     error = None
 
+    technique = {}   # 기법이 남기는 기록. 남길 것이 없으면 결과에 넣지 않는다
+    meter = TokenMeter(llm)   # 기법이 LLM을 더 불러도 토큰 수가 모두 더해진다
+
     try:
-        results = retrieve_chunks(
-            retriever, item["question"], top_k
-        )
+        question = item["question"]
+        history = (item.get("history") or []) if options.history else []
+        query = question
+
+        if history:
+            rewritten = rewrite_question(meter, question, history)
+            if rewritten:
+                query = technique["search_query"] = rewritten
+            else:
+                # 빈 글로는 검색할 수 없으므로 원래 질문을 쓰고, 기법을 적용하지 못했다고 남긴다
+                technique["fallback"] = ["history"]
+
+        results = retrieve_chunks(retriever, query, top_k)
         contexts = build_contexts(results, documents)
 
-        response = generate_answer(llm, item["question"], contexts)
+        response = generate_answer(
+            meter,
+            question,
+            contexts,
+            build_system_prompt(SYSTEM_PROMPT, options),
+            history=history,
+            options=options,
+        )
 
         answer = response.text
-        usage = response.usage_metadata or {}
-
-        input_tokens = usage.get("input_tokens")
-        output_tokens = usage.get("output_tokens")
+        input_tokens = meter.input_tokens
+        output_tokens = meter.output_tokens
 
     except (
         openai.AuthenticationError,
@@ -197,7 +217,7 @@ def evaluate_question(
 
     latency_sec = perf_counter() - start
 
-    return {
+    row = {
         "qid": item["qid"],
         "answer": answer,
         "contexts": contexts,
@@ -207,6 +227,11 @@ def evaluate_question(
         "output_tokens": output_tokens,
         "error": error,
     }
+
+    if technique:
+        row["technique"] = technique
+
+    return row
 
 
 def plan_run_dir(settings, limit: int | None, now: datetime | None = None, demo: bool = False) -> tuple[str, Path]:
@@ -290,6 +315,8 @@ def save_run_info(
 ):
     """실험 설정 및 재현에 필요한 정보를 저장한다."""
 
+    prompt = prompt_record(SYSTEM_PROMPT, settings.generation)   # 켠 기법의 지시문까지 넣은 글
+
     run_info = {
         "run_id": run_id,
         "created_at": datetime.now().isoformat(timespec="seconds"),
@@ -297,6 +324,7 @@ def save_run_info(
         "context_mode": "retrieved",
         "changed": changed,
         "generation": settings.llm.model_dump(),
+        "techniques": settings.generation.model_dump(),
         "retrieval": settings.retrieval.model_dump(),
         "search_doc_ids": search_doc_ids(question_set),
         "question_data": {
@@ -321,7 +349,7 @@ def save_run_info(
         "prompt": {
             "version": PROMPT_VERSION,
             "sha256": hashlib.sha256(
-                SYSTEM_PROMPT.encode("utf-8")
+                prompt.encode("utf-8")
             ).hexdigest(),
         },
         "code": get_code_version(),
@@ -331,7 +359,7 @@ def save_run_info(
         json.dump(run_info, file, ensure_ascii=False, indent=2)
 
     (run_dir / "prompt.txt").write_text(
-        SYSTEM_PROMPT,
+        prompt,
         encoding="utf-8",
     )
 
@@ -346,6 +374,8 @@ def run_evaluation(
 ):
     """평가 질문별 답변을 생성하고 결과를 JSONL에 저장한다."""
 
+    not_applied = []   # 켰지만 적용하지 못한 기법. 예: "V0-C-01(history)"
+
     with (run_dir / "answers.jsonl").open("w", encoding="utf-8") as file:
         for index, item in enumerate(questions, start=1):
 
@@ -356,6 +386,7 @@ def run_evaluation(
                 settings.llm.model,
                 settings.retrieval.top_k,
                 documents,
+                settings.generation,
             )
 
             file.write(json.dumps(result, ensure_ascii=False) + "\n")
@@ -370,7 +401,14 @@ def run_evaluation(
                 f"오류: {result['error']}",
             )
 
+            fallback = result.get("technique", {}).get("fallback")
+            if fallback:
+                not_applied.append(f"{result['qid']}({', '.join(fallback)})")
+
     print("평가 결과 저장 완료:", run_dir)
+
+    if not_applied:
+        print("기법을 적용하지 못한 문항:", ", ".join(not_applied))
 
 
 def main(argv: list[str] | None = None):
