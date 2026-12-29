@@ -4,10 +4,10 @@ import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, StringConstraints, model_validator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
@@ -17,6 +17,23 @@ DEFAULT_MAX_QUESTION_LENGTH = 4000
 
 class ConfigurationError(ValueError):
     """A configuration error safe to display without its supplied value."""
+
+
+def _inside_data_dir(value: str) -> str:
+    # message에 값을 넣지 않는다(load_config_file).
+    if not value.strip():
+        raise ValueError("비어 있음")
+    if "\\" in value:
+        raise ValueError("폴더 구분은 /로 적음")
+    if PurePosixPath(value).is_absolute() or PureWindowsPath(value).drive:
+        raise ValueError("RFP_DATA_DIR 기준 상대경로로 적음(맨 앞에 /를 붙이지 않음)")
+    if ".." in PurePosixPath(value).parts:
+        raise ValueError("RFP_DATA_DIR 밖을 가리킬 수 없음(..)")
+    return value
+
+
+# RFP_DATA_DIR 기준 상대경로. PC와 컨테이너가 같은 설정을 쓰게 한다.
+DataPath = Annotated[str, Field(strict=True), AfterValidator(_inside_data_dir)]
 
 
 class _FileSection(BaseModel):
@@ -38,22 +55,8 @@ class EmbeddingConfig(_FileSection):
 class ChunkingConfig(_FileSection):
     # 청크 파일의 각 행 method 값. 색인과 평가는 이 값의 청크만 받는다.
     method: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$")
-    # 색인, 서버, 평가가 읽는 청크 파일. RFP_DATA_DIR 기준 상대경로라서 PC와 컨테이너가 같은 설정을 쓴다.
-    path: str = Field(strict=True)
-
-    @field_validator("path")
-    @classmethod
-    def _inside_data_dir(cls, value: str) -> str:
-        # message에 값을 넣지 않는다(load_config_file).
-        if not value.strip():
-            raise ValueError("비어 있음")
-        if "\\" in value:
-            raise ValueError("폴더 구분은 /로 적음")
-        if PurePosixPath(value).is_absolute() or PureWindowsPath(value).drive:
-            raise ValueError("RFP_DATA_DIR 기준 상대경로로 적음(맨 앞에 /를 붙이지 않음)")
-        if ".." in PurePosixPath(value).parts:
-            raise ValueError("RFP_DATA_DIR 밖을 가리킬 수 없음(..)")
-        return value
+    # 색인, 서버, 평가가 읽는 청크 파일
+    path: DataPath
 
 
 class VectorStoreConfig(_FileSection):
@@ -88,8 +91,20 @@ class GenerationConfig(_FileSection):
     history: bool = Field(default=False, strict=True)
 
 
+class ParentChildConfig(_FileSection):
+    """parent-child 검색. 작은 child 청크로 찾고, 그 child가 속한 큰 parent 청크를 돌려준다(docs/retrieval/retrieval.md).
+
+    child는 [chunking] path의 청크 파일이고 색인도 child만 만든다. parent는 색인하지 않고 파일에서 읽는다.
+    """
+
+    # child의 parent_chunk_id가 가리키는 청크 파일
+    parent_path: DataPath
+    # 질문마다 찾을 child 수. 같은 parent의 child는 하나로 합치므로 top_k보다 넉넉하게 정한다
+    candidate_k: int = Field(ge=1, le=100, strict=True)
+
+
 class FileConfig(_FileSection):
-    """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 generation을 뺀 모든 key가 필수다."""
+    """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 generation과 parent_child를 뺀 모든 key가 필수다."""
 
     retrieval: RetrievalConfig
     embedding: EmbeddingConfig
@@ -98,6 +113,14 @@ class FileConfig(_FileSection):
     llm: LLMConfig
     document_search: DocumentSearchConfig
     generation: GenerationConfig = GenerationConfig()
+    # 적지 않으면 찾은 청크를 그대로 돌려주는 검색을 쓴다. 예전 설정 파일을 읽을 수 있도록 필수로 두지 않는다.
+    parent_child: ParentChildConfig | None = None
+
+    @model_validator(mode="after")
+    def _enough_child_candidates(self) -> Self:
+        if self.parent_child is not None and self.parent_child.candidate_k < self.retrieval.top_k:
+            raise ValueError("parent_child.candidate_k는 retrieval.top_k 이상이어야 함")
+        return self
 
 
 @dataclass(frozen=True)
@@ -125,11 +148,18 @@ class Settings:
     session_secret: str | None = field(default=None, repr=False)
     # 답변 생성 평가에서만 쓰는 기법 스위치
     generation: GenerationConfig = GenerationConfig()
+    # None이면 parent-child 검색을 쓰지 않는다
+    parent_child: ParentChildConfig | None = None
 
     @property
     def chunk_file(self) -> Path:
         """설정 파일의 [chunking] path가 가리키는 청크 파일. 경로는 여기서만 만든다."""
         return self.data_dir / self.chunking.path
+
+    @property
+    def parent_chunk_file(self) -> Path | None:
+        """설정 파일의 [parent_child] parent_path가 가리키는 청크 파일. parent-child 검색을 쓰지 않으면 None이다."""
+        return self.data_dir / self.parent_child.parent_path if self.parent_child is not None else None
 
 
 def _describe(error: dict) -> str:
@@ -138,7 +168,8 @@ def _describe(error: dict) -> str:
         return f"{location}: 항목이 없음"
     if error["type"] == "extra_forbidden":
         return f"{location}: 알 수 없는 항목"
-    return f"{location}: {error['msg']}"
+    # 여러 항목을 함께 보는 검사(FileConfig)는 위치가 없고 문구에 항목 이름이 있다.
+    return f"{location}: {error['msg']}" if location else error["msg"]
 
 
 def load_config_file(path: Path) -> FileConfig:
@@ -169,6 +200,17 @@ def require_chunk_file(settings: Settings) -> Path:
         raise ConfigurationError(
             f"구조 청크 파일이 없습니다: {path}. "
             f"설정 파일({settings.config_file.name})의 [chunking] path는 RFP_DATA_DIR 기준 경로입니다. 그 위치에 파일을 두세요.")
+    return path
+
+
+def require_parent_chunk_file(settings: Settings) -> Path:
+    """설정 파일의 [parent_child] parent_path가 가리키는 청크 파일. [parent_child]가 있을 때만 부른다."""
+    path = settings.parent_chunk_file
+    if not path.is_file():
+        raise ConfigurationError(
+            f"parent 청크 파일이 없습니다: {path}. "
+            f"설정 파일({settings.config_file.name})의 [parent_child] parent_path는 RFP_DATA_DIR 기준 경로입니다. "
+            "그 위치에 파일을 두세요.")
     return path
 
 
@@ -239,6 +281,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         llm=file_config.llm,
         document_search=file_config.document_search,
         generation=file_config.generation,
+        parent_child=file_config.parent_child,
         openai_api_key=read_or_none("OPENAI_API_KEY"),
         local_llm_base_url=read_or_none("RFP_LOCAL_LLM_BASE_URL"),
         local_embedding_base_url=read_or_none("RFP_LOCAL_EMBEDDING_BASE_URL"),

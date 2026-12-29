@@ -45,7 +45,7 @@ def _sources(hits):
 def rescore(row):
     """저장된 순위에서 품질 점수를 복원한다. 실패한 요청의 지표만 제외한다."""
     match = MatchResult(
-        document_ranks=row["document_ranks"],
+        document_ranks=row["document_ranks"] or [],
         relevant_doc_ids=set(row["relevant_doc_ids"]),
         citation_ranks={int(i): r for i, r in row["citation_ranks"].items()},
         evidence_ranks=row["evidence_ranks"],
@@ -57,23 +57,25 @@ def rescore(row):
                         evidence_exclusion="서비스 검색 오류")
     if row["document_error"]:
         score = replace(score, document_hit=None, document_exclusion="문서 후보 검색 오류")
+    elif row["document_ranks"] is None:
+        score = replace(score, document_hit=None, document_exclusion="문서 순위 미측정")
     return score
 
 
-async def _evaluate_case(case, lookup, search, k, scenario, filters, source):
+async def _evaluate_case(case, lookup, search, k, scenario, filters, source, *, rank_documents):
     hits, service_time, service_error = await _request(
         search, case.search.question, filters, "service", k)
     match = match_results(case, hits, lookup)
     fixed = "doc_id" in filters
     candidates, doc_time, doc_error = [], None, None
-    if not fixed:
+    if rank_documents and not fixed:
         candidates, doc_time, doc_error = await _request(
             search, case.search.question, filters, "document_candidates", DOCUMENT_CANDIDATES)
-    documents = list(dict.fromkeys(lookup.resolve(hit).doc_id for hit in candidates))
+    documents = list(dict.fromkeys(lookup.resolve(hit).doc_id for hit in candidates)) if rank_documents else None
     row = dict(
         qid=case.qid, category=case.category, scenario=scenario, k=k,
         filters=filters, filter_source=source, document_fixed=fixed,
-        service_hits=_sources(hits), document_candidates=_sources(candidates),
+        service_hits=_sources(hits), document_candidates=_sources(candidates) if rank_documents else None,
         document_ranks=documents, relevant_doc_ids=sorted(match.relevant_doc_ids),
         citation_ranks=match.citation_ranks, evidence_ranks=match.evidence_ranks,
         missing_groups=None if service_error else match.missing_groups, review=match.review,
@@ -133,8 +135,11 @@ def summarize_file(path, output):
     return summaries
 
 
-async def evaluate(cases, lookup, search, k, output, *, comparable_qids=()):
-    """search(question, filters, timing)은 검색 순서대로 RetrievedChunk 목록을 반환한다."""
+async def evaluate(cases, lookup, search, k, output, *, comparable_qids=(), rank_documents=True):
+    """search(question, filters, timing)은 검색 순서대로 RetrievedChunk 목록을 반환한다.
+
+    rank_documents가 False면 문서 후보 50개를 찾지 않고 근거 지표만 잰다. 기록의 document_ranks는 None이다.
+    """
     if type(k) is not int or not 1 <= k <= DOCUMENT_CANDIDATES:
         raise ValueError("평가 K는 1~50 사이의 정수여야 합니다.")
     cases = list(cases)
@@ -149,7 +154,7 @@ async def evaluate(cases, lookup, search, k, output, *, comparable_qids=()):
     with records.open("x", encoding="utf-8") as stream:
         for case in cases:
             for condition in _conditions(case):
-                row = await _evaluate_case(case, lookup, search, k, *condition)
+                row = await _evaluate_case(case, lookup, search, k, *condition, rank_documents=rank_documents)
                 row["comparable"] = case.qid in comparable
                 stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
     return summarize_file(records, directory / "summary.csv")

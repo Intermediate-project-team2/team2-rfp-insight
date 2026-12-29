@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.config import PROJECT_ROOT, ConfigurationError, GenerationConfig, load_settings
+from src.config import PROJECT_ROOT, ConfigurationError, GenerationConfig, load_settings, require_parent_chunk_file
 
 
 @pytest.fixture(autouse=True)
@@ -281,3 +281,63 @@ def test_wrong_generation_value_is_rejected(tmp_path, line, location):
     config_file = config_file_with(tmp_path, valid_config() + f"[generation]\n{line}\n")
     with pytest.raises(ConfigurationError, match=location):
         load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\n"))
+
+
+PARENT_PATH = "processed/chunks/test-parent-v1/chunks.jsonl"
+
+
+def parent_child_section(parent_path=f'"{PARENT_PATH}"', candidate_k="20"):
+    return f"[parent_child]\nparent_path = {parent_path}\ncandidate_k = {candidate_k}\n"
+
+
+def load_with(tmp_path, contents: str):
+    config_file = config_file_with(tmp_path, contents)
+    return load_settings(env_file_with(tmp_path, f"RFP_CONFIG_FILE={config_file}\nRFP_DATA_DIR={tmp_path}\n"))
+
+
+def test_parent_child_section_is_optional(tmp_path):
+    # 결과가 나온 설정 파일은 고칠 수 없으므로 없어도 읽혀야 한다. 없으면 찾은 청크를 그대로 돌려주는 검색을 쓴다
+    settings = load_with(tmp_path, valid_config())
+    assert settings.parent_child is None
+    assert settings.parent_chunk_file is None
+
+
+def test_parent_child_section_is_read(tmp_path):
+    settings = load_with(tmp_path, valid_config() + parent_child_section())
+    assert settings.parent_child.candidate_k == 20
+    assert settings.parent_chunk_file == tmp_path / PARENT_PATH
+    # child 청크 파일은 그대로 [chunking] path다
+    assert settings.chunk_file == tmp_path / CHUNK_PATH
+
+
+@pytest.mark.parametrize(("section", "location"), [
+    (parent_child_section(candidate_k="0"), "parent_child.candidate_k"),
+    (parent_child_section(candidate_k="101"), "parent_child.candidate_k"),
+    (parent_child_section(candidate_k='"20"'), "parent_child.candidate_k"),
+    (parent_child_section(parent_path='""'), "parent_child.parent_path"),
+    (parent_child_section(parent_path='"/etc/chunks.jsonl"'), "parent_child.parent_path"),
+    (parent_child_section(parent_path='"../chunks.jsonl"'), "parent_child.parent_path"),
+    (parent_child_section() + "child_k = 4\n", "parent_child.child_k"),
+    (f'[parent_child]\nparent_path = "{PARENT_PATH}"\n', "parent_child.candidate_k"),
+])
+def test_wrong_parent_child_value_is_rejected(tmp_path, section, location):
+    with pytest.raises(ConfigurationError, match=location):
+        load_with(tmp_path, valid_config() + section)
+
+
+def test_fewer_child_candidates_than_top_k_are_rejected(tmp_path):
+    # child 하나가 parent 하나가 되므로, 후보가 top_k보다 적으면 parent를 top_k개 채울 수 없다
+    with pytest.raises(ConfigurationError, match="candidate_k"):
+        load_with(tmp_path, valid_config(top_k=5) + parent_child_section(candidate_k="4"))
+    assert load_with(tmp_path, valid_config(top_k=5) + parent_child_section(candidate_k="5")).parent_child.candidate_k == 5
+
+
+def test_missing_parent_chunk_file_is_reported(tmp_path):
+    settings = load_with(tmp_path, valid_config() + parent_child_section())
+    with pytest.raises(ConfigurationError, match="parent 청크 파일이 없습니다") as error:
+        require_parent_chunk_file(settings)
+    assert str(tmp_path / PARENT_PATH) in str(error.value) and "[parent_child]" in str(error.value)
+
+    settings.parent_chunk_file.parent.mkdir(parents=True)
+    settings.parent_chunk_file.write_text("{}", encoding="utf-8")
+    assert require_parent_chunk_file(settings) == tmp_path / PARENT_PATH

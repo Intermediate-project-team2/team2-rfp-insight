@@ -19,7 +19,7 @@ from src.retrieval.contract import RetrievedChunk
 @pytest.fixture
 def sample(structure_path):
     cases = load_v1(structure_path.parents[3] / "evaluation/v1").baseline
-    chunks, lookup = load_structure(structure_path, digest(structure_path), "structure_v2")
+    _, chunks, lookup = load_structure(structure_path, digest(structure_path), "structure_v2")
     return cases, chunks, lookup
 
 
@@ -70,6 +70,28 @@ def test_independent_failures_and_empty_results(sample, tmp_path):
     assert full["document_error_count"] == 1
     assert filtered["document_hit_rate"] == 0 and filtered["evidence_recall"] is None
     assert filtered["service_error_count"] == 1
+
+
+def test_document_ranking_can_be_skipped(sample, tmp_path):
+    """문서 후보 50개를 찾지 않고 근거 점수만 낸다. 저장한 기록을 다시 채점해도 문서 점수는 비어 있다."""
+    cases, chunks, lookup = sample
+    hit = RetrievedChunk(chunk_id="A#0000", doc_id="A", text="사업 예산 100원", page_start=1, page_end=1, score=.9)
+    purposes = []
+
+    async def search(question, filters, timing):
+        purposes.append(timing.purpose)
+        return [hit]
+
+    out = tmp_path / "run"
+    results = asyncio.run(evaluate(cases[:1], lookup, search, 4, out, rank_documents=False))
+    assert set(purposes) == {"service"}
+    for row in results:
+        assert row["evidence_recall"] == 1
+        assert row["document_hit_rate"] is None and row["document_hit_rate_count"] == 0
+        assert row["document_success_count"] == row["document_error_count"] == 0
+    rows = [json.loads(line) for line in (out / "per_question.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert {r["score"]["document_exclusion"] for r in rows} == {"문서 순위 미측정"}
+    assert summarize_file(out / "per_question.jsonl", out / "replay.csv") == results
 
 
 def test_diagnostic_and_explicit_comparison(sample, tmp_path):

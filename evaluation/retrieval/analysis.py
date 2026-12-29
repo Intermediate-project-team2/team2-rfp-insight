@@ -28,9 +28,8 @@ def classify(row):
         return None
     if row["filters"] and not row["service_hits"]:
         return "필터 검토"
-    if not row["document_fixed"] and not set(row["document_ranks"][:5]).intersection(
-        row["relevant_doc_ids"]
-    ):
+    ranked = row["document_ranks"] is not None and not row["document_fixed"]
+    if ranked and not set(row["document_ranks"][:5]).intersection(row["relevant_doc_ids"]):
         return "정답 문서 미검색@5"
     if not set(row["service_doc_ids"]).intersection(row["relevant_doc_ids"]):
         return "서비스 K 내 정답 문서 누락"
@@ -56,7 +55,8 @@ def analyze(rows, directory):
         for name in ("evidence_recall", "evidence_hit_rate", "evidence_mrr"):
             summary[name] = quality[name]["mean"]
         summary["evidence_count"] = quality["evidence_recall"]["count"]
-        docs = [r for r in items if not r["document_error"] and not r["document_fixed"]]
+        docs = [r for r in items if r["document_ranks"] is not None
+                and not r["document_error"] and not r["document_fixed"]]
         summary["document_count"] = len(docs)
         for cutoff in DOCUMENT_K:
             summary[f"document_hit_at_{cutoff}"] = fmean(

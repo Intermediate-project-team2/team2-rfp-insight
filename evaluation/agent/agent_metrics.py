@@ -592,24 +592,30 @@ def _load_retrieval_inputs(settings: Settings, question_set: str, questions_path
     """질문셋의 검색 라벨과 청크 파일이 모두 있을 때만 (dataset, lookup, aliases). 없으면 (None, None, aliases 또는 {}).
 
     검색 라벨은 V0, V1에만 있고 질문셋 파일과 같은 폴더에 둔다.
-    청크 파일이 실행할 때의 것(run_info.json의 retrieval.structure_sha256)과 다르면 멈춘다.
+    검색 결과의 chunk_id가 있는 청크 파일이 실행할 때의 것과 다르면 멈춘다. run_info.json의 retrieval.structure_sha256과
+    비교하고, parent-child 검색으로 실행한 기록은 retrieval.parent_child.parent_sha256과 비교한다.
     chunk_id는 청크 파일마다 같은 값을 다시 쓰므로, 다른 파일로 대조하면 오류 없이 틀린 검색 지표가 나온다.
     """
     from ..retrieval.chunk_lookup import ChunkLookup
     from ..retrieval.experiment import QUESTION_SETS
 
-    structure = settings.chunk_file
+    # 검색 결과의 chunk_id가 있는 파일. parent-child 검색이면 child가 아니라 parent 파일이다.
+    structure = settings.parent_chunk_file or settings.chunk_file
     if not structure.is_file():
         return None, None, {}
     from src.chunking.embedding_input import read_structure
 
     rows, sha256 = read_structure(structure)
     # 해시가 없는 기록(가짜 검색기로 만든 것, 이 칸이 생기기 전의 실행)은 비교하지 않는다.
-    recorded = (run_info.raw.get("retrieval") or {}).get("structure_sha256")
+    retrieval = run_info.raw.get("retrieval") or {}
+    field, recorded = "retrieval.structure_sha256", retrieval.get("structure_sha256")
+    if retrieval.get("parent_child"):
+        # 이때 structure_sha256은 색인한 child 파일의 해시다. 요약은 child 파일을 읽지 않는다.
+        field, recorded = "retrieval.parent_child.parent_sha256", retrieval["parent_child"]["parent_sha256"]
     if recorded is not None and recorded != sha256:
         raise EvalInputError(
             f"지금 설정({settings.config_file.name})의 청크 파일이 실험 {run_info.run_id}을(를) 실행할 때의 청크 파일과 다릅니다"
-            f"(run_info.json의 retrieval.structure_sha256). 그 실험의 설정으로 실행하세요: "
+            f"(run_info.json의 {field}). 그 실험의 설정으로 실행하세요: "
             f"RFP_CONFIG_FILE=configs/{run_info.run_id}.toml")
     lookup = ChunkLookup(rows)
     if question_set not in QUESTION_SETS:

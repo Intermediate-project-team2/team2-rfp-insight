@@ -19,7 +19,7 @@ def test_structure_input(tmp_path):
                  method="structure_v2", pages=[1, 2], page_start=1, page_end=2,
                  text="[사업]\n예산", org="기관", biz="사업", spans=[["", 1, 0, 1], ["", 2, 0, 1]])
     path.write_text(json.dumps(chunk))
-    chunks, lookup = load_structure(path, digest(path), "structure_v2")
+    _, chunks, lookup = load_structure(path, digest(path), "structure_v2")
     assert lookup.canonical("R075") == "R006"
     assert chunks[0].page_content == chunk["text"]
     assert chunks[0].id == chunk["chunk_id"]
@@ -42,18 +42,10 @@ def test_failure_review():
     assert classify(dict(row, review={"0": "검토"})) == "채점 검토"
     assert classify(dict(row, service_error="TimeoutError")) == "검색 오류"
     assert classify(dict(row, missing_groups=[])) is None
-
-
-@pytest.fixture
-def indexed(structure_path, tmp_path, monkeypatch):
-    import chromadb
-    from src.pipelines.rag import build_index
-
-    monkeypatch.setattr(build_index.chroma, "create_client",
-                        lambda *_: chromadb.PersistentClient(path=str(tmp_path / "chroma")))
-    monkeypatch.setattr(sys, "argv", ["build_index"])
-    build_index.main()
-    return structure_path
+    # 정답 문서가 서비스 결과에도 없을 때, 문서 순위를 쟀으면 상위 5개 문서에도 없었는지까지 나눈다.
+    missed = dict(row, service_doc_ids=["B"], document_ranks=["B"])
+    assert classify(missed) == "정답 문서 미검색@5"
+    assert classify(dict(missed, document_ranks=None)) == "서비스 K 내 정답 문서 누락"
 
 
 @pytest.mark.parametrize("override", [[], [5], [1, 5, 1]])
@@ -309,3 +301,84 @@ def test_openai_and_configs_provider_cannot_be_used_together(structure_path, mon
         build_index.main()
     assert error.value.code == 2
     assert "not allowed with argument" in capsys.readouterr().err
+
+
+def test_search_shows_the_parent_when_the_setting_has_parent_child(parent_child, indexed, monkeypatch, capsys):
+    from src.pipelines.rag.search import main as search
+
+    monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--agency", "나시청"])
+    search()
+    # child에는 예산만 있고, 기간은 parent에만 있다.
+    result = capsys.readouterr().out
+    assert "사업 예산 200원\n\n사업 기간 2년" in result and "100원" not in result
+
+
+@pytest.mark.parametrize("command", ["search", "experiment"])
+def test_parent_child_problem_is_shown_without_a_traceback(command, parent_child, indexed, monkeypatch, capsys):
+    from src.pipelines.rag.search import main as search
+
+    parent_child.unlink()
+    monkeypatch.setattr(sys, "argv", [command, *(["사업 예산"] if command == "search" else ["--question-set", "V1"])])
+    with pytest.raises(SystemExit) as error:
+        {"search": search, "experiment": main}[command]()
+    assert error.value.code == 2
+    assert "[parent_child]" in capsys.readouterr().err
+
+
+def test_retrieval_evaluation_scores_the_parent(parent_child, indexed, tmp_path, monkeypatch):
+    """parent-child 검색은 돌려준 parent로 근거 지표만 잰다. 문서 순위는 child candidate_k개로 잴 수 없어 비워 둔다."""
+    import tiktoken
+
+    # 근거를 parent에만 있는 사업 기간으로 바꾼다. child로 채점하면 근거를 찾지 못한다.
+    questions_path = tmp_path / "inputs/evaluation/v1/v1_questions_50.json"
+    questions = json.loads(questions_path.read_bytes())
+    for question in questions:
+        if question["qid"] in ("V1-F-01", "V1-F-02"):
+            question["evidence"][0]["quote"] = f"사업 기간 {question['qid'][-1]}년"
+    raw = json.dumps(questions).encode()
+    questions_path.write_bytes(raw)
+    questions_path.with_suffix(".sha256").write_text(hashlib.sha256(raw).hexdigest())
+
+    contexts = []
+
+    class FakeEncoding:
+        name = "fake"
+
+        def encode_ordinary(self, text):
+            contexts.append(text)
+            return [0] * len(text)
+
+    monkeypatch.setattr(tiktoken, "get_encoding", lambda _: FakeEncoding())
+    output = tmp_path / "results"
+    monkeypatch.setattr(sys, "argv", ["experiment", "--question-set", "V1", "--tokens", "--output", str(output)])
+    main()
+
+    config = json.loads((output / "config.json").read_text(encoding="utf-8"))
+    assert config["parent_child"] == {
+        "parent_path": "processed/chunks/test-parent-v1/structure_chunks.jsonl",
+        "parent_sha256": digest(parent_child), "candidate_k": 20}
+    assert config["inputs_sha256"]["structure_chunks.jsonl"] == digest(indexed)
+    assert config["document_candidates"] is None
+    records = [json.loads(line) for line in (output / "records.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert {hit["chunk_id"] for r in records for hit in r["service_hits"]} == {"A#0000", "B#0000"}
+    assert all(r["document_ranks"] is None and r["document_candidates"] is None for r in records)
+    assert contexts and all("사업 기간" in text for text in contexts)
+    with (output / "comparison.csv").open(encoding="utf-8-sig") as stream:
+        rows = list(csv.DictReader(stream))
+    for row in rows:
+        assert float(row["evidence_recall"]) == 1
+        assert row["document_hit_at_1"] == row["document_hit_at_5"] == ""
+        assert row["document_count"] == "0"
+
+
+def test_k_over_the_child_candidates_is_refused(parent_child, indexed, tmp_path, monkeypatch, capsys):
+    # child를 candidate_k개만 찾으므로 그보다 많은 parent는 나올 수 없다. 적게 찾은 점수가 K의 점수로 남지 않게 한다.
+    path = tmp_path / "configs/experiment.toml"
+    path.write_text(path.read_text(encoding="utf-8").replace("candidate_k = 20", "candidate_k = 9"), encoding="utf-8")
+    output = tmp_path / "results"
+    monkeypatch.setattr(sys, "argv", ["experiment", "--question-set", "V1", "--k", "10", "--output", str(output)])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
+    assert "candidate_k(9)" in capsys.readouterr().err
+    assert not output.exists()

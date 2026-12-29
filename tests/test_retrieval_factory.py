@@ -13,12 +13,13 @@ import chromadb
 import pytest
 
 from src import main
-from src.config import ConfigurationError, load_settings
+from src.chunking.embedding_input import read_chunks
+from src.config import ConfigurationError, ParentChildConfig, load_settings
 from src.embeddings import openai_embeddings
 from src.embeddings.demo_embeddings import DemoEmbeddings
 from src.pipelines.rag import build_index
-from src.retrieval.chroma_retriever import ChromaRetriever
-from src.retrieval.factory import create_retriever
+from src.retrieval.chroma_retriever import ChromaRetriever, ParentChildRetriever
+from src.retrieval.factory import create_retriever, read_parents
 from src.retrieval.sample_retriever import SampleRetriever
 from src.vectorstore import chroma
 
@@ -241,3 +242,145 @@ def test_server_searches_sample_notices_without_chroma_host(start_server, monkey
     assert isinstance(retriever, SampleRetriever)
     connect.assert_not_called()
     assert "가상 공고" in caplog.text
+
+
+PARENT_ROWS = [
+    dict(chunk_id="R006#0000", doc_id="R006", duplicate_doc_ids=["R075"], org="가온시청", biz="스마트 가로등 통합관제",
+         method="structure_v2",
+         text="[가온시청 | 스마트 가로등 통합관제]\n사업 예산은 3억 5천만 원이다.\n\n사업 기간은 계약일부터 150일이다.",
+         pages=[12, 13], page_start=12, page_end=13,
+         # 예산은 12쪽, 기간은 13쪽이다.
+         spans=[["", 12, 40, 58], ["\n\n", 13, 0, 20]]),
+    dict(chunk_id="R947#0000", doc_id="R947", org="나래대학교", biz="학사정보시스템 고도화",
+         method="structure_v2", text="[나래대학교 | 학사정보시스템 고도화]\n관리자 계정은 2단계 인증을 적용한다.",
+         pages=[31], page_start=31, page_end=31),
+]
+
+
+def child_row(parent, number, body, page):
+    header = parent["text"].partition("\n")[0]
+    return {**parent, "chunk_id": f"{parent['chunk_id']}:c{number:04}", "parent_chunk_id": parent["chunk_id"],
+            "text": f"{header}\n{body}", "pages": [page], "page_start": page, "page_end": page,
+            "spans": [["", page, 0, len(body)]]}
+
+
+CHILD_ROWS = [
+    child_row(PARENT_ROWS[0], 1, "사업 예산은 3억 5천만 원이다.", 12),
+    child_row(PARENT_ROWS[0], 2, "사업 기간은 계약일부터 150일이다.", 13),
+    child_row(PARENT_ROWS[1], 1, "관리자 계정은 2단계 인증을 적용한다.", 31),
+]
+
+
+def write_rows(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows), encoding="utf-8")
+
+
+@pytest.fixture
+def parent_child_settings(settings):
+    """[chunking] path에는 child, [parent_child] parent_path에는 parent 청크 파일을 둔 설정."""
+    settings = replace(settings, parent_child=ParentChildConfig(
+        parent_path="processed/chunks/parent-v1/structure_chunks.jsonl", candidate_k=20))
+    write_rows(settings.chunk_file, CHILD_ROWS)
+    write_rows(settings.parent_chunk_file, PARENT_ROWS)
+    return settings
+
+
+@pytest.fixture
+def child_index(parent_child_settings, client, monkeypatch):
+    monkeypatch.setattr(chroma, "create_client", lambda *_: client)
+    monkeypatch.setattr(build_index, "load_settings", lambda: parent_child_settings)
+    monkeypatch.setattr(sys, "argv", ["build_index", "--openai"])
+    build_index.main()
+    client.close.reset_mock()
+    return client
+
+
+def test_only_the_children_are_indexed(child_index):
+    collection, = child_index.list_collections()
+    assert set(collection.get()["ids"]) == {row["chunk_id"] for row in CHILD_ROWS}
+
+
+def test_parent_child_setting_returns_the_parent_of_the_found_child(parent_child_settings, child_index):
+    retriever = create_retriever(parent_child_settings, child_index)
+
+    assert isinstance(retriever, ParentChildRetriever)
+    hits = asyncio.run(retriever.retrieve("사업 기간", top_k=4))
+    # child는 3개지만 parent는 2개다. 부족해도 다른 것으로 채우지 않는다.
+    assert sorted(hit.chunk_id for hit in hits) == ["R006#0000", "R947#0000"]
+    found = next(hit for hit in hits if hit.doc_id == "R006")
+    assert found.text == "사업 예산은 3억 5천만 원이다.\n\n사업 기간은 계약일부터 150일이다."
+    assert (found.page_start, found.page_end) == (12, 13)
+    assert found.spans == [("", 12, 40, 58), ("\n\n", 13, 0, 20)]
+
+
+def test_parent_child_search_stays_in_the_given_notices(parent_child_settings, child_index):
+    retriever = create_retriever(parent_child_settings, child_index)
+
+    # 중복 공고(R075)로 찾아도 대표 공고(R006)의 parent가 나온다.
+    assert [hit.doc_id for hit in asyncio.run(retriever.retrieve("2단계 인증", ["R075"]))] == ["R006"]
+    assert asyncio.run(retriever.retrieve("2단계 인증", [])) == []
+
+
+def test_server_uses_parent_child_when_the_setting_has_it(start_server, parent_child_settings, child_index, monkeypatch):
+    monkeypatch.setattr(chroma, "create_client", CREATE_CLIENT)
+    monkeypatch.setattr(chroma.chromadb, "HttpClient", Mock(return_value=child_index))
+
+    retriever = start_server(chroma_host="chroma", chroma_port=8000, parent_child=parent_child_settings.parent_child)
+
+    assert isinstance(retriever, ParentChildRetriever)
+
+
+def test_missing_parent_file_stops_the_server(parent_child_settings, child_index):
+    parent_child_settings.parent_chunk_file.unlink()
+
+    with pytest.raises(ConfigurationError, match="parent 청크 파일이 없습니다"):
+        create_retriever(parent_child_settings, child_index)
+
+
+@pytest.mark.parametrize("change", [
+    lambda rows: rows[:1],                                                   # parent가 빠진 파일
+    lambda rows: [rows[0], dict(rows[1], doc_id="R948")],                    # 다른 공고
+    # chunk_id는 같고 나눈 방법이 다른 청크 파일. ID만 보면 맞는 것처럼 보인다
+    lambda rows: [rows[0], dict(rows[1], text="[나래대학교]\n비밀번호는 90일마다 바꾼다.")],
+])
+def test_parent_file_that_does_not_match_the_children_stops_the_server(parent_child_settings, child_index, change):
+    write_rows(parent_child_settings.parent_chunk_file, change(PARENT_ROWS))
+
+    with pytest.raises(ConfigurationError, match="짝이 맞지 않습니다.*R947#0000:c0001"):
+        create_retriever(parent_child_settings, child_index)
+
+
+def test_parent_file_may_have_another_method(parent_child_settings):
+    # [chunking] method는 색인하는 child의 것이다. child와 parent를 다른 방법으로 나눴어도 짝이 맞으면 쓴다.
+    settings = replace(parent_child_settings, chunking=parent_child_settings.chunking.model_copy(update={"method": "child_v1"}))
+    write_rows(settings.chunk_file, [dict(row, method="child_v1") for row in CHILD_ROWS])
+
+    parent_of = read_parents(settings, read_chunks(settings.chunk_file))
+
+    assert {child: parent.chunk_id for child, parent in parent_of.items()} == {
+        "R006#0000:c0001": "R006#0000", "R006#0000:c0002": "R006#0000", "R947#0000:c0001": "R947#0000"}
+
+
+@pytest.mark.parametrize("line, reason", [
+    ("{", "JSON 형식 오류"),
+    ("[]", "객체"),
+    (json.dumps({**PARENT_ROWS[1], "spans": [["", "31쪽", 0, 20]]}), "spans 형식"),
+    (json.dumps({key: value for key, value in PARENT_ROWS[1].items() if key != "text"}), "text 없음"),
+    (json.dumps({**PARENT_ROWS[1], "org": None}), "메타데이터 누락: org"),
+])
+def test_malformed_parent_file_is_reported_with_its_path(parent_child_settings, child_index, line, reason):
+    # 명령줄 진입점은 ConfigurationError만 안내 문구로 보여 준다. 다른 예외는 traceback이 나온다.
+    path = parent_child_settings.parent_chunk_file
+    path.write_text(json.dumps(PARENT_ROWS[0], ensure_ascii=False) + "\n" + line, encoding="utf-8")
+
+    with pytest.raises(ConfigurationError, match=reason) as error:
+        create_retriever(parent_child_settings, child_index)
+    assert str(path) in str(error.value) and "[parent_child]" in str(error.value)
+
+
+def test_chunk_file_without_parent_ids_cannot_be_the_child_file(parent_child_settings, child_index):
+    write_rows(parent_child_settings.chunk_file, ROWS)
+
+    with pytest.raises(ConfigurationError, match="짝이 맞지 않습니다.*R006#0000"):
+        create_retriever(parent_child_settings, child_index)

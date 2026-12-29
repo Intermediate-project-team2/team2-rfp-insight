@@ -265,6 +265,7 @@ def test_save_run_info(tmp_path, monkeypatch, generation):
             metadata_similarity_threshold=1.0,
         ),
         generation=generation,
+        parent_child=None,
     )
 
     spec = IndexSpec(
@@ -311,6 +312,7 @@ def test_save_run_info(tmp_path, monkeypatch, generation):
     assert info["question_data"]["qids"] == ["TEST-01"]
     assert info["chunk_data"]["sha256"] == spec.source_sha256
     assert info["chunk_data"]["count"] == 1
+    assert info["retrieval"]["parent_child"] is None
     assert info["embedding"]["model"] == spec.model
     assert info["vectorstore"]["collection_name"] == spec.name
     assert info["code"]["commit_sha"] == "test-commit"
@@ -385,6 +387,7 @@ def test_main_end_to_end(tmp_path, monkeypatch):
             metadata_similarity_threshold=1.0,
         ),
         generation=GenerationConfig(),
+        parent_child=None,
     )
 
     spec = IndexSpec(
@@ -439,7 +442,7 @@ def test_main_end_to_end(tmp_path, monkeypatch):
         baseline.chroma, "open_store", Mock()
     )
     monkeypatch.setattr(
-        baseline, "ChromaRetriever", Mock(return_value=retriever)
+        baseline, "retriever_builder", Mock(return_value=lambda store: retriever)
     )
     monkeypatch.setattr(
         baseline,
@@ -653,7 +656,7 @@ def test_demo_does_not_call_models(tmp_path, monkeypatch):
     monkeypatch.setattr(baseline, "prepare_index", prepare_index)
     monkeypatch.setattr(baseline, "create_llm", create_llm)
     monkeypatch.setattr(baseline.chroma, "open_store", Mock())
-    monkeypatch.setattr(baseline, "ChromaRetriever", Mock(return_value=retriever))
+    monkeypatch.setattr(baseline, "retriever_builder", Mock(return_value=lambda store: retriever))
 
     baseline.main(["--demo", "--changed", "스모크", "--questions", str(question_path)])
 
@@ -665,3 +668,40 @@ def test_demo_does_not_call_models(tmp_path, monkeypatch):
     info = json.loads((run_dir / "run_info.json").read_text(encoding="utf-8"))
     assert answer["model"] == info["generation"]["model"] == "demo"
     assert answer["error"] is None and answer["answer"]
+
+
+def run_demo(tmp_path):
+    """색인과 검색은 실제 코드로, 답변만 정해진 글로 문항 하나를 실행하고 (답변, run_info)를 돌려준다."""
+    question_path = tmp_path / "questions.json"
+    question_path.write_text(json.dumps([{"qid": "TEST-01", "version": "V1", "category": "F", "question": "사업 예산 100원"}]),
+                             encoding="utf-8")
+    baseline.main(["--demo", "--changed", "스모크", "--questions", str(question_path)])
+    run_dir, = (tmp_path / "inputs/runs/_demo").iterdir()
+    return (json.loads((run_dir / "answers.jsonl").read_text(encoding="utf-8")),
+            json.loads((run_dir / "run_info.json").read_text(encoding="utf-8")))
+
+
+def test_parent_child_gives_the_parent_to_the_model_and_is_recorded(parent_child, indexed, tmp_path):
+    answer, info = run_demo(tmp_path)
+
+    assert answer["error"] is None
+    contexts = {context["chunk_id"]: context["text"] for context in answer["contexts"]}
+    assert set(contexts) == {"A#0000", "B#0000"} and "사업 기간 1년" in contexts["A#0000"]
+    assert info["retrieval"]["parent_child"] == {
+        "parent_path": "processed/chunks/test-parent-v1/structure_chunks.jsonl",
+        "parent_sha256": hashlib.sha256(parent_child.read_bytes()).hexdigest(),
+        "candidate_k": 20,
+    }
+    # chunk_data는 색인한 child 파일이다
+    assert info["chunk_data"]["sha256"] == hashlib.sha256(indexed.read_bytes()).hexdigest()
+
+
+def test_parent_file_that_does_not_match_stops_before_the_result_folder(parent_child, indexed, tmp_path, capsys):
+    parent_child.write_text(parent_child.read_text(encoding="utf-8").splitlines()[0], encoding="utf-8")
+
+    with pytest.raises(SystemExit) as error:
+        run_demo(tmp_path)
+
+    assert error.value.code == 2
+    assert "짝이 맞지 않습니다" in capsys.readouterr().err
+    assert not (tmp_path / "inputs/runs").exists()

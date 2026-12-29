@@ -5,11 +5,11 @@ import asyncio
 
 from src.config import ConfigurationError, load_settings, require_chunk_file
 from src.chunking.embedding_input import read_structure
-from src.retrieval.chroma_retriever import ChromaRetriever
 from src.retrieval.context import format_context
+from src.retrieval.factory import retriever_builder
 from src.retrieval.filters import filter_doc_ids
 from src.vectorstore import chroma
-from src.vectorstore.documents import document_aliases, structure_documents
+from src.vectorstore.documents import structure_documents
 from src.vectorstore.index import add_embedding_options, prepare_index, uses_configured_embeddings
 
 
@@ -38,19 +38,18 @@ async def _run():
             print(chunk.metadata, chunk.page_content)
         return
 
-    aliases = document_aliases((r["doc_id"], r.get("duplicate_doc_ids", [])) for r in rows)
     try:
+        build_retriever = retriever_builder(settings, rows)
         use_configured = uses_configured_embeddings(args, settings)
         with prepare_index(settings, use_configured, source_hash, len(chunks)) as (client, spec, embeddings):
             store = chroma.open_store(client, spec, embeddings)
-            await _search(store, settings, args, chunks, aliases)
+            await _search(build_retriever(store), settings, args, chunks)
     except (ConfigurationError, chroma.IndexUnavailable) as exc:
         parser.error(str(exc))
 
 
-async def _search(store, settings, args, chunks, aliases):
+async def _search(retriever, settings, args, chunks):
     k = args.k if args.k is not None else settings.retrieval.top_k
-    retriever = ChromaRetriever(store, aliases)
     documents = {c.metadata["doc_id"]: c.metadata for c in chunks}
     doc_ids = filter_doc_ids(
         documents, threshold=settings.retrieval.metadata_similarity_threshold,
