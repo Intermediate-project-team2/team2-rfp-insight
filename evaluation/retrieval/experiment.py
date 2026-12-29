@@ -98,6 +98,11 @@ async def _run():
         use_configured = uses_configured_embeddings(args, settings)
     except ConfigurationError as exc:
         parser.error(str(exc))
+    if settings.parent_child is not None:
+        # 그대로 두면 child만으로 잰 점수가 parent-child의 점수처럼 남는다.
+        parser.error(f"검색 평가는 [parent_child]를 지원하지 않습니다({settings.config_file.name}). "
+                     f"이 평가는 상위 {DOCUMENT_CANDIDATES}개까지의 순위를 재는데, parent-child 검색은 "
+                     "child candidate_k개에서 나온 parent만 돌려줍니다. 에이전트 평가나 생성 베이스라인을 쓰세요.")
     # 청크 파일은 설정 파일의 [chunking] path만 정한다. 실험 폴더의 setting.toml과 실제로 쓴 파일이 달라지지 않는다.
     structure_path = settings.chunk_file
     folder, files, load_cases = QUESTION_SETS[args.question_set]

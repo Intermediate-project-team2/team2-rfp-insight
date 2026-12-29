@@ -30,11 +30,11 @@ from evaluation.generation.techniques.usage import TokenMeter
 from src.chunking.embedding_input import read_structure
 from src.config import PROJECT_ROOT, ConfigurationError, GenerationConfig, load_settings, require_chunk_file
 from src.llm.client import create_llm
-from src.retrieval.chroma_retriever import ChromaRetriever
 from src.retrieval.context import format_context
 from src.retrieval.contract import RetrievedChunk
+from src.retrieval.factory import retriever_builder
 from src.vectorstore import chroma
-from src.vectorstore.documents import document_aliases, structure_documents
+from src.vectorstore.documents import structure_documents
 from src.vectorstore.index import prepare_index
 
 
@@ -326,7 +326,7 @@ def save_run_info(
         "changed": changed,
         "generation": settings.llm.model_dump(),
         "techniques": settings.generation.model_dump(),
-        "retrieval": settings.retrieval.model_dump(),
+        "retrieval": {**settings.retrieval.model_dump(), "parent_child": runs.parent_child_record(settings)},
         "search_doc_ids": search_doc_ids(question_set),
         "question_data": {
             # 채점기가 이 위치의 질문셋을 읽는다
@@ -468,10 +468,10 @@ def main(argv: list[str] | None = None):
         for chunk in chunks
     }
 
-    aliases = document_aliases(
-        (row["doc_id"], row.get("duplicate_doc_ids", []))
-        for row in rows
-    )
+    try:
+        build_retriever = retriever_builder(settings, rows)
+    except ConfigurationError as exc:
+        parser.error(str(exc))
 
     llm = DemoLLM() if args.demo else create_llm(
         settings.llm,
@@ -487,7 +487,7 @@ def main(argv: list[str] | None = None):
     ) as (client, spec, embeddings):
 
         store = chroma.open_store(client, spec, embeddings)
-        retriever = ScopedRetriever(ChromaRetriever(store, aliases), question_set)
+        retriever = ScopedRetriever(build_retriever(store), question_set)
 
         # 색인을 연 뒤에 폴더를 만든다. 색인이 없어 멈춘 실행이 빈 폴더로 실험 이름을 차지하지 않게 한다.
         try:

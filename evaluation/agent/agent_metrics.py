@@ -587,7 +587,8 @@ def _load_retrieval_inputs(settings: Settings, question_set: str, questions_path
     from ..retrieval.chunk_lookup import ChunkLookup
     from ..retrieval.experiment import QUESTION_SETS
 
-    structure = settings.chunk_file
+    # 검색 결과의 chunk_id가 있는 파일. parent-child 검색이면 child가 아니라 parent 파일이다.
+    structure = settings.parent_chunk_file or settings.chunk_file
     if not structure.is_file():
         return None, None, {}
     from src.chunking.embedding_input import read_chunks

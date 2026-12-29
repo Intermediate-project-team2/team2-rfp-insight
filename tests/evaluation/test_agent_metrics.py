@@ -218,6 +218,21 @@ def test_write_summary_keeps_only_numbers(structure_path, tmp_path):
         assert content not in text
 
 
+def test_parent_child_results_are_compared_with_the_parent_file(parent_child, tmp_path):
+    # 검색 기록의 chunk_id는 parent의 것이라 [chunking] path의 child 파일에는 없다.
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    (run_dir / "agent_records.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in RECORDS),
+                                                 encoding="utf-8")
+    (run_dir / "run_info.json").write_text(json.dumps({
+        "run_id": "01-baseline", "created_at": "2026-12-27T10:00:00", "question_set": "V1",
+        "context_mode": "retrieved", "changed": ""}), encoding="utf-8")
+
+    written = write_summary(run_dir, load_settings())
+
+    assert written["by_category"]["simple_fact"]["retrieval"]["evidence_recall"] == {"mean": 0.5, "count": 2}
+
+
 def test_format_summary_shows_one_line_per_category(structure_path):
     questions = load_questions(structure_path.parents[3] / "evaluation/v1/v1_questions_50.json")
 

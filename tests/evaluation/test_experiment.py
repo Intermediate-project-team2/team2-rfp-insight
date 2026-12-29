@@ -44,18 +44,6 @@ def test_failure_review():
     assert classify(dict(row, missing_groups=[])) is None
 
 
-@pytest.fixture
-def indexed(structure_path, tmp_path, monkeypatch):
-    import chromadb
-    from src.pipelines.rag import build_index
-
-    monkeypatch.setattr(build_index.chroma, "create_client",
-                        lambda *_: chromadb.PersistentClient(path=str(tmp_path / "chroma")))
-    monkeypatch.setattr(sys, "argv", ["build_index"])
-    build_index.main()
-    return structure_path
-
-
 @pytest.mark.parametrize("override", [[], [5], [1, 5, 1]])
 def test_structure_experiment(tmp_path, monkeypatch, override, indexed):
     monkeypatch.chdir(tmp_path)
@@ -309,3 +297,37 @@ def test_openai_and_configs_provider_cannot_be_used_together(structure_path, mon
         build_index.main()
     assert error.value.code == 2
     assert "not allowed with argument" in capsys.readouterr().err
+
+
+def test_search_shows_the_parent_when_the_setting_has_parent_child(parent_child, indexed, monkeypatch, capsys):
+    from src.pipelines.rag.search import main as search
+
+    monkeypatch.setattr(sys, "argv", ["search", "사업 예산", "--agency", "나시청"])
+    search()
+    # child에는 예산만 있고, 기간은 parent에만 있다.
+    result = capsys.readouterr().out
+    assert "사업 예산 200원\n\n사업 기간 2년" in result and "100원" not in result
+
+
+@pytest.mark.parametrize("command", ["search", "experiment"])
+def test_parent_child_problem_is_shown_without_a_traceback(command, parent_child, indexed, monkeypatch, capsys):
+    from src.pipelines.rag.search import main as search
+
+    parent_child.unlink()
+    monkeypatch.setattr(sys, "argv", [command, *(["사업 예산"] if command == "search" else ["--question-set", "V1"])])
+    with pytest.raises(SystemExit) as error:
+        {"search": search, "experiment": main}[command]()
+    assert error.value.code == 2
+    assert "[parent_child]" in capsys.readouterr().err
+
+
+def test_retrieval_evaluation_refuses_parent_child(parent_child, indexed, tmp_path, monkeypatch, capsys):
+    # 상위 50개까지의 순위를 재는 평가라서, child 후보 안에서만 parent가 나오는 검색에는 맞지 않는다.
+    # 멈추지 않으면 child만으로 잰 점수가 parent-child의 점수처럼 남는다.
+    output = tmp_path / "results"
+    monkeypatch.setattr(sys, "argv", ["experiment", "--question-set", "V1", "--output", str(output)])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
+    assert "[parent_child]를 지원하지 않습니다" in capsys.readouterr().err
+    assert not output.exists()

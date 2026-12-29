@@ -10,9 +10,12 @@
 이름 규칙은 docs/experiment-naming.md에 있다. 경로는 여기서만 만든다.
 """
 
+import hashlib
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+
+from src.config import Settings
 
 # 영어 소문자, 숫자, 하이픈만. "../" 같은 이름으로 runs/ 밖을 가리키는 것도 막는다
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,99}")
@@ -44,6 +47,20 @@ def demo_dir(data_dir: Path, name: str, now: datetime | None = None) -> Path:
     """흐름 확인용 실행의 결과 폴더. 같은 설정으로 여러 번 돌려도 겹치지 않게 시각을 붙인다."""
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%d-%H%M%S-%f")
     return runs_root(data_dir) / DEMO_DIR / f"{check_name(name)}-{stamp}"
+
+
+def parent_child_record(settings: Settings) -> dict | None:
+    """run_info.json의 retrieval.parent_child. 검색 결과의 chunk_id가 어느 parent 파일의 것인지 남긴다. 쓰지 않으면 None이다.
+
+    생성 베이스라인과 에이전트 평가가 같은 형식으로 적는다. child 파일의 해시는 색인 이름과 함께 따로 남는다.
+    """
+    if settings.parent_child is None:
+        return None
+    return {
+        "parent_path": settings.parent_child.parent_path,
+        "parent_sha256": hashlib.sha256(settings.parent_chunk_file.read_bytes()).hexdigest(),
+        "candidate_k": settings.parent_child.candidate_k,
+    }
 
 
 def keep_setting(config_file: Path, folder: Path) -> None:

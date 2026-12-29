@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import sys
 
 import pytest
 
@@ -67,3 +68,37 @@ def structure_path(tmp_path, monkeypatch, v1_dir):
     monkeypatch.setenv("RFP_CONFIG_FILE", "configs/experiment.toml")
     monkeypatch.setenv("RFP_DATA_DIR", "inputs")
     return path
+
+
+@pytest.fixture
+def indexed(structure_path, tmp_path, monkeypatch):
+    import chromadb
+    from src.pipelines.rag import build_index
+
+    monkeypatch.setattr(build_index.chroma, "create_client",
+                        lambda *_: chromadb.PersistentClient(path=str(tmp_path / "chroma")))
+    monkeypatch.setattr(sys, "argv", ["build_index"])
+    build_index.main()
+    return structure_path
+
+
+@pytest.fixture
+def parent_child(structure_path):
+    """structure_path의 청크를 parent로 옮기고 그 자리에는 child를 둔 뒤 설정에 [parent_child]를 넣는다. parent 파일을 돌려준다.
+
+    색인도 필요하면 indexed보다 먼저 적는다. parent에는 child에 없는 사업 기간이 있다.
+    """
+    children, parents = [], []
+    for number, row in enumerate(map(json.loads, structure_path.read_text(encoding="utf-8").splitlines()), 1):
+        header, body = row["text"].split("\n")
+        period = f"사업 기간 {number}년"
+        parents.append(dict(row, text=f"{header}\n{body}\n\n{period}",
+                            spans=[*row["spans"], ["\n\n", 1, 50, 50 + len(period)]]))
+        children.append(dict(row, chunk_id=f"{row['chunk_id']}:c0001", parent_chunk_id=row["chunk_id"]))
+    parent_path = structure_path.parents[1] / "test-parent-v1/structure_chunks.jsonl"
+    parent_path.parent.mkdir()
+    parent_path.write_text("\n".join(map(json.dumps, parents)), encoding="utf-8")
+    structure_path.write_text("\n".join(map(json.dumps, children)), encoding="utf-8")
+    with (config.PROJECT_ROOT / "configs/experiment.toml").open("a", encoding="utf-8") as stream:
+        stream.write('[parent_child]\nparent_path = "processed/chunks/test-parent-v1/structure_chunks.jsonl"\ncandidate_k = 20\n')
+    return parent_path
