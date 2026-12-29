@@ -18,6 +18,8 @@ data/runs/{실험 이름}/generation/               실험 하나 = 폴더 하�
 configs/generation_judge.json                  채점 모델, 단가, 예산
 ```
 
+에이전트의 답변(`python -m evaluation.agent.agent_run`, [사용법](../../docs/agent-evaluation.md))은 같은 형식으로 `data/runs/{실험 이름}/agent/`에 있습니다. `--target agent`를 주면 `generation/` 대신 그 폴더를 채점합니다.
+
 | 파일 | 공유 |
 |---|---|
 | `answers.jsonl`, `judgments.jsonl`, `failures.md`, `overrides.jsonl` | **안 함.** RFP 내용이 들어 있습니다. `data/`는 Git에서 제외되어 있습니다 |
@@ -62,7 +64,8 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 |---|---|
 | `run_id` | 실험 이름과 같게. 실험 이름은 실험설정 파일 이름입니다([실험 이름 규칙](../../docs/experiment-naming.md)) |
 | `created_at` | 실험한 날짜·시각. 반드시 `2026-12-18T10:00:00` 형식(`YYYY-MM-DDTHH:MM:SS`, 시간대 없음)이어야 하고, 다른 형식이면 오류가 납니다. `compare`가 이 순서로 기준 실험을 정합니다. Python에서는 `datetime.now().isoformat(timespec="seconds")`로 만들 수 있습니다 |
-| `question_set` | `"V0"` 또는 `"V1"` |
+| `question_set` | 질문셋 이름. 문항의 `version`과 같음(`"V0"`, `"V1"`, 직접 만든 이름) |
+| `question_data.path` | (선택) 질문셋 파일 위치. `RFP_DATA_DIR` 기준 상대경로. 있으면 채점기가 이 파일을 읽고, 없으면 `question_set`이 `V0`, `V1`일 때만 정해진 위치에서 찾습니다 |
 | `context_mode` | `"gold"`(정답 근거 방식) 또는 `"retrieved"`(검색까지 하는 전체 방식) |
 | `changed` | 이 실험에서 바꾼 것 한 줄. `compare` 표에 나옵니다 |
 
@@ -76,7 +79,7 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 {"qid": "V1-S-04", "refused": false, "must_not_hit": false, "matched_key_facts": [1, 2], "faithful": true, "context_kept": null, "by": "재원", "note": "채점 모델 형식 오류 2회"}
 ```
 
-- 필수: `qid`, `refused`, `must_not_hit`, `matched_key_facts`, `faithful`, `context_kept`. 선택: `reason`, `unsupported_claims`, `by`, `note`
+- 필수: `qid`, `refused`, `must_not_hit`, `matched_key_facts`, `faithful`, `context_kept`. 선택: `reason`, `unsupported_claims`, `asked_user`(되물었는지. 없으면 `false`), `by`, `note`
 - 이 파일에 있는 문항은 채점 모델에게 보내지 않습니다. 고친 뒤 `score --no-call`로 요약만 다시 만들 수 있습니다.
 - `estimate`와 `score`는 시작할 때 이 파일을 모두 검사합니다. 번호가 `key_facts` 범위를 벗어나는 등 틀린 값이 있으면 예상 비용을 보여 주거나 채점 모델을 부르기 전에 멈춥니다.
 
@@ -101,19 +104,20 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 
 | 옵션 | 뜻 |
 |---|---|
+| `--target 대상` | `generation`(생성 베이스라인, 기본값) 또는 `agent`(에이전트) |
 | `--limit N` | N문항만. 유형(F, S, M, N, C)을 돌아가며 고릅니다. 처음에 5문항으로 실제 비용을 재 보세요 |
 | `--budget USD` | 이번 실행의 비용 상한. 없으면 설정 파일의 `default_budget_usd` |
 | `--yes` | 묻지 않고 진행 |
 | `--rescore` | 기존 `judgments.jsonl`을 `judgments.{날짜-시각}.bak.jsonl`로 백업하고 처음부터 다시 채점. 백업은 "진행할까요?"에 허락한 뒤에 하므로, 취소하면 기존 결과가 그대로 남습니다. 파일 전체를 다시 채점하므로 `--limit`, `--no-call`과 같이 쓸 수 없습니다 |
 | `--no-call` | 채점 모델을 부르지 않고 요약만 다시 만듦. 키가 필요 없습니다. 답변·질문셋·`overrides.jsonl`이 바뀌어 다시 채점해야 하는 문항이 있으면 경고하고, 그 문항은 요약에서 "아직 채점 안 함"으로 셉니다(V1 판정 보류) |
 
-`estimate`도 `--limit`, `--rescore`를 받습니다(둘을 같이 쓸 수는 없습니다).
+`estimate`도 `--target`, `--limit`, `--rescore`를 받습니다(둘을 같이 쓸 수는 없습니다).
 
 - **이어서 채점**: 결과는 문항마다 바로 저장됩니다. 상한에 걸리거나 Ctrl+C로 멈춰도 다시 실행하면 남은 문항만 채점합니다(돈을 두 번 내지 않습니다).
 - **답변을 다시 만들면**: 채점 결과에 그때 채점한 답변의 지문(`answer_sha`, 답변 글과 근거로 만든 해시)이 함께 저장됩니다. 같은 실험 폴더의 `answers.jsonl`을 바꾸면 지문이 다른 문항만 다시 채점하고, `답변이나 채점 기준(질문셋)이 바뀐 문항 N개는 다시 채점합니다`라고 알려 줍니다. 응답 시간·토큰 수만 바뀐 것은 다시 채점하지 않습니다. 지문이 없는 옛 결과도 다시 채점합니다.
 - **요약에는 지금 입력과 맞는 판정만 씁니다**: 다시 채점하지 않은 문항(`--no-call`, 비용 상한 등)에는 옛 판정이 남습니다. 답변을 다시 만든 문항(생성 실패였던 문항 포함), `overrides.jsonl`에서 줄을 지운 문항, 정답셋을 고친 문항의 옛 판정은 `summary.json`과 `failures.md`에 쓰지 않고 "아직 채점 안 함"으로 세며, V1 판정은 보류됩니다. `--no-call` 없이 다시 실행하면 그 문항만 채점합니다.
-- **정답셋(질문셋)을 고치면**: 채점 결과에 그때 쓴 문항의 지문(`question_sha`, 질문·모범 답안·key_facts·must_not 등 문항의 칸으로 만든 해시)도 저장됩니다. 문항을 고치면 그 문항만 다시 채점합니다. 다시 채점하지 않은 문항(`--no-call`, 비용 상한 등)은 옛 기준의 점수라서 요약에 쓰지 않고 "아직 채점 안 함"으로 세며, V1 판정은 보류됩니다. `evidence`, `absence_check`, `answerable`, `review_note`처럼 채점에 쓰지 않는 칸은 바꿔도 다시 채점하지 않습니다(정답 근거 방식에서 `evidence`가 바뀌면 `contexts`가 달라지므로 답변 지문 쪽에서 다시 채점됩니다). 다시 채점하지 않은 문항은 `failures.md`에도 "아직 채점 안 함"으로 나옵니다.
-- **채점 모델 설정이 바뀌면**: 기존 결과와 채점 모델·추론 단계·프롬프트 버전이 다르면 섞이지 않게 멈춥니다. `--rescore`로 다시 채점하세요.
+- **정답셋(질문셋)을 고치면**: 채점 결과에 그때 쓴 문항의 지문(`question_sha`, 질문·모범 답안·key_facts·must_not 등 문항의 칸으로 만든 해시)도 저장됩니다. 문항을 고치면 그 문항만 다시 채점합니다. 다시 채점하지 않은 문항(`--no-call`, 비용 상한 등)은 옛 기준의 점수라서 요약에 쓰지 않고 "아직 채점 안 함"으로 세며, V1 판정은 보류됩니다. `evidence`, `absence_check`, `answerable`, `review_note`, 에이전트 질문셋의 `scenario`, `as_of_date`, `expected_tools`처럼 채점에 쓰지 않는 칸은 바꿔도 다시 채점하지 않습니다(정답 근거 방식에서 `evidence`가 바뀌면 `contexts`가 달라지므로 답변 지문 쪽에서 다시 채점됩니다). 다시 채점하지 않은 문항은 `failures.md`에도 "아직 채점 안 함"으로 나옵니다.
+- **채점 모델 설정이 바뀌면**: 기존 결과와 채점 모델·추론 단계·프롬프트 버전이 다르면 섞이지 않게 멈춥니다. `--rescore`로 다시 채점하세요. 프롬프트는 `judge-v2`입니다(에이전트 질문셋의 `abstain`, `ask_user`와 되묻기 판단을 더함). `judge-v1`으로 채점한 실행은 이미 만든 `summary.json`을 `compare`가 그대로 읽고, `judge-v2` 결과와는 다른 표에 나옵니다. 다만 `estimate`와 `score`는 `--no-call`이어도 멈춥니다. `judge-v1` 실행에 `overrides.jsonl` 줄을 더하는 등 요약을 다시 만들려면 `--rescore`로 전부 다시 채점해야 하고, 채점 비용이 듭니다.
 - **오류**는 `오류: …` 한 줄로 나오고 종료 코드는 1입니다.
 
 ## 4. 판정 규칙 (`compare`)
@@ -121,6 +125,7 @@ configs/generation_judge.json                  채점 모델, 단가, 예산
 - 질문셋, 채점 모델, 추론 단계, 프롬프트 버전, 자료 방식이 **모두 같은 실험끼리만** 비교합니다. 질문셋은 이름(V1)뿐 아니라 내용의 지문(`question_set_sha`)까지 같아야 합니다. 정답셋을 고치기 전과 후의 실험은 다른 표에 나오고, 제목에 지문 앞 8자리가 붙습니다(예: `## V1 (a1b2c3d4)`).
 - 묶음에서 처음 실험이 **기준**입니다. 그다음은 모든 유형에서 `성공 수 ≥ 앞선 실험들의 최고 기록 − 1`이면 **통과**, 아니면 **실패**입니다. 허용 차이 1은 설정 파일의 `v1_pass_margin`입니다.
 - **최고 기록은 기준과 통과한 실험에서만** 올립니다. 실패한 실험의 점수가 다음 실험의 기준이 되지 않게 하려는 것입니다. 실패한 실험의 점수도 표에는 그대로 나옵니다.
+- 에이전트의 실험은 같은 표에 `01-baseline (agent)`처럼 나오지만, **기준과 최고 기록은 생성 베이스라인과 따로** 둡니다. 에이전트의 점수가 생성 베이스라인의 판정을 바꾸지 않습니다.
 - 채점 못 한 문항이 있거나 답변 파일에서 빠진 문항이 있는 실험은 **보류**이고, 최고 기록에도 넣지 않습니다.
 - 맨 아래에 **지금까지 채점에 쓴 돈**(모든 실험의 채점 비용 합계, 다시 채점한 비용 포함)이 나옵니다.
 

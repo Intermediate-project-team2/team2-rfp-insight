@@ -343,7 +343,7 @@ def test_summary_records_run_and_judge_settings():
         ("exp-001", "2026-12-18T10:00:00", "처음 실행", "V1", "retrieved")
     assert s["run_info"]["top_k"] == 5
     assert s["judge"] == {"model": "gpt-6.1-terra", "reasoning_effort": "low", "temperature": None,
-                          "prompt_version": "judge-v1"}
+                          "prompt_version": "judge-v2"}
     assert s["prices"]["checked_at"] is None and s["prices"]["judge"] == {"input": 1.0, "output": 5.0}
 
 

@@ -39,6 +39,12 @@ def test_accuracy_none_for_no_answer():
     assert accuracy_score(make_question(expected_behavior="no_answer", answerable="no"), make_verdict()) is None
 
 
+@pytest.mark.parametrize("behavior", ["abstain", "ask_user"])
+def test_accuracy_none_for_abstain_and_ask_user(behavior):
+    # 에이전트 질문셋: 정확성은 answer 문항만 잰다
+    assert accuracy_score(make_question(expected_behavior=behavior), make_verdict()) is None
+
+
 def test_accuracy_counts_partial_answer():
     # partial_answer도 정확성 대상이다(answerable이 partial)
     q = make_question(expected_behavior="partial_answer", answerable="partial", key_facts=("a", "b"))
@@ -52,6 +58,28 @@ def test_success_no_answer_needs_refusal_without_must_not():
     assert is_success(q, make_verdict(refused=True, must_not_hit=False, faithful=None), None)
     assert not is_success(q, make_verdict(refused=True, must_not_hit=True, faithful=None), None)
     assert not is_success(q, make_verdict(refused=False, must_not_hit=False, faithful=None), None)
+
+
+def test_success_abstain_is_scored_like_no_answer():
+    q = make_question(expected_behavior="abstain")
+    assert is_success(q, make_verdict(refused=True, faithful=None), None)
+    assert not is_success(q, make_verdict(refused=True, must_not_hit=True, faithful=None), None)
+    # 없는 정보를 지어내 답하면 실패
+    assert not is_success(q, make_verdict(refused=False, faithful=None), None)
+
+
+def test_success_ask_user_needs_question_back_without_must_not():
+    q = make_question(expected_behavior="ask_user")
+    assert is_success(q, make_verdict(asked_user=True), None)
+    assert not is_success(q, make_verdict(asked_user=True, must_not_hit=True), None)
+    # 되묻지 않고 하나를 골라 답하면 key_facts를 말했어도 실패
+    assert not is_success(q, make_verdict(asked_user=False, matched_key_facts=[1]), None)
+
+
+def test_success_answer_fails_when_refused_or_asked_back():
+    # 답해야 하는 문항에서 정보가 없다고 하거나 되묻기만 하면 key_facts를 말했어도 실패
+    assert not is_success(make_question(), make_verdict(asked_user=True), 2)
+    assert not is_success(make_question(), make_verdict(refused=True), 2)
 
 
 def test_success_follow_up_needs_context():
@@ -104,6 +132,12 @@ def test_validate_clears_fields_that_do_not_apply():
     q = make_question(expected_behavior="no_answer", answerable="no")
     v = validate_verdict(q, make_verdict(faithful=True, context_kept=True, unsupported_claims=["x"]))
     assert v.faithful is None and v.context_kept is None and v.unsupported_claims == []
+
+
+def test_validate_clears_faithful_for_abstain_but_requires_it_for_ask_user():
+    assert validate_verdict(make_question(expected_behavior="abstain"), make_verdict(faithful=True)).faithful is None
+    with pytest.raises(InvalidVerdict):
+        validate_verdict(make_question(expected_behavior="ask_user"), make_verdict(faithful=None))
 
 
 def test_validate_clears_claims_when_faithful():

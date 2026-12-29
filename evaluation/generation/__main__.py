@@ -2,10 +2,12 @@
 
     .venv\\Scripts\\python -m evaluation.generation estimate --run 01-baseline
     .venv\\Scripts\\python -m evaluation.generation score --run 01-baseline --limit 5
+    .venv\\Scripts\\python -m evaluation.generation score --run 01-baseline --target agent
     .venv\\Scripts\\python -m evaluation.generation compare
 
 - estimate: 예상 비용만 보여 준다. API를 부르지 않는다.
 - score: 비용을 보여 주고 허락을 받은 뒤 채점한다. 끝나면 summary.json과 failures.md를 만든다.
+- --target agent: 생성 베이스라인(generation/) 대신 에이전트의 답변(agent/)을 채점한다.
 - compare: 모든 실행의 summary.json을 비교하고 V1 판정을 보여 준다.
 
 오류는 "오류: ..." 한 줄로 보여 주고 종료 코드 1을 돌려준다(추적 메시지 traceback은 보여 주지 않는다).
@@ -20,6 +22,7 @@ from datetime import datetime
 
 from dotenv import dotenv_values
 
+from evaluation import runs
 from src.config import PROJECT_ROOT, ConfigurationError, load_settings
 
 from .compare import SHORT_NAMES, format_report, load_summaries
@@ -31,8 +34,8 @@ from .files import (
     load_overrides,
     load_questions,
     load_run_info,
-    question_set_path,
     run_paths,
+    run_question_path,
     runs_dir,
     spent_judge_cost,
 )
@@ -87,6 +90,10 @@ def _build_parser() -> argparse.ArgumentParser:
     score.add_argument("--rescore", action="store_true", help="기존 채점 결과를 백업하고 처음부터 다시 채점")
     score.add_argument("--no-call", action="store_true", help="채점 모델을 부르지 않고 요약만 다시 만들기")
 
+    for command in (estimate, score):
+        command.add_argument("--target", choices=runs.ANSWER_TARGETS, default=runs.GENERATION,
+                             help="채점할 답변. generation(생성 베이스라인, 기본) 또는 agent(evaluation.agent.agent_run)")
+
     commands.add_parser("compare", help="실행끼리 비교하고 V1 판정 보기")
     return parser
 
@@ -121,18 +128,18 @@ def _check_option_combinations(args: argparse.Namespace) -> None:
         raise EvalInputError("--rescore는 --no-call과 같이 쓸 수 없습니다(채점 결과를 비우기만 합니다).")
 
 
-def _load_run(run_id: str) -> LoadedRun:
+def _load_run(run_id: str, target: str) -> LoadedRun:
     """실행 폴더의 파일과 설정을 모두 읽는다. 읽다가 생긴 경고는 화면에 보여 준다."""
     data_dir = load_settings().data_dir
     # 이름 규칙(영어 소문자, 숫자, 하이픈)을 검사하므로 "../다른폴더" 같은 이름도 막힌다
     try:
-        paths = run_paths(data_dir, run_id)
+        paths = run_paths(data_dir, run_id, target)
     except ValueError as e:
         raise EvalInputError(str(e)) from None
     if not paths.dir.is_dir():
-        raise EvalInputError(f"실행 폴더가 없습니다: runs/{run_id}/generation")
+        raise EvalInputError(f"실행 폴더가 없습니다: runs/{run_id}/{target}")
     run_info = load_run_info(paths.run_info)
-    questions = load_questions(question_set_path(data_dir, run_info.question_set))
+    questions = load_questions(run_question_path(data_dir, run_info))
     answers, answer_warnings = load_answers(paths.answers, questions)
     # 사람이 고친 값은 여기서 모두 검사한다. 예상 비용을 보여 주거나 채점 모델을 부르기 전에 멈추려는 것이다
     overrides = check_overrides(questions, load_overrides(paths.overrides, questions))
@@ -157,7 +164,7 @@ def _changed_line(changed: list[str]) -> str:
 
 
 def _cmd_estimate(args: argparse.Namespace) -> int:
-    run = _load_run(args.run)
+    run = _load_run(args.run, args.target)
     existing = {} if args.rescore else run.existing
     if not args.rescore:
         check_existing(existing, run.config)
@@ -181,7 +188,7 @@ def _default_judge_factory(environ: Mapping[str, str]) -> JudgeFactory:
 
 def _cmd_score(args: argparse.Namespace, judge_factory: JudgeFactory | None,
                input_fn: Callable[[str], str], environ: Mapping[str, str]) -> int:
-    run = _load_run(args.run)
+    run = _load_run(args.run, args.target)
     config, paths = run.config, run.paths
 
     # 1. 기존 결과 확인: --rescore면 처음부터(기존 결과는 없는 셈 치고 비용을 센다),

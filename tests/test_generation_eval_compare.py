@@ -174,7 +174,29 @@ def test_report_with_no_runs():
     assert "비교할 실행이 없습니다" in report and "$0.0000" in report
 
 
+# --- 에이전트와 생성 베이스라인 ---
+
+def test_agent_and_generation_are_judged_separately_in_one_table():
+    generation = [summ("01-baseline", "2026-12-19", F=5), summ("02-top-k-9", "2026-12-21", F=5)]
+    agent = {**summ("01-baseline", "2026-12-20", F=10), "target": "agent"}
+    rows = judge_group([*generation, agent], margin=1)
+    # 에이전트의 F=10이 뒤에 돌린 생성 베이스라인(F=5)을 "실패"로 만들지 않는다
+    assert [(r.run_id, r.target, r.verdict) for r in rows] == [
+        ("01-baseline", "generation", "기준"), ("01-baseline", "agent", "기준"), ("02-top-k-9", "generation", "통과")]
+    report = format_report([*generation, agent], margin=1)
+    assert report.count("## V1") == 1
+    assert "| 01-baseline |" in report and "| 01-baseline (agent) |" in report
+
+
 # --- 파일 읽기 ---
+
+def test_load_summaries_marks_the_target(tmp_path):
+    for target in ("generation", "agent"):
+        (tmp_path / "01-baseline" / target).mkdir(parents=True)
+        (tmp_path / "01-baseline" / target / "summary.json").write_text(
+            json.dumps(summ("01-baseline", "2026-12-19")), encoding="utf-8")
+    assert sorted(s["target"] for s in load_summaries(tmp_path)) == ["agent", "generation"]
+
 
 def test_load_summaries_missing_dir(tmp_path):
     assert load_summaries(tmp_path / "없음") == []

@@ -14,12 +14,20 @@ from pydantic import BaseModel
 CATEGORY_ORDER = ("simple_fact", "single_document", "multi_document", "not_in_document", "follow_up")
 
 # 질문셋 문항에 꼭 있어야 하는 필드. 빠지면 읽을 때 바로 오류를 낸다.
-# (version, status, review_note는 채점에 쓰지 않으므로 검사하지 않는다)
+# (version, status, review_note는 채점에 쓰지 않으므로 검사하지 않는다.
+#  answerable, absence_check는 V0·V1에만, scenario, as_of_date, expected_tools는 에이전트 질문셋에만 있다)
 QUESTION_FIELDS = (
-    "qid", "category", "history", "question", "answerable", "expected_behavior", "reference_answer",
+    "qid", "category", "history", "question", "expected_behavior", "reference_answer",
     "key_facts", "must_not", "min_key_facts", "required_key_facts", "scoring_note", "evidence",
-    "absence_check",
 )
+
+# expected_behavior의 값. V0·V1은 answer, correct_premise, partial_answer, no_answer를,
+# 에이전트 질문셋(data/evaluation/agent/README.md)은 answer, abstain, ask_user를 쓴다.
+ANSWER_BEHAVIORS = ("answer", "correct_premise", "partial_answer")
+# 정보가 없다고 답해야 하는 문항. 정확성과 충실성은 재지 않는다
+REFUSE_BEHAVIORS = ("no_answer", "abstain")
+# 답하기 전에 되물어야 하는 문항. 정확성은 재지 않는다
+ASK_BEHAVIOR = "ask_user"
 
 
 class EvalInputError(ValueError):
@@ -29,14 +37,13 @@ class EvalInputError(ValueError):
 # frozen=True: 한 번 만들면 값을 바꿀 수 없다. 채점 도중 실수로 질문셋을 고치는 일을 막는다.
 @dataclass(frozen=True)
 class Question:
-    """질문셋의 문항 하나. 필드 뜻은 data/evaluation/v1/README.md에 있다."""
+    """질문셋의 문항 하나. 필드 뜻은 data/evaluation/v1/README.md와 data/evaluation/agent/README.md에 있다."""
 
     qid: str
     category: str
     history: tuple[dict, ...]          # 맥락 유지 질문의 앞 대화. 없으면 빈 tuple
     question: str
-    answerable: str                    # "yes" / "no" / "partial"
-    expected_behavior: str             # "answer" / "correct_premise" / "partial_answer" / "no_answer"
+    expected_behavior: str             # ANSWER_BEHAVIORS, REFUSE_BEHAVIORS, ASK_BEHAVIOR 중 하나
     reference_answer: str
     key_facts: tuple[str, ...]         # 답변에 꼭 들어갈 내용
     must_not: tuple[str, ...]          # 답변에 있으면 실패인 내용
@@ -44,7 +51,12 @@ class Question:
     required_key_facts: tuple[str, ...]
     scoring_note: str
     evidence: tuple[dict, ...]
-    absence_check: dict | None
+    # 아래는 질문셋에 따라 없는 칸이다. 없으면 None
+    answerable: str | None = None      # V0·V1: "yes" / "no" / "partial". 채점에는 expected_behavior만 쓴다
+    absence_check: dict | None = None  # V0·V1: 문서에 없음을 확인한 방법
+    scenario: str | None = None        # 에이전트 질문셋: "R" / "C" / "P" / "T"
+    as_of_date: str | None = None      # 에이전트 질문셋: 질문한 날(YYYY-MM-DD). 지시문의 오늘 날짜로 넣는다
+    expected_tools: tuple[str, ...] | None = None  # 에이전트 질문셋: 반드시 불러야 하는 도구 종류. 빈 tuple은 도구 없이 답함
 
     @classmethod
     def from_dict(cls, raw: dict) -> "Question":
@@ -59,7 +71,6 @@ class Question:
             category=raw["category"],
             history=tuple(raw["history"]),
             question=raw["question"],
-            answerable=raw["answerable"],
             expected_behavior=raw["expected_behavior"],
             reference_answer=raw["reference_answer"],
             key_facts=tuple(raw["key_facts"]),
@@ -68,7 +79,11 @@ class Question:
             required_key_facts=tuple(raw["required_key_facts"]),
             scoring_note=raw["scoring_note"],
             evidence=tuple(raw["evidence"]),
-            absence_check=raw["absence_check"],
+            answerable=raw.get("answerable"),
+            absence_check=raw.get("absence_check"),
+            scenario=raw.get("scenario"),
+            as_of_date=raw.get("as_of_date"),
+            expected_tools=tuple(raw["expected_tools"]) if raw.get("expected_tools") is not None else None,
         )
 
     # @property: q.needed_key_facts 처럼 괄호 없이 꺼내 쓰는 계산값
@@ -93,8 +108,18 @@ class Question:
 
     @property
     def must_answer(self) -> bool:
-        """문서를 보고 (전부 또는 일부) 답해야 하는 문항인지. 정확성·충실성의 분모를 셀 때 쓴다."""
-        return self.answerable in ("yes", "partial")
+        """자료를 보고 (전부 또는 일부) 답해야 하는 문항인지. 정확성·충실성의 분모를 셀 때 쓴다."""
+        return self.expected_behavior in ANSWER_BEHAVIORS
+
+    @property
+    def must_refuse(self) -> bool:
+        """정보가 없다고 답해야 하는 문항인지(no_answer, abstain)."""
+        return self.expected_behavior in REFUSE_BEHAVIORS
+
+    @property
+    def must_ask(self) -> bool:
+        """답하기 전에 사용자에게 되물어야 하는 문항인지(ask_user)."""
+        return self.expected_behavior == ASK_BEHAVIOR
 
 
 # Verdict만 pydantic을 쓰는 이유:
@@ -105,9 +130,10 @@ class Verdict(BaseModel):
 
     reason: str                        # 판단 이유 (두 문장 이내)
     refused: bool                      # "문서에 없다"고 답했는지
+    asked_user: bool                   # 답하지 않고 사용자에게 되물었는지 (judge-v2부터)
     must_not_hit: bool                 # must_not에 해당하는지
     matched_key_facts: list[int]       # 답변이 말한 key_facts의 번호 (1부터)
-    faithful: bool | None              # 근거 없는 말이 없는지. no_answer 문항은 None
+    faithful: bool | None              # 근거 없는 말이 없는지. no_answer, abstain 문항은 None
     unsupported_claims: list[str]      # faithful이 False일 때 근거 없는 내용
     context_kept: bool | None          # 앞 대화를 이어받았는지. 앞 대화가 없으면 None
 
@@ -160,7 +186,7 @@ class Judgment:
     status: str  # "scored"(채점됨) | "unscored"(채점 못 함) | "generation_error"(생성 실패)
     verdict: Verdict | None            # 채점 모델 응답. 생성 실패나 채점 못 함이면 None
     overridden: bool                   # 사람이 고친 값인지
-    accuracy: int | None               # 정확성 0/1/2점. no_answer 문항은 None
+    accuracy: int | None               # 정확성 0/1/2점. 답해야 하는 문항이 아니면(no_answer, abstain, ask_user) None
     success: bool | None               # 문항별 성공 여부. 채점 못 함이면 None
     unscored_reason: str | None
     judge_model: str | None
@@ -190,5 +216,6 @@ class Judgment:
         """파일에서 읽은 dict를 Judgment로 되돌린다."""
         values = dict(data)
         if values.get("verdict") is not None:
-            values["verdict"] = Verdict.model_validate(values["verdict"])
+            # judge-v1로 채점한 결과에는 asked_user가 없다. 되묻기를 판단하지 않았으므로 False로 읽는다
+            values["verdict"] = Verdict.model_validate({"asked_user": False, **values["verdict"]})
         return cls(**values)

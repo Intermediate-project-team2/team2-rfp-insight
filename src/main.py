@@ -3,6 +3,7 @@
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import date
 
 from fastapi import FastAPI
 from langchain_core.language_models import BaseChatModel
@@ -12,6 +13,7 @@ from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.agents.graph import build_graph
+from src.agents.nodes import kst_today
 from src.agents.tools import build_tools
 from src.api.router import router
 from src.config import ConfigurationError, Settings, load_settings
@@ -55,10 +57,12 @@ def build_agent_graph(
     settings: Settings,
     retriever: Retriever,
     llm: BaseChatModel | None = None,
+    today: Callable[[], date] = kst_today,
 ) -> CompiledStateGraph:
     """질문에 답하는 그래프. llm을 주지 않으면 설정 파일의 [llm]에 따라 OpenAI API 또는 로컬 모델에 연결한다.
 
     retriever는 lifespan이 고른다(Chroma 색인 또는 가상 공고). 평가 실행기도 같은 함수에 검색기를 넘겨 서버와 같은 그래프를 만든다.
+    today는 지시문과 고객사 도구가 쓰는 오늘 날짜다. 서버는 바꾸지 않고, evaluation/agent/agent_run.py가 문항의 as_of_date로 고정한다.
     """
     if llm is None:
         llm = create_llm(settings.llm, settings.openai_api_key, settings.local_llm_base_url)
@@ -67,8 +71,9 @@ def build_agent_graph(
         retriever,
         top_k=settings.retrieval.top_k,
         min_name_similarity=settings.document_search.min_name_similarity,
+        today=today,
     )
-    return build_graph(checkpointer, llm, tools)
+    return build_graph(checkpointer, llm, tools, today)
 
 
 @asynccontextmanager

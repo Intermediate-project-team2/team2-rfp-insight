@@ -6,7 +6,7 @@
 
 import json
 import re
-from datetime import datetime
+from datetime import date, datetime
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,12 +14,25 @@ from pydantic import ValidationError
 
 from evaluation import runs
 
-from .schema import Answer, Context, EvalInputError, Judgment, Question, RunInfo, Verdict
+from .schema import (
+    ANSWER_BEHAVIORS,
+    ASK_BEHAVIOR,
+    REFUSE_BEHAVIORS,
+    Answer,
+    Context,
+    EvalInputError,
+    Judgment,
+    Question,
+    RunInfo,
+    Verdict,
+)
 
-# 질문셋 버전 → data 폴더 안의 위치. V2를 만들면 여기에 한 줄 추가한다.
+# 질문셋 버전 → data 폴더 안의 위치. run_info.json에 남긴 질문셋 파일 위치(question_data.path)에 파일이 없거나
+# 위치를 남기지 않은 실행에 쓴다(run_question_path).
 QUESTION_SET_FILES = {
     "V0": ("evaluation", "v0", "v0_questions_50.json"),
     "V1": ("evaluation", "v1", "v1_questions_50.json"),
+    "AG-V0": ("evaluation", "agent", "v0", "agent_v0_questions_50.json"),
 }
 
 # answers.jsonl: 꼭 있어야 하는 필드와, 없으면 None으로 두는 필드
@@ -40,7 +53,7 @@ OVERRIDE_REQUIRED = ("qid", "refused", "must_not_hit", "matched_key_facts", "fai
 
 @dataclass(frozen=True)
 class RunPaths:
-    """실험 하나의 생성 결과({RFP_DATA_DIR}/runs/{실험 이름}/generation/) 파일 위치."""
+    """실험 하나의 답변과 채점 결과({RFP_DATA_DIR}/runs/{실험 이름}/{generation 또는 agent}/) 파일 위치."""
 
     dir: Path
     answers: Path       # 답변 (홍식 님)
@@ -56,10 +69,12 @@ def runs_dir(data_dir: Path) -> Path:
     return runs.runs_root(data_dir)
 
 
-def run_paths(data_dir: Path, run_id: str) -> RunPaths:
-    """실험 이름으로 파일 위치를 정한다. 이름이 규칙에 맞지 않으면 ValueError."""
+def run_paths(data_dir: Path, run_id: str, target: str = runs.GENERATION) -> RunPaths:
+    """실험 이름과 대상(생성 베이스라인 또는 에이전트)으로 파일 위치를 정한다. 이름이나 대상이 규칙에 맞지 않으면 ValueError."""
+    if target not in runs.ANSWER_TARGETS:
+        raise ValueError(f"채점 대상은 {', '.join(runs.ANSWER_TARGETS)} 중 하나입니다: {target!r}")
     # Path의 / 는 폴더 경로를 이어 붙인다
-    folder = runs.experiment_dir(data_dir, run_id) / "generation"
+    folder = runs.experiment_dir(data_dir, run_id) / target
     return RunPaths(
         dir=folder,
         answers=folder / "answers.jsonl",
@@ -140,6 +155,26 @@ def read_jsonl(path: Path) -> list[dict]:
     return [_parse_line(path, n, line) for n, line in _numbered_lines(path)]
 
 
+def read_appended_jsonl(path: Path) -> tuple[list[tuple[int, dict]], int | None]:
+    """프로그램이 한 줄씩 덧붙여 쓰는 JSONL을 읽는다. (줄 번호, 내용) 목록과, 깨져서 버린 마지막 줄의 번호(없으면 None).
+
+    마지막 줄만 깨졌으면 쓰다가 멈춘 것이므로 그 줄만 버린다. 중간 줄이 깨졌으면 파일이 망가진 것이라 멈춘다.
+    줄마다 따로 읽으므로 한글 중간에서 끊긴 마지막 줄 때문에 전체가 막히지 않는다.
+    """
+    lines = _decoded_lines(path)
+    records: list[tuple[int, dict]] = []
+    for i, (n, line) in enumerate(lines):
+        try:
+            if line is None:
+                raise EvalInputError(f"{path.name} {n}번째 줄: UTF-8로 읽을 수 없는 글자가 있습니다")
+            records.append((n, _parse_line(path, n, line)))
+        except EvalInputError:
+            if i == len(lines) - 1:
+                return records, n
+            raise
+    return records, None
+
+
 def _fix_unfinished_tail(path: Path) -> None:
     """파일이 줄바꿈으로 끝나지 않으면 덧붙이기 전에 끝을 정리한다.
 
@@ -207,6 +242,37 @@ def question_set_path(data_dir: Path, question_set: str) -> Path:
     return data_dir.joinpath(*QUESTION_SET_FILES[question_set])
 
 
+def recorded_question_path(data_dir: Path, path: Path) -> str:
+    """run_info.json에 남길 질문셋 파일 위치. 데이터 폴더 안이면 상대경로로 적어 다른 컴퓨터에서도 채점할 수 있게 한다."""
+    path, root = path.resolve(), data_dir.resolve()
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+
+
+def run_question_path(data_dir: Path, run_info: RunInfo) -> Path:
+    """이 실행이 쓴 질문셋 파일. 남긴 위치에 파일이 없거나 위치를 남기지 않은 실행은 버전 이름으로 찾는다.
+
+    데이터 폴더 밖의 질문셋으로 실행하면 그 컴퓨터의 절대경로가 남는다(recorded_question_path). 실행 결과를 받은
+    다른 컴퓨터에는 그 경로가 없으므로, 이름을 아는 질문셋(QUESTION_SET_FILES)이면 자기 데이터 폴더의 정해진 위치에서 찾는다.
+    이름을 모르는 질문셋은 남긴 위치를 그대로 돌려주어, 부르는 쪽이 그 파일이 없다고 알리게 한다.
+    """
+    question_data = run_info.raw.get("question_data")
+    recorded = question_data.get("path") if isinstance(question_data, dict) else None
+    if recorded:
+        path = data_dir / recorded  # 절대경로면 data_dir은 무시된다
+        if path.is_file() or run_info.question_set not in QUESTION_SET_FILES:
+            return path
+    return question_set_path(data_dir, run_info.question_set)
+
+
+def question_set_version(path: Path) -> str:
+    """질문셋의 이름. 모든 문항의 version이 같아야 한다. load_questions로 형식을 확인한 파일에 쓴다."""
+    versions = {item.get("version") for item in json.loads(path.read_text(encoding="utf-8-sig"))}
+    version = versions.pop() if len(versions) == 1 else None
+    if not isinstance(version, str) or not version:
+        raise EvalInputError(f"질문셋 파일의 모든 문항에 같은 version을 적어야 합니다: {path.name}")
+    return version
+
+
 def load_questions(path: Path) -> dict[str, Question]:
     """질문셋 JSON을 읽어 qid → Question으로 돌려준다(파일 순서 유지).
 
@@ -237,8 +303,16 @@ def _check_scoring_fields(question: Question) -> None:
     """점수 계산이 조용히 틀어지는 값을 채점 전에(돈을 쓰기 전에) 잡는다."""
     # 값은 쓰지 않지만 계산해 본다. required_key_facts가 key_facts에 없으면 여기서 오류가 난다.
     question.required_indices
-    if question.expected_behavior == "no_answer":
-        return  # no_answer 문항은 정확성을 재지 않는다
+    if question.expected_behavior not in (*ANSWER_BEHAVIORS, *REFUSE_BEHAVIORS, ASK_BEHAVIOR):
+        # 모르는 값이면 정확성도 거절도 되묻기도 재지 않아 그 문항이 조용히 빠진다
+        raise EvalInputError(f"질문셋의 {question.qid}: expected_behavior가 정해진 값이 아닙니다")
+    if question.as_of_date is not None:
+        try:
+            date.fromisoformat(question.as_of_date)
+        except (TypeError, ValueError):
+            raise EvalInputError(f"질문셋의 {question.qid}: as_of_date는 YYYY-MM-DD 형식이어야 합니다") from None
+    if not question.must_answer:
+        return  # no_answer, abstain, ask_user 문항은 정확성을 재지 않는다
     count = len(question.key_facts)
     if count == 0:
         # 비어 있으면 아무것도 맞히지 못해도 "필요한 개수(0개)"를 채워 2점이 된다
@@ -371,6 +445,8 @@ def load_overrides(path: Path, questions: dict[str, Question]) -> dict[str, Verd
                 # 사람이 빠뜨리기 쉬운 값은 기본값을 넣어 준다
                 reason=record.get("reason", "사람이 고침"),
                 unsupported_claims=record.get("unsupported_claims", []),
+                # ask_user 문항을 고칠 때만 적는다
+                asked_user=record.get("asked_user", False),
                 **{name: record[name] for name in OVERRIDE_REQUIRED if name != "qid"},
             )
         except ValidationError:
@@ -388,21 +464,13 @@ def load_judgments(path: Path) -> tuple[dict[str, Judgment], list[str]]:
     """
     if not path.exists():
         return {}, []
-    lines = _decoded_lines(path)  # 줄마다 따로 읽는다(한글 중간에서 끊긴 마지막 줄 때문에 전체가 막히지 않게)
+    # 마지막 줄만 깨짐 = Ctrl+C로 쓰다가 멈춤. 그 줄만 버리면 이어서 채점할 수 있다.
+    records, broken = read_appended_jsonl(path)
     judgments: dict[str, Judgment] = {}
     warnings: list[str] = []
-    for i, (n, line) in enumerate(lines):
-        try:
-            if line is None:
-                raise EvalInputError(f"{path.name} {n}번째 줄: UTF-8로 읽을 수 없는 글자가 있습니다")
-            record = _parse_line(path, n, line)
-        except EvalInputError:
-            if i == len(lines) - 1:
-                # 마지막 줄만 깨짐 = Ctrl+C로 쓰다가 멈춤. 그 줄만 버리면 이어서 채점할 수 있다.
-                warnings.append(f"{path.name}의 마지막 줄({n}번째)이 깨져 있어 무시했습니다. 그 문항은 다시 채점합니다.")
-                break
-            # 중간 줄이 깨짐 = 파일이 망가짐. 멈춘다.
-            raise
+    if broken is not None:
+        warnings.append(f"{path.name}의 마지막 줄({broken}번째)이 깨져 있어 무시했습니다. 그 문항은 다시 채점합니다.")
+    for n, record in records:
         try:
             judgment = Judgment.from_dict(record)
         except (TypeError, ValidationError):

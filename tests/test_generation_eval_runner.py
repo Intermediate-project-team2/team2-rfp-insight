@@ -81,7 +81,7 @@ def test_scores_and_writes_one_line_per_question(tmp_path):
     js = judgments(tmp_path)
     assert report.scored == 2 and report.called == 2
     assert js["T-F-01"].accuracy == 2 and js["T-F-01"].success
-    assert js["T-F-01"].judge_model == "gpt-6.1-terra" and js["T-F-01"].judge_prompt_version == "judge-v1"
+    assert js["T-F-01"].judge_model == "gpt-6.1-terra" and js["T-F-01"].judge_prompt_version == "judge-v2"
     assert js["T-F-01"].judge_reasoning_effort == "low" and js["T-F-01"].scored_at == "2026-12-18T10:00:00"
     # 비용: (100 × $1 + 20 × $5) / 1,000,000
     assert js["T-F-01"].judge_cost_usd == pytest.approx(0.0002)
@@ -233,6 +233,10 @@ def test_question_fingerprint_changes_with_any_scoring_field(change):
     dict(answerable="partial"),
     dict(evidence=[{"doc_id": "R001", "quote": "고친 근거"}]),
     dict(absence_check={"near_miss_evidence": []}),
+    # 에이전트 질문셋의 칸. 에이전트 실행과 agent_summary.json에만 쓴다
+    dict(scenario="R"),
+    dict(as_of_date="2024-05-10"),
+    dict(expected_tools=["notices", "clients"]),
 ])
 def test_question_fingerprint_ignores_fields_not_used_for_scoring(change):
     # 채점 프롬프트와 점수 계산에 쓰지 않는 칸은 바꿔도 다시 채점하지 않는다(돈이 들고 비교 묶음이 갈리므로).

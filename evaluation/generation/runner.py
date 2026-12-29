@@ -84,7 +84,8 @@ SCORING_FIELDS = (
 # 채점에 쓰지 않는 칸. 바꿔도 다시 채점하지 않는다(돈이 들고, compare의 비교 묶음도 갈리므로).
 # evidence·absence_check는 정답 근거 방식(gold)의 contexts를 만드는 재료인데,
 # 그 contexts가 바뀌면 답변 지문(answer_sha)이 달라져서 그쪽에서 다시 채점된다.
-NOT_SCORING_FIELDS = ("answerable", "evidence", "absence_check")
+# scenario, as_of_date, expected_tools는 에이전트 실행과 요약(evaluation/agent/agent_metrics.py)에만 쓴다.
+NOT_SCORING_FIELDS = ("answerable", "evidence", "absence_check", "scenario", "as_of_date", "expected_tools")
 
 
 def question_fingerprint(question: Question) -> str:
@@ -301,7 +302,7 @@ def score_run(*, paths: RunPaths, questions: dict[str, Question], answers: dict[
             if (old is not None and old.status == "generation_error"
                     and old.question_sha == question_fingerprint(q)):
                 continue  # 같은 기준으로 이미 적었으면 다시 쓰지 않는다
-            accuracy = None if q.expected_behavior == "no_answer" else 0
+            accuracy = 0 if q.must_answer else None
             write(base(qid, status="generation_error", accuracy=accuracy, success=False))
             continue
 

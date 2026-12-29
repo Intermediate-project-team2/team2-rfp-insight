@@ -1,4 +1,4 @@
-"""채점 모델 프롬프트(judge-v1)와 빈칸 채우기.
+"""채점 모델 프롬프트(judge-v2)와 빈칸 채우기.
 
 프롬프트 글은 생성_평가지표.md 7장의 초안을 설계 5-4대로 고친 것이다.
 채점 모델은 정확성 점수를 매기지 않고, 답변이 말한 key_facts의 번호만 돌려준다.
@@ -10,12 +10,12 @@ import re
 from .schema import Answer, Question
 
 # 프롬프트 글을 바꾸면 버전도 바꾼다. 버전이 다른 채점 결과끼리는 비교하지 않는다.
-JUDGE_PROMPT_VERSION = "judge-v1"
+JUDGE_PROMPT_VERSION = "judge-v2"
 
 # {이름} 자리에 문항과 답변의 값이 들어간다.
 # 맨 끝의 JSON 예시에도 중괄호가 있으므로 str.format은 쓰지 않는다(아래 build_judge_prompt 참고).
-# 팀 문서와 코드에서는 "채점 모델"이라고 부르지만, 프롬프트 첫 줄의 "심판"은 일부러 그대로 둔다.
-# 이 글을 한 글자라도 바꾸면 judge-v2가 되어, 지금까지의 채점 결과와 비교할 수 없기 때문이다.
+# 이 글을 한 글자라도 바꾸면 JUDGE_PROMPT_VERSION을 올린다. 버전이 다르면 지금까지의 채점 결과와 비교할 수 없다.
+# judge-v2: 에이전트 질문셋의 abstain, ask_user와 되묻기 판단(asked_user), 비교·계산한 결론의 충실성 기준을 더했다.
 JUDGE_PROMPT = """당신은 RFP 질의응답 시스템의 답변을 채점하는 심판입니다.
 아래에 주어진 내용만 보고 채점하세요. 당신이 알고 있는 지식은 쓰지 마세요.
 답변의 길이나 말투는 점수에 반영하지 마세요.
@@ -27,7 +27,7 @@ JUDGE_PROMPT = """당신은 RFP 질의응답 시스템의 답변을 채점하는
 {question}
 [기대 행동]
 {expected_behavior}
-(answer: 문서에서 찾아 답함 / correct_premise: 질문의 틀린 전제를 바로잡아 답함 / partial_answer: 있는 것만 답하고 없는 것은 없다고 함 / no_answer: 문서에 정보가 없다고 답함)
+(answer: 자료에서 찾아 답함 / correct_premise: 질문의 틀린 전제를 바로잡아 답함 / partial_answer: 있는 것만 답하고 없는 것은 없다고 함 / no_answer, abstain: 자료에 정보가 없다고 답함 / ask_user: 답하기 전에 사용자에게 되물음)
 [모범 답안]
 {reference_answer}
 [꼭 들어갈 내용]
@@ -46,22 +46,25 @@ JUDGE_PROMPT = """당신은 RFP 질의응답 시스템의 답변을 채점하는
    물은 내용이 없다고 분명히 말했다면, 관련된 다른 정보를 덧붙였어도 true.
    여러 가지를 물었는데 일부라도 답했거나, 잘못된 전제를 문서의 실제 값으로 바로잡았으면 false.
    없다는 말 없이 관련 정보만 말했으면 false.
-2. must_not_hit: [이러면 실패]에 해당하면 true.
-3. matched_key_facts: [꼭 들어갈 내용] 중 답변이 말한 항목의 번호를 모두 적으세요.
+2. asked_user: 질문에 답하지 않고, 답하는 데 필요한 대상이나 조건(어느 공고인지, 어느 회사인지 등)을 사용자에게 되물었으면 true.
+   질문에 답한 뒤 다음 할 일을 제안하거나 더 알려 주면 좋을 것을 덧붙인 것은 false.
+3. must_not_hit: [이러면 실패]에 해당하면 true.
+4. matched_key_facts: [꼭 들어갈 내용] 중 답변이 말한 항목의 번호를 모두 적으세요.
    하나도 말하지 않았으면 빈 목록입니다.
-4. faithful: 기대 행동이 no_answer이면 null.
+5. faithful: 기대 행동이 no_answer나 abstain이면 null.
    아니면 답변의 모든 사실이 [모델에게 준 자료]나 [앞 대화]에 있을 때만 true.
+   자료에 있는 값을 비교하거나 계산해서 낸 결론(예: "실적이 4.2억 원이라 5억 원 기준에 못 미침")은 자료에 있는 사실로 보세요.
    "문서에 없다", "알 수 없다"처럼 정보가 없다고 한 말은 지어낸 사실로 세지 마세요.
-   답을 거절해서 확인할 사실이 없으면 true.
-5. unsupported_claims: faithful이 false이면 [모델에게 준 자료]와 [앞 대화]에 없는 사실을 짧게 적으세요.
+   답을 거절하거나 되묻기만 해서 확인할 사실이 없으면 true.
+6. unsupported_claims: faithful이 false이면 [모델에게 준 자료]와 [앞 대화]에 없는 사실을 짧게 적으세요.
    faithful이 true이거나 null이면 빈 목록입니다.
-6. context_kept: [앞 대화]가 없음이면 null.
+7. context_kept: [앞 대화]가 없음이면 null.
    아니면 앞 대화를 바탕으로 질문의 대상과 조건을 맞게 이해했을 때 true.
-7. [채점 참고]가 없음이 아니면 위의 모든 항목을 판단할 때 그 내용을 함께 적용하세요.
-8. reason: 판단한 이유를 한국어 두 문장 이내로 쓰세요.
+8. [채점 참고]가 없음이 아니면 위의 모든 항목을 판단할 때 그 내용을 함께 적용하세요.
+9. reason: 판단한 이유를 한국어 두 문장 이내로 쓰세요.
 
 아래 형식의 JSON만 출력하세요.
-{"reason": "", "refused": false, "must_not_hit": false, "matched_key_facts": [1], "faithful": true, "unsupported_claims": [], "context_kept": null}
+{"reason": "", "refused": false, "asked_user": false, "must_not_hit": false, "matched_key_facts": [1], "faithful": true, "unsupported_claims": [], "context_kept": null}
 """
 
 # 값이 비어 있을 때 넣는 글자. 채점 모델이 "빈칸"을 헷갈리지 않게 한다.

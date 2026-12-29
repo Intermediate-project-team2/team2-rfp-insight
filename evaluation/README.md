@@ -7,6 +7,7 @@ RAG의 각 단계를 V0·V1 질문셋으로 평가하는 코드입니다. 평가
 |---|---|---|---|
 | [retrieval/](retrieval/) | 검색 | V0(기본) 또는 V1 문항으로 상위 K개 청크가 필수 근거를 찾았는지(Recall, Hit, MRR), 정답 문서가 상위에 있는지, 검색이 얼마나 걸리는지 잽니다 | [retrieval-evaluation.md](../docs/retrieval/retrieval-evaluation.md) |
 | [generation/](generation/) | 생성 | RAG가 만든 답변을 채점 모델로 채점하고, 요약하고, 실행끼리 비교합니다 | [generation/README.md](generation/README.md) |
+| [agent/](agent/) | 에이전트 | 서버와 같은 에이전트 그래프로 질문셋 파일(V0, V1, 에이전트 질문셋 AG-V0, 직접 만든 것)을 풀고 도구 호출, 토큰, 검색, 출처, 도구 선택을 기록합니다. 채점은 `generation/`의 채점기가 합니다 | [agent-evaluation.md](../docs/agent-evaluation.md) |
 | [v0/](v0/) | V0 질문셋 | 기준 커밋의 코드를 임시 사본에서 돌려 V0 50문항의 검색·생성·채점 흐름을 확인합니다. `sources/`는 그때의 코드 사본이라 고치지 않습니다 | [v0/README.md](v0/README.md) |
 
 ## 실행
@@ -24,13 +25,17 @@ RFP_CONFIG_FILE=configs/03-chunk-structure-v3.toml python -m evaluation.generati
 python -m evaluation.generation estimate --run 03-chunk-structure-v3
 python -m evaluation.generation score --run 03-chunk-structure-v3
 python -m evaluation.generation compare
+
+# 에이전트 평가: 같은 실험설정으로 답변을 만들어 runs/03-chunk-structure-v3/agent/에 쓰고 채점 (유료)
+RFP_CONFIG_FILE=configs/03-chunk-structure-v3.toml python -m evaluation.agent.agent_run --questions data/evaluation/v0/v0_questions_50.json --changed "청크 structure-v2 → structure-v3"
+python -m evaluation.generation score --run 03-chunk-structure-v3 --target agent
 ```
 
-검색 평가와 생성 베이스라인은 같은 질문셋(기본 V0)으로 실행합니다. 검색 평가를 V1로 하려면 `--question-set V1`을 붙입니다.
+검색 평가와 생성 베이스라인은 같은 질문셋(기본 V0)으로 실행합니다. 검색 평가를 V1로 하려면 `--question-set V1`을 붙입니다. 생성 베이스라인과 에이전트 평가는 질문셋 파일 경로를 `--questions`로 받습니다. 직접 만든 질문셋도 쓸 수 있습니다([agent-evaluation.md](../docs/agent-evaluation.md)).
 
 후속 질문의 근거 Recall은 저장된 답변의 근거로 계산합니다([answer_evidence.py](retrieval/answer_evidence.py), 노트북 9장). 검색 평가는 단순 사실, 단일 문서, 복수 문서만 잽니다.
 
-**V0는 질문을 만들 때 쓴 문서 10건에서만, V1은 전체 문서에서 검색합니다.** 범위는 [corpus.py](corpus.py)에서만 정합니다. 색인은 전체 문서로 만든 것 하나를 함께 쓰고, V0는 검색할 때 문서 번호로 거릅니다. 서버는 항상 전체 문서를 검색하므로 V0 점수는 실제 서비스보다 쉬운 조건의 점수입니다.
+**V0는 질문을 만들 때 쓴 문서 10건에서만, V1은 전체 문서에서 검색합니다.** 범위는 [corpus.py](corpus.py)에서만 정합니다. 색인은 전체 문서로 만든 것 하나를 함께 쓰고, V0는 검색할 때 문서 번호로 거릅니다. 에이전트 평가는 metadata 조회도 같은 범위로 거릅니다. 서버는 항상 전체 문서를 검색하므로 V0 점수는 실제 서비스보다 쉬운 조건의 점수입니다.
 
 실제 점수를 낼 때는 팀 공유 Chroma의 색인을 씁니다. 이미 임베딩되어 있어 색인 비용이 없습니다. 공유 Chroma에 연결한 상태에서 임베딩 옵션 없이 색인 명령(`src.pipelines.rag.build_index`)을 실행하면 demo 색인이 공유 Chroma에 만들어지므로 주의합니다.
 
@@ -45,22 +50,23 @@ python -m evaluation.generation compare
 ```text
 {RFP_DATA_DIR}/runs/
 ├── 03-chunk-structure-v3/
-│   ├── setting.toml     실험설정 파일 사본. 검색 평가나 생성 베이스라인을 처음 실행할 때 복사
+│   ├── setting.toml     실험설정 파일 사본. 검색 평가, 생성 베이스라인, 에이전트 평가 중 처음 실행한 것이 복사
 │   ├── retrieval/       검색 평가 결과 (config.json, records.jsonl, comparison.csv, failures.csv, k4/)
-│   └── generation/      생성 답변과 채점 결과 (answers.jsonl, run_info.json, judgments.jsonl, summary.json …)
+│   ├── generation/      생성 답변과 채점 결과 (answers.jsonl, run_info.json, judgments.jsonl, summary.json …)
+│   └── agent/           에이전트의 답변, 채점 결과, 검색 기록 (generation/의 파일 + agent_records.jsonl, agent_summary.json)
 └── _demo/               흐름만 확인한 실행(demo 임베딩 검색 평가, 생성 베이스라인 --limit, --demo). 실험 폴더와 나눔
     └── 03-chunk-structure-v3-20261222-100000-000000/
 ```
 
-- **같은 실험을 다시 돌리지 않습니다.** `retrieval/`이 이미 있으면 검색 평가가, `generation/`이 이미 있으면 생성 베이스라인이 멈춥니다. 설정을 바꿨다면 새 번호로 실험설정 파일을 만듭니다. 평가 코드의 버그를 고쳐 다시 내야 한다면 그 실험의 `retrieval/`을 지우고 돌립니다.
-- **결과가 나온 뒤 실험설정 파일을 고치면 멈춥니다.** `setting.toml`과 내용이 다르면 검색 평가와 생성 베이스라인을 시작하지 않습니다.
+- **같은 실험을 다시 돌리지 않습니다.** `retrieval/`이 이미 있으면 검색 평가가, `generation/`이 이미 있으면 생성 베이스라인이, `agent/`가 이미 있으면 에이전트 평가가 멈춥니다(에이전트 평가는 `--resume`으로 남은 문항을 이어서 할 수 있습니다). 설정을 바꿨다면 새 번호로 실험설정 파일을 만듭니다. 평가 코드의 버그를 고쳐 다시 내야 한다면 그 실험의 `retrieval/`을 지우고 돌립니다.
+- **결과가 나온 뒤 실험설정 파일을 고치면 멈춥니다.** `setting.toml`과 내용이 다르면 검색 평가, 생성 베이스라인, 에이전트 평가를 시작하지 않습니다.
 - 검색 평가에 `--output 폴더`를 주면 위 규칙 없이 그 폴더에 씁니다.
 
 ## 결과 공유
 
 결과 원본은 Git이 아니라 팀 Google Drive로 공유합니다.
 
-- 각자 로컬에서 만든 `runs/` 아래의 실험 폴더(`runs/{실험 이름}/`)를 팀 Google Drive의 `runs/` 폴더에 **그대로** 옮깁니다. 폴더 이름과 안의 구조(`setting.toml`, `retrieval/`, `generation/`)를 바꾸지 않습니다.
+- 각자 로컬에서 만든 `runs/` 아래의 실험 폴더(`runs/{실험 이름}/`)를 팀 Google Drive의 `runs/` 폴더에 **그대로** 옮깁니다. 폴더 이름과 안의 구조(`setting.toml`, `retrieval/`, `generation/`, `agent/`)를 바꾸지 않습니다.
 - 다른 사람의 결과를 볼 때는 Drive의 실험 폴더를 자기 `{RFP_DATA_DIR}/runs/` 아래에 그대로 내려받습니다. 그러면 `python -m evaluation.generation compare`가 바로 함께 비교합니다.
 - `_demo/`는 흐름 확인용이므로 올리지 않습니다.
 - 새 실험 번호를 정하기 전에 Drive의 `runs/`에서 마지막 번호를 확인합니다. 팀 전체에서 같은 이름을 두 번 쓰지 않기 위해서입니다.
@@ -70,4 +76,4 @@ python -m evaluation.generation compare
 ## 지키는 것
 
 - 평가 코드는 `src/`를 가져다 쓰지만, `src/`는 `evaluation/`을 가져다 쓰지 않습니다.
-- 결과 원본은 Git에 올리지 않고 위의 Google Drive로 공유합니다. 생성 답변과 채점 결과(`answers.jsonl`, `judgments.jsonl`, `failures.md`)에는 RFP 내용이 들어 있습니다. 숫자만 든 요약(`comparison.csv`, `summary.json`)은 노션이나 보고서에 옮겨도 됩니다.
+- 결과 원본은 Git에 올리지 않고 위의 Google Drive로 공유합니다. 생성 답변과 채점 결과(`answers.jsonl`, `judgments.jsonl`, `failures.md`, `agent_records.jsonl`)에는 RFP 내용이 들어 있습니다. 숫자만 든 요약(`comparison.csv`, `summary.json`, `agent_summary.json`)은 노션이나 보고서에 옮겨도 됩니다.

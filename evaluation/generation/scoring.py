@@ -25,9 +25,9 @@ def validate_verdict(question: Question, verdict: Verdict) -> Verdict:
     # 같은 번호가 두 번 오면 하나로, 순서는 작은 번호부터 (set: 중복 없는 모음)
     matched = sorted(set(verdict.matched_key_facts))
 
-    # 2) 충실성: no_answer 문항은 판단하지 않으므로 None. 그 밖에는 꼭 true/false가 있어야 한다
+    # 2) 충실성: 정보가 없다고 답해야 하는 문항(no_answer, abstain)은 판단하지 않으므로 None. 그 밖에는 꼭 true/false가 있어야 한다
     faithful = verdict.faithful
-    if question.expected_behavior == "no_answer":
+    if question.must_refuse:
         faithful = None
     elif faithful is None:
         raise InvalidVerdict(f"{question.qid}: faithful이 비어 있습니다")
@@ -52,8 +52,8 @@ def validate_verdict(question: Question, verdict: Verdict) -> Verdict:
 
 
 def accuracy_score(question: Question, verdict: Verdict) -> int | None:
-    """정확성 점수 0/1/2. no_answer 문항은 정확성을 재지 않으므로 None."""
-    if question.expected_behavior == "no_answer":
+    """정확성 점수 0/1/2. 답해야 하는 문항이 아니면(no_answer, abstain, ask_user) 정확성을 재지 않으므로 None."""
+    if not question.must_answer:
         return None
     if verdict.must_not_hit:
         return 0  # 틀린 내용을 말하면 다른 것을 맞혀도 0점
@@ -71,15 +71,18 @@ def accuracy_score(question: Question, verdict: Verdict) -> int | None:
 def is_success(question: Question, verdict: Verdict, accuracy: int | None) -> bool:
     """문항별 성공 여부.
 
-    | 문항        | 성공 조건                                  |
-    | no_answer   | 거절했고(refused) must_not에 안 걸림         |
-    | follow_up   | 정확성 2 + 충실함 + 앞 대화를 이어받음        |
-    | 나머지      | 정확성 2 + 충실함                           |
+    | 문항               | 성공 조건                                              |
+    | no_answer, abstain | 거절했고(refused) must_not에 안 걸림                     |
+    | ask_user           | 되물었고(asked_user) must_not에 안 걸림                  |
+    | follow_up          | 정확성 2 + 충실함 + 거절하거나 되묻지 않음 + 앞 대화를 이어받음 |
+    | 나머지             | 정확성 2 + 충실함 + 거절하거나 되묻지 않음                    |
     """
-    if question.expected_behavior == "no_answer":
+    if question.must_refuse:
         return verdict.refused and not verdict.must_not_hit
+    if question.must_ask:
+        return verdict.asked_user and not verdict.must_not_hit
     # "is True"로 쓰는 이유: None(판단 안 함)을 성공으로 세지 않기 위해
-    answered_well = accuracy == 2 and verdict.faithful is True
+    answered_well = accuracy == 2 and verdict.faithful is True and not verdict.refused and not verdict.asked_user
     if question.category == "follow_up":
         return answered_well and verdict.context_kept is True
     return answered_well

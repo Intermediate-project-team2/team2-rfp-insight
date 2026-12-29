@@ -1,13 +1,24 @@
-"""채점 모델 프롬프트(judge-v1) 빈칸 채우기 테스트. 자료는 모두 지어낸 값이다."""
+"""채점 모델 프롬프트(judge-v2) 빈칸 채우기 테스트. 자료는 모두 지어낸 값이다."""
 
 from evaluation.generation.prompts import JUDGE_PROMPT, JUDGE_PROMPT_VERSION, build_judge_prompt
 from evaluation.generation.schema import Context
 from generation_eval_helpers import make_answer, make_question
 
 
-def test_prompt_version_is_judge_v1():
+def test_prompt_version_is_judge_v2():
     # 프롬프트를 바꾸면 버전도 바꿔야 이전 채점 결과와 섞이지 않는다
-    assert JUDGE_PROMPT_VERSION == "judge-v1"
+    assert JUDGE_PROMPT_VERSION == "judge-v2"
+
+
+def test_prompt_explains_agent_behaviors_and_asks_for_asked_user():
+    # 에이전트 질문셋의 abstain, ask_user를 설명하고 되물었는지를 따로 받는다
+    q = make_question(expected_behavior="ask_user", key_facts=("어느 공고인지 물음",))
+    p = build_judge_prompt(q, make_answer(answer="수협 공고가 2건입니다. 어느 공고를 말씀하시나요?"))
+    assert "[기대 행동]\nask_user\n" in p
+    assert "no_answer, abstain: 자료에 정보가 없다고 답함" in p and "ask_user: 답하기 전에 사용자에게 되물음" in p
+    assert '"asked_user": false' in p
+    # 공고의 값과 고객사의 값을 비교한 결론은 지어낸 말로 세지 않는다
+    assert "비교하거나 계산해서 낸 결론" in p
 
 
 def test_prompt_numbers_key_facts():
