@@ -4,6 +4,7 @@ conftest.py의 라벨에서 V1-F-01의 정답 근거는 A#0000, V1-F-02의 정�
 """
 
 import dataclasses
+import hashlib
 import json
 
 import pytest
@@ -12,7 +13,7 @@ from evaluation.agent.agent_metrics import format_summary, quoted_in_metadata, s
 from evaluation.retrieval.chunk_lookup import ChunkLookup
 from evaluation.retrieval.dataset import load_v1
 from evaluation.generation.files import load_questions
-from evaluation.generation.schema import Question
+from evaluation.generation.schema import EvalInputError, Question
 from src.chunking.embedding_input import read_chunks
 from src.config import load_settings
 
@@ -231,6 +232,34 @@ def test_parent_child_results_are_compared_with_the_parent_file(parent_child, tm
     written = write_summary(run_dir, load_settings())
 
     assert written["by_category"]["simple_fact"]["retrieval"]["evidence_recall"] == {"mean": 0.5, "count": 2}
+
+
+def write_run(run_dir, structure_sha256: str) -> None:
+    run_dir.mkdir()
+    (run_dir / "agent_records.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in RECORDS),
+                                                 encoding="utf-8")
+    (run_dir / "run_info.json").write_text(json.dumps({
+        "run_id": "01-baseline", "created_at": "2026-12-27T10:00:00", "question_set": "V1",
+        "context_mode": "retrieved", "changed": "", "retrieval": {"structure_sha256": structure_sha256}}),
+        encoding="utf-8")
+
+
+def test_write_summary_stops_when_chunk_file_differs_from_the_run(structure_path, tmp_path):
+    # chunk_id는 청크 파일마다 같은 값을 다시 쓰므로, 다른 파일로 대조하면 오류 없이 틀린 검색 지표가 나온다.
+    run_dir = tmp_path / "run"
+    write_run(run_dir, "0" * 64)
+
+    with pytest.raises(EvalInputError, match="청크 파일이 실험 01-baseline을\\(를\\) 실행할 때의 청크 파일과 다릅니다"):
+        write_summary(run_dir, load_settings())
+
+    assert not (run_dir / "agent_summary.json").exists()
+
+
+def test_write_summary_accepts_the_chunk_file_of_the_run(structure_path, tmp_path):
+    run_dir = tmp_path / "run"
+    write_run(run_dir, hashlib.sha256(structure_path.read_bytes()).hexdigest())
+
+    assert write_summary(run_dir, load_settings())["overall"]["retrieval"]["scored"] == 2
 
 
 def test_format_summary_shows_one_line_per_category(structure_path):

@@ -27,7 +27,7 @@ from src.config import Settings
 from src.retrieval.contract import RetrievedChunk
 
 from ..generation.files import load_questions, load_run_info, run_question_path
-from ..generation.schema import CATEGORY_ORDER, Question
+from ..generation.schema import CATEGORY_ORDER, EvalInputError, Question
 
 RECORDS_FILE = "agent_records.jsonl"
 SUMMARY_FILE = "agent_summary.json"
@@ -579,10 +579,12 @@ def summarize(records: list[dict], questions: dict[str, Question], *, aliases: d
             "multi_tool_ratio": multi_tool_ratio(records)}
 
 
-def _load_retrieval_inputs(settings: Settings, question_set: str, questions_path: Path):
+def _load_retrieval_inputs(settings: Settings, question_set: str, questions_path: Path, run_info):
     """질문셋의 검색 라벨과 청크 파일이 모두 있을 때만 (dataset, lookup, aliases). 없으면 (None, None, aliases 또는 {}).
 
     검색 라벨은 V0, V1에만 있고 질문셋 파일과 같은 폴더에 둔다.
+    청크 파일이 실행할 때의 것(run_info.json의 retrieval.structure_sha256)과 다르면 멈춘다.
+    chunk_id는 청크 파일마다 같은 값을 다시 쓰므로, 다른 파일로 대조하면 오류 없이 틀린 검색 지표가 나온다.
     """
     from ..retrieval.chunk_lookup import ChunkLookup
     from ..retrieval.experiment import QUESTION_SETS
@@ -591,9 +593,17 @@ def _load_retrieval_inputs(settings: Settings, question_set: str, questions_path
     structure = settings.parent_chunk_file or settings.chunk_file
     if not structure.is_file():
         return None, None, {}
-    from src.chunking.embedding_input import read_chunks
+    from src.chunking.embedding_input import read_structure
 
-    lookup = ChunkLookup(read_chunks(structure))
+    rows, sha256 = read_structure(structure)
+    # 해시가 없는 기록(가짜 검색기로 만든 것, 이 칸이 생기기 전의 실행)은 비교하지 않는다.
+    recorded = (run_info.raw.get("retrieval") or {}).get("structure_sha256")
+    if recorded is not None and recorded != sha256:
+        raise EvalInputError(
+            f"지금 설정({settings.config_file.name})의 청크 파일이 실험 {run_info.run_id}을(를) 실행할 때의 청크 파일과 다릅니다"
+            f"(run_info.json의 retrieval.structure_sha256). 그 실험의 설정으로 실행하세요: "
+            f"RFP_CONFIG_FILE=configs/{run_info.run_id}.toml")
+    lookup = ChunkLookup(rows)
     if question_set not in QUESTION_SETS:
         return None, None, lookup.aliases
     _, files, load_cases = QUESTION_SETS[question_set]
@@ -623,7 +633,7 @@ def write_summary(run_dir: Path, settings: Settings) -> dict:
     questions_path = run_question_path(settings.data_dir, run_info)
     records = load_records(run_dir / RECORDS_FILE)
     questions = load_questions(questions_path)
-    dataset, lookup, aliases = _load_retrieval_inputs(settings, run_info.question_set, questions_path)
+    dataset, lookup, aliases = _load_retrieval_inputs(settings, run_info.question_set, questions_path, run_info)
     summary = summarize(records, questions, aliases=aliases, dataset=dataset, lookup=lookup,
                         judgments=_load_judgments(run_dir / "judgments.jsonl"),
                         contexts=_load_contexts(run_dir / "answers.jsonl"))
