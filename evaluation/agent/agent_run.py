@@ -48,7 +48,7 @@ from pydantic import BaseModel
 from evaluation import runs
 from evaluation.corpus import ScopedRetriever, scoped_session_factory, search_doc_ids
 from src.agents.nodes import AnswerFormatError, kst_today
-from src.config import PROJECT_ROOT, ConfigurationError, Settings, load_settings
+from src.config import PROJECT_ROOT, ConfigurationError, Settings, load_settings, require_parent_chunk_file
 from src.retrieval.contract import Retriever, RetrievedChunk
 from src.vectorstore.chroma import IndexUnavailable
 
@@ -661,11 +661,20 @@ async def run(args, *, input_fn: Callable[[str], str] = input, llm: BaseChatMode
         if not args.resume:
             raise EvalInputError(f"에이전트 결과가 이미 있습니다: {paths.dir}. 이어서 하려면 --resume, "
                                  "바꾼 것이 있으면 새 번호로 실험설정 파일을 만드세요(docs/experiment-naming.md).")
-        recorded = load_run_info(paths.run_info).raw.get("question_data") or {}
+        first_run = load_run_info(paths.run_info).raw
+        recorded = first_run.get("question_data") or {}
         if recorded.get("sha256") != question_data["sha256"]:
             # 한 폴더에 서로 다른 질문셋의 답변이 섞이면 채점과 요약을 할 수 없다.
             raise EvalInputError(f"처음 실행한 질문셋({recorded.get('path')})과 다른 파일이거나 그 뒤에 내용이 바뀌었습니다: {questions_path}. "
                                  "다른 질문셋으로 재려면 새 번호로 실험설정 파일을 만드세요(docs/experiment-naming.md).")
+        parent = (first_run.get("retrieval") or {}).get("parent_child")
+        # [parent_child]를 넣거나 뺀 설정은 아래의 keep_setting이 막는다. 여기서는 경로가 같고 내용만 바뀐 파일을 찾는다.
+        if parent and settings.parent_child is not None:
+            parent_path = require_parent_chunk_file(settings)
+            if _file_sha256(parent_path) != parent["parent_sha256"]:
+                raise EvalInputError(f"처음 실행할 때의 parent 청크 파일과 내용이 다릅니다: {parent_path}"
+                                     "(run_info.json의 retrieval.parent_child.parent_sha256). 처음 실행한 파일을 되돌리거나, "
+                                     "바뀐 파일로 재려면 새 번호로 실험설정 파일을 만드세요(docs/experiment-naming.md).")
         done = answered_qids(paths.dir / RECORDS_FILE)
         chosen = [q for q in chosen if q.qid not in done]
     if not chosen:

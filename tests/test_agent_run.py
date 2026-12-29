@@ -146,13 +146,8 @@ def test_writes_files_the_judge_reads(data_dir):
     assert summary["by_category"]["simple_fact"]["citations"]["citation_page_in_evidence"]["rate"] == 1.0
 
 
-def test_parent_child_setting_is_recorded(data_dir):
-    # 검색 결과의 chunk_id는 parent 파일의 것이므로, 어느 파일이었는지 남아야 결과를 다시 볼 수 있다.
-    execute([ready(), answer("안녕하세요.")], "--qid", "V1-F-01")
-    paths = run_paths(data_dir, RUN, "agent")
-    assert load_run_info(paths.run_info).raw["retrieval"]["parent_child"] is None
-
-    shutil.rmtree(paths.dir.parent)
+def use_parent_child(data_dir):
+    """parent 청크 파일을 두고 설정에 [parent_child]를 넣는다. parent 파일을 돌려준다."""
     parent = data_dir / "processed/chunks/parent-v1/structure_chunks.jsonl"
     parent.parent.mkdir(parents=True)
     # 실행이 끝나면 요약(agent_summary.json)이 이 파일을 청크 파일로 읽는다.
@@ -160,6 +155,17 @@ def test_parent_child_setting_is_recorded(data_dir):
                                       spans=[["", 31, 0, 2]])), encoding="utf-8")
     with load_settings().config_file.open("a", encoding="utf-8") as stream:
         stream.write('\n[parent_child]\nparent_path = "processed/chunks/parent-v1/structure_chunks.jsonl"\ncandidate_k = 20\n')
+    return parent
+
+
+def test_parent_child_setting_is_recorded(data_dir):
+    # 검색 결과의 chunk_id는 parent 파일의 것이므로, 어느 파일이었는지 남아야 결과를 다시 볼 수 있다.
+    execute([ready(), answer("안녕하세요.")], "--qid", "V1-F-01")
+    paths = run_paths(data_dir, RUN, "agent")
+    assert load_run_info(paths.run_info).raw["retrieval"]["parent_child"] is None
+
+    shutil.rmtree(paths.dir.parent)
+    parent = use_parent_child(data_dir)
     execute([ready(), answer("안녕하세요.")], "--qid", "V1-F-01")
 
     assert load_run_info(paths.run_info).raw["retrieval"]["parent_child"] == {
@@ -576,6 +582,24 @@ def test_resume_with_another_or_changed_question_file_stops(data_dir):
     with pytest.raises(EvalInputError, match="내용이 바뀌었습니다"):
         execute([], "--resume")
     assert len(read_jsonl(run_paths(data_dir, RUN, "agent").answers)) == 1
+
+
+def test_resume_with_a_changed_parent_file_stops_before_calling_the_llm(data_dir):
+    # 경로는 같고 내용만 바뀐 파일. 이어서 실행하면 한 폴더에 서로 다른 parent로 답한 문항이 섞인다.
+    parent = use_parent_child(data_dir)
+    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    first = parent.read_text(encoding="utf-8")
+    parent.write_text(json.dumps({**json.loads(first), "text": "[머리말]\n바뀐 본문"}), encoding="utf-8")
+
+    with pytest.raises(EvalInputError, match="처음 실행할 때의 parent 청크 파일"):
+        execute([ready(), answer("둘째 답변")], "--qid", "V1-N-01", "--resume")
+    answers = run_paths(data_dir, RUN, "agent").answers
+    assert len(read_jsonl(answers)) == 1
+
+    # 원래 파일을 되돌리면 이어서 실행한다.
+    parent.write_text(first, encoding="utf-8")
+    execute([ready(), answer("둘째 답변")], "--qid", "V1-N-01", "--resume")
+    assert len(read_jsonl(answers)) == 2
 
 
 def test_summarize_needs_no_question_file_option(data_dir):
