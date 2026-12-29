@@ -61,7 +61,7 @@ candidate_k = 20                                                                
 - child 파일의 각 행에는 parent의 `chunk_id`를 적은 `parent_chunk_id`가 있어야 한다. 구조 청킹이 나눈 조각을 묶는 `parent_id`와는 다른 필드다.
 - parent는 [`read_parents()`](../../src/retrieval/factory.py)가 검색기를 만들 때 한 번 읽어 메모리에 둔다. child의 parent가 파일에 없거나, 공고가 다르거나, child 본문이 parent 본문 안에 없으면 `ConfigurationError`로 멈춘다. `chunk_id`는 문서 안의 순번이라 다른 방법으로 나눈 파일에도 같은 값이 있어 본문까지 확인한다.
 - 색인 CLI는 그대로 쓴다. `[chunking] path`의 child만 색인한다.
-- [검색 평가](retrieval-evaluation.md)는 상위 50개까지의 순위를 재므로 이 방식을 지원하지 않고 멈춘다.
+- [검색 평가](retrieval-evaluation.md#parent-child-검색의-평가)는 근거 지표만 재고 문서 지표는 비워 둔다.
 
 ## Agent 검색 계약
 

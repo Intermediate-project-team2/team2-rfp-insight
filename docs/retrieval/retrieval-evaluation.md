@@ -13,7 +13,7 @@
 
 프로젝트 루트에서 아래 명령 중 하나를 실행한다. 먼저 [색인 CLI](embedding-indexing.md)로 같은 모델과 구조 청크를 색인한다. 평가 실행기는 기존 색인을 HTTP로 열며 새로 만들지 않는다.
 
-설정 파일에 `[parent_child]`가 있으면 실행하지 않고 멈춘다. 이 평가는 상위 50개까지의 순위를 재는데, [parent-child 검색](retrieval.md#parent-child-검색)은 child `candidate_k`개에서 나온 parent만 돌려주기 때문이다.
+설정 파일에 `[parent_child]`가 있으면 [근거 지표만 잰다](#parent-child-검색의-평가).
 
 ```bash
 # 로컬 임베딩으로 실행 흐름 확인 → {RFP_DATA_DIR}/runs/_demo/
@@ -86,6 +86,15 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
 
 이전 구현에서는 `RetrievedChunk` 변환 시간을 `formatting`에 포함했다. 현재는 `embedding_and_search`에 포함하므로 버전 간 단계별 소요 시간을 비교할 때 이 차이를 고려해야 한다.
 
+## parent-child 검색의 평가
+
+설정 파일에 `[parent_child]`가 있으면 [parent-child 검색](retrieval.md#parent-child-검색)이 돌려준 parent 상위 K개를 parent 청크 파일로 채점한다. **근거 지표만 재고 문서 지표는 비워 둔다.** parent-child 검색은 child `candidate_k`개에서 나온 parent만 돌려주므로, 청크 50개로 잰 다른 실험의 문서 순위와 조건이 다르다. parent-child 조건을 비교한 실험(`feat/chunking-experiment-b`의 `notebooks/04-chunk-pc-run-all.ipynb`)도 같은 방식으로 쟀다.
+
+- `comparison.csv`의 `document_hit_at_1`, `document_hit_at_5`는 빈칸이고 `document_count`는 0이다. `records.jsonl`의 `document_candidates`와 `document_ranks`, `config.json`의 `document_candidates`는 `null`이다.
+- `failures.csv`에 `정답 문서 미검색@5`가 나오지 않는다. 정답 문서가 상위 K개에 없으면 모두 `서비스 K 내 정답 문서 누락`이다.
+- `config.json`의 `parent_child`에 parent 파일의 경로와 해시, `candidate_k`가 남는다. 쓰지 않은 실험은 `null`이다.
+- `--k`는 `candidate_k` 이하여야 한다.
+
 ## 결과 읽기
 
 `{RFP_DATA_DIR}/runs/{실험 이름}/retrieval/`에서 **`comparison.csv`** 를 먼저 확인한다. 아래는 2026-12-20에 **V1** 전체 검색 30문항으로 잰 기존 측정값이다. V0 점수와 비교하지 않는다.
@@ -97,6 +106,8 @@ Advanced RAG 실험에서는 같은 색인과 K를 유지하고 임계값을 0.7
 | Evidence MRR@4 | 첫 근거 확보 순위 역수의 평균 | 0.5306 |
 | Document Hit Rate@1 / @5 | 고유 문서 상위 1개 / 5개에 정답 문서가 포함된 비율 | 96.67% / 100% |
 | 검색 지연 시간 | 평균 / P50 / P95 (ms) | 322.61 / 301.83 / 447.26 |
+
+문서 지표는 서비스 성능이 아니라 검색이 맞는 공고를 가리키는지 보는 진단용이다. K가 청크가 아닌 고유 공고 수라서, 서비스의 `top_k`와 상관없이 청크 50개를 찾아 센다.
 
 실패 사례는 `failures.csv`, 문항별 검색 기록은 `records.jsonl`, 실제 사용한 모델명·메타데이터 유사도 기준·입력 해시·색인 건수·실험설정 파일 지문(`setting_sha256`)은 `config.json`에서 확인한다. 2026-12-22 이전 결과는 저장소 안 `evaluation/results/`에 있다.
 

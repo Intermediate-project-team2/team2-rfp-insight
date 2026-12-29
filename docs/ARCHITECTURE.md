@@ -318,7 +318,7 @@ sequenceDiagram
 - **`configs/`에 key를 추가하면 `src/config.py`의 model(`FileConfig` 등)에도 추가합니다.** model에 없는 key나 section은 오타로 보고 서버가 시작하지 않습니다. 아래 두 section을 뺀 모든 key가 필수이므로, 평가용으로 만든 다른 설정 파일에도 같은 key를 넣어야 합니다.
 - **`[generation]`과 `[parent_child]`는 적지 않아도 됩니다.** 적지 않으면 꺼진 것으로 봅니다. 결과가 나온 실험설정 파일은 고칠 수 없어서, 필수로 하면 예전 실험설정을 읽을 수 없게 됩니다.
   - `[generation]`은 답변 생성 기법의 스위치입니다. 답변 생성 평가만 이 값을 쓰고 서버와 검색 평가는 쓰지 않습니다. 켜는 방법은 [techniques/README.md](../evaluation/generation/techniques/README.md)에 있습니다.
-  - `[parent_child]`는 검색 방식을 바꿉니다. 서버, 에이전트 평가, 생성 베이스라인, 검색 확인 CLI가 모두 이 값을 따릅니다. 검색 평가는 지원하지 않아 멈춥니다.
+  - `[parent_child]`는 검색 방식을 바꿉니다. 서버, 에이전트 평가, 생성 베이스라인, 검색 평가, 검색 확인 CLI가 모두 이 값을 따릅니다. 검색 평가는 이때 근거 지표만 잽니다.
 - **`src/retrieval/contract.py`의 `top_k=4` 기본값은 함수를 단독으로 부를 때(테스트 등)만 쓰입니다.** 서버에서는 항상 `Settings`의 값을 넘깁니다.
 - **환경변수를 추가하면 `.env.example`과 `compose.yaml`의 `environment`에도 추가합니다.** `compose.yaml`에서 빠지면 Docker에서는 `.env`에 적은 값이 아니라 코드의 기본값이 쓰입니다.
 - **`RFP_CONFIG_FILE`은 저장소 기준 상대경로(`configs/...`)로 씁니다.** image에는 `configs/`만 복사되므로 PC의 절대경로는 컨테이너에서 찾을 수 없습니다.
