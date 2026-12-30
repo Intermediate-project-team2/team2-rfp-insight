@@ -7,11 +7,12 @@ from dataclasses import replace
 
 import pytest
 
+from src.config import ConfigurationError, HybridConfig, ParentChildConfig, RerankingConfig, load_settings
 from src.retrieval.bm25 import BM25, split_letters
 from src.retrieval.combine import append_new, mix_ranks, to_parents
-from src.retrieval.hybrid import HybridRetriever, hybrid_builder
-from src.config import ConfigurationError, ParentChildConfig, load_settings
 from src.retrieval.contract import RetrievedChunk
+from src.retrieval.factory import retriever_builder
+from src.retrieval.hybrid import HybridRetriever
 from src.vectorstore.documents import structure_documents
 
 
@@ -262,7 +263,7 @@ def test_child_missing_from_the_chunk_file_is_reported():
         names(retriever, top_k=4)
 
 
-# --- 설정과 청크 파일로 하이브리드 검색기 만들기 ---
+# --- 설정 파일의 [hybrid]로 하이브리드 검색기 만들기 (src/retrieval/factory.py의 retriever_builder) ---
 
 
 def row(chunk_id, body, **extra):
@@ -295,8 +296,19 @@ class FakeStore:
         return [(d, 0.4) for d in documents if filter is None or d.metadata["doc_id"] in filter["doc_id"]["$in"]]
 
 
+def build(settings, top_k=2, **hybrid):
+    """설정 파일에 [hybrid]를 적었을 때 서버와 평가가 만드는 검색기."""
+    settings = replace(settings, hybrid=HybridConfig(**hybrid), retrieval=replace_top_k(settings, top_k))
+    return retriever_builder(settings, CHILD_ROWS)(FakeStore())
+
+
+def replace_top_k(settings, top_k):
+    return settings.retrieval.model_copy(update={"top_k": top_k})
+
+
 def test_builder_makes_a_hybrid_retriever_from_the_chunk_files(settings):
-    retriever = hybrid_builder(settings, CHILD_ROWS, n_bm25=1)(FakeStore())
+    retriever = build(settings, method="vector_first", n_bm25=1)
+    assert isinstance(retriever, HybridRetriever)
 
     # "R006"은 본문에 없고 머리말의 기관명에만 있다
     hits = asyncio.run(retriever.retrieve("R006 기관", top_k=2))
@@ -310,10 +322,30 @@ def test_builder_makes_a_hybrid_retriever_from_the_chunk_files(settings):
 
 
 def test_builder_passes_the_method(settings):
-    retriever = hybrid_builder(settings, CHILD_ROWS, n_bm25=1, method="bm25_first")(FakeStore())
+    retriever = build(settings, method="bm25_first", n_bm25=1)
     assert [hit.chunk_id for hit in asyncio.run(retriever.retrieve("R006 기관", top_k=2))] == ["R006#0", "R947#0"]
+
+
+def test_builder_makes_the_mixing_retriever_without_a_share(settings):
+    """rrf는 n_bm25를 적지 않는다. 두 검색의 1위가 섞여 나오고, 합이 같으면 먼저 적은 벡터 검색이 앞이다."""
+    retriever = build(settings, method="rrf")
+    assert [hit.chunk_id for hit in asyncio.run(retriever.retrieve("R006 기관", top_k=2))] == ["R947#0", "R006#0"]
 
 
 def test_builder_needs_the_parent_child_setting(settings):
     with pytest.raises(ConfigurationError, match="parent_child"):
-        hybrid_builder(replace(settings, parent_child=None), CHILD_ROWS, n_bm25=1)
+        retriever_builder(replace(settings, parent_child=None, hybrid=HybridConfig(method="rrf")), CHILD_ROWS)
+
+
+def test_builder_does_not_combine_with_reranking_yet(settings):
+    with pytest.raises(ConfigurationError, match="함께"):
+        retriever_builder(replace(settings, hybrid=HybridConfig(method="rrf"), reranking=RerankingConfig()), CHILD_ROWS)
+
+
+def test_run_info_records_the_hybrid_setting(settings):
+    from evaluation import runs
+
+    assert runs.hybrid_record(settings) is None
+    record = runs.hybrid_record(replace(settings, hybrid=HybridConfig(method="vector_first", n_bm25=4)))
+    assert record["method"] == "vector_first" and record["n_bm25"] == 4 and record["candidate_k"] == 20
+    assert record["bm25"]["k1"] == 1.5 and record["bm25"]["b"] == 0.75 and record["rrf_constant"] == 60

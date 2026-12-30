@@ -6,6 +6,9 @@
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 
+# RRF에서 흔히 쓰는 기본값이다. 63번 실험도 이 값으로 쟀다
+RRF_CONSTANT = 60
+
 
 def to_parents(child_ids: Iterable[str], parent_of: Mapping[str, str]) -> list[str]:
     """작은 조각(child)을 그 조각이 들어 있던 큰 청크(parent)로 바꾼다. 같은 parent는 먼저 나온 자리에 하나만 남긴다."""
@@ -24,7 +27,7 @@ def append_new(base: list[str], extra: list[str], n_base: int, n_extra: int) -> 
     return kept + new[:n_extra]
 
 
-def mix_ranks(rankings: Iterable[list[str]], constant: int = 60) -> list[str]:
+def mix_ranks(rankings: Iterable[list[str]], constant: int = RRF_CONSTANT) -> list[str]:
     """여러 검색의 순위를 더해 하나의 순서로 섞는다(RRF, Reciprocal Rank Fusion).
 
     청크마다 1 / (constant + 순위)를 더하므로, 여러 검색에서 함께 앞에 나온 청크가 앞으로 온다. 점수의 단위가 다른 검색도 섞을 수 있다.

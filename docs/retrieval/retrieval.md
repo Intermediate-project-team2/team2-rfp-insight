@@ -64,6 +64,43 @@ candidate_k = 20                                                                
 - 색인 CLI는 그대로 쓴다. `[chunking] path`의 child만 색인한다.
 - [검색 평가](retrieval-evaluation.md#parent-child-검색의-평가)는 근거 지표만 재고 문서 지표는 비워 둔다.
 
+## 하이브리드 검색
+
+벡터 검색에 BM25(낱말 검색)를 더하는 방식이다. 벡터 검색은 뜻이 비슷한 글을 찾고, BM25는 질문과 같은 낱말이 든 글을 찾는다. 설정 파일에 `[hybrid]`가 있으면 쓰고, `[parent_child]`가 함께 있어야 한다.
+
+```toml
+[retrieval]
+top_k = 8                 # 두 검색을 합쳐 돌려줄 parent 수
+
+[parent_child]
+parent_path = "processed/chunks/v1-trim-ocr-v1-structure-v16/structure_chunks.jsonl"
+candidate_k = 20          # 벡터 검색과 BM25가 각각 찾을 child 수
+
+[hybrid]
+method = "vector_first"   # "vector_first", "bm25_first", "rrf"
+n_bm25 = 4                # parent 중 BM25의 몫. 벡터 검색의 몫은 top_k - n_bm25. "rrf"에서는 적지 않는다
+```
+
+```text
+질문 ┬→ child 색인에서 candidate_k개 검색 ┐
+     └→ BM25로 child candidate_k개 검색 ──┴→ method대로 합침 → parent 최대 top_k개
+```
+
+| `method` | 합치는 방법 | 검색 평가 |
+|---|---|---|
+| `vector_first` | 벡터 검색의 parent를 앞에 두고, BM25의 parent 중 겹치지 않는 것을 뒤에 붙인다 | 61번 |
+| `bm25_first` | BM25의 parent를 앞에 두고, 벡터 검색의 parent 중 겹치지 않는 것을 뒤에 붙인다 | 62번 |
+| `rrf` | 두 검색의 child 순위를 `1 / (60 + 순위)`의 합으로 섞은 뒤 parent로 바꿔 앞에서부터 고른다 | 63번 |
+
+- `top_k`는 두 검색을 합친 수다. 61~63번 설정 파일의 `top_k = 4`는 벡터 검색의 수라서, 같은 검색을 하려면 `top_k = 8`, `n_bm25 = 4`로 적는다. `top_k`가 `n_bm25` 이하이면 설정을 읽을 때 멈춘다.
+- 한쪽 검색의 parent가 몫보다 적어도 다른 쪽으로 채우지 않는다.
+- BM25는 [`retriever_builder()`](../../src/retrieval/factory.py)가 검색기를 만들 때 `[chunking] path`의 child 전체를 한 번 세어 메모리에 둔다. 색인을 따로 만들지 않는다. 벡터 색인처럼 머리말(기관명, 사업명)까지 넣어 센다.
+- 한글은 두 글자씩 잘라 비교하고, 영문과 숫자는 통째로 비교한다([bm25.py](../../src/retrieval/bm25.py)). 형태소 분석기는 쓰지 않는다.
+- `doc_ids`로 공고를 좁히면 두 검색 모두 그 공고 안에서 찾는다. 낱말이 얼마나 드문지는 언제나 전체 child로 센다.
+- 점수는 `vector_first`에서 벡터 검색의 parent는 벡터 검색의 점수 그대로, BM25가 붙인 parent는 0이다. `bm25_first`와 `rrf`는 `1 / 순위`다. 두 검색의 점수는 단위가 달라 함께 쓰지 않는다.
+- `[reranking]`과는 아직 함께 쓸 수 없다. 둘 다 적으면 설정을 읽을 때 멈춘다.
+- 평가를 실행하면 `run_info.json`의 `retrieval.hybrid`에 `method`, `n_bm25`, BM25의 `k1`·`b`가 남는다. 쓰지 않으면 `null`이다.
+
 ## Agent 검색 계약
 
 서버, 검색 CLI, 평가는 [Retriever 계약](../../src/retrieval/contract.py)을 구현한 검색기를 [`retriever_builder()`](../../src/retrieval/factory.py)로 만든다. `[parent_child]`가 있으면 `ParentChildRetriever`, 없으면 `ChromaRetriever`다. `ChromaRetriever`를 직접 만들면 `[parent_child]`가 있어도 child를 그대로 돌려주므로 이 함수를 쓴다. 이미 색인된 코사인 거리 저장소를 전달하면 검색기 생성 시 재색인하지 않는다.

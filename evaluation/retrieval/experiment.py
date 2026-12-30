@@ -174,6 +174,7 @@ async def _run():
                           "pipelines/rag/search.py", "retrieval/factory.py", "retrieval/chroma_retriever.py",
                           "retrieval/filters.py", "retrieval/context.py", "retrieval/contract.py",
                           "retrieval/parent_reranker.py", "retrieval/bge_reranker.py",
+                          "retrieval/bm25.py", "retrieval/combine.py", "retrieval/hybrid.py",
                           "vectorstore/documents.py")]]
             config = dict(
                 run_id=run_id, experiment=experiment,
@@ -197,6 +198,7 @@ async def _run():
                 document_k=DOCUMENT_K, document_candidates=DOCUMENT_CANDIDATES if parent_record is None else None,
                 parent_child=parent_record,
                 reranking=runs.reranking_record(settings),
+                hybrid=runs.hybrid_record(settings),
                 concurrency=1, repeats=1, warmup=0, cache="persistent Chroma HTTP collection",
                 tokenizer=encoder.name if encoder else None,
             )

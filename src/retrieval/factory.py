@@ -9,8 +9,10 @@ from pydantic import TypeAdapter, ValidationError
 from src.chunking.embedding_input import read_structure
 from src.config import ConfigurationError, Settings, require_chunk_file, require_parent_chunk_file
 from src.embeddings.openai_embeddings import create_embeddings
+from src.retrieval.bm25 import BM25
 from src.retrieval.chroma_retriever import ChromaRetriever, ParentChildRetriever, to_retrieved_chunk
 from src.retrieval.contract import RetrievedChunk, Retriever, Span
+from src.retrieval.hybrid import HybridRetriever
 from src.vectorstore.chroma import IndexSpec, open_store
 from src.vectorstore.documents import document_aliases, structure_body, structure_documents
 # 색인 CLI(src/pipelines/rag/build_index.py)도 이 함수로 같은 색인 이름을 만든다.
@@ -72,8 +74,8 @@ def read_parents(settings: Settings, child_rows: list[dict]) -> dict[str, Retrie
 def retriever_builder(settings: Settings, rows: list[dict]) -> Callable[["Chroma"], Retriever]:
     """연 색인(store)을 넣으면 설정에 맞는 검색기를 만드는 함수를 돌려준다. rows는 [chunking] path의 청크 파일이다.
 
-    [parent_child]가 있으면 ParentChildRetriever, [reranking]도 있으면 CE Parent 검색기다.
-    둘 다 없으면 ChromaRetriever다. 서버, 검색 확인, 평가가 모두 이 함수로 고른다.
+    [parent_child]가 있으면 ParentChildRetriever, [reranking]도 있으면 CE Parent 검색기, [hybrid]도 있으면 HybridRetriever다.
+    모두 없으면 ChromaRetriever다. 서버, 검색 확인, 평가가 모두 이 함수로 고른다.
     청크 파일은 여기서 다 읽고 검사하므로, 색인을 열기 전에 부르면 파일이 잘못됐을 때 먼저 알 수 있다.
     """
     # 중복 공고(예: R075)의 doc_id로 검색해도 대표 공고(R006)의 chunk를 찾는다.
@@ -81,10 +83,23 @@ def retriever_builder(settings: Settings, rows: list[dict]) -> Callable[["Chroma
     if settings.parent_child is None:
         if settings.reranking is not None:
             raise ConfigurationError("reranking은 parent_child 설정이 필요합니다.")
+        if settings.hybrid is not None:
+            raise ConfigurationError(
+                f"하이브리드 검색에는 설정 파일({settings.config_file.name})의 [parent_child]가 필요합니다.")
         spans = read_spans(rows)
         return lambda store: ChromaRetriever(store, aliases, spans)
     parent_of = read_parents(settings, rows)
     candidate_k = settings.parent_child.candidate_k
+    if settings.hybrid is not None:
+        if settings.reranking is not None:
+            raise ConfigurationError("[hybrid]와 [reranking]은 아직 함께 쓸 수 없습니다.")
+        hybrid = settings.hybrid
+        # BM25도 벡터 색인처럼 머리말(기관명, 사업명)까지 넣어 찾는다. child 전체를 여기서 한 번 세어 둔다.
+        bm25 = BM25({row["chunk_id"]: row["text"] for row in rows})
+        logger.info("하이브리드 검색: method=%s, n_bm25=%s, BM25가 센 child %d개", hybrid.method, hybrid.n_bm25, len(rows))
+        # "rrf"는 n_bm25를 쓰지 않는다
+        return lambda store: HybridRetriever(
+            ChromaRetriever(store, aliases), bm25, parent_of, candidate_k, hybrid.n_bm25 or 0, hybrid.method, aliases)
     if settings.reranking is not None:
         from src.retrieval.bge_reranker import BgeCrossEncoder
         from src.retrieval.parent_reranker import ParentRerankingRetriever

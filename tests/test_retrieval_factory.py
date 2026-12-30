@@ -419,6 +419,22 @@ def test_ce_profile_does_not_silently_use_sample_data(start_server):
         start_server(chroma_host=None, reranking=RerankingConfig())
 
 
+def test_hybrid_setting_does_not_silently_use_sample_data(start_server):
+    from src.config import HybridConfig
+    with pytest.raises(ConfigurationError, match="RFP_CHROMA_HOST"):
+        start_server(chroma_host=None, hybrid=HybridConfig(method="rrf"))
+
+
+def test_agent_run_info_records_the_hybrid_setting(parent_child_settings):
+    from evaluation.agent.agent_run import build_run_info
+    from src.config import HybridConfig
+    settings = replace(parent_child_settings, hybrid=HybridConfig(method="bm25_first", n_bm25=4))
+    info = build_run_info('test', 'test', settings, question_set='V1', question_data={}, index={}, recursion_limit=25)
+    assert info['retrieval']['hybrid']['method'] == 'bm25_first' and info['retrieval']['reranking'] is None
+    plain = build_run_info('test', 'test', parent_child_settings, question_set='V1', question_data={}, index={}, recursion_limit=25)
+    assert plain['retrieval']['hybrid'] is None
+
+
 def test_agent_run_info_records_ce_policy_without_calling_model(parent_child_settings, monkeypatch):
     from evaluation.agent.agent_run import build_run_info
     from src.config import RerankingConfig

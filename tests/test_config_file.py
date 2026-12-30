@@ -360,3 +360,40 @@ def test_reranking_is_optional_and_requires_parent_child(tmp_path):
 def test_invalid_reranking_policy_is_rejected(tmp_path, line):
     with pytest.raises(ConfigurationError, match="reranking"):
         load_with(tmp_path, valid_config() + parent_child_section() + "[reranking]\n" + line + "\n")
+
+
+def hybrid_section(method="vector_first", n_bm25="4"):
+    return f"[hybrid]\nmethod = \"{method}\"\n" + (f"n_bm25 = {n_bm25}\n" if n_bm25 is not None else "")
+
+
+def test_hybrid_section_is_optional_and_read(tmp_path):
+    assert load_with(tmp_path, valid_config()).hybrid is None
+    settings = load_with(tmp_path, valid_config(top_k=8) + parent_child_section() + hybrid_section())
+    assert (settings.hybrid.method, settings.hybrid.n_bm25) == ("vector_first", 4)
+    # rrf는 몫을 나누지 않으므로 n_bm25를 적지 않는다
+    assert load_with(tmp_path, valid_config(top_k=8) + parent_child_section() + hybrid_section("rrf", None)).hybrid.n_bm25 is None
+
+
+def test_hybrid_needs_parent_child(tmp_path):
+    with pytest.raises(ConfigurationError, match="parent_child"):
+        load_with(tmp_path, valid_config(top_k=8) + hybrid_section())
+
+
+def test_top_k_must_be_more_than_the_bm25_share(tmp_path):
+    """top_k는 두 검색을 합친 수다. 61~63번 설정의 top_k = 4를 그대로 옮기면 벡터 검색의 몫이 0이 된다."""
+    with pytest.raises(ConfigurationError, match="top_k"):
+        load_with(tmp_path, valid_config(top_k=4) + parent_child_section() + hybrid_section())
+
+
+@pytest.mark.parametrize(("method", "n_bm25"), [
+    ("rrf", "4"), ("vector_first", None), ("bm25_first", None), ("bm25", "4"),
+    ("vector_first", "0"), ("vector_first", "4.0"), ("vector_first", '"4"'),
+])
+def test_invalid_hybrid_section_is_rejected(tmp_path, method, n_bm25):
+    with pytest.raises(ConfigurationError, match="hybrid"):
+        load_with(tmp_path, valid_config(top_k=8) + parent_child_section() + hybrid_section(method, n_bm25))
+
+
+def test_hybrid_and_reranking_cannot_be_used_together_yet(tmp_path):
+    with pytest.raises(ConfigurationError, match="함께"):
+        load_with(tmp_path, valid_config(top_k=8) + parent_child_section(candidate_k="40") + hybrid_section() + "[reranking]\n")

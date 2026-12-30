@@ -122,6 +122,8 @@ async def lifespan(app: FastAPI, graph_builder: GraphBuilder) -> AsyncIterator[N
         else:
             if settings.reranking is not None:
                 raise ConfigurationError("CE 검색에는 RFP_CHROMA_HOST가 필요합니다. 가상 공고로 대체하지 않습니다.")
+            if settings.hybrid is not None:
+                raise ConfigurationError("하이브리드 검색에는 RFP_CHROMA_HOST가 필요합니다. 가상 공고로 대체하지 않습니다.")
             logger.warning("RFP_CHROMA_HOST가 없어 가상 공고(src/retrieval/sample_chunks.jsonl)로 검색합니다.")
             retriever = SampleRetriever()
         session_factory = create_session_factory(engine)

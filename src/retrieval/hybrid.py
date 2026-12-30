@@ -1,28 +1,24 @@
 """하이브리드 검색기. 벡터 검색과 BM25가 각각 child를 찾고, 둘을 합쳐 parent를 돌려준다.
 
 팀의 다른 검색기와 같은 방법(src/retrieval/contract.py의 Retriever)으로 부르므로, 검색기를 받는 코드에 그대로 넣을 수 있다.
-설정 파일로 켜는 기능은 아직 없다. 코드에서 이렇게 만든다.
+설정 파일에 [hybrid]를 적으면 src/retrieval/factory.py의 retriever_builder가 이 검색기를 만든다.
 
-    retriever = hybrid_builder(settings, rows, n_bm25=4)(store)
-    chunks = await retriever.retrieve("질문", top_k=8)   # 벡터 검색 4개 + BM25 4개
+    [retrieval]
+    top_k = 8            # 벡터 검색 4개 + BM25 4개
 
-합치는 방법은 method로 고른다(아래 METHODS). 적지 않으면 벡터 검색을 앞에 둔다.
+    [hybrid]
+    method = "vector_first"
+    n_bm25 = 4
+
+합치는 방법은 method로 고른다(아래 METHODS).
 top_k는 돌려줄 전체 수다. 61~63번 설정 파일의 top_k(4)는 벡터 검색의 수라서, 그대로 넣지 않고 8을 넣어야 그 실험과 같아진다.
 """
 
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING
 
-from src.config import ConfigurationError, Settings
 from src.retrieval.bm25 import BM25
-from src.retrieval.chroma_retriever import ChromaRetriever
 from src.retrieval.combine import append_new, mix_ranks, to_parents
 from src.retrieval.contract import RetrievedChunk, Retriever
-from src.retrieval.factory import read_parents
-from src.vectorstore.documents import document_aliases
-
-if TYPE_CHECKING:
-    from langchain_chroma import Chroma
 
 METHODS = (
     "vector_first",   # 벡터 검색을 앞에 두고 BM25를 뒤에 붙인다(61번 실험)
@@ -106,18 +102,3 @@ class HybridRetriever:
         wanted = {self._aliases.get(doc_id, doc_id) for doc_id in doc_ids}
         return lambda child_id: self._parent_of[child_id].doc_id in wanted
 
-
-def hybrid_builder(
-    settings: Settings, rows: list[dict], n_bm25: int = 4, method: str = "vector_first"
-) -> Callable[["Chroma"], HybridRetriever]:
-    """연 색인(store)을 넣으면 하이브리드 검색기를 만드는 함수를 돌려준다. rows는 [chunking] path의 child 청크 파일이다.
-
-    src/retrieval/factory.py의 retriever_builder와 쓰는 방법이 같다. BM25도 벡터 색인처럼 머리말(기관명, 사업명)까지 넣어 찾는다.
-    """
-    if settings.parent_child is None:
-        raise ConfigurationError(f"하이브리드 검색에는 설정 파일({settings.config_file.name})의 [parent_child]가 필요합니다.")
-    aliases = document_aliases((row["doc_id"], row.get("duplicate_doc_ids", [])) for row in rows)
-    parent_of = read_parents(settings, rows)
-    bm25 = BM25({row["chunk_id"]: row["text"] for row in rows})
-    return lambda store: HybridRetriever(
-        ChromaRetriever(store, aliases), bm25, parent_of, settings.parent_child.candidate_k, n_bm25, method, aliases)
