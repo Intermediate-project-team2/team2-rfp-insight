@@ -1,0 +1,37 @@
+# 실험: 52-mmr-top-k-40
+# 기준: 51-mmr-top-k-10의 B-PC-300-O10, Child 20 / Parent 10, Max Child Score
+# 바꾼 점: Child K를 20에서 40으로 늘리고 Parent K=10과 MMR 조건을 유지한다.
+# λ = [1.0, 0.9, 0.7, 0.5, 0.3], 미적용 기준 포함 11개 조건
+# 49-parent-child-top-k의 Child Top-100 캐시와 50-mmr의 벡터 캐시를 재사용한다.
+# Child MMR은 fetch_k=100에서 40개를 선택하고, Parent MMR은 상위 Child 40개에서
+# 얻은 고유 Parent 전체를 대상으로 최대 10개를 선택한다.
+
+[retrieval]
+# 최종 반환할 고유 Parent 수의 상한
+top_k = 10
+metadata_similarity_threshold = 1.0
+
+[embedding]
+provider = "openai"
+model = "text-embedding-3-small"
+
+[chunking]
+method = "structure_v2"
+path = "processed/chunks/v1-trim-ocr-v1-child-b-300-o10/structure_chunks.jsonl"
+
+[vectorstore]
+collection_name = "rfp-v1-trim-ocr-v1-child-b-300-o10"
+
+[parent_child]
+parent_path = "processed/chunks/v1-trim-ocr-v1-structure-v16/structure_chunks.jsonl"
+# Parent로 묶기 전에 검색할 Child 수
+candidate_k = 40
+
+[llm]
+provider = "openai"
+model = "gpt-6-luna"
+timeout_seconds = 120
+max_retries = 2
+
+[document_search]
+min_name_similarity = 0.6
