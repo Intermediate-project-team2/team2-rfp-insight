@@ -1,10 +1,13 @@
-"""실제 그래프(src/agents/graph.py). 가짜 LLM과 메모리 checkpointer로 실행하므로 DB와 OpenAI가 필요 없다."""
+"""실제 그래프(src/agents/graph.py). 가짜 LLM과 메모리 checkpointer로 실행하므로 DB와 OpenAI가 필요 없다.
+
+가짜 LLM의 응답 목록에서 answer(...)는 agent가 내는 답변이다. 출처가 틀려 answer node가 다시 쓰게 할 때만 answer(...)가 하나 더 온다.
+"""
 
 import asyncio
 from datetime import date
 
 import pytest
-from fake_llm import ScriptedChatModel, answer, call, ready
+from fake_llm import ScriptedChatModel, answer, call
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
@@ -97,7 +100,7 @@ def build(responses: list, tool_calls: list | None = None, failures: list | None
 
 
 def test_greeting_is_answered_without_tools_or_citations():
-    graph, llm = build([ready(), answer("안녕하세요. 궁금한 공고를 말씀해 주세요.")])
+    graph, llm = build([answer("안녕하세요. 궁금한 공고를 말씀해 주세요.")])
 
     steps, state = run(graph, question("안녕", "m_1"))
 
@@ -116,7 +119,6 @@ def test_metadata_answer_takes_document_page_and_quote_from_the_source():
     graph, _ = build(
         [
             call("select_metadata_with_doc_ids", doc_ids=["R923"]),
-            ready(),
             # LLM이 quote를 다르게 적어도 metadata의 원문을 쓴다.
             answer("예산은 3억 5천만 원입니다. [1]", ("R923:budget", "예산 3.5억")),
         ],
@@ -144,7 +146,6 @@ def test_chunk_answer_keeps_the_quote_the_model_copied_from_the_chunk():
     graph, _ = build(
         [
             call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]),
-            ready(),
             # 줄바꿈과 띄어쓰기가 조금 달라도 같은 문장으로 본다.
             answer("개인정보는 암호화해 저장해야 합니다. [1]", ("R923#0006", " 개인정보는 안전한 알고리즘으로  암호화하여 저장하여야 한다.")),
         ]
@@ -170,7 +171,6 @@ def test_quote_that_is_not_in_the_chunk_is_dropped():
     graph, _ = build(
         [
             call("retrieve_with_query_and_doc_ids", query="보안 요구사항"),
-            ready(),
             answer("2단계 인증을 적용해야 합니다. [1]", ("R923#0006", "관리자 계정은 2단계 인증을 적용하여야 한다.")),
         ]
     )
@@ -185,7 +185,6 @@ def test_source_of_the_notice_itself_has_no_page_or_quote():
     graph, _ = build(
         [
             call("select_metadata_with_doc_ids", doc_ids=["R923"]),
-            ready(),
             answer("조건에 맞는 공고는 1건입니다.\n\n1. 스마트 가로등 통합관제 [1]", ("R923", None)),
         ]
     )
@@ -204,7 +203,6 @@ def test_client_profile_answer_cites_the_client_and_the_kind_of_row():
         [
             call("select_profile_with_client_ids", client_ids=["C002"]),
             call("retrieve_with_query_and_doc_ids", query="PM 자격 요건", doc_ids=["R923"]),
-            ready(),
             # 고객사 출처는 공고 문서가 아니라서 doc_id와 page가 없고, quote는 LLM이 적지 않아도 그 행의 글이다.
             answer(
                 "윤태호 PM은 특급기술자입니다. [1] 공고는 개인정보 암호화를 요구합니다. [2]",
@@ -251,7 +249,7 @@ def test_long_quote_is_cut_to_500_characters():
         return "{}", [chunk]
 
     llm = ScriptedChatModel(
-        responses=[call("retrieve_with_query_and_doc_ids", query="질문"), ready(), answer("답 [1]", ("R923#0009", long_text))]
+        responses=[call("retrieve_with_query_and_doc_ids", query="질문"), answer("답 [1]", ("R923#0009", long_text))]
     )
     graph = build_graph(InMemorySaver(), llm, [retrieve_with_query_and_doc_ids], today=lambda: TODAY)
 
@@ -344,7 +342,6 @@ def test_answer_cites_the_page_of_the_quote_found_by_the_search_tool():
     llm = ScriptedChatModel(
         responses=[
             call("retrieve_with_query_and_doc_ids", query="추진체계"),
-            ready(),
             answer("수행업체가 기능을 고도화합니다. [1]", ("R923#0003", "사업 수행업체는 기능 고도화를 수행한다.")),
         ]
     )
@@ -371,7 +368,6 @@ def test_answer_with_wrong_citations_is_written_again_once(draft, reason, caplog
     graph, llm = build(
         [
             call("select_metadata_with_doc_ids", doc_ids=["R923"]),
-            ready(),
             draft,
             answer("예산은 3억 5천만 원입니다. [1]", ("R923:budget", None)),
         ]
@@ -382,9 +378,11 @@ def test_answer_with_wrong_citations_is_written_again_once(draft, reason, caplog
 
     assert steps == ["analyze", "find", "analyze", "answer"]
     assert [citation["page"] for citation in state.values["result"]["citations"]] == [12]
-    # 다시 쓸 때는 앞의 답변과 틀린 이유를 함께 받는다.
-    *first_messages, rejected, feedback = llm.calls[-1]
-    assert first_messages == llm.calls[-2]
+    # 다시 쓸 때는 agent가 본 대화에 앞의 답변과 틀린 이유를 붙여 받는다.
+    system, *conversation, rejected, feedback = llm.calls[-1]
+    assert conversation == llm.calls[-2][1:]
+    # 도구 없이 다시 쓰므로 지시문에는 답변 규칙만 있다.
+    assert "# 출처(citations)" in system.content and "# 도구를 고르는 순서" not in system.content
     assert draft.tool_calls[0]["args"]["content"] in rejected.content
     assert reason in feedback.content
     # 틀린 이유를 log와 checkpoint에 남긴다. 답변 본문은 log에 남기지 않는다.
@@ -405,7 +403,7 @@ def test_answer_with_wrong_citations_is_written_again_once(draft, reason, caplog
 def test_answer_with_wrong_citations_twice_fails_and_is_not_saved_as_the_result(draft, reason):
     checkpointer = InMemorySaver()
     graph, llm = build(
-        [call("select_metadata_with_doc_ids", doc_ids=["R923"]), ready(), draft, draft], checkpointer=checkpointer
+        [call("select_metadata_with_doc_ids", doc_ids=["R923"]), draft, draft], checkpointer=checkpointer
     )
 
     with pytest.raises(AnswerFormatError) as raised:
@@ -423,10 +421,8 @@ def test_answer_with_wrong_citations_twice_fails_and_is_not_saved_as_the_result(
 def test_rejected_drafts_do_not_carry_over_to_the_next_question():
     graph, _ = build(
         [
-            ready(),
             answer("해당 공고가 없습니다. [1]", ("R999", None)),
             answer("해당 공고가 없습니다."),
-            ready(),
             answer("안녕하세요."),
         ]
     )
@@ -443,7 +439,6 @@ def test_calculation_sends_the_calculate_step():
         [
             call("select_metadata_with_doc_ids", doc_ids=["R923"]),
             call("days_between", start_date="2026-12-19", end_date="2027-01-05"),
-            ready(),
             answer("17일 남았습니다. [1]", ("R923:budget", None)),
         ]
     )
@@ -464,7 +459,7 @@ def test_several_tools_called_at_once_all_run():
             {"name": "retrieve_with_query_and_doc_ids", "args": {"query": "보안"}, "id": "call_b"},
         ],
     )
-    graph, llm = build([both, ready(), answer("답 [1] [2]", ("R923:budget", None), ("R923#0006", None))], tool_calls)
+    graph, llm = build([both, answer("답 [1] [2]", ("R923:budget", None), ("R923#0006", None))], tool_calls)
 
     steps, state = run(graph, question("예산과 보안 요구사항 알려줘", "m_1"))
 
@@ -474,13 +469,61 @@ def test_several_tools_called_at_once_all_run():
     assert [citation["page"] for citation in state.values["result"]["citations"]] == [12, 31]
 
 
+def test_answer_given_together_with_another_tool_is_not_accepted():
+    # 함께 부른 도구의 결과를 보지 않고 쓴 답변이다. 도구만 실행하고 답변은 다시 내게 한다.
+    tool_calls = []
+    together = call("select_metadata_with_doc_ids", doc_ids=["R923"])
+    early = answer("예산은 모릅니다.")
+    together.tool_calls.extend(early.tool_calls)
+    graph, llm = build([together, answer("예산은 3억 5천만 원입니다. [1]", ("R923:budget", None))], tool_calls)
+
+    steps, state = run(graph, question("예산 얼마야?", "m_1"))
+
+    assert steps == ["analyze", "find", "analyze", "answer"]
+    assert tool_calls == [("select_metadata_with_doc_ids", ["R923"])]
+    found, refused = llm.calls[1][-2:]
+    assert (found.status, refused.status, refused.name) == ("success", "error", "AnswerDraft")
+    assert "다른 도구 없이" in refused.content
+    assert state.values["result"]["content"] == "예산은 3억 5천만 원입니다. [1]"
+    assert state.values["rejected_drafts"] == []
+
+
+def test_answer_is_one_of_the_tools_and_the_model_must_call_a_tool():
+    bound = []
+
+    class RecordingChatModel(ScriptedChatModel):
+        def bind_tools(self, tools, **kwargs):
+            bound.append((tools, kwargs))
+            return self
+
+    build_graph(InMemorySaver(), RecordingChatModel(responses=[]), make_tools([]), today=lambda: TODAY)
+
+    # 처음 묶는 것이 agent, 다음이 answer node가 다시 쓰게 할 때의 답변 형식이다.
+    (*tools, answer_tool), options = bound[0]
+    # 정보를 찾는 도구는 그대로 주고, 답변 형식만 schema를 그대로 지키게(strict) 한다.
+    assert [tool.name for tool in tools] == [tool.name for tool in make_tools([])]
+    assert (answer_tool["function"]["name"], answer_tool["function"]["strict"]) == ("AnswerDraft", True)
+    assert answer_tool["function"]["parameters"]["required"] == ["content", "citations"]
+    assert options == {"tool_choice": "required"}
+    assert [tool.__name__ for tool in bound[1][0]] == ["AnswerDraft"]
+
+
+def test_reply_written_as_plain_text_is_checked_like_an_answer_without_citations():
+    # 도구를 꼭 부르게 하므로 실제 모델에서는 없는 일이다. 번호가 있으면 출처가 없어 다시 쓰게 된다.
+    graph, _ = build([AIMessage(content="예산은 3억 원입니다. [1]"), answer("공고 문서에서 근거를 찾지 못했습니다.")])
+
+    _, state = run(graph, question("예산 얼마야?", "m_1"))
+
+    assert state.values["result"]["content"] == "공고 문서에서 근거를 찾지 못했습니다."
+    assert [draft["content"] for draft in state.values["rejected_drafts"]] == ["예산은 3억 원입니다. [1]"]
+
+
 def test_wrong_tool_arguments_are_reported_to_the_model_so_it_can_retry():
     tool_calls = []
     graph, llm = build(
         [
             call("select_metadata_with_doc_ids", doc_id="R923"),  # 인자 이름이 틀림
             call("select_metadata_with_doc_ids", doc_ids=["R923"]),
-            ready(),
             answer("예산은 3억 5천만 원입니다. [1]", ("R923:budget", None)),
         ],
         tool_calls,
@@ -496,7 +539,7 @@ def test_wrong_tool_arguments_are_reported_to_the_model_so_it_can_retry():
 
 
 def test_unknown_tool_is_reported_to_the_model():
-    graph, llm = build([call("select_summary_with_doc_ids", doc_ids=["R923"]), ready(), answer("모르겠습니다.")])
+    graph, llm = build([call("select_summary_with_doc_ids", doc_ids=["R923"]), answer("모르겠습니다.")])
 
     run(graph, question("요약해줘", "m_1"))
 
@@ -506,7 +549,7 @@ def test_unknown_tool_is_reported_to_the_model():
 
 
 def test_model_is_told_todays_date_and_its_tools():
-    graph, llm = build([ready(), answer("안녕하세요.")])
+    graph, llm = build([answer("안녕하세요.")])
 
     run(graph, question("안녕", "m_1"))
 
@@ -514,6 +557,8 @@ def test_model_is_told_todays_date_and_its_tools():
         assert isinstance(messages[0], SystemMessage)
         assert "2026-12-19" in messages[0].content
     assert "retrieve_with_query_and_doc_ids" in llm.calls[0][0].content
+    # 답변도 agent가 쓰므로 agent의 지시문에 답변 규칙이 함께 있다.
+    assert "# 도구를 고르는 순서" in llm.calls[0][0].content and "# 출처(citations)" in llm.calls[0][0].content
     # 지시문은 대화에 저장하지 않는다. 날짜가 바뀌면 새 지시문을 쓴다.
     assert [type(message) for message in llm.calls[0][1:]] == [HumanMessage]
 
@@ -523,9 +568,7 @@ def test_follow_up_question_sees_the_earlier_question_answer_and_sources():
     graph, llm = build(
         [
             call("select_metadata_with_doc_ids", doc_ids=["R923"]),
-            ready(),
             answer("예산은 3억 5천만 원입니다. [1]", ("R923:budget", None)),
-            ready(),
             # 앞 질문에서 찾은 출처를 다시 인용한다.
             answer("앞에서 말씀드린 예산은 3억 5천만 원입니다. [1]", ("R923:budget", None)),
         ],
@@ -535,9 +578,10 @@ def test_follow_up_question_sees_the_earlier_question_answer_and_sources():
 
     _, state = run(graph, question("방금 말한 예산 다시 알려줘", "m_3"))
 
-    history = llm.calls[3][1:]
+    history = llm.calls[2][1:]
     assert [type(message) for message in history] == [HumanMessage, AIMessage, ToolMessage, AIMessage, HumanMessage]
-    # agent의 "준비됨"은 남지 않고 그 자리에 답변이 들어간다.
+    # agent가 AnswerDraft를 부른 message는 남지 않고 그 자리에 답변 본문이 들어간다.
+    assert not history[3].tool_calls
     assert history[3].content == "예산은 3억 5천만 원입니다. [1]"
     assert state.values["result"]["citations"][0]["page"] == 12
     assert len(tool_calls) == 1
@@ -545,8 +589,9 @@ def test_follow_up_question_sees_the_earlier_question_answer_and_sources():
 
 def test_saved_answer_does_not_reuse_the_id_the_provider_gave_to_another_message():
     # OpenAI가 준 id(msg_...)에 다른 내용을 담아 다시 보내면 그 id의 원래 응답과 어긋난다.
-    placeholder = AIMessage(content="준비됨", id="msg_from_provider")
-    graph, _ = build([placeholder, answer("안녕하세요.")])
+    submitted = answer("안녕하세요.")
+    submitted.id = "msg_from_provider"
+    graph, _ = build([submitted])
 
     _, state = run(graph, question("안녕", "m_1"))
 
@@ -559,7 +604,7 @@ def test_failed_model_call_can_be_retried_from_where_it_stopped():
     tool_calls = []
     checkpointer = InMemorySaver()
     graph, llm = build(
-        [call("select_metadata_with_doc_ids", doc_ids=["R923"]), ready(), RuntimeError("timeout")], tool_calls, checkpointer=checkpointer
+        [call("select_metadata_with_doc_ids", doc_ids=["R923"]), RuntimeError("timeout")], tool_calls, checkpointer=checkpointer
     )
     with pytest.raises(RuntimeError):
         run(graph, question("예산 얼마야?", "m_1"))
@@ -567,8 +612,8 @@ def test_failed_model_call_can_be_retried_from_where_it_stopped():
     llm.responses.append(answer("예산은 3억 5천만 원입니다. [1]", ("R923:budget", None)))
     steps, state = run(graph, None)
 
-    # 끝난 도구 호출은 다시 하지 않고 답변 작성부터 이어간다.
-    assert steps == ["answer"]
+    # 끝난 도구 호출은 다시 하지 않고 실패한 agent 호출부터 이어간다.
+    assert steps == ["analyze", "answer"]
     assert len(tool_calls) == 1
     assert state.values["result"]["content"] == "예산은 3억 5천만 원입니다. [1]"
 
@@ -576,7 +621,7 @@ def test_failed_model_call_can_be_retried_from_where_it_stopped():
 def test_new_question_after_a_failed_tool_does_not_send_a_broken_history_to_the_model():
     # 도구 호출만 남고 그 결과가 없는 기록을 그대로 보내면 OpenAI가 요청을 거절한다.
     graph, llm = build(
-        [call("retrieve_with_query_and_doc_ids", query="보안"), ready(), answer("안녕하세요.")],
+        [call("retrieve_with_query_and_doc_ids", query="보안"), answer("안녕하세요.")],
         failures=[RuntimeError("검색 서버 연결 실패")],
     )
     with pytest.raises(RuntimeError):
