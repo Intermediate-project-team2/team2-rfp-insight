@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from src.retrieval.contract import RetrievedChunk
-from src.retrieval.parent_reranker import PairScore, ParentRerankingRetriever, expand_parents
+from src.retrieval.parent_reranker import PairScore, ParentPoolRerankingRetriever, ParentRerankingRetriever, expand_parents
 
 
 def chunk(name, score=0.0, doc="R001"):
@@ -76,3 +76,52 @@ def test_no_candidates_and_shortfall_do_not_create_evidence():
 def test_invalid_top_k(top_k):
     with pytest.raises(ValueError):
         asyncio.run(ParentRerankingRetriever(AsyncMock(), {}, AsyncMock()).retrieve("q", top_k=top_k))
+
+
+# --- parent를 돌려주는 검색기(HybridRetriever)의 결과를 CE로 다시 줄 세움 ---
+
+
+def pool_retriever(pool, scores, pool_k=8):
+    search, scorer = AsyncMock(), AsyncMock()
+    search.retrieve.return_value = pool
+    scorer.score.return_value = [PairScore(s, 8, 8) for s in scores]
+    return ParentPoolRerankingRetriever(search, scorer, pool_k), search, scorer
+
+
+def test_pool_is_asked_for_pool_k_parents_and_all_of_them_are_scored_before_the_cut():
+    pool = [chunk(f"p{i}", 1 / (i + 1)) for i in range(6)]
+    retriever, search, scorer = pool_retriever(pool, [-3, 5, -1, 9, 0, 7])
+    hits = asyncio.run(retriever.retrieve("원본 질문", ["R001"], 4))
+    # 검색을 부른 쪽의 top_k(4)가 아니라 pool_k(8)개를 받아 온다
+    search.retrieve.assert_awaited_once_with("원본 질문", ["R001"], 8)
+    assert scorer.score.call_args.args == ("원본 질문", [p.text for p in pool])
+    assert [(h.chunk_id, h.score) for h in hits] == [("p3", 9), ("p5", 7), ("p1", 5), ("p4", 0)]
+    assert hits[0].spans == pool[3].spans and (hits[0].page_start, hits[0].page_end) == (2, 3)
+    assert pool[3].score == 1 / 4  # 받은 객체를 고치지 않는다
+
+
+def test_pool_ties_follow_the_order_of_the_pool_even_when_its_scores_are_equal():
+    """vector_first는 BM25가 붙인 parent의 점수가 모두 0이다. 그래도 받은 순서가 유지된다."""
+    retriever, _, _ = pool_retriever([chunk("z", 0.0), chunk("a", 0.0), chunk("m", 0.0)], [1, 1, 1])
+    assert [h.chunk_id for h in asyncio.run(retriever.retrieve("질문"))] == ["z", "a", "m"]
+
+
+def test_pool_with_no_parents_or_an_empty_filter_does_not_call_the_model():
+    retriever, search, scorer = pool_retriever([], [])
+    assert asyncio.run(retriever.retrieve("질문")) == []
+    scorer.score.assert_not_called()
+    search.reset_mock()
+    assert asyncio.run(retriever.retrieve("질문", [])) == []
+    search.retrieve.assert_not_called()
+
+
+def test_pool_fails_when_the_model_returns_a_different_number_of_scores():
+    retriever, _, _ = pool_retriever([chunk("a"), chunk("b")], [1])
+    with pytest.raises(ValueError, match="개수"):
+        asyncio.run(retriever.retrieve("질문"))
+
+
+@pytest.mark.parametrize("pool_k", [0, -1])
+def test_pool_k_below_one_is_rejected(pool_k):
+    with pytest.raises(ValueError):
+        ParentPoolRerankingRetriever(AsyncMock(), AsyncMock(), pool_k)

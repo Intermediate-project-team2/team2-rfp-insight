@@ -179,6 +179,13 @@ def test_top_k_is_the_total_and_bm25_adds_only_new_parents_at_the_end():
     assert vector.calls == [("보증금율", None, 20)]
 
 
+def test_every_parent_of_both_searches_is_returned_when_the_shares_are_as_large_as_candidate_k():
+    """CE에 두 검색의 parent 전체를 넘길 때 쓰는 값이다(n_bm25 = candidate_k, top_k = candidate_k × 2)."""
+    retriever, _ = hybrid(candidate_k=20, n_bm25=20)
+    # 벡터 검색의 parent A, B, E 뒤에 BM25만 찾은 C, D가 붙는다. 모자라는 자리는 채우지 않는다
+    assert names(retriever, top_k=40) == ["A", "B", "E", "C", "D"]
+
+
 def test_bm25_can_come_first():
     retriever, _ = hybrid(method="bm25_first")
     # BM25의 B, C가 앞에 온다. 벡터 검색의 B는 이미 있으므로 건너뛰고 그다음 E까지 본다
@@ -337,9 +344,48 @@ def test_builder_needs_the_parent_child_setting(settings):
         retriever_builder(replace(settings, parent_child=None, hybrid=HybridConfig(method="rrf")), CHILD_ROWS)
 
 
-def test_builder_does_not_combine_with_reranking_yet(settings):
-    with pytest.raises(ConfigurationError, match="함께"):
-        retriever_builder(replace(settings, hybrid=HybridConfig(method="rrf"), reranking=RerankingConfig()), CHILD_ROWS)
+class FakeScorer:
+    """CE 모델 대신 "보증금율"이 든 본문에 높은 점수를 준다. 받은 본문은 calls에 남긴다."""
+
+    identity = {"model": "fake"}
+
+    def __init__(self, *args):
+        self.calls = []
+
+    async def score(self, query, texts):
+        from src.retrieval.parent_reranker import PairScore
+
+        self.calls.append(list(texts))
+        return [PairScore(5.0 if "보증금율" in text else -5.0, 10, 10) for text in texts]
+
+
+def test_builder_reranks_the_hybrid_parents_when_both_sections_are_written(settings, monkeypatch):
+    """[hybrid]와 [reranking]이 함께 있으면 HybridRetriever가 고른 n_parents개를 CE가 줄 세워 top_k개만 돌려준다."""
+    from src.retrieval.parent_reranker import ParentPoolRerankingRetriever
+
+    scorers = []
+    monkeypatch.setattr("src.retrieval.bge_reranker.BgeCrossEncoder", lambda *args: scorers.append(FakeScorer()) or scorers[-1])
+    both = replace(settings, hybrid=HybridConfig(method="vector_first", n_bm25=1, n_parents=2), reranking=RerankingConfig(),
+                   retrieval=replace_top_k(settings, 1))
+    retriever = retriever_builder(both, CHILD_ROWS)(FakeStore())
+    assert isinstance(retriever, ParentPoolRerankingRetriever)
+
+    # 벡터 검색은 R947만 찾고 BM25가 R006을 붙인다. top_k가 1이어도 CE는 두 parent를 모두 본다
+    hits = asyncio.run(retriever.retrieve("R006 기관", top_k=1))
+    assert scorers[0].calls == [["사업기간은 8개월이다.", "예산은 3억 원이다.\n보증금율은 5%이다."]]
+    assert [(hit.chunk_id, hit.score) for hit in hits] == [("R006#0", 5.0)]
+    # 공고를 좁히면 CE도 그 공고의 parent만 본다
+    assert [hit.chunk_id for hit in asyncio.run(retriever.retrieve("R006 기관", ["R948"], top_k=1))] == ["R947#0"]
+    assert scorers[0].calls[-1] == ["사업기간은 8개월이다."]
+
+
+@pytest.mark.parametrize(("n_parents", "reranking"), [(None, RerankingConfig()), (2, None)])
+def test_builder_needs_the_number_of_parents_exactly_when_reranking(settings, monkeypatch, n_parents, reranking):
+    """모델을 올리기 전에 멈춘다."""
+    monkeypatch.setattr("src.retrieval.bge_reranker.BgeCrossEncoder", lambda *args: pytest.fail("모델을 올리면 안 됨"))
+    wrong = replace(settings, hybrid=HybridConfig(method="rrf", n_parents=n_parents), reranking=reranking)
+    with pytest.raises(ConfigurationError, match="n_parents"):
+        retriever_builder(wrong, CHILD_ROWS)
 
 
 def test_run_info_records_the_hybrid_setting(settings):
@@ -349,3 +395,5 @@ def test_run_info_records_the_hybrid_setting(settings):
     record = runs.hybrid_record(replace(settings, hybrid=HybridConfig(method="vector_first", n_bm25=4)))
     assert record["method"] == "vector_first" and record["n_bm25"] == 4 and record["candidate_k"] == 20
     assert record["bm25"]["k1"] == 1.5 and record["bm25"]["b"] == 0.75 and record["rrf_constant"] == 60
+    assert record["n_parents"] is None
+    assert runs.hybrid_record(replace(settings, hybrid=HybridConfig(method="rrf", n_parents=8)))["n_parents"] == 8

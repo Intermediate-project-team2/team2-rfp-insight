@@ -98,8 +98,38 @@ n_bm25 = 4                # parent 중 BM25의 몫. 벡터 검색의 몫은 top_
 - 한글은 두 글자씩 잘라 비교하고, 영문과 숫자는 통째로 비교한다([bm25.py](../../src/retrieval/bm25.py)). 형태소 분석기는 쓰지 않는다.
 - `doc_ids`로 공고를 좁히면 두 검색 모두 그 공고 안에서 찾는다. 낱말이 얼마나 드문지는 언제나 전체 child로 센다.
 - 점수는 `vector_first`에서 벡터 검색의 parent는 벡터 검색의 점수 그대로, BM25가 붙인 parent는 0이다. `bm25_first`와 `rrf`는 `1 / 순위`다. 두 검색의 점수는 단위가 달라 함께 쓰지 않는다.
-- `[reranking]`과는 아직 함께 쓸 수 없다. 둘 다 적으면 설정을 읽을 때 멈춘다.
-- 평가를 실행하면 `run_info.json`의 `retrieval.hybrid`에 `method`, `n_bm25`, BM25의 `k1`·`b`가 남는다. 쓰지 않으면 `null`이다.
+- 평가를 실행하면 `run_info.json`의 `retrieval.hybrid`에 `method`, `n_bm25`, `n_parents`, BM25의 `k1`·`b`가 남는다. 쓰지 않으면 `null`이다.
+
+### CE 리랭킹과 함께 쓰기
+
+`[hybrid]`와 `[reranking]`을 함께 적으면 하이브리드 검색이 고른 parent를 Cross-Encoder가 다시 줄 세운다([parent_reranker.py](../../src/retrieval/parent_reranker.py)의 `ParentPoolRerankingRetriever`). CE 모델과 `[reranking]`의 값은 [ce-parent-reranking.md](ce-parent-reranking.md)와 같다.
+
+```toml
+[retrieval]
+top_k = 4                 # CE가 줄 세운 뒤 돌려줄 parent 수
+
+[parent_child]
+candidate_k = 40          # 벡터 검색과 BM25가 각각 찾을 child 수
+
+[hybrid]
+method = "vector_first"
+n_bm25 = 4
+n_parents = 8             # CE에 넘길 parent 수. 벡터 검색의 몫은 n_parents - n_bm25
+
+[reranking]
+device = "mps"
+```
+
+```text
+질문 ┬→ child 색인에서 candidate_k개 검색 ┐
+     └→ BM25로 child candidate_k개 검색 ──┴→ method대로 합침 → parent 최대 n_parents개 → CE로 재정렬 → parent 최대 top_k개
+```
+
+- `[reranking]`이 없을 때 `top_k`가 하던 일(두 검색을 합친 수)을 `n_parents`가 하고, `top_k`는 CE 뒤에 남길 수가 된다. `n_parents`는 `top_k` 이상이고 `n_bm25`보다 커야 한다.
+- `n_parents`는 `[reranking]`과 함께 쓸 때만 적는다. 한쪽만 적으면 설정을 읽을 때 멈춘다.
+- 두 검색이 찾은 parent 전체를 CE에 넘기려면 `method = "vector_first"`, `n_bm25 = candidate_k`, `n_parents = candidate_k × 2`로 적는다. 벡터 검색의 parent 전부에 BM25의 parent 중 겹치지 않는 것이 모두 붙는다. 순서는 CE가 다시 정하므로 `method`에 따른 차이는 없다.
+- CE 점수가 같으면 하이브리드 검색이 돌려준 순서를 따른다. 돌려주는 `score`는 CE 점수(logit)다.
+- CE가 본문을 읽는 시간은 넘긴 parent 수에 비례한다(Mac MPS에서 parent 하나에 약 0.1초).
 
 ## Agent 검색 계약
 

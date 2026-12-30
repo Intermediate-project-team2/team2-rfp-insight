@@ -121,6 +121,7 @@ class HybridConfig(_FileSection):
 
     두 검색이 child를 [parent_child] candidate_k개씩 찾고, 합쳐서 parent를 [retrieval] top_k개 돌려준다.
     top_k는 두 검색을 합친 전체 수다. 벡터 검색의 몫은 top_k - n_bm25다.
+    [reranking]과 함께 쓰면 합친 parent n_parents개를 CE가 다시 줄 세워 top_k개를 돌려준다. 이때 전체 수는 n_parents다.
     """
 
     # "vector_first": 벡터 검색의 parent를 앞에 두고 BM25의 parent를 뒤에 붙인다. "bm25_first": 그 반대다.
@@ -128,6 +129,8 @@ class HybridConfig(_FileSection):
     method: Literal["vector_first", "bm25_first", "rrf"]
     # parent 중 BM25의 몫. "rrf"는 몫을 나누지 않으므로 적지 않는다
     n_bm25: int | None = Field(default=None, ge=1, strict=True)
+    # [reranking]과 함께 쓸 때만 적는다. CE에 넘길 parent 수(두 검색을 합친 수)
+    n_parents: int | None = Field(default=None, ge=1, strict=True)
 
     @model_validator(mode="after")
     def _share_only_when_appending(self) -> Self:
@@ -160,11 +163,20 @@ class FileConfig(_FileSection):
         if self.hybrid is not None:
             if self.parent_child is None:
                 raise ValueError("hybrid는 parent_child 설정이 필요함")
-            if self.reranking is not None:
-                raise ValueError("hybrid와 reranking은 아직 함께 쓸 수 없음")
-            # top_k가 n_bm25 이하이면 벡터 검색의 몫이 없다
-            if self.hybrid.n_bm25 is not None and self.retrieval.top_k <= self.hybrid.n_bm25:
-                raise ValueError("retrieval.top_k는 hybrid.n_bm25보다 커야 함(top_k는 벡터 검색과 BM25를 합친 수)")
+            n_bm25, n_parents = self.hybrid.n_bm25, self.hybrid.n_parents
+            if self.reranking is None:
+                if n_parents is not None:
+                    raise ValueError("hybrid.n_parents는 reranking과 함께 쓸 때만 적음(reranking이 없으면 retrieval.top_k가 합친 수)")
+                # top_k가 n_bm25 이하이면 벡터 검색의 몫이 없다
+                if n_bm25 is not None and self.retrieval.top_k <= n_bm25:
+                    raise ValueError("retrieval.top_k는 hybrid.n_bm25보다 커야 함(top_k는 벡터 검색과 BM25를 합친 수)")
+            else:
+                if n_parents is None:
+                    raise ValueError("hybrid와 reranking을 함께 쓰면 hybrid.n_parents가 필요함(CE에 넘길 parent 수)")
+                if n_parents < self.retrieval.top_k:
+                    raise ValueError("hybrid.n_parents는 retrieval.top_k 이상이어야 함(CE가 n_parents개를 줄 세워 top_k개를 돌려줌)")
+                if n_bm25 is not None and n_parents <= n_bm25:
+                    raise ValueError("hybrid.n_parents는 hybrid.n_bm25보다 커야 함(n_parents는 벡터 검색과 BM25를 합친 수)")
         if self.parent_child is not None and self.parent_child.candidate_k < self.retrieval.top_k:
             raise ValueError("parent_child.candidate_k는 retrieval.top_k 이상이어야 함")
         return self

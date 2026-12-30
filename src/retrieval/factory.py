@@ -75,6 +75,7 @@ def retriever_builder(settings: Settings, rows: list[dict]) -> Callable[["Chroma
     """연 색인(store)을 넣으면 설정에 맞는 검색기를 만드는 함수를 돌려준다. rows는 [chunking] path의 청크 파일이다.
 
     [parent_child]가 있으면 ParentChildRetriever, [reranking]도 있으면 CE Parent 검색기, [hybrid]도 있으면 HybridRetriever다.
+    [hybrid]와 [reranking]이 함께 있으면 HybridRetriever가 고른 parent를 CE가 다시 줄 세운다(ParentPoolRerankingRetriever).
     모두 없으면 ChromaRetriever다. 서버, 검색 확인, 평가가 모두 이 함수로 고른다.
     청크 파일은 여기서 다 읽고 검사하므로, 색인을 열기 전에 부르면 파일이 잘못됐을 때 먼저 알 수 있다.
     """
@@ -90,22 +91,35 @@ def retriever_builder(settings: Settings, rows: list[dict]) -> Callable[["Chroma
         return lambda store: ChromaRetriever(store, aliases, spans)
     parent_of = read_parents(settings, rows)
     candidate_k = settings.parent_child.candidate_k
-    if settings.hybrid is not None:
-        if settings.reranking is not None:
-            raise ConfigurationError("[hybrid]와 [reranking]은 아직 함께 쓸 수 없습니다.")
-        hybrid = settings.hybrid
+    hybrid = settings.hybrid
+    # CE 모델을 올리기 전에 확인한다
+    if hybrid is not None and (settings.reranking is None) != (hybrid.n_parents is None):
+        raise ConfigurationError("[hybrid] n_parents는 [reranking]과 함께 쓸 때만, 그리고 그때는 꼭 적습니다.")
+    scorer = None
+    if settings.reranking is not None:
+        from src.retrieval.bge_reranker import BgeCrossEncoder
+
+        scorer = BgeCrossEncoder(settings.reranking, settings.data_dir / "models")
+        logger.info("CE Parent 검색: %s", scorer.identity)
+    if hybrid is not None:
         # BM25도 벡터 색인처럼 머리말(기관명, 사업명)까지 넣어 찾는다. child 전체를 여기서 한 번 세어 둔다.
         bm25 = BM25({row["chunk_id"]: row["text"] for row in rows})
         logger.info("하이브리드 검색: method=%s, n_bm25=%s, BM25가 센 child %d개", hybrid.method, hybrid.n_bm25, len(rows))
         # "rrf"는 n_bm25를 쓰지 않는다
-        return lambda store: HybridRetriever(
-            ChromaRetriever(store, aliases), bm25, parent_of, candidate_k, hybrid.n_bm25 or 0, hybrid.method, aliases)
-    if settings.reranking is not None:
-        from src.retrieval.bge_reranker import BgeCrossEncoder
+        def build_hybrid(store) -> HybridRetriever:
+            return HybridRetriever(
+                ChromaRetriever(store, aliases), bm25, parent_of, candidate_k, hybrid.n_bm25 or 0, hybrid.method, aliases)
+
+        if scorer is None:
+            return build_hybrid
+        from src.retrieval.parent_reranker import ParentPoolRerankingRetriever
+
+        # HybridRetriever가 고른 parent n_parents개를 CE가 다시 줄 세운다. 검색을 부르는 쪽의 top_k는 CE 뒤에 남길 수다.
+        logger.info("하이브리드 검색 뒤 CE 재정렬: parent 최대 %d개를 줄 세움", hybrid.n_parents)
+        return lambda store: ParentPoolRerankingRetriever(build_hybrid(store), scorer, hybrid.n_parents)
+    if scorer is not None:
         from src.retrieval.parent_reranker import ParentRerankingRetriever
 
-        scorer = BgeCrossEncoder(settings.reranking, settings.data_dir / "models")
-        logger.info("CE Parent 검색: %s", scorer.identity)
         return lambda store: ParentRerankingRetriever(ChromaRetriever(store, aliases), parent_of, scorer, candidate_k)
     return lambda store: ParentChildRetriever(ChromaRetriever(store, aliases), parent_of, candidate_k)
 

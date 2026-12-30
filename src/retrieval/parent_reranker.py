@@ -113,3 +113,32 @@ class ParentRerankingRetriever:
         ranked = rank_parents(candidates, scores)
         hits = [p.candidate.chunk.model_copy(update={"score": p.ce.score}) for p in ranked[:top_k]]
         return hits, RetrievalTrace(len(children), tuple(ranked))
+
+
+class ParentPoolRerankingRetriever:
+    """parent를 돌려주는 검색기(HybridRetriever)의 결과를 CE로 다시 줄 세운다. [hybrid]와 [reranking]을 함께 적었을 때 쓴다.
+
+    ParentRerankingRetriever는 child를 받아 parent로 바꾸지만, 여기서는 parents가 이미 parent를 골라 돌려준다.
+    그래서 후보를 만드는 부분만 다르고, 점수를 매겨 줄 세우는 것은 같은 rank_parents다.
+    pool_k는 CE에 넘길 parent 수다([hybrid] n_parents). CE 점수가 같으면 parents가 돌려준 순서를 따른다.
+    """
+
+    def __init__(self, parents: Retriever, scorer: ParentScorer, pool_k: int):
+        _check_top_k(pool_k)
+        self._parents = parents
+        self._scorer = scorer
+        self._pool_k = pool_k
+
+    async def retrieve(
+        self, query: str, doc_ids: list[str] | None = None, top_k: int = 4,
+    ) -> list[RetrievedChunk]:
+        _check_top_k(top_k)
+        if doc_ids == []:
+            return []
+        pool = await self._parents.retrieve(query, doc_ids, self._pool_k)
+        if not pool:
+            return []
+        candidates = [ParentCandidate(parent, parent.score, rank) for rank, parent in enumerate(pool, 1)]
+        scores = await self._scorer.score(query, [c.chunk.text for c in candidates])
+        ranked = rank_parents(candidates, scores)
+        return [p.candidate.chunk.model_copy(update={"score": p.ce.score}) for p in ranked[:top_k]]
