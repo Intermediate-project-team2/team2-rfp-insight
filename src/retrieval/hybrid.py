@@ -13,10 +13,10 @@ top_k는 돌려줄 전체 수다. 61~63번 설정 파일의 top_k(4)는 벡터 �
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
-from evaluation.retrieval.techniques.bm25 import BM25
-from evaluation.retrieval.techniques.combine import append_new, mix_ranks, to_parents
 from src.config import ConfigurationError, Settings
+from src.retrieval.bm25 import BM25
 from src.retrieval.chroma_retriever import ChromaRetriever
+from src.retrieval.combine import append_new, mix_ranks, to_parents
 from src.retrieval.contract import RetrievedChunk, Retriever
 from src.retrieval.factory import read_parents
 from src.vectorstore.documents import document_aliases

@@ -1,4 +1,4 @@
-"""검색 기법(evaluation/retrieval/techniques/) 테스트. 글은 모두 지어낸 것이다."""
+"""BM25와 하이브리드 검색기(src/retrieval/bm25.py, combine.py, hybrid.py) 테스트. 글은 모두 지어낸 것이다."""
 
 import asyncio
 import json
@@ -7,9 +7,9 @@ from dataclasses import replace
 
 import pytest
 
-from evaluation.retrieval.techniques.bm25 import BM25, split_letters
-from evaluation.retrieval.techniques.combine import append_new, mix_ranks, to_parents
-from evaluation.retrieval.techniques.hybrid import HybridRetriever, hybrid_builder
+from src.retrieval.bm25 import BM25, split_letters
+from src.retrieval.combine import append_new, mix_ranks, to_parents
+from src.retrieval.hybrid import HybridRetriever, hybrid_builder
 from src.config import ConfigurationError, ParentChildConfig, load_settings
 from src.retrieval.contract import RetrievedChunk
 from src.vectorstore.documents import structure_documents
