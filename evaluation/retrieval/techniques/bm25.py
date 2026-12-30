@@ -49,6 +49,8 @@ class BM25:
         keep은 chunk_id를 받아 True나 False를 주는 함수다. True인 청크 안에서만 찾는다(예: 고른 공고의 청크만).
         낱말이 얼마나 드문지는 언제나 전체 청크로 센다.
         """
+        if top_k < 1:
+            raise ValueError(f"top_k({top_k})는 1 이상이어야 합니다.")
         score: dict[str, float] = defaultdict(float)
         for piece in sorted(set(split_letters(question))):   # 더하는 순서를 정해 두어 언제 실행해도 점수가 같다
             found = self._found_in.get(piece, [])
