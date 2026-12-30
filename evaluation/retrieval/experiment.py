@@ -172,6 +172,7 @@ async def _run():
                           "vectorstore/chroma.py", "vectorstore/index.py", "pipelines/rag/build_index.py",
                           "embeddings/demo_embeddings.py", "embeddings/openai_embeddings.py",
                           "pipelines/rag/search.py", "retrieval/factory.py", "retrieval/chroma_retriever.py",
+                          "retrieval/mmr.py", "retrieval/mmr_retriever.py",
                           "retrieval/filters.py", "retrieval/context.py", "retrieval/contract.py",
                           "vectorstore/documents.py")]]
             config = dict(
@@ -195,6 +196,7 @@ async def _run():
                 # None이면 문서 순위를 재지 않은 것이다
                 document_k=DOCUMENT_K, document_candidates=DOCUMENT_CANDIDATES if parent_record is None else None,
                 parent_child=parent_record,
+                mmr=settings.mmr.model_dump() if settings.mmr else None,
                 concurrency=1, repeats=1, warmup=0, cache="persistent Chroma HTTP collection",
                 tokenizer=encoder.name if encoder else None,
             )

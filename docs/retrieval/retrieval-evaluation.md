@@ -1,6 +1,6 @@
 # 3. 검색 성능 평가
 
-[임베딩과 저장](embedding-indexing.md) · [검색 흐름](retrieval.md)
+[임베딩과 저장](embedding-indexing.md) · [검색 흐름](retrieval.md) · [Child MMR 적용 전후 비교](mmr.md#적용-전후-비교)
 
 질문셋 50문항(기본 V0, `--question-set V1`로 변경) 중 단순 사실(F), 단일 문서(S), 복수 문서(M) 각 10문항에서 **상위 4개 청크가 필수 근거를 얼마나 찾았는지** 측정한다. 정보 부재(N)와 대화형(C)은 이번 집계에서 제외한다.
 

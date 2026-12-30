@@ -11,6 +11,7 @@ from src.config import ConfigurationError, Settings, require_chunk_file, require
 from src.embeddings.openai_embeddings import create_embeddings
 from src.retrieval.chroma_retriever import ChromaRetriever, ParentChildRetriever, to_retrieved_chunk
 from src.retrieval.contract import RetrievedChunk, Retriever, Span
+from src.retrieval.mmr_retriever import MMRRetriever
 from src.vectorstore.chroma import IndexSpec, open_store
 from src.vectorstore.documents import document_aliases, structure_body, structure_documents
 # 색인 CLI(src/pipelines/rag/build_index.py)도 이 함수로 같은 색인 이름을 만든다.
@@ -82,7 +83,14 @@ def retriever_builder(settings: Settings, rows: list[dict]) -> Callable[["Chroma
         return lambda store: ChromaRetriever(store, aliases, spans)
     parent_of = read_parents(settings, rows)
     candidate_k = settings.parent_child.candidate_k
-    return lambda store: ParentChildRetriever(ChromaRetriever(store, aliases), parent_of, candidate_k)
+
+    def build(store: "Chroma") -> ParentChildRetriever:
+        mmr = settings.mmr
+        children = (MMRRetriever(store, aliases, mmr.fetch_k, mmr.lambda_mult)
+                    if mmr and mmr.enabled else ChromaRetriever(store, aliases))
+        return ParentChildRetriever(children, parent_of, candidate_k)
+
+    return build
 
 
 def create_retriever(settings: Settings, client) -> Retriever:

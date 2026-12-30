@@ -382,3 +382,29 @@ def test_k_over_the_child_candidates_is_refused(parent_child, indexed, tmp_path,
     assert error.value.code == 2
     assert "candidate_k(9)" in capsys.readouterr().err
     assert not output.exists()
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_child_mmr_experiment_uses_toml(parent_child, indexed, tmp_path, monkeypatch, enabled):
+    from unittest.mock import Mock
+    from src.retrieval import mmr_retriever
+
+    path = tmp_path / "configs/experiment.toml"
+    settings = path.read_text().replace("top_k = 9", "top_k = 1").replace("candidate_k = 20", "candidate_k = 1")
+    path.write_text(settings + f'[mmr]\nenabled = {str(enabled).lower()}\nstage = "child"\n'
+                    'fetch_k = 2\nlambda_mult = 0.35\n')
+    select = Mock(wraps=mmr_retriever.mmr_select)
+    monkeypatch.setattr(mmr_retriever, "mmr_select", select)
+    output = tmp_path / "results"
+    monkeypatch.setattr(sys, "argv", ["experiment", "--question-set", "V1", "--output", str(output)])
+    main()
+
+    config = json.loads((output / "config.json").read_text())
+    assert config["mmr"] == dict(enabled=enabled, stage="child", fetch_k=2, lambda_mult=0.35)
+    assert config["evaluation_ks"] == [1]
+    assert "src/retrieval/mmr.py" in config["source_sha256"]
+    records = [json.loads(line) for line in (output / "records.jsonl").read_text().splitlines()]
+    assert records and all(not r["service_error"] and len(r["service_hits"]) == 1 for r in records)
+    assert select.called == enabled
+    for call in select.call_args_list:
+        assert call.args[2:] == (1, 0.35)

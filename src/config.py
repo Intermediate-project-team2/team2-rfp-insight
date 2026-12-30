@@ -103,8 +103,17 @@ class ParentChildConfig(_FileSection):
     candidate_k: int = Field(ge=1, le=100, strict=True)
 
 
+class MMRConfig(_FileSection):
+    """Dense 후보에서 Parent 매핑에 사용할 Child를 고른다."""
+
+    enabled: bool = Field(strict=True)
+    stage: Literal["child"]
+    fetch_k: int = Field(ge=1, strict=True)
+    lambda_mult: float = Field(ge=0, le=1, strict=True)
+
+
 class FileConfig(_FileSection):
-    """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 generation과 parent_child를 뺀 모든 key가 필수다."""
+    """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 generation, parent_child, mmr을 뺀 모든 key가 필수다."""
 
     retrieval: RetrievalConfig
     embedding: EmbeddingConfig
@@ -115,9 +124,15 @@ class FileConfig(_FileSection):
     generation: GenerationConfig = GenerationConfig()
     # 적지 않으면 찾은 청크를 그대로 돌려주는 검색을 쓴다. 예전 설정 파일을 읽을 수 있도록 필수로 두지 않는다.
     parent_child: ParentChildConfig | None = None
+    mmr: MMRConfig | None = None
 
     @model_validator(mode="after")
     def _enough_child_candidates(self) -> Self:
+        if self.mmr and self.mmr.enabled:
+            if self.parent_child is None:
+                raise ValueError("Child MMR에는 [parent_child] 설정이 필요함")
+            if self.mmr.fetch_k < self.parent_child.candidate_k:
+                raise ValueError("mmr.fetch_k는 parent_child.candidate_k 이상이어야 함")
         if self.parent_child is not None and self.parent_child.candidate_k < self.retrieval.top_k:
             raise ValueError("parent_child.candidate_k는 retrieval.top_k 이상이어야 함")
         return self
@@ -150,6 +165,7 @@ class Settings:
     generation: GenerationConfig = GenerationConfig()
     # None이면 parent-child 검색을 쓰지 않는다
     parent_child: ParentChildConfig | None = None
+    mmr: MMRConfig | None = None
 
     @property
     def chunk_file(self) -> Path:
@@ -282,6 +298,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         document_search=file_config.document_search,
         generation=file_config.generation,
         parent_child=file_config.parent_child,
+        mmr=file_config.mmr,
         openai_api_key=read_or_none("OPENAI_API_KEY"),
         local_llm_base_url=read_or_none("RFP_LOCAL_LLM_BASE_URL"),
         local_embedding_base_url=read_or_none("RFP_LOCAL_EMBEDDING_BASE_URL"),

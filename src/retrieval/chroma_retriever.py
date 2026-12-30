@@ -40,6 +40,9 @@ class ChromaRetriever:
         self._aliases = dict(aliases or {})
         self._spans = spans
 
+    async def _search(self, query: str, top_k: int, where: dict | None) -> list[tuple["Document", float]]:
+        return await self._store.asimilarity_search_with_score(query, k=top_k, filter=where)
+
     async def retrieve(
         self, query: str, doc_ids: list[str] | None = None, top_k: int = 4
     ) -> list[RetrievedChunk]:
@@ -50,7 +53,7 @@ class ChromaRetriever:
                 return []
             ids = list(dict.fromkeys(self._aliases.get(d, d) for d in doc_ids))
             where = {"doc_id": {"$in": ids}}
-        pairs = await self._store.asimilarity_search_with_score(query, k=top_k, filter=where)
+        pairs = await self._search(query, top_k, where)
         results = []
         for doc, distance in pairs:
             chunk_id = doc.metadata["chunk_id"]

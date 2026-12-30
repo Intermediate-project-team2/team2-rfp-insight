@@ -384,3 +384,24 @@ def test_chunk_file_without_parent_ids_cannot_be_the_child_file(parent_child_set
 
     with pytest.raises(ConfigurationError, match="짝이 맞지 않습니다.*R006#0000"):
         create_retriever(parent_child_settings, child_index)
+
+
+def test_child_mmr_queries_vectors_once_per_request(parent_child_settings, child_index, monkeypatch):
+    from src.config import MMRConfig
+
+    settings = replace(parent_child_settings, mmr=MMRConfig(
+        enabled=True, stage="child", fetch_k=100, lambda_mult=0.7))
+    retriever = create_retriever(settings, child_index)
+    children = retriever._children
+    collection = children._store._collection
+    query = Mock(wraps=collection.query)
+    monkeypatch.setattr(collection, "query", query)
+    assert asyncio.run(retriever.retrieve("사업 기간", [])) == []
+    for _ in range(2):
+        hits = asyncio.run(retriever.retrieve("사업 기간", ["R075"]))
+        assert [hit.doc_id for hit in hits] == ["R006"]
+        assert hits[0].spans
+    assert query.call_count == 2
+    assert query.call_args.kwargs["n_results"] == 100
+    assert "embeddings" in query.call_args.kwargs["include"]
+    assert asyncio.run(retriever.retrieve("사업 기간", ["missing"])) == []

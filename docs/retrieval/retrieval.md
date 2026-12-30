@@ -64,6 +64,10 @@ candidate_k = 20                                                                
 - 색인 CLI는 그대로 쓴다. `[chunking] path`의 child만 색인한다.
 - [검색 평가](retrieval-evaluation.md#parent-child-검색의-평가)는 근거 지표만 재고 문서 지표는 비워 둔다.
 
+### Child MMR
+
+`[mmr]`을 활성화하면 Parent로 묶기 전에 질문 관련도와 내용 중복도를 고려해 Child를 고른다. 설정을 생략하면 기존 Dense 검색을 쓴다. [Child MMR 설정과 검색 평가](mmr.md)에서 TOML 예시와 비교 절차를 확인할 수 있다.
+
 ## Agent 검색 계약
 
 서버, 검색 CLI, 평가는 [Retriever 계약](../../src/retrieval/contract.py)을 구현한 검색기를 [`retriever_builder()`](../../src/retrieval/factory.py)로 만든다. `[parent_child]`가 있으면 `ParentChildRetriever`, 없으면 `ChromaRetriever`다. `ChromaRetriever`를 직접 만들면 `[parent_child]`가 있어도 child를 그대로 돌려주므로 이 함수를 쓴다. 이미 색인된 코사인 거리 저장소를 전달하면 검색기 생성 시 재색인하지 않는다.

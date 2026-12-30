@@ -341,3 +341,23 @@ def test_missing_parent_chunk_file_is_reported(tmp_path):
     settings.parent_chunk_file.parent.mkdir(parents=True)
     settings.parent_chunk_file.write_text("{}", encoding="utf-8")
     assert require_parent_chunk_file(settings) == tmp_path / PARENT_PATH
+
+
+MMR_SECTION = '[mmr]\nenabled = true\nstage = "child"\nfetch_k = 100\nlambda_mult = 0.7\n'
+
+
+def test_mmr_settings(tmp_path):
+    settings = load_with(tmp_path, valid_config() + parent_child_section() + MMR_SECTION)
+    assert settings.mmr.enabled and settings.mmr.lambda_mult == 0.7
+    assert not load_with(tmp_path, valid_config() + MMR_SECTION.replace("true", "false")).mmr.enabled
+
+
+@pytest.mark.parametrize("section", [
+    MMR_SECTION,
+    parent_child_section() + MMR_SECTION.replace("100", "19"),
+    parent_child_section() + MMR_SECTION.replace("0.7", "1.1"),
+    parent_child_section() + MMR_SECTION.replace("child", "parent"),
+])
+def test_invalid_mmr_settings(tmp_path, section):
+    with pytest.raises(ConfigurationError):
+        load_with(tmp_path, valid_config() + section)
