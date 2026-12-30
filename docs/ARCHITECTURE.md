@@ -22,6 +22,7 @@
 |2026-12-28 | 에이전트 질문셋 AG-V0(50문항, `data/evaluation/agent/`) 추가. 공고 8건과 가상 고객사 5곳으로 도구 선택, 행동(`answer`, `abstain`, `ask_user`), 판단을 잼. `evaluation/agent/agent_run.py`가 문항의 `as_of_date`를 지시문의 오늘 날짜로 넣고, `build_agent_graph`와 `build_tools`가 `today`를 받음. 채점 프롬프트를 `judge-v2`로 올려 되묻기(`asked_user`)를 판단. `agent_summary.json`에 `tool_selection`, `evidence`, `behavior`, `tokens`, `by_scenario` 추가. `agent_run.py`, `agent_metrics.py`를 `evaluation/agent/`로 옮겨 실행 명령이 `python -m evaluation.agent.agent_run`으로 바뀜. `run_info.json`의 `agent.llm_inputs`에 node마다 LLM이 받은 지시문과 도구 설명을 적음. 사용법은 [agent-evaluation.md](agent-evaluation.md). 3장 갱신 |
 |2026-12-28 | 답변 생성 기법을 `evaluation/generation/techniques/`에 모듈로 두고, 설정 `[generation]`에서 켜고 끔. 첫 기법은 앞 대화 반영(`history`). `[generation]`은 적지 않아도 되는 유일한 section이고 서버는 쓰지 않음. 3장, 4.1, 4.3 갱신 |
 |2026-12-29 | parent-child 검색을 채택해 `src/`에 추가. 설정에 `[parent_child]`가 있으면 child 색인에서 찾아 parent 청크를 돌려주는 `ParentChildRetriever`를 서버와 평가가 함께 씀. `[parent_child]`는 적지 않아도 되는 section. 3장, 4.1, 4.3 갱신 |
+|2026-12-31 | 답변을 `agent`가 쓰도록 바꿈. `agent`는 도구 7개와 답변을 내는 `AnswerDraft`를 함께 받아 도구를 더 부르거나 답변을 내고, `answer`는 LLM 없이 출처만 검사해 틀렸을 때만 한 번 다시 쓰게 함. 그래프의 모양(`agent ⇄ tools → answer`)은 같음. AG-V0 50문항에서 LLM 호출 30%, 입력 토큰 22% 감소(71, 72번 실험). 3장, 7장 갱신 |
 
 ## 1. 기술 스택
 
@@ -137,7 +138,7 @@ team2-rfp-insight/
 │   ├── agents/               # Agent 구현
 │   │   ├── state.py          # 그래프 state, 출처(Source), chat_service와 주고받는 형식
 │   │   ├── graph.py          # node 연결과 분기
-│   │   ├── nodes.py          # agent, tools, answer node. citation을 채우는 build_citations
+│   │   ├── nodes.py          # agent(도구 선택과 답변), tools, answer(출처 검사) node. citation을 채우는 build_citations
 │   │   ├── prompts.py        # LLM 지시문
 │   │   └── tools/            # Agent 도구
 │   │       ├── notices.py    # select_rfp_with_metadata, select_metadata_with_doc_ids
@@ -559,7 +560,7 @@ flowchart LR
 
 ### 7.1. 지금 (BACKLOG 5단계)
 
-`agent`가 도구를 고르고, 더 부를 도구가 없으면 `answer`가 답변을 씁니다.
+`agent`가 도구를 고르고, 필요한 정보가 모이면 `AnswerDraft` 도구를 불러 답변을 냅니다. `answer`는 그 답변의 출처를 검사합니다.
 
 ```mermaid
 ---
@@ -571,9 +572,9 @@ flowchart TD
   subgraph GRAPH["graph.py · build_graph(checkpointer, llm, tools)"]
     S([START]) --> A((agent))
     A --> RA{route_after_agent}
-    RA -- "도구 호출 있음" --> TN((tools))
+    RA -- "그 밖의 도구 호출" --> TN((tools))
     TN -- "도구 결과, 출처" --> A
-    RA -- "도구 호출 없음" --> ANS((answer))
+    RA -- "AnswerDraft만 부름" --> ANS((answer))
     ANS --> E([END])
   end
 
@@ -589,9 +590,9 @@ flowchart TD
   classDef old fill:#F3F4F6,stroke:#9CA3AF,color:#374151
 ```
 
-- **`agent`**: 대화 기록과 도구 목록을 LLM에 보내 다음에 부를 도구를 받습니다.
-- **`tools`**: 도구를 실행합니다. 도구는 LLM이 읽을 결과와 출처 목록을 함께 돌려주고, 출처는 state의 `sources`에 `source_id`별로 쌓입니다. 인자가 틀리면 오류를 LLM에 알려 다시 고르게 합니다.
-- **`answer`**: LLM이 답변 본문과, 근거 번호 `[n]`마다 `source_id`와 인용할 문장을 냅니다. 번호와 출처가 맞지 않으면 틀린 이유를 LLM에 알려 한 번 다시 쓰게 하고, 또 틀리면 답변을 저장하지 않고 실패(`AGENT_FAILED`)로 끝냅니다. 버린 답변과 틀린 이유는 checkpoint에(성공하면 state의 `rejected_drafts`, 실패하면 오류 문구), 틀린 이유와 `source_id`는 log에도 남깁니다.
+- **`agent`**: 대화 기록과 도구 목록을 LLM에 보내 다음에 부를 도구를 받습니다. 도구 목록에는 답변을 내는 `AnswerDraft`가 함께 들어 있고, LLM은 매번 도구를 하나 이상 불러야 합니다(`tool_choice="required"`). 필요한 정보가 모였거나 더 찾을 수 없으면 `AnswerDraft` 하나만 불러 답변 본문과, 근거 번호 `[n]`마다 `source_id`와 인용할 문장을 냅니다. `AnswerDraft`는 실행하는 도구가 아니고, `answer`가 그 인자를 답변 초안으로 씁니다.
+- **`tools`**: 도구를 실행합니다. 도구는 LLM이 읽을 결과와 출처 목록을 함께 돌려주고, 출처는 state의 `sources`에 `source_id`별로 쌓입니다. 인자가 틀리면 오류를 LLM에 알려 다시 고르게 합니다. `AnswerDraft`를 다른 도구와 함께 부르면 답변을 받지 않고, 도구 결과를 본 뒤 `AnswerDraft`만 다시 부르라고 알립니다.
+- **`answer`**: LLM을 부르지 않고 `agent`가 낸 답변의 번호와 출처를 검사해(`build_citations`) citation을 채웁니다. 번호와 출처가 맞지 않으면 틀린 이유를 LLM에 알려 도구 없이 한 번 다시 쓰게 하고, 또 틀리면 답변을 저장하지 않고 실패(`AGENT_FAILED`)로 끝냅니다. 버린 답변과 틀린 이유는 checkpoint에(성공하면 state의 `rejected_drafts`, 실패하면 오류 문구), 틀린 이유와 `source_id`는 log에도 남깁니다.
 
 출처의 `source_id`는 다섯 종류입니다. 아래 둘은 고객사 프로필을 가리키고, citation의 `doc_id`와 `page`가 `null`이며 `client_id`와 `field`가 있습니다.
 
@@ -621,7 +622,7 @@ flowchart TD
     A --> RA{route_after_agent}
     RA -- "ask_user 호출" --> ASK((ask_user)):::new
     ASK -- "사용자 답" --> A
-    RA -- "도구 호출 없음" --> ANS((answer))
+    RA -- "AnswerDraft만 부름" --> ANS((answer))
     RA -- "6회 미만" --> TN((tools))
     RA -- "6회 도달" --> X((abstain)):::new
     TN --> GR((grade)):::new
