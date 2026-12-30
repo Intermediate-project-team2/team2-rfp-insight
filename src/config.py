@@ -103,8 +103,21 @@ class ParentChildConfig(_FileSection):
     candidate_k: int = Field(ge=1, le=100, strict=True)
 
 
+class RerankingConfig(_FileSection):
+    """58번 CE Parent 실험의 본문 전용 로컬 모델. 생략하면 기존 검색을 유지한다."""
+
+    model: Literal["BAAI/bge-reranker-v2-m3"] = "BAAI/bge-reranker-v2-m3"
+    revision: Literal["953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"] = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
+    target: Literal["parent"] = "parent"
+    max_length: int = Field(default=8192, ge=32, le=8192, multiple_of=32, strict=True)
+    batch_size: int = Field(default=2, ge=1, strict=True)
+    device: Literal["auto", "cpu", "cuda", "mps"] = "auto"
+    precision: Literal["float16", "float32"] = "float16"
+    local_files_only: bool = Field(default=True, strict=True)
+
+
 class FileConfig(_FileSection):
-    """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 generation과 parent_child를 뺀 모든 key가 필수다."""
+    """configs/의 설정 파일 하나. generation, parent_child, reranking 외의 섹션은 필수다."""
 
     retrieval: RetrievalConfig
     embedding: EmbeddingConfig
@@ -115,9 +128,12 @@ class FileConfig(_FileSection):
     generation: GenerationConfig = GenerationConfig()
     # 적지 않으면 찾은 청크를 그대로 돌려주는 검색을 쓴다. 예전 설정 파일을 읽을 수 있도록 필수로 두지 않는다.
     parent_child: ParentChildConfig | None = None
+    reranking: RerankingConfig | None = None
 
     @model_validator(mode="after")
     def _enough_child_candidates(self) -> Self:
+        if self.reranking is not None and self.parent_child is None:
+            raise ValueError("reranking은 parent_child 설정이 필요함")
         if self.parent_child is not None and self.parent_child.candidate_k < self.retrieval.top_k:
             raise ValueError("parent_child.candidate_k는 retrieval.top_k 이상이어야 함")
         return self
@@ -150,6 +166,7 @@ class Settings:
     generation: GenerationConfig = GenerationConfig()
     # None이면 parent-child 검색을 쓰지 않는다
     parent_child: ParentChildConfig | None = None
+    reranking: RerankingConfig | None = None
 
     @property
     def chunk_file(self) -> Path:
@@ -282,6 +299,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         document_search=file_config.document_search,
         generation=file_config.generation,
         parent_child=file_config.parent_child,
+        reranking=file_config.reranking,
         openai_api_key=read_or_none("OPENAI_API_KEY"),
         local_llm_base_url=read_or_none("RFP_LOCAL_LLM_BASE_URL"),
         local_embedding_base_url=read_or_none("RFP_LOCAL_EMBEDDING_BASE_URL"),

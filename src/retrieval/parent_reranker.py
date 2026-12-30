@@ -1,0 +1,115 @@
+"""Child 후보 전체를 Parent로 확장한 뒤 CE로 재정렬한다. 모델 없이 순위 캐시를 재현할 수도 있다."""
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Protocol
+
+from src.retrieval.chroma_retriever import _check_top_k
+from src.retrieval.contract import RetrievedChunk, Retriever
+
+
+@dataclass(frozen=True)
+class PairScore:
+    score: float
+    original_tokens: int
+    input_tokens: int
+
+    def __post_init__(self):
+        if not math.isfinite(self.score):
+            raise ValueError("CE 점수는 유한해야 합니다.")
+        if not 0 < self.input_tokens <= self.original_tokens:
+            raise ValueError("CE 토큰 길이 기록이 잘못되었습니다.")
+
+    @property
+    def truncated(self) -> bool:
+        return self.original_tokens > self.input_tokens
+
+
+class ParentScorer(Protocol):
+    async def score(self, query: str, texts: Sequence[str]) -> list[PairScore]: ...
+
+
+@dataclass(frozen=True)
+class ParentCandidate:
+    chunk: RetrievedChunk
+    dense_score: float
+    dense_rank: int
+
+
+@dataclass(frozen=True)
+class RankedParent:
+    candidate: ParentCandidate
+    ce: PairScore
+    rank: int
+
+
+@dataclass(frozen=True)
+class RetrievalTrace:
+    """요청별 기록. 전체 순위·원래 dense 점수·토큰 길이를 보존하며 본문을 자동 로그하지 않는다."""
+
+    child_count: int
+    parents: tuple[RankedParent, ...]
+
+
+def expand_parents(
+    children: Sequence[RetrievedChunk], parent_of: Mapping[str, RetrievedChunk]
+) -> list[ParentCandidate]:
+    """모든 Child를 확장하고 Parent별 최대 dense 점수로 중복 제거한다. Top-4로 미리 자르지 않는다."""
+    found: dict[str, tuple[RetrievedChunk, float, int]] = {}
+    for rank, child in enumerate(children, 1):
+        if not math.isfinite(child.score):
+            raise ValueError("dense 점수는 유한해야 합니다.")
+        parent = parent_of.get(child.chunk_id)
+        if parent is None or parent.doc_id != child.doc_id:
+            raise ValueError(f"Child와 Parent 매핑이 잘못되었습니다: {child.chunk_id}")
+        old = found.get(parent.chunk_id)
+        if old is None or child.score > old[1]:
+            found[parent.chunk_id] = (parent, child.score, rank)
+    ordered = sorted(found.values(), key=lambda x: (-x[1], x[2], x[0].chunk_id))
+    return [ParentCandidate(parent, score, rank) for rank, (parent, score, _) in enumerate(ordered, 1)]
+
+
+def rank_parents(candidates: Sequence[ParentCandidate], scores: Sequence[PairScore]) -> list[RankedParent]:
+    """raw scalar CE logit 내림차순. 동점은 dense Parent 순위, Parent ID 순으로 푼다."""
+    if len(candidates) != len(scores):
+        raise ValueError("Parent 후보와 CE 점수 개수가 다릅니다.")
+    if len({c.chunk.chunk_id for c in candidates}) != len(candidates):
+        raise ValueError("Parent 후보 ID가 중복됩니다.")
+    ordered = sorted(zip(candidates, scores), key=lambda p: (-p[1].score, p[0].dense_rank, p[0].chunk.chunk_id))
+    return [RankedParent(candidate, score, rank) for rank, (candidate, score) in enumerate(ordered, 1)]
+
+
+class ParentRerankingRetriever:
+    """기존 Retriever 계약을 지킨다. 모델/scorer는 생성 시 주입하고 모든 요청에서 재사용한다."""
+
+    def __init__(
+        self, children: Retriever, parent_of: Mapping[str, RetrievedChunk],
+        scorer: ParentScorer, candidate_k: int = 40,
+    ):
+        _check_top_k(candidate_k)
+        self._children = children
+        self._parent_of = dict(parent_of)
+        self._scorer = scorer
+        self._candidate_k = candidate_k
+
+    async def retrieve(
+        self, query: str, doc_ids: list[str] | None = None, top_k: int = 4,
+    ) -> list[RetrievedChunk]:
+        hits, _ = await self.retrieve_with_trace(query, doc_ids, top_k)
+        return hits
+
+    async def retrieve_with_trace(
+        self, query: str, doc_ids: list[str] | None = None, top_k: int = 4,
+    ) -> tuple[list[RetrievedChunk], RetrievalTrace]:
+        _check_top_k(top_k)
+        if doc_ids == []:
+            return [], RetrievalTrace(0, ())
+        children = await self._children.retrieve(query, doc_ids, self._candidate_k)
+        candidates = expand_parents(children, self._parent_of)
+        if not candidates:
+            return [], RetrievalTrace(len(children), ())
+        scores = await self._scorer.score(query, [c.chunk.text for c in candidates])
+        ranked = rank_parents(candidates, scores)
+        hits = [p.candidate.chunk.model_copy(update={"score": p.ce.score}) for p in ranked[:top_k]]
+        return hits, RetrievalTrace(len(children), tuple(ranked))

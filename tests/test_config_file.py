@@ -341,3 +341,22 @@ def test_missing_parent_chunk_file_is_reported(tmp_path):
     settings.parent_chunk_file.parent.mkdir(parents=True)
     settings.parent_chunk_file.write_text("{}", encoding="utf-8")
     assert require_parent_chunk_file(settings) == tmp_path / PARENT_PATH
+
+
+def test_reranking_is_optional_and_requires_parent_child(tmp_path):
+    assert load_with(tmp_path, valid_config()).reranking is None
+    with pytest.raises(ConfigurationError, match="parent_child"):
+        load_with(tmp_path, valid_config() + "[reranking]\ntarget = 'parent'\n")
+    settings = load_with(tmp_path, valid_config() + parent_child_section(candidate_k="40") + "[reranking]\n")
+    assert settings.reranking.precision == "float16"
+    assert settings.reranking.local_files_only is True
+
+
+@pytest.mark.parametrize("line", [
+    "target = 'child'", "device = 'gpu'", "precision = 'auto'", "max_length = 9000",
+    "max_length = 8191", "batch_size = 0", "batch_size = true", "revision = 'main'",
+    "local_files_only = 'true'", "metadata = true",
+])
+def test_invalid_reranking_policy_is_rejected(tmp_path, line):
+    with pytest.raises(ConfigurationError, match="reranking"):
+        load_with(tmp_path, valid_config() + parent_child_section() + "[reranking]\n" + line + "\n")

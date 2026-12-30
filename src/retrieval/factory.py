@@ -72,16 +72,26 @@ def read_parents(settings: Settings, child_rows: list[dict]) -> dict[str, Retrie
 def retriever_builder(settings: Settings, rows: list[dict]) -> Callable[["Chroma"], Retriever]:
     """연 색인(store)을 넣으면 설정에 맞는 검색기를 만드는 함수를 돌려준다. rows는 [chunking] path의 청크 파일이다.
 
-    [parent_child]가 있으면 ParentChildRetriever, 없으면 ChromaRetriever다. 서버, 검색 확인, 평가가 모두 이 함수로 고른다.
+    [parent_child]가 있으면 ParentChildRetriever, [reranking]도 있으면 CE Parent 검색기다.
+    둘 다 없으면 ChromaRetriever다. 서버, 검색 확인, 평가가 모두 이 함수로 고른다.
     청크 파일은 여기서 다 읽고 검사하므로, 색인을 열기 전에 부르면 파일이 잘못됐을 때 먼저 알 수 있다.
     """
     # 중복 공고(예: R075)의 doc_id로 검색해도 대표 공고(R006)의 chunk를 찾는다.
     aliases = document_aliases((row["doc_id"], row.get("duplicate_doc_ids", [])) for row in rows)
     if settings.parent_child is None:
+        if settings.reranking is not None:
+            raise ConfigurationError("reranking은 parent_child 설정이 필요합니다.")
         spans = read_spans(rows)
         return lambda store: ChromaRetriever(store, aliases, spans)
     parent_of = read_parents(settings, rows)
     candidate_k = settings.parent_child.candidate_k
+    if settings.reranking is not None:
+        from src.retrieval.bge_reranker import BgeCrossEncoder
+        from src.retrieval.parent_reranker import ParentRerankingRetriever
+
+        scorer = BgeCrossEncoder(settings.reranking, settings.data_dir / "models")
+        logger.info("CE Parent 검색: %s", scorer.identity)
+        return lambda store: ParentRerankingRetriever(ChromaRetriever(store, aliases), parent_of, scorer, candidate_k)
     return lambda store: ParentChildRetriever(ChromaRetriever(store, aliases), parent_of, candidate_k)
 
 

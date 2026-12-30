@@ -542,6 +542,7 @@ def build_run_info(run_id: str, changed: str, settings: Settings, *, question_se
             "embedding_provider": settings.embedding.provider,
             "embedding_model": settings.embedding.model,
             "parent_child": runs.parent_child_record(settings),
+            "reranking": runs.reranking_record(settings),
             **(index or {}),
         },
         "agent": {"graph": "agent ⇄ tools → answer (BACKLOG 5단계)", "recursion_limit": recursion_limit},
