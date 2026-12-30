@@ -206,6 +206,8 @@ def test_answers_wrong_twice_are_recorded_as_answer_format_error_with_both_draft
     assert record["error_kind"] == "answer_format"
     # 첫 답변은 agent가 내고, 다시 쓴 답변만 answer node의 호출이다.
     assert [call["node"] for call in record["llm_calls"]] == ["agent", "answer"]
+    # 저장하지 못한 답변(AnswerDraft 호출)은 대화에 남지만 도구 호출로 세지 않는다.
+    assert record["tool_calls"] == []
     assert [(d["content"], d["kind"]) for d in record["rejected_drafts"]] == [
         ("번호가 틀린 첫 답변 [2]", "marker_mismatch"), ("번호가 틀린 둘째 답변 [3]", "marker_mismatch")]
     # 오류 문구에는 버린 답변 본문 대신 횟수와 마지막 이유만 남는다.
@@ -215,6 +217,20 @@ def test_answers_wrong_twice_are_recorded_as_answer_format_error_with_both_draft
     assert (row["answer"], row["error"]) == (None, record["error"])
     rewrites = json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))["overall"]["answer_rewrites"]
     assert (rewrites["recovered"], rewrites["failed"], rewrites["rejected_by_kind"]) == (0, 1, {"marker_mismatch": 2})
+
+
+def test_answer_given_together_with_a_search_is_not_counted_as_a_tool_call(data_dir):
+    together = call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"])
+    together.tool_calls.extend(answer("아직 모릅니다.").tool_calls)
+    execute([together, answer("개인정보는 암호화해 저장해야 합니다.")], "--qid", "V1-F-01")
+
+    paths = run_paths(data_dir, RUN, "agent")
+    [record] = read_jsonl(paths.dir / "agent_records.jsonl")
+    # 함께 낸 답변은 받지 않고, 검색 결과를 본 뒤 다시 낸 답변을 저장한다.
+    assert [(tool["name"], tool["status"]) for tool in record["tool_calls"]] == [("retrieve_with_query_and_doc_ids", "ok")]
+    assert (record["error_kind"], record["rejected_drafts"]) == (None, [])
+    [row] = read_jsonl(paths.answers)
+    assert row["answer"] == "개인정보는 암호화해 저장해야 합니다."
 
 
 def test_answer_rewritten_once_is_saved_and_the_rejected_draft_is_recorded(data_dir):

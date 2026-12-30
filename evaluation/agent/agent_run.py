@@ -6,7 +6,7 @@
     python -m evaluation.generation score --run 01-baseline --target agent
 
 서버 API를 거치지 않고 그래프를 직접 부르는 이유는 API로는 알 수 없는 값을 남기기 위해서다.
-- answer node의 LLM 호출 토큰(answer node는 응답을 message로 남기지 않는다)
+- answer node가 답변을 다시 쓰게 한 LLM 호출의 토큰(그 응답은 message로 남지 않는다)
 - 모델에게 준 자료 전부(contexts). API는 출처만 돌려준다
 - 맥락 유지 문항의 이전 assistant 답. API로는 질문만 넣을 수 있다
 - 반복 한도. 서버에는 한도가 없다(langgraph 기본값 10007)
@@ -47,7 +47,7 @@ from pydantic import BaseModel
 
 from evaluation import runs
 from evaluation.corpus import ScopedRetriever, scoped_session_factory, search_doc_ids
-from src.agents.nodes import AnswerFormatError, kst_today
+from src.agents.nodes import ANSWER_TOOL, AnswerFormatError, kst_today
 from src.config import PROJECT_ROOT, ConfigurationError, Settings, load_settings, require_parent_chunk_file
 from src.retrieval.contract import Retriever, RetrievedChunk
 from src.vectorstore.chroma import IndexUnavailable
@@ -196,7 +196,9 @@ class NodeInputRecorder(BaseCallbackHandler):
 
     코드의 상수를 읽지 않고 모델 client로 넘어가는 값을 받아 적으므로, 모델이 실제로 받는 내용이다.
     실행 한 번에 하나만 만들어 모든 문항이 함께 쓴다. 지시문의 오늘 날짜는 그 node를 처음 부른 문항의 날짜이고,
-    문항마다의 날짜는 agent_records.jsonl의 today에 있다. answer가 답변을 다시 쓰게 할 때 덧붙이는 message는 적지 않는다.
+    문항마다의 날짜는 agent_records.jsonl의 today에 있다.
+    answer는 출처가 틀린 답변을 다시 쓰게 할 때만 LLM을 부르므로, 그런 문항이 없으면 answer는 남지 않는다.
+    다시 쓰게 할 때 덧붙이는 message(버린 답변과 틀린 이유)는 적지 않는다.
     """
 
     run_inline = True
@@ -243,12 +245,17 @@ def collect_tool_results(messages: list[AnyMessage]) -> tuple[list[dict], list[d
     contexts의 형식은 evaluation/generation/README.md를 따른다. 검색 결과는 chunk마다, metadata 결과는 공고마다,
     고객사 도구와 계산 도구의 결과는 호출마다 하나다. 같은 자료를 여러 번 받았으면 한 번만 넣는다.
     도구 호출에는 종류(kind, TOOL_KINDS)를 함께 적는다. 없는 도구를 불렀으면 None이다.
+    agent가 답변을 낼 때 부르는 AnswerDraft는 정보를 찾는 도구가 아니므로 세지 않는다. 그대로 세면 도구 없이 답해야 하는
+    문항도 도구를 쓴 것으로 나온다. 통과한 답변은 answer node가 지우지만, 다른 도구와 함께 불러 받지 않은 답변과
+    두 번 다 틀려 저장하지 못한 답변은 messages에 남아 있다.
     """
     calls_by_id: dict[str, dict] = {}
     tool_calls: list[dict] = []
     for message in messages:
         if isinstance(message, AIMessage):
             for call in message.tool_calls:
+                if call["name"] == ANSWER_TOOL:
+                    continue
                 record = {"name": call["name"], "kind": TOOL_KINDS.get(call["name"]), "args": call["args"],
                           "status": None}
                 calls_by_id[call["id"]] = record
@@ -544,7 +551,8 @@ def build_run_info(run_id: str, changed: str, settings: Settings, *, question_se
             "parent_child": runs.parent_child_record(settings),
             **(index or {}),
         },
-        "agent": {"graph": "agent ⇄ tools → answer (BACKLOG 5단계)", "recursion_limit": recursion_limit},
+        "agent": {"graph": "agent ⇄ tools → answer (답변은 agent가 쓰고 answer는 출처를 검사)",
+                  "recursion_limit": recursion_limit},
     }
 
 
