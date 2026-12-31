@@ -25,6 +25,7 @@
 |2026-12-31 | 답변을 `agent`가 쓰도록 바꿈. `agent`는 도구 7개와 답변을 내는 `AnswerDraft`를 함께 받아 도구를 더 부르거나 답변을 내고, `answer`는 LLM 없이 출처만 검사해 틀렸을 때만 한 번 다시 쓰게 함. 그래프의 모양(`agent ⇄ tools → answer`)은 같음. AG-V0 50문항에서 LLM 호출 30%, 입력 토큰 22% 감소(71, 72번 실험). 3장, 7장 갱신 |
 |2026-12-31 | `agent`의 지시문(`src/agents/prompts.py`)에 요건 판정(충족, 미충족, 확인 필요), 참가 자격과 PM·투입 인력 요건을 나눠 검색하기, 대안 공고 찾기, 팀 구성, 되묻는 경우의 규칙을 넣음. 도구, DB, 검색기, 그래프는 그대로(74, 75번 실험) |
 |2026-12-31 | 하이브리드 검색(벡터 검색 + BM25)과 CE 리랭킹을 `src/retrieval/`에 추가하고, 둘을 함께 쓰는 79번 실험의 방식을 채택. 설정에 `[hybrid]`가 있으면 `HybridRetriever`, `[reranking]`이 있으면 Cross-Encoder(`BAAI/bge-reranker-v2-m3`)가 parent를 다시 줄 세움. 둘 다 적지 않아도 되는 section이고 `[parent_child]`가 있어야 함. CE는 `requirements-reranking.txt`의 `torch`, `transformers`가 필요해 API 이미지에는 들어 있지 않고, 서버의 기본 설정은 `configs/01-baseline.toml` 그대로. 3장, 4.1, 4.3 갱신 |
+|2026-12-31 | `api` 컨테이너에서 CE 리랭킹을 GPU로 돌리는 `compose.gpu.yaml` 추가. `Dockerfile`은 build 인자 `REQUIREMENTS`로 설치할 파일을 고르고, 기본 이미지에는 지금처럼 `torch`를 넣지 않음. 팀 VM용 설정은 `configs/87-agent-prompt-rules-ce-hybrid-top-8-cuda.toml`(79번에서 `device`만 `cuda`). 3장 갱신 |
 
 ## 1. 기술 스택
 
@@ -231,12 +232,13 @@ team2-rfp-insight/
 ├── Dockerfile                # api 이미지
 ├── .dockerignore             # 이미지에 넣을 파일 제한
 ├── compose.yaml              # api, db, chroma 컨테이너 실행
+├── compose.gpu.yaml          # 팀 VM에서 api에 GPU와 CE 리랭킹 의존성을 더함. compose.yaml과 함께 지정
 ├── .gitignore                # Git 추적 제외 규칙
 ├── .python-version           # Python 버전 기준
 ├── .env.example              # 인증정보 없는 설정 예제
 ├── requirements.txt          # 실행 의존성
 ├── requirements-data.txt     # 데이터 파트(파싱·청킹·노트북) 의존성. API 이미지에는 넣지 않음
-├── requirements-reranking.txt # CE 리랭킹([reranking])에 필요한 torch, transformers. API 이미지에는 넣지 않음
+├── requirements-reranking.txt # CE 리랭킹([reranking])에 필요한 torch, transformers. compose.gpu.yaml로 build한 API 이미지에만 넣음
 ├── requirements-dev.txt      # 개발 및 커널 의존성
 ├── pytest.ini                # 테스트 설정
 ├── CONTRIBUTING.md           # 프로젝트 협업 가이드

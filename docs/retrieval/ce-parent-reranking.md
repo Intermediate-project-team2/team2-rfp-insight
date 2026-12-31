@@ -46,6 +46,8 @@ hf download BAAI/bge-reranker-v2-m3 \
 
 `RFP_DATA_DIR`가 다른 위치라면 `--cache-dir`를 `{RFP_DATA_DIR}/models`로 맞춘다. 가중치는 Git에 올리지 않는다. 실행 프로필의 `device="mps"`는 Mac 재현용이다. VM에 MPS가 없으면 시작 시 오류가 난다. CUDA는 `device="cuda"`, CPU는 `device="cpu"` 등으로 **새 실험 설정에서** 명시한다. `precision="float32"`로 바꾸면 원 FP16 실험과 다른 조건이다. `auto`도 지원하지만 실제 선택 장치는 시작 로그의 identity로 확인해야 한다.
 
+팀 VM의 `api` 컨테이너에서 GPU로 돌리는 방법은 [development.md](../development.md#gpu로-ce-리랭킹-켜기-팀-vm)에 있다. 설정은 `configs/87-agent-prompt-rules-ce-hybrid-top-8-cuda.toml`이다.
+
 ## 3. 데이터·색인 준비
 
 공유 Drive의 58번 결과만으로는 신규 검색을 실행할 수 없다. 아래 청크 원본과 그 Child로 만든 기존 Chroma 색인이 필요하다. **문서를 재임베딩하거나 색인을 다시 만들 필요는 없다.**

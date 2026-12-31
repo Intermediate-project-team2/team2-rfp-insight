@@ -161,6 +161,73 @@ RFP_DATABASE_URL=postgresql+psycopg://rfp:rfp@localhost:5432/rfp_insight python 
 - `docker compose down` 후에도 `chroma-data` 볼륨이 유지됩니다. 
 - 색인에는 원문과 메타데이터도 포함되므로 공유하거나 커밋하면 안됩니다.
 
+## GPU로 CE 리랭킹 켜기 (팀 VM)
+
+설정 파일에 `[reranking]`이 있으면 `api`가 검색할 때마다 Cross-Encoder(CE)를 돌립니다. CPU에서는 검색 한 번에 수십 초가 걸려 GPU가 있는 팀 VM에서만 켭니다.
+`compose.gpu.yaml`은 `api` 이미지에 `torch`, `transformers`(`requirements-reranking.txt`)를 넣고 컨테이너에 GPU를 연결합니다. GPU가 없는 PC에서는 쓰지 않습니다.
+
+**준비**
+
+1. VM에 NVIDIA 드라이버와 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)이 있어야 합니다. 아래 두 명령이 모두 GPU 이름(`NVIDIA L4`)을 보여 주면 됩니다.
+    ```bash
+    nvidia-smi
+    docker run --rm --gpus all ubuntu nvidia-smi
+    ```
+2. CE 모델을 `{RFP_DATA_DIR}/models`에 둡니다. 받는 방법은 [ce-parent-reranking.md](retrieval/ce-parent-reranking.md#2-담당자-환경-준비)에 있습니다. 컨테이너의 사용자는 VM 계정과 다르므로 읽기 권한을 엽니다.
+    ```bash
+    chmod -R a+rX data/models
+    ```
+3. VM의 `.env`에 적습니다. `COMPOSE_FILE`이 있으면 `-f` 없이 실행한 `docker compose` 명령도 두 파일을 함께 읽습니다. 빠뜨리면 다음 `docker compose up --build`에서 `torch`가 없는 이미지로 바뀌어 `api`가 시작하지 않습니다.
+    ```bash
+    COMPOSE_FILE=compose.yaml:compose.gpu.yaml
+    ```
+
+**CE만 먼저 확인**
+
+실행 중인 `api`를 바꾸지 않고, 새 이미지로 잠깐 띄운 컨테이너에서 CE만 돌려 봅니다. 이미지에 `torch`와 CUDA 라이브러리가 들어가 처음 build할 때 약 3GB를 내려받고, 이미지는 약 10GB가 됩니다. 먼저 `df -h /`로 남은 디스크를 확인하세요.
+
+```bash
+docker compose build api
+docker compose run --rm -T --no-deps -e RFP_CONFIG_FILE=configs/87-agent-prompt-rules-ce-hybrid-top-8-cuda.toml api python - <<'EOF'
+import asyncio, time
+import torch
+from src.config import load_settings
+from src.retrieval.bge_reranker import BgeCrossEncoder
+
+settings = load_settings()
+ce = BgeCrossEncoder(settings.reranking, settings.data_dir / "models")
+print("장치:", ce.identity["device"], ce.identity["dtype"], torch.cuda.get_device_name())
+for _ in range(2):
+    start = time.perf_counter()
+    scores = asyncio.run(ce.score("사업 기간은 얼마인가?", ["사업 기간은 계약일부터 12개월이다.", "제안서는 10부를 제출한다."]))
+    print("점수:", [round(score.score, 2) for score in scores], f"{time.perf_counter() - start:.2f}초")
+EOF
+```
+
+장치가 `cuda torch.float16`이고 첫 번째 점수가 두 번째보다 높으면 정상입니다.
+
+**서버에 적용**
+
+`.env`의 `RFP_CONFIG_FILE`을 `configs/87-agent-prompt-rules-ce-hybrid-top-8-cuda.toml`로 바꾸고 `api`를 다시 켭니다.
+
+```bash
+docker compose up -d --wait api
+docker compose logs api | grep "CE Parent 검색"    # {... 'device': 'cuda' ...}
+```
+
+되돌리려면 `RFP_CONFIG_FILE`을 예전 값으로 바꾸고 `docker compose up -d --wait api`를 다시 실행합니다. `torch`가 든 이미지에서도 `[reranking]`이 없는 설정은 그대로 쓸 수 있습니다.
+
+| 증상 | 원인과 할 일 |
+|---|---|
+| `Driver/library version mismatch` | 드라이버가 업데이트된 뒤 재부팅하지 않아, 실행 중인 커널 모듈과 라이브러리의 버전이 다름. 팀에 알리고 `sudo reboot` |
+| `could not select device driver "nvidia"` | Docker가 NVIDIA Container Toolkit을 모름. `sudo nvidia-ctk runtime configure --runtime=docker` 뒤 Docker를 다시 시작 |
+| `선택한 CUDA 장치를 사용할 수 없습니다.` | 컨테이너에 GPU가 연결되지 않음. `.env`의 `COMPOSE_FILE`과 `nvidia-smi`를 확인 |
+| `CE 의존성이 없습니다.` | `torch`가 없는 이미지로 build함. `.env`의 `COMPOSE_FILE`을 확인하고 `docker compose build api` |
+| `BGE 모델을 읽을 수 없습니다.` | `data/models`에 모델이 없거나 읽기 권한이 없음. 준비 2번 |
+| `CUDA out of memory` | GPU는 vLLM 서버와 함께 씀([local-models.md](local-models.md)). `nvidia-smi`로 확인하고 팀과 시간을 맞춤 |
+
+VM을 재부팅하면 `api`, `db`, `chroma`는 자동으로 켜지지 않습니다. 저장소 폴더에서 `docker compose up -d --wait`를 실행합니다.
+
 ## 계정 등록
 
 회원가입 API는 없습니다. 따라서 실행 중인 `api` 컨테이너에서 직접 계정을 등록해야합니다. 
