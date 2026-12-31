@@ -130,6 +130,7 @@ device = "mps"
 - 두 검색이 찾은 parent 전체를 CE에 넘기려면 `method = "vector_first"`, `n_bm25 = candidate_k`, `n_parents = candidate_k × 2`로 적는다. 벡터 검색의 parent 전부에 BM25의 parent 중 겹치지 않는 것이 모두 붙는다. 순서는 CE가 다시 정하므로 `method`에 따른 차이는 없다.
 - CE 점수가 같으면 하이브리드 검색이 돌려준 순서를 따른다. 돌려주는 `score`는 CE 점수(logit)다.
 - CE가 본문을 읽는 시간은 넘긴 parent 수에 비례한다(Mac MPS에서 parent 하나에 약 0.1초).
+- 에이전트 평가(`evaluation.agent.agent_run`)는 CE에 넘긴 parent 전체를 `agent_records.jsonl`의 `searches[].rerank`에 남긴다. 형식은 [agent-evaluation.md](../agent-evaluation.md)에 있다.
 
 ## Agent 검색 계약
 

@@ -25,6 +25,7 @@ from src.agents.nodes import kst_today
 from src.config import DEFAULT_CONFIG_FILE, PROJECT_ROOT, ConfigurationError, load_settings
 from src.db import crud
 from src.db.database import create_engine, create_session_factory
+from src.retrieval.parent_reranker import PairScore, ParentPoolRerankingRetriever
 from src.retrieval.sample_retriever import SampleRetriever
 
 # 실험 이름은 실험설정 파일 이름과 같아야 한다.
@@ -86,11 +87,11 @@ V1_FILE = "v1/v1_questions_50.json"
 
 
 def execute(responses: list, *options: str, questions: str | None = V1_FILE,
-            model: type[ScriptedChatModel] = ScriptedChatModel) -> tuple[int, ScriptedChatModel]:
-    """questions는 data/evaluation/ 안의 질문셋 파일. None이면 --questions를 주지 않는다."""
+            model: type[ScriptedChatModel] = ScriptedChatModel, retriever=None) -> tuple[int, ScriptedChatModel]:
+    """questions는 data/evaluation/ 안의 질문셋 파일. None이면 --questions를 주지 않는다. retriever를 주지 않으면 SampleRetriever다."""
     llm = model(responses=responses)
     args = _build_parser().parse_args(["--run", RUN, "--yes", *(["--questions", str(questions_file(questions))] if questions else []), *options])
-    code = asyncio.run(run(args, llm=llm, retriever=SampleRetriever()))
+    code = asyncio.run(run(args, llm=llm, retriever=retriever or SampleRetriever()))
     return code, llm
 
 
@@ -457,6 +458,41 @@ def test_searches_called_together_share_a_turn(data_dir):
     [record] = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
     turns = {search["query"]: search["turn"] for search in record["searches"]}
     assert turns == {"보안": 1, "인증": 1, "암호화": 2}
+
+
+class LengthScorer:
+    """본문이 길수록 점수가 높은 가짜 CE. 모델을 올리지 않는다."""
+
+    async def score(self, query, texts):
+        return [PairScore(float(len(text)), 8, 8) for text in texts]
+
+
+def test_parents_scored_by_the_cross_encoder_are_recorded_without_their_text(data_dir):
+    """CE 검색기면 LLM이 받은 parent(hits)뿐 아니라 CE가 점수를 매긴 parent 전체를 searches의 rerank에 남긴다."""
+    reranker = ParentPoolRerankingRetriever(SampleRetriever(), LengthScorer(), pool_k=6)
+    # 가상 공고에서 이 질의에 걸리는 chunk는 8개다. 그중 pool_k(6)개가 CE로 가고 top_k(4)개가 LLM으로 간다
+    execute([call("retrieve_with_query_and_doc_ids", query="보안 시스템 구축 요구사항"), answer("답변")],
+            "--qid", "V1-F-01", retriever=reranker)
+
+    [record] = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
+    [search] = record["searches"]
+    candidates = search["rerank"]["candidates"]
+    assert search["rerank"]["child_count"] is None
+    assert (len(search["hits"]), len(candidates)) == (4, 6)
+    # CE 순위 순서이고, 앞의 top_k개가 LLM이 받은 hits다
+    assert [c["ce_rank"] for c in candidates] == list(range(1, len(candidates) + 1))
+    assert [(c["chunk_id"], c["ce_score"]) for c in candidates[:4]] == [(h["chunk_id"], h["score"]) for h in search["hits"]]
+    # CE 전의 순위는 검색기가 돌려준 순서다
+    assert sorted(c["rank_before"] for c in candidates) == list(range(1, len(candidates) + 1))
+    assert set(candidates[0]) == {"chunk_id", "doc_id", "rank_before", "score_before", "ce_rank", "ce_score", "truncated"}
+
+
+def test_a_search_without_a_cross_encoder_has_no_rerank_record(data_dir):
+    execute([call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]), answer("답변")],
+            "--qid", "V1-F-01")
+
+    [record] = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
+    assert "rerank" not in record["searches"][0]
 
 
 @pytest.fixture

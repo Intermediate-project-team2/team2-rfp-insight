@@ -10,6 +10,7 @@ from sqlalchemy.orm import ORMExecuteState, Session, with_loader_criteria
 
 from src.db.models import Document
 from src.retrieval.contract import RetrievedChunk, Retriever
+from src.retrieval.parent_reranker import RetrievalTrace
 
 # data/evaluation/v0/README.md에 적힌 V0 대표 문서 10건
 V0_DOC_IDS = ("R001", "R008", "R013", "R018", "R026", "R036", "R064", "R068", "R087", "R092")
@@ -33,9 +34,24 @@ class ScopedRetriever:
     async def retrieve(
         self, query: str, doc_ids: list[str] | None = None, top_k: int = 4
     ) -> list[RetrievedChunk]:
-        if self._scope is not None:
-            doc_ids = self._scope if doc_ids is None else [d for d in doc_ids if d in self._scope]
-        return await self._retriever.retrieve(query, doc_ids=doc_ids, top_k=top_k)
+        return await self._retriever.retrieve(query, doc_ids=self._in_scope(doc_ids), top_k=top_k)
+
+    async def retrieve_with_trace(
+        self, query: str, doc_ids: list[str] | None = None, top_k: int = 4
+    ) -> tuple[list[RetrievedChunk], RetrievalTrace | None]:
+        """retrieve와 같고, CE 검색기면 CE가 점수를 매긴 parent 전체(RetrievalTrace)도 함께 돌려준다.
+
+        CE를 쓰지 않는 검색기에는 retrieve_with_trace가 없으므로 trace가 None이다. 평가 실행(agent_run)이 CE 후보를 기록할 때 쓴다.
+        """
+        with_trace = getattr(self._retriever, "retrieve_with_trace", None)
+        if with_trace is None:
+            return await self.retrieve(query, doc_ids, top_k), None
+        return await with_trace(query, doc_ids=self._in_scope(doc_ids), top_k=top_k)
+
+    def _in_scope(self, doc_ids: list[str] | None) -> list[str] | None:
+        if self._scope is None:
+            return doc_ids
+        return self._scope if doc_ids is None else [d for d in doc_ids if d in self._scope]
 
 
 def scoped_session_factory(

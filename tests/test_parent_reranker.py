@@ -6,7 +6,9 @@ from unittest.mock import AsyncMock
 import pytest
 
 from src.retrieval.contract import RetrievedChunk
-from src.retrieval.parent_reranker import PairScore, ParentPoolRerankingRetriever, ParentRerankingRetriever, expand_parents
+from src.retrieval.parent_reranker import (
+    PairScore, ParentPoolRerankingRetriever, ParentRerankingRetriever, RetrievalTrace, expand_parents,
+)
 
 
 def chunk(name, score=0.0, doc="R001"):
@@ -98,6 +100,26 @@ def test_pool_is_asked_for_pool_k_parents_and_all_of_them_are_scored_before_the_
     assert [(h.chunk_id, h.score) for h in hits] == [("p3", 9), ("p5", 7), ("p1", 5), ("p4", 0)]
     assert hits[0].spans == pool[3].spans and (hits[0].page_start, hits[0].page_end) == (2, 3)
     assert pool[3].score == 1 / 4  # 받은 객체를 고치지 않는다
+
+
+def test_pool_trace_keeps_every_scored_parent_with_its_place_before_the_model():
+    """CE에 넘긴 parent 전체가 trace에 남는다. 평가 실행(agent_run)이 이것으로 CE 후보를 기록한다."""
+    pool = [chunk(f"p{i}", 1 / (i + 1)) for i in range(6)]
+    retriever, _, _ = pool_retriever(pool, [-3, 5, -1, 9, 0, 7])
+    hits, trace = asyncio.run(retriever.retrieve_with_trace("질문", ["R001"], 4))
+    assert [h.chunk_id for h in hits] == ["p3", "p5", "p1", "p4"]
+    # child는 HybridRetriever가 찾아 parent로 바꿔 주므로 여기서는 수를 알 수 없다
+    assert trace.child_count is None
+    assert [(p.candidate.chunk.chunk_id, p.candidate.dense_rank, p.candidate.dense_score, p.ce.score, p.rank)
+            for p in trace.parents] == [
+        ("p3", 4, 1 / 4, 9, 1), ("p5", 6, 1 / 6, 7, 2), ("p1", 2, 1 / 2, 5, 3),
+        ("p4", 5, 1 / 5, 0, 4), ("p2", 3, 1 / 3, -1, 5), ("p0", 1, 1.0, -3, 6)]
+
+
+def test_pool_trace_is_empty_when_nothing_is_scored():
+    retriever, _, _ = pool_retriever([], [])
+    assert asyncio.run(retriever.retrieve_with_trace("질문")) == ([], RetrievalTrace(None, ()))
+    assert asyncio.run(retriever.retrieve_with_trace("질문", [])) == ([], RetrievalTrace(None, ()))
 
 
 def test_pool_ties_follow_the_order_of_the_pool_even_when_its_scores_are_equal():

@@ -112,7 +112,7 @@ tool = build_retrieve_tool(retriever, session_factory, settings.retrieval.top_k)
 
 ## 6. 요청별 진단과 검증 범위
 
-직접 만든 `ParentRerankingRetriever`에는 `await retriever.retrieve_with_trace(query, doc_ids, top_k=4)`가 있다. `(hits, trace)`의 `trace.parents`는 전체 고유 Parent 순위다. 각 항목에서 `candidate.dense_score`, `candidate.dense_rank`, `ce.score`, `ce.original_tokens`, `ce.input_tokens`, `ce.truncated`, `rank`를 확인한다. 기존 에이전트 recorder는 최종 결과만 기록하므로 전체 후보 진단이 필요하면 이 메서드를 사용해 별도 로컬 기록을 남긴다. `trace`에 본문 객체도 연결돼 있으므로 전체 객체를 공개 로그로 출력하지 않는다.
+직접 만든 `ParentRerankingRetriever`에는 `await retriever.retrieve_with_trace(query, doc_ids, top_k=4)`가 있다. `(hits, trace)`의 `trace.parents`는 전체 고유 Parent 순위다. 각 항목에서 `candidate.dense_score`, `candidate.dense_rank`, `ce.score`, `ce.original_tokens`, `ce.input_tokens`, `ce.truncated`, `rank`를 확인한다. `ParentPoolRerankingRetriever`(`[hybrid]`와 함께 쓸 때)에도 같은 메서드가 있고, 이때 `dense_rank`와 `dense_score`는 하이브리드 검색이 돌려준 순위와 점수이며 `child_count`는 `None`이다. 에이전트 평가(`evaluation.agent.agent_run`)의 recorder는 이 메서드로 전체 후보의 순위와 점수를 `agent_records.jsonl`의 `searches[].rerank`에 본문 없이 남긴다. 그 밖의 진단이 필요하면 이 메서드를 직접 불러 별도 로컬 기록을 남긴다. `trace`에 본문 객체도 연결돼 있으므로 전체 객체를 공개 로그로 출력하지 않는다.
 
 torch/transformers는 CE가 활성화됐을 때만 import한다. 기본 의존성만 설치한 기존 서버와 `[reranking]`이 없는 설정은 모델 로딩이 없다. 모델 호출은 worker thread에서 수행하며 한 모델 인스턴스의 동시 접근은 lock으로 직렬화한다. 따라서 이벤트 루프는 차단하지 않지만, 여러 동시 요청의 추론 처리량이 증가하는 구조는 아니다. MPS unused cache는 요청별로 해제한다. 모델 장애 시 자동 재시도·정밀도 변경·dense fallback은 하지 않는다.
 

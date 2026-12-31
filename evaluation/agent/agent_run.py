@@ -18,7 +18,7 @@ V0(문항의 version이 V0)는 본문 검색과 metadata 조회 모두 V0 문서
 실험 이름은 실험설정 파일 이름이다(docs/experiment-naming.md). {RFP_DATA_DIR}/runs/{실험 이름}/agent/에 쓰는 파일
 - answers.jsonl, run_info.json: evaluation/generation/README.md의 형식. 채점기가 읽는다.
   run_info.json의 agent.llm_inputs에는 node마다 LLM이 받은 지시문, 도구 설명, 답변 형식을 적는다
-- agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), metadata로 받은 예산·기간, 받은 고객사 프로필의 종류, 출처, 출처가 틀려 버린 답변. RFP 내용이 있으므로 공유하지 않는다
+- agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함, CE 검색기면 CE가 점수를 매긴 parent 전체), metadata로 받은 예산·기간, 받은 고객사 프로필의 종류, 출처, 출처가 틀려 버린 답변. RFP 내용이 있으므로 공유하지 않는다
 - agent_summary.json: 숫자만 든 요약(evaluation/agent/agent_metrics.py). 공유할 수 있다
 """
 
@@ -50,6 +50,7 @@ from evaluation.corpus import ScopedRetriever, scoped_session_factory, search_do
 from src.agents.nodes import ANSWER_TOOL, AnswerFormatError, kst_today
 from src.config import PROJECT_ROOT, ConfigurationError, Settings, load_settings, require_parent_chunk_file
 from src.retrieval.contract import Retriever, RetrievedChunk
+from src.retrieval.parent_reranker import RetrievalTrace
 from src.vectorstore.chroma import IndexUnavailable
 
 from ..generation.files import (
@@ -95,13 +96,33 @@ class RunStopped(RuntimeError):
     """다음 문항도 같은 이유로 실패할 오류(인증 실패, 사용 한도 초과). 실행 전체를 멈추고, 그 문항은 기록하지 않는다."""
 
 
+def rerank_record(trace: RetrievalTrace) -> dict:
+    """CE가 점수를 매긴 parent 전체를 CE 순위 순서로 적는다. 본문은 넣지 않는다.
+
+    hits는 이 중 앞의 top_k개다. rank_before와 score_before는 CE에 넘기기 전의 순위와 점수로, [hybrid]가 없으면
+    벡터 검색의 parent 순위와 점수이고 있으면 HybridRetriever가 돌려준 순위와 점수다.
+    child_count는 벡터 검색이 찾은 child 수이고, [hybrid]가 있으면 알 수 없어 None이다.
+    truncated는 본문이 길어 CE가 앞부분만 읽은 parent다.
+    """
+    return {
+        "child_count": trace.child_count,
+        "candidates": [
+            {"chunk_id": parent.candidate.chunk.chunk_id, "doc_id": parent.candidate.chunk.doc_id,
+             "rank_before": parent.candidate.dense_rank, "score_before": parent.candidate.dense_score,
+             "ce_rank": parent.rank, "ce_score": parent.ce.score, "truncated": parent.ce.truncated}
+            for parent in trace.parents
+        ],
+    }
+
+
 class RecordingRetriever:
     """검색기를 감싸 호출마다 질의, 범위, 결과(점수와 순위 포함)를 남긴다.
 
     LLM에게 가는 도구 결과에는 점수가 없으므로, 점수를 보려면 검색기 단계에서 기록해야 한다.
+    CE 검색기([reranking])면 LLM이 받지 못한 parent까지 CE가 점수를 매긴 전부를 rerank에 남긴다(rerank_record).
     """
 
-    def __init__(self, inner: Retriever):
+    def __init__(self, inner: ScopedRetriever):
         self._inner = inner
         self._calls: list[dict] = []
         self._turn: Callable[[], int] = lambda: 0
@@ -109,15 +130,18 @@ class RecordingRetriever:
     async def retrieve(self, query: str, doc_ids: list[str] | None = None, top_k: int = 4) -> list[RetrievedChunk]:
         turn = self._turn()
         started = perf_counter()
-        hits = await self._inner.retrieve(query, doc_ids, top_k)
-        self._calls.append({
+        hits, trace = await self._inner.retrieve_with_trace(query, doc_ids, top_k)
+        call = {
             "turn": turn,
             "query": query,
             "doc_ids": doc_ids,
             "top_k": top_k,
             "latency_sec": round(perf_counter() - started, 3),
             "hits": [hit.model_dump(exclude={"text"}) for hit in hits],
-        })
+        }
+        if trace is not None:
+            call["rerank"] = rerank_record(trace)
+        self._calls.append(call)
         return hits
 
     def start(self, turn: Callable[[], int]) -> None:

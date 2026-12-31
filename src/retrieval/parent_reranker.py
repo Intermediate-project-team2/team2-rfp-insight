@@ -46,9 +46,12 @@ class RankedParent:
 
 @dataclass(frozen=True)
 class RetrievalTrace:
-    """요청별 기록. 전체 순위·원래 dense 점수·토큰 길이를 보존하며 본문을 자동 로그하지 않는다."""
+    """요청별 기록. 전체 순위·원래 dense 점수·토큰 길이를 보존하며 본문을 자동 로그하지 않는다.
 
-    child_count: int
+    child_count는 벡터 검색이 찾은 child 수다. ParentPoolRerankingRetriever는 parent를 받으므로 None이다.
+    """
+
+    child_count: int | None
     parents: tuple[RankedParent, ...]
 
 
@@ -121,6 +124,7 @@ class ParentPoolRerankingRetriever:
     ParentRerankingRetriever는 child를 받아 parent로 바꾸지만, 여기서는 parents가 이미 parent를 골라 돌려준다.
     그래서 후보를 만드는 부분만 다르고, 점수를 매겨 줄 세우는 것은 같은 rank_parents다.
     pool_k는 CE에 넘길 parent 수다([hybrid] n_parents). CE 점수가 같으면 parents가 돌려준 순서를 따른다.
+    retrieve_with_trace의 RetrievalTrace에서 dense_rank와 dense_score는 parents가 돌려준 순위와 점수다.
     """
 
     def __init__(self, parents: Retriever, scorer: ParentScorer, pool_k: int):
@@ -132,13 +136,21 @@ class ParentPoolRerankingRetriever:
     async def retrieve(
         self, query: str, doc_ids: list[str] | None = None, top_k: int = 4,
     ) -> list[RetrievedChunk]:
+        hits, _ = await self.retrieve_with_trace(query, doc_ids, top_k)
+        return hits
+
+    async def retrieve_with_trace(
+        self, query: str, doc_ids: list[str] | None = None, top_k: int = 4,
+    ) -> tuple[list[RetrievedChunk], RetrievalTrace]:
+        """retrieve와 같고, CE가 점수를 매긴 parent 전체(top_k로 자르기 전)도 함께 돌려준다."""
         _check_top_k(top_k)
         if doc_ids == []:
-            return []
+            return [], RetrievalTrace(None, ())
         pool = await self._parents.retrieve(query, doc_ids, self._pool_k)
         if not pool:
-            return []
+            return [], RetrievalTrace(None, ())
         candidates = [ParentCandidate(parent, parent.score, rank) for rank, parent in enumerate(pool, 1)]
         scores = await self._scorer.score(query, [c.chunk.text for c in candidates])
         ranked = rank_parents(candidates, scores)
-        return [p.candidate.chunk.model_copy(update={"score": p.ce.score}) for p in ranked[:top_k]]
+        hits = [p.candidate.chunk.model_copy(update={"score": p.ce.score}) for p in ranked[:top_k]]
+        return hits, RetrievalTrace(None, tuple(ranked))
