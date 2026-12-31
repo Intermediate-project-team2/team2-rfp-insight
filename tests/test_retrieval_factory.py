@@ -384,3 +384,64 @@ def test_chunk_file_without_parent_ids_cannot_be_the_child_file(parent_child_set
 
     with pytest.raises(ConfigurationError, match="짝이 맞지 않습니다.*R006#0000"):
         create_retriever(parent_child_settings, child_index)
+
+
+def test_ce_parent_factory_and_agent_tool_keep_document_scope_and_sources(parent_child_settings, child_index, monkeypatch):
+    from src.config import RerankingConfig
+    from src.retrieval.parent_reranker import PairScore, ParentRerankingRetriever
+    from src.agents.tools.retrieve import build_retrieve_tool
+    scorer = Mock()
+    scorer.identity = {"model": "fake"}
+    scorer.score = AsyncMock(side_effect=lambda query, texts: [PairScore(float(i), 10, 10) for i, _ in enumerate(texts)])
+    constructor = Mock(return_value=scorer)
+    monkeypatch.setattr('src.retrieval.bge_reranker.BgeCrossEncoder', constructor)
+    settings = replace(parent_child_settings, reranking=RerankingConfig())
+    retriever = create_retriever(settings, child_index)
+    assert isinstance(retriever, ParentRerankingRetriever)
+    hits = asyncio.run(retriever.retrieve('사업 예산', ['R075']))
+    assert [h.doc_id for h in hits] == ['R006']
+    assert hits[0].spans and hits[0].page_end == 13
+    asyncio.run(retriever.retrieve('다시', ['R947']))
+    constructor.assert_called_once_with(settings.reranking, settings.data_dir / 'models')
+    # 에이전트가 이미 쓰는 도구에 그대로 주입된다. DB는 가짜 세션으로 대체한다.
+    sessions = Mock(); session = AsyncMock()
+    sessions.return_value.__aenter__ = AsyncMock(return_value=session)
+    sessions.return_value.__aexit__ = AsyncMock(return_value=False)
+    monkeypatch.setattr('src.agents.tools.retrieve.crud.get_documents', AsyncMock(return_value=[]))
+    tool = build_retrieve_tool(retriever, sessions, 4)
+    _, sources = asyncio.run(tool.coroutine('사업 예산', ['R075']))
+    assert sources[0]['source_id'] == hits[0].chunk_id and sources[0]['spans'] == hits[0].spans
+
+
+def test_ce_profile_does_not_silently_use_sample_data(start_server):
+    from src.config import RerankingConfig
+    with pytest.raises(ConfigurationError, match="RFP_CHROMA_HOST"):
+        start_server(chroma_host=None, reranking=RerankingConfig())
+
+
+def test_hybrid_setting_does_not_silently_use_sample_data(start_server):
+    from src.config import HybridConfig
+    with pytest.raises(ConfigurationError, match="RFP_CHROMA_HOST"):
+        start_server(chroma_host=None, hybrid=HybridConfig(method="rrf"))
+
+
+def test_agent_run_info_records_the_hybrid_setting(parent_child_settings):
+    from evaluation.agent.agent_run import build_run_info
+    from src.config import HybridConfig
+    settings = replace(parent_child_settings, hybrid=HybridConfig(method="bm25_first", n_bm25=4))
+    info = build_run_info('test', 'test', settings, question_set='V1', question_data={}, index={}, recursion_limit=25)
+    assert info['retrieval']['hybrid']['method'] == 'bm25_first' and info['retrieval']['reranking'] is None
+    plain = build_run_info('test', 'test', parent_child_settings, question_set='V1', question_data={}, index={}, recursion_limit=25)
+    assert plain['retrieval']['hybrid'] is None
+
+
+def test_agent_run_info_records_ce_policy_without_calling_model(parent_child_settings, monkeypatch):
+    from evaluation.agent.agent_run import build_run_info
+    from src.config import RerankingConfig
+    monkeypatch.setattr('evaluation.runs.version', lambda name: 'test')
+    settings = replace(parent_child_settings, reranking=RerankingConfig(device='mps'))
+    info = build_run_info('test', 'test', settings, question_set='V1', question_data={}, index={}, recursion_limit=25)
+    policy = info['retrieval']['reranking']
+    assert policy['target'] == 'parent' and policy['precision'] == 'float16'
+    assert policy['score_semantics'] == 'raw_cross_encoder_logit'
+    assert policy['input_policy'] == 'body-only-v2'

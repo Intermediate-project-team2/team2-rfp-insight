@@ -326,7 +326,8 @@ def save_run_info(
         "changed": changed,
         "generation": settings.llm.model_dump(),
         "techniques": settings.generation.model_dump(),
-        "retrieval": {**settings.retrieval.model_dump(), "parent_child": runs.parent_child_record(settings)},
+        "retrieval": {**settings.retrieval.model_dump(), "parent_child": runs.parent_child_record(settings),
+                      "reranking": runs.reranking_record(settings), "hybrid": runs.hybrid_record(settings)},
         "search_doc_ids": search_doc_ids(question_set),
         "question_data": {
             # 채점기가 이 위치의 질문셋을 읽는다

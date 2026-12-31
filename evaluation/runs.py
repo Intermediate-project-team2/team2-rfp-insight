@@ -13,9 +13,12 @@
 import hashlib
 import re
 from datetime import datetime, timezone
+from importlib.metadata import version
 from pathlib import Path
 
 from src.config import Settings
+from src.retrieval import bm25
+from src.retrieval.combine import RRF_CONSTANT
 
 # 영어 소문자, 숫자, 하이픈만. "../" 같은 이름으로 runs/ 밖을 가리키는 것도 막는다
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,99}")
@@ -60,6 +63,30 @@ def parent_child_record(settings: Settings) -> dict | None:
         "parent_path": settings.parent_child.parent_path,
         "parent_sha256": hashlib.sha256(settings.parent_chunk_file.read_bytes()).hexdigest(),
         "candidate_k": settings.parent_child.candidate_k,
+    }
+
+
+def reranking_record(settings: Settings) -> dict | None:
+    """모델·정밀도·요청 장치·의존성 버전을 기록한다. 실제 선택 장치는 검색기 시작 로그에도 남긴다."""
+    if settings.reranking is None:
+        return None
+    return {
+        **settings.reranking.model_dump(),
+        "input_policy": "body-only-v2", "pad_to_multiple_of": 32,
+        "score_semantics": "raw_cross_encoder_logit",
+        "packages": {name: version(name) for name in ("torch", "transformers")},
+    }
+
+
+def hybrid_record(settings: Settings) -> dict | None:
+    """run_info.json에 남기는 하이브리드 검색 설정. 쓰지 않았으면 None이다. 설정 파일에 없는 BM25와 RRF의 상수도 함께 남긴다."""
+    if settings.hybrid is None:
+        return None
+    return {
+        **settings.hybrid.model_dump(),
+        "candidate_k": settings.parent_child.candidate_k,
+        "bm25": {"k1": bm25.K1, "b": bm25.B, "pieces": "한글 2글자, 영문·숫자는 통째", "text": "머리말 + 본문"},
+        "rrf_constant": RRF_CONSTANT,
     }
 
 

@@ -103,8 +103,46 @@ class ParentChildConfig(_FileSection):
     candidate_k: int = Field(ge=1, le=100, strict=True)
 
 
+class RerankingConfig(_FileSection):
+    """58번 CE Parent 실험의 본문 전용 로컬 모델. 생략하면 기존 검색을 유지한다."""
+
+    model: Literal["BAAI/bge-reranker-v2-m3"] = "BAAI/bge-reranker-v2-m3"
+    revision: Literal["953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"] = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
+    target: Literal["parent"] = "parent"
+    max_length: int = Field(default=8192, ge=32, le=8192, multiple_of=32, strict=True)
+    batch_size: int = Field(default=2, ge=1, strict=True)
+    device: Literal["auto", "cpu", "cuda", "mps"] = "auto"
+    precision: Literal["float16", "float32"] = "float16"
+    local_files_only: bool = Field(default=True, strict=True)
+
+
+class HybridConfig(_FileSection):
+    """벡터 검색과 BM25(낱말 검색)를 함께 쓰는 검색(docs/retrieval/retrieval.md). 적지 않으면 벡터 검색만 쓴다.
+
+    두 검색이 child를 [parent_child] candidate_k개씩 찾고, 합쳐서 parent를 [retrieval] top_k개 돌려준다.
+    top_k는 두 검색을 합친 전체 수다. 벡터 검색의 몫은 top_k - n_bm25다.
+    [reranking]과 함께 쓰면 합친 parent n_parents개를 CE가 다시 줄 세워 top_k개를 돌려준다. 이때 전체 수는 n_parents다.
+    """
+
+    # "vector_first": 벡터 검색의 parent를 앞에 두고 BM25의 parent를 뒤에 붙인다. "bm25_first": 그 반대다.
+    # "rrf": 두 검색의 child 순위를 섞어(Reciprocal Rank Fusion) 앞에서부터 고른다.
+    method: Literal["vector_first", "bm25_first", "rrf"]
+    # parent 중 BM25의 몫. "rrf"는 몫을 나누지 않으므로 적지 않는다
+    n_bm25: int | None = Field(default=None, ge=1, strict=True)
+    # [reranking]과 함께 쓸 때만 적는다. CE에 넘길 parent 수(두 검색을 합친 수)
+    n_parents: int | None = Field(default=None, ge=1, strict=True)
+
+    @model_validator(mode="after")
+    def _share_only_when_appending(self) -> Self:
+        if self.method == "rrf" and self.n_bm25 is not None:
+            raise ValueError("hybrid.method가 rrf이면 n_bm25를 적지 않음")
+        if self.method != "rrf" and self.n_bm25 is None:
+            raise ValueError(f"hybrid.method가 {self.method}이면 n_bm25가 필요함")
+        return self
+
+
 class FileConfig(_FileSection):
-    """configs/의 설정 파일 하나. 코드에 기본값을 두지 않으므로 generation과 parent_child를 뺀 모든 key가 필수다."""
+    """configs/의 설정 파일 하나. generation, parent_child, reranking, hybrid 외의 섹션은 필수다."""
 
     retrieval: RetrievalConfig
     embedding: EmbeddingConfig
@@ -115,9 +153,30 @@ class FileConfig(_FileSection):
     generation: GenerationConfig = GenerationConfig()
     # 적지 않으면 찾은 청크를 그대로 돌려주는 검색을 쓴다. 예전 설정 파일을 읽을 수 있도록 필수로 두지 않는다.
     parent_child: ParentChildConfig | None = None
+    reranking: RerankingConfig | None = None
+    hybrid: HybridConfig | None = None
 
     @model_validator(mode="after")
     def _enough_child_candidates(self) -> Self:
+        if self.reranking is not None and self.parent_child is None:
+            raise ValueError("reranking은 parent_child 설정이 필요함")
+        if self.hybrid is not None:
+            if self.parent_child is None:
+                raise ValueError("hybrid는 parent_child 설정이 필요함")
+            n_bm25, n_parents = self.hybrid.n_bm25, self.hybrid.n_parents
+            if self.reranking is None:
+                if n_parents is not None:
+                    raise ValueError("hybrid.n_parents는 reranking과 함께 쓸 때만 적음(reranking이 없으면 retrieval.top_k가 합친 수)")
+                # top_k가 n_bm25 이하이면 벡터 검색의 몫이 없다
+                if n_bm25 is not None and self.retrieval.top_k <= n_bm25:
+                    raise ValueError("retrieval.top_k는 hybrid.n_bm25보다 커야 함(top_k는 벡터 검색과 BM25를 합친 수)")
+            else:
+                if n_parents is None:
+                    raise ValueError("hybrid와 reranking을 함께 쓰면 hybrid.n_parents가 필요함(CE에 넘길 parent 수)")
+                if n_parents < self.retrieval.top_k:
+                    raise ValueError("hybrid.n_parents는 retrieval.top_k 이상이어야 함(CE가 n_parents개를 줄 세워 top_k개를 돌려줌)")
+                if n_bm25 is not None and n_parents <= n_bm25:
+                    raise ValueError("hybrid.n_parents는 hybrid.n_bm25보다 커야 함(n_parents는 벡터 검색과 BM25를 합친 수)")
         if self.parent_child is not None and self.parent_child.candidate_k < self.retrieval.top_k:
             raise ValueError("parent_child.candidate_k는 retrieval.top_k 이상이어야 함")
         return self
@@ -150,6 +209,9 @@ class Settings:
     generation: GenerationConfig = GenerationConfig()
     # None이면 parent-child 검색을 쓰지 않는다
     parent_child: ParentChildConfig | None = None
+    reranking: RerankingConfig | None = None
+    # None이면 BM25를 쓰지 않는다
+    hybrid: HybridConfig | None = None
 
     @property
     def chunk_file(self) -> Path:
@@ -282,6 +344,8 @@ def load_settings(env_file: Path | None = None) -> Settings:
         document_search=file_config.document_search,
         generation=file_config.generation,
         parent_child=file_config.parent_child,
+        reranking=file_config.reranking,
+        hybrid=file_config.hybrid,
         openai_api_key=read_or_none("OPENAI_API_KEY"),
         local_llm_base_url=read_or_none("RFP_LOCAL_LLM_BASE_URL"),
         local_embedding_base_url=read_or_none("RFP_LOCAL_EMBEDDING_BASE_URL"),

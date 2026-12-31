@@ -1,0 +1,65 @@
+# 실험: 64-agent-ce-parent-k40 (사용 데이터: agent/v0)
+# 기준: 44-agent-v0-on-chunk-v1-trim-ocr-b-pc-300-o10
+# 바꾼 점: 검색에 CE 리랭킹을 더함(58-ce-parent-k40의 방식). child 청크 40개를 찾아 그 child가 속한 parent 청크를 모두 모으고,
+#   parent를 Cross-Encoder(BAAI/bge-reranker-v2-m3)로 다시 줄 세워 앞의 4개를 돌려준다
+#   44번과 다른 값은 [parent_child] candidate_k(20 → 40)와 [reranking] 섹션뿐이다. LLM에 주는 parent 수(top_k = 4)는 같다
+#   CE 모델은 {RFP_DATA_DIR}/models에서 읽는다. 받는 방법은 docs/retrieval/ce-parent-reranking.md에 있다
+[retrieval]
+# 검색 한 번에 가져올 chunk 수. 1~20
+top_k = 4
+# 기관명·사업명 문자열 유사도 하한 (0~1)
+metadata_similarity_threshold = 1.0
+
+[embedding]
+# "openai"(OpenAI API) 또는 "local"(로컬 임베딩 서버). "local"이면 .env에 RFP_LOCAL_EMBEDDING_BASE_URL이 필요하다.
+# provider나 model을 바꾸면 색인 이름도 바뀌므로, 같은 설정으로 색인 CLI를 먼저 실행해야 서버가 시작한다.
+provider = "openai"
+model = "text-embedding-3-small"
+
+[chunking]
+# 청크 파일의 각 행에 적힌 method 값. 다른 값의 청크가 섞여 있으면 색인과 평가를 멈춘다.
+# 지금 코드는 첫 줄이 머리말인 구조 기반 청크 형식만 처리한다.
+method = "structure_v2"
+# 청크 파일 경로. RFP_DATA_DIR 기준 상대경로로 적는다(맨 앞에 /를 붙이지 않는다).
+# 청크 버전마다 processed/chunks/{청크 버전}/ 폴더에 둔다
+# parent-child 검색이므로 child 청크 파일을 적는다. 색인도 이 파일로 만든 것이다
+path = "processed/chunks/v1-trim-ocr-v1-child-b-300-o10/structure_chunks.jsonl"
+
+[vectorstore]
+# 모델과 청크 파일에 따라 고유한 접미사가 붙는다.
+collection_name = "rfp-v1-trim-ocr-v1-child-b-300-o10"
+
+[parent_child]
+# child의 parent_chunk_id가 가리키는 parent 청크 파일. 색인하지 않고 파일에서 읽는다
+parent_path = "processed/chunks/v1-trim-ocr-v1-structure-v16/structure_chunks.jsonl"
+# 질문마다 찾을 child 수. top_k 이상, 100 이하. 이 child의 parent 전부가 CE의 후보다
+candidate_k = 40
+
+[reranking]
+# parent 후보를 다시 줄 세우는 Cross-Encoder. 58번과 같은 모델, 같은 revision이다
+model = "BAAI/bge-reranker-v2-m3"
+revision = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
+# CE에 넣는 청크. "parent"는 질문과 parent 본문을 함께 넣는다
+target = "parent"
+# 질문과 parent 본문을 합친 최대 토큰 수. 넘으면 본문의 뒤를 자른다
+max_length = 8192
+batch_size = 2
+# 58번을 실행한 조건(Mac의 MPS, FP16)이다. 다른 장치나 정밀도에서는 점수가 조금 달라질 수 있다
+device = "mps"
+precision = "float16"
+# true면 모델을 내려받지 않는다. {RFP_DATA_DIR}/models에 없으면 시작하지 않는다
+local_files_only = true
+
+[llm]
+# "openai"(OpenAI API) 또는 "local"(로컬 모델). 추후 로컬 LLM 호출 실험 시 "local"로 바꾸면 됨.
+provider = "openai"
+model = "gpt-6-luna"
+# 요청 한 번에 기다리는 최대 시간(초)
+timeout_seconds = 120
+# 실패했을 때 다시 시도하는 횟수
+max_retries = 2
+
+[document_search]
+# fuzzy matching으로 메타데이터로 공고를 찾을 때, 기관명이나 사업명이 이 값 이상 비슷한 공고만 후보로 본다. 0.0~1.0 (소수점까지 적는다)
+# 낮추면 이름이 조금 다른 공고도 찾지만, 100건에 없는 공고를 물었을 때 비슷한 다른 공고가 나온다.
+min_name_similarity = 0.6
