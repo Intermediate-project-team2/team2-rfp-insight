@@ -341,3 +341,88 @@ def test_missing_parent_chunk_file_is_reported(tmp_path):
     settings.parent_chunk_file.parent.mkdir(parents=True)
     settings.parent_chunk_file.write_text("{}", encoding="utf-8")
     assert require_parent_chunk_file(settings) == tmp_path / PARENT_PATH
+
+
+def test_reranking_is_optional_and_requires_parent_child(tmp_path):
+    assert load_with(tmp_path, valid_config()).reranking is None
+    with pytest.raises(ConfigurationError, match="parent_child"):
+        load_with(tmp_path, valid_config() + "[reranking]\ntarget = 'parent'\n")
+    settings = load_with(tmp_path, valid_config() + parent_child_section(candidate_k="40") + "[reranking]\n")
+    assert settings.reranking.precision == "float16"
+    assert settings.reranking.local_files_only is True
+
+
+@pytest.mark.parametrize("line", [
+    "target = 'child'", "device = 'gpu'", "precision = 'auto'", "max_length = 9000",
+    "max_length = 8191", "batch_size = 0", "batch_size = true", "revision = 'main'",
+    "local_files_only = 'true'", "metadata = true",
+])
+def test_invalid_reranking_policy_is_rejected(tmp_path, line):
+    with pytest.raises(ConfigurationError, match="reranking"):
+        load_with(tmp_path, valid_config() + parent_child_section() + "[reranking]\n" + line + "\n")
+
+
+def hybrid_section(method="vector_first", n_bm25="4", n_parents=None):
+    return (f"[hybrid]\nmethod = \"{method}\"\n" + (f"n_bm25 = {n_bm25}\n" if n_bm25 is not None else "")
+            + (f"n_parents = {n_parents}\n" if n_parents is not None else ""))
+
+
+def test_hybrid_section_is_optional_and_read(tmp_path):
+    assert load_with(tmp_path, valid_config()).hybrid is None
+    settings = load_with(tmp_path, valid_config(top_k=8) + parent_child_section() + hybrid_section())
+    assert (settings.hybrid.method, settings.hybrid.n_bm25) == ("vector_first", 4)
+    # rrf는 몫을 나누지 않으므로 n_bm25를 적지 않는다
+    assert load_with(tmp_path, valid_config(top_k=8) + parent_child_section() + hybrid_section("rrf", None)).hybrid.n_bm25 is None
+
+
+def test_hybrid_needs_parent_child(tmp_path):
+    with pytest.raises(ConfigurationError, match="parent_child"):
+        load_with(tmp_path, valid_config(top_k=8) + hybrid_section())
+
+
+def test_top_k_must_be_more_than_the_bm25_share(tmp_path):
+    """top_k는 두 검색을 합친 수다. 61~63번 설정의 top_k = 4를 그대로 옮기면 벡터 검색의 몫이 0이 된다."""
+    with pytest.raises(ConfigurationError, match="top_k"):
+        load_with(tmp_path, valid_config(top_k=4) + parent_child_section() + hybrid_section())
+
+
+@pytest.mark.parametrize(("method", "n_bm25"), [
+    ("rrf", "4"), ("vector_first", None), ("bm25_first", None), ("bm25", "4"),
+    ("vector_first", "0"), ("vector_first", "4.0"), ("vector_first", '"4"'),
+])
+def test_invalid_hybrid_section_is_rejected(tmp_path, method, n_bm25):
+    with pytest.raises(ConfigurationError, match="hybrid"):
+        load_with(tmp_path, valid_config(top_k=8) + parent_child_section() + hybrid_section(method, n_bm25))
+
+
+def with_reranking(tmp_path, top_k=4, **hybrid):
+    return load_with(tmp_path, valid_config(top_k=top_k) + parent_child_section(candidate_k="40")
+                     + hybrid_section(**hybrid) + "[reranking]\n")
+
+
+def test_hybrid_with_reranking_needs_the_number_of_parents_for_the_cross_encoder(tmp_path):
+    """[reranking]과 함께 쓰면 top_k는 CE 뒤에 남길 수이고, 두 검색을 합친 수는 n_parents다."""
+    settings = with_reranking(tmp_path, n_parents="8")
+    assert (settings.retrieval.top_k, settings.hybrid.n_bm25, settings.hybrid.n_parents) == (4, 4, 8)
+    # 두 검색이 찾은 parent 전체를 넘기는 설정(69번): 벡터 검색 40 + BM25 40
+    assert with_reranking(tmp_path, n_bm25="40", n_parents="80").hybrid.n_parents == 80
+    assert with_reranking(tmp_path, method="rrf", n_bm25=None, n_parents="8").hybrid.n_parents == 8
+
+    with pytest.raises(ConfigurationError, match="n_parents가 필요"):
+        with_reranking(tmp_path)
+
+
+@pytest.mark.parametrize(("hybrid", "message"), [
+    (dict(n_parents="3"), "top_k 이상"),                 # CE에 3개를 넘기고 4개를 돌려줄 수 없다
+    (dict(n_parents="4"), "n_bm25보다 커야"),            # 벡터 검색의 몫이 0이다
+    (dict(n_parents="0"), "hybrid"), (dict(n_parents="8.0"), "hybrid"),
+])
+def test_wrong_number_of_parents_for_the_cross_encoder_is_rejected(tmp_path, hybrid, message):
+    with pytest.raises(ConfigurationError, match=message):
+        with_reranking(tmp_path, **hybrid)
+
+
+def test_number_of_parents_is_written_only_with_reranking(tmp_path):
+    """[reranking]이 없으면 top_k가 합친 수라서, n_parents까지 적으면 어느 값이 맞는지 알 수 없다."""
+    with pytest.raises(ConfigurationError, match="reranking과 함께"):
+        load_with(tmp_path, valid_config(top_k=8) + parent_child_section() + hybrid_section(n_parents="8"))

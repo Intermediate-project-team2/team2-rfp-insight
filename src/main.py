@@ -120,6 +120,10 @@ async def lifespan(app: FastAPI, graph_builder: GraphBuilder) -> AsyncIterator[N
             # 색인이 없거나 청크 파일과 맞지 않으면 여기서 서버가 시작하지 않는다. 가상 공고로 바꿔 답하지 않는다.
             retriever = create_retriever(settings, app.state.chroma_client)
         else:
+            if settings.reranking is not None:
+                raise ConfigurationError("CE 검색에는 RFP_CHROMA_HOST가 필요합니다. 가상 공고로 대체하지 않습니다.")
+            if settings.hybrid is not None:
+                raise ConfigurationError("하이브리드 검색에는 RFP_CHROMA_HOST가 필요합니다. 가상 공고로 대체하지 않습니다.")
             logger.warning("RFP_CHROMA_HOST가 없어 가상 공고(src/retrieval/sample_chunks.jsonl)로 검색합니다.")
             retriever = SampleRetriever()
         session_factory = create_session_factory(engine)

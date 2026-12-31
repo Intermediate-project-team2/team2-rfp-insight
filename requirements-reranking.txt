@@ -1,0 +1,4 @@
+# Optional local Cross-Encoder. Matches the completed ce-parent-k40 experiment.
+-r requirements.txt
+torch==2.16.0
+transformers==5.27.1

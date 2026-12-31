@@ -22,6 +22,9 @@
 |2026-12-28 | 에이전트 질문셋 AG-V0(50문항, `data/evaluation/agent/`) 추가. 공고 8건과 가상 고객사 5곳으로 도구 선택, 행동(`answer`, `abstain`, `ask_user`), 판단을 잼. `evaluation/agent/agent_run.py`가 문항의 `as_of_date`를 지시문의 오늘 날짜로 넣고, `build_agent_graph`와 `build_tools`가 `today`를 받음. 채점 프롬프트를 `judge-v2`로 올려 되묻기(`asked_user`)를 판단. `agent_summary.json`에 `tool_selection`, `evidence`, `behavior`, `tokens`, `by_scenario` 추가. `agent_run.py`, `agent_metrics.py`를 `evaluation/agent/`로 옮겨 실행 명령이 `python -m evaluation.agent.agent_run`으로 바뀜. `run_info.json`의 `agent.llm_inputs`에 node마다 LLM이 받은 지시문과 도구 설명을 적음. 사용법은 [agent-evaluation.md](agent-evaluation.md). 3장 갱신 |
 |2026-12-28 | 답변 생성 기법을 `evaluation/generation/techniques/`에 모듈로 두고, 설정 `[generation]`에서 켜고 끔. 첫 기법은 앞 대화 반영(`history`). `[generation]`은 적지 않아도 되는 유일한 section이고 서버는 쓰지 않음. 3장, 4.1, 4.3 갱신 |
 |2026-12-29 | parent-child 검색을 채택해 `src/`에 추가. 설정에 `[parent_child]`가 있으면 child 색인에서 찾아 parent 청크를 돌려주는 `ParentChildRetriever`를 서버와 평가가 함께 씀. `[parent_child]`는 적지 않아도 되는 section. 3장, 4.1, 4.3 갱신 |
+|2026-12-31 | 답변을 `agent`가 쓰도록 바꿈. `agent`는 도구 7개와 답변을 내는 `AnswerDraft`를 함께 받아 도구를 더 부르거나 답변을 내고, `answer`는 LLM 없이 출처만 검사해 틀렸을 때만 한 번 다시 쓰게 함. 그래프의 모양(`agent ⇄ tools → answer`)은 같음. AG-V0 50문항에서 LLM 호출 30%, 입력 토큰 22% 감소(71, 72번 실험). 3장, 7장 갱신 |
+|2026-12-31 | `agent`의 지시문(`src/agents/prompts.py`)에 요건 판정(충족, 미충족, 확인 필요), 참가 자격과 PM·투입 인력 요건을 나눠 검색하기, 대안 공고 찾기, 팀 구성, 되묻는 경우의 규칙을 넣음. 도구, DB, 검색기, 그래프는 그대로(74, 75번 실험) |
+|2026-12-31 | 하이브리드 검색(벡터 검색 + BM25)과 CE 리랭킹을 `src/retrieval/`에 추가하고, 둘을 함께 쓰는 79번 실험의 방식을 채택. 설정에 `[hybrid]`가 있으면 `HybridRetriever`, `[reranking]`이 있으면 Cross-Encoder(`BAAI/bge-reranker-v2-m3`)가 parent를 다시 줄 세움. 둘 다 적지 않아도 되는 section이고 `[parent_child]`가 있어야 함. CE는 `requirements-reranking.txt`의 `torch`, `transformers`가 필요해 API 이미지에는 들어 있지 않고, 서버의 기본 설정은 `configs/01-baseline.toml` 그대로. 3장, 4.1, 4.3 갱신 |
 
 ## 1. 기술 스택
 
@@ -127,7 +130,12 @@ team2-rfp-insight/
 │   ├── retrieval/            # 관련 문서 검색
 │   │   ├── contract.py       # 검색 함수의 입출력 형식
 │   │   ├── chroma_retriever.py # Retriever 계약에 맞춘 비동기 Chroma 검색 및 결과 변환. 찾은 child를 parent로 바꾸는 ParentChildRetriever
-│   │   ├── factory.py        # 서버와 평가가 쓰는 검색기를 설정([parent_child])에 맞게 만듦. 이미 만든 색인만 엶. 평가는 색인 이름도 받음(open_index)
+│   │   ├── factory.py        # 서버와 평가가 쓰는 검색기를 설정([parent_child], [hybrid], [reranking])에 맞게 만듦. 이미 만든 색인만 엶. 평가는 색인 이름도 받음(open_index)
+│   │   ├── bm25.py           # BM25 낱말 검색. 한글은 두 글자씩, 영문과 숫자는 통째로 비교
+│   │   ├── combine.py        # 두 검색이 찾은 청크를 합치는 방법(to_parents, append_new, mix_ranks)
+│   │   ├── hybrid.py         # 벡터 검색과 BM25를 합쳐 parent를 돌려주는 HybridRetriever
+│   │   ├── parent_reranker.py # parent를 CE 점수로 다시 줄 세우는 ParentRerankingRetriever, ParentPoolRerankingRetriever
+│   │   ├── bge_reranker.py   # 로컬 Cross-Encoder(BgeCrossEncoder). torch, transformers는 [reranking]이 있을 때만 import
 │   │   ├── sample_retriever.py # 가상 공고를 사용하는 키워드 검색
 │   │   ├── sample_chunks.jsonl # 샘플 검색용 가상 공고
 │   │   ├── filters.py        # 기관명·사업명으로 검색할 공고 범위 정하기
@@ -137,7 +145,7 @@ team2-rfp-insight/
 │   ├── agents/               # Agent 구현
 │   │   ├── state.py          # 그래프 state, 출처(Source), chat_service와 주고받는 형식
 │   │   ├── graph.py          # node 연결과 분기
-│   │   ├── nodes.py          # agent, tools, answer node. citation을 채우는 build_citations
+│   │   ├── nodes.py          # agent(도구 선택과 답변), tools, answer(출처 검사) node. citation을 채우는 build_citations
 │   │   ├── prompts.py        # LLM 지시문
 │   │   └── tools/            # Agent 도구
 │   │       ├── notices.py    # select_rfp_with_metadata, select_metadata_with_doc_ids
@@ -228,6 +236,7 @@ team2-rfp-insight/
 ├── .env.example              # 인증정보 없는 설정 예제
 ├── requirements.txt          # 실행 의존성
 ├── requirements-data.txt     # 데이터 파트(파싱·청킹·노트북) 의존성. API 이미지에는 넣지 않음
+├── requirements-reranking.txt # CE 리랭킹([reranking])에 필요한 torch, transformers. API 이미지에는 넣지 않음
 ├── requirements-dev.txt      # 개발 및 커널 의존성
 ├── pytest.ini                # 테스트 설정
 ├── CONTRIBUTING.md           # 프로젝트 협업 가이드
@@ -266,6 +275,8 @@ team2-rfp-insight/
 `chunking.method`는 색인할 청크 파일의 `method` 값이다. 색인 생성, 검색, 평가가 청크 파일을 읽을 때 모든 행이 이 값인지 확인하고, Chroma 컬렉션 메타데이터의 `chunk_method`와도 대조한다. 색인하지 않는 parent 청크 파일(`parent_child.parent_path`)은 이 값과 대조하지 않는다. 다른 청크 방법을 쓰려면 이 값만 바꾸는 것으로는 부족하고, 머리말·본문을 나누는 코드(`vectorstore/documents.py`)도 그 형식을 지원해야 한다.
 
 `parent_child`는 parent-child 검색을 켜는 section이다. 있으면 `chunking.path`는 child 청크 파일이고, `parent_child.parent_path`가 parent 청크 파일이다. 색인은 child로만 만들고 parent는 서버가 시작할 때 파일에서 읽어 메모리에 둔다. 그래서 `vectorstore.collection_name`도 child의 것 하나뿐이다. 질문마다 child를 `parent_child.candidate_k`개 찾아 서로 다른 parent를 최대 `retrieval.top_k`개 돌려준다. 두 파일의 짝이 맞지 않으면 서버가 시작하지 않는다. 동작은 [검색 문서](retrieval/retrieval.md#parent-child-검색)에 있다.
+
+`hybrid`는 벡터 검색에 BM25를 더하는 section이고, `reranking`은 찾은 parent를 Cross-Encoder로 다시 줄 세우는 section이다. 둘 다 `parent_child`가 있어야 하고, 따로 쓰거나 함께 쓴다. 함께 쓰면 두 검색을 합친 parent `hybrid.n_parents`개를 CE가 줄 세워 `retrieval.top_k`개를 돌려준다. 채택한 값은 `configs/79-agent-prompt-rules-ce-hybrid-top-8.toml`에 있다(`method = "bm25_first"`, `n_bm25 = 4`, `n_parents = 8`, `top_k = 4`). BM25는 색인을 따로 만들지 않고 서버가 시작할 때 `chunking.path`의 child를 세어 메모리에 둔다. CE는 `requirements-reranking.txt`를 설치하고 모델을 `{RFP_DATA_DIR}/models`에 내려받아야 하며, `reranking.device`를 실행하는 장치에 맞게 적는다. 동작은 [검색 문서](retrieval/retrieval.md#하이브리드-검색)와 [CE 문서](retrieval/ce-parent-reranking.md)에 있다.
 
 `vectorstore.collection_name`은 컬렉션 이름의 접두사다. 임베딩 제공자, 모델명과 원본 청크 파일에 따라 색인을 분리한다. `RFP_CHROMA_HOST`와 `RFP_CHROMA_PORT`는 [개발환경 가이드](development.md)에서 관리한다.
 
@@ -315,10 +326,11 @@ sequenceDiagram
 - **비밀 값은 `configs/`에 넣지 않습니다.** Public Repository라서 commit하면 그대로 공개됩니다. API key, password는 `.env`에 둡니다.
 - **소스코드에서 설정을 직접 읽지 않습니다.** `os.environ`, `.env`, `configs/`의 파일을 열거나 `src.config`에서 값을 import하지 않고, `Settings`의 값을 인자로 받습니다. 그래야 테스트에서 값을 바꾸기 쉽고, 설정을 읽는 곳이 `src/config.py` 하나로 유지됩니다.
 - **`top_k`처럼 검색 방식을 정하는 값은 LLM이 고르는 도구 인자로 열지 않습니다.** 검색 도구의 인자는 `query`, `doc_ids`뿐입니다.
-- **`configs/`에 key를 추가하면 `src/config.py`의 model(`FileConfig` 등)에도 추가합니다.** model에 없는 key나 section은 오타로 보고 서버가 시작하지 않습니다. 아래 두 section을 뺀 모든 key가 필수이므로, 평가용으로 만든 다른 설정 파일에도 같은 key를 넣어야 합니다.
-- **`[generation]`과 `[parent_child]`는 적지 않아도 됩니다.** 적지 않으면 꺼진 것으로 봅니다. 결과가 나온 실험설정 파일은 고칠 수 없어서, 필수로 하면 예전 실험설정을 읽을 수 없게 됩니다.
+- **`configs/`에 key를 추가하면 `src/config.py`의 model(`FileConfig` 등)에도 추가합니다.** model에 없는 key나 section은 오타로 보고 서버가 시작하지 않습니다. 아래 네 section을 뺀 모든 key가 필수이므로, 평가용으로 만든 다른 설정 파일에도 같은 key를 넣어야 합니다.
+- **`[generation]`, `[parent_child]`, `[hybrid]`, `[reranking]`은 적지 않아도 됩니다.** 적지 않으면 꺼진 것으로 봅니다. 결과가 나온 실험설정 파일은 고칠 수 없어서, 필수로 하면 예전 실험설정을 읽을 수 없게 됩니다.
   - `[generation]`은 답변 생성 기법의 스위치입니다. 답변 생성 평가만 이 값을 쓰고 서버와 검색 평가는 쓰지 않습니다. 켜는 방법은 [techniques/README.md](../evaluation/generation/techniques/README.md)에 있습니다.
   - `[parent_child]`는 검색 방식을 바꿉니다. 서버, 에이전트 평가, 생성 베이스라인, 검색 평가, 검색 확인 CLI가 모두 이 값을 따릅니다. 검색 평가는 이때 근거 지표만 잽니다.
+  - `[hybrid]`와 `[reranking]`도 검색 방식을 바꾸고, `[parent_child]`가 있어야 합니다. `[reranking]`의 key는 `src/config.py`의 `RerankingConfig`에 기본값이 있어 일부만 적어도 됩니다.
 - **`src/retrieval/contract.py`의 `top_k=4` 기본값은 함수를 단독으로 부를 때(테스트 등)만 쓰입니다.** 서버에서는 항상 `Settings`의 값을 넘깁니다.
 - **환경변수를 추가하면 `.env.example`과 `compose.yaml`의 `environment`에도 추가합니다.** `compose.yaml`에서 빠지면 Docker에서는 `.env`에 적은 값이 아니라 코드의 기본값이 쓰입니다.
 - **`RFP_CONFIG_FILE`은 저장소 기준 상대경로(`configs/...`)로 씁니다.** image에는 `configs/`만 복사되므로 PC의 절대경로는 컨테이너에서 찾을 수 없습니다.
@@ -559,7 +571,7 @@ flowchart LR
 
 ### 7.1. 지금 (BACKLOG 5단계)
 
-`agent`가 도구를 고르고, 더 부를 도구가 없으면 `answer`가 답변을 씁니다.
+`agent`가 도구를 고르고, 필요한 정보가 모이면 `AnswerDraft` 도구를 불러 답변을 냅니다. `answer`는 그 답변의 출처를 검사합니다.
 
 ```mermaid
 ---
@@ -571,9 +583,9 @@ flowchart TD
   subgraph GRAPH["graph.py · build_graph(checkpointer, llm, tools)"]
     S([START]) --> A((agent))
     A --> RA{route_after_agent}
-    RA -- "도구 호출 있음" --> TN((tools))
+    RA -- "그 밖의 도구 호출" --> TN((tools))
     TN -- "도구 결과, 출처" --> A
-    RA -- "도구 호출 없음" --> ANS((answer))
+    RA -- "AnswerDraft만 부름" --> ANS((answer))
     ANS --> E([END])
   end
 
@@ -589,9 +601,9 @@ flowchart TD
   classDef old fill:#F3F4F6,stroke:#9CA3AF,color:#374151
 ```
 
-- **`agent`**: 대화 기록과 도구 목록을 LLM에 보내 다음에 부를 도구를 받습니다.
-- **`tools`**: 도구를 실행합니다. 도구는 LLM이 읽을 결과와 출처 목록을 함께 돌려주고, 출처는 state의 `sources`에 `source_id`별로 쌓입니다. 인자가 틀리면 오류를 LLM에 알려 다시 고르게 합니다.
-- **`answer`**: LLM이 답변 본문과, 근거 번호 `[n]`마다 `source_id`와 인용할 문장을 냅니다. 번호와 출처가 맞지 않으면 틀린 이유를 LLM에 알려 한 번 다시 쓰게 하고, 또 틀리면 답변을 저장하지 않고 실패(`AGENT_FAILED`)로 끝냅니다. 버린 답변과 틀린 이유는 checkpoint에(성공하면 state의 `rejected_drafts`, 실패하면 오류 문구), 틀린 이유와 `source_id`는 log에도 남깁니다.
+- **`agent`**: 대화 기록과 도구 목록을 LLM에 보내 다음에 부를 도구를 받습니다. 도구 목록에는 답변을 내는 `AnswerDraft`가 함께 들어 있고, LLM은 매번 도구를 하나 이상 불러야 합니다(`tool_choice="required"`). 필요한 정보가 모였거나 더 찾을 수 없으면 `AnswerDraft` 하나만 불러 답변 본문과, 근거 번호 `[n]`마다 `source_id`와 인용할 문장을 냅니다. `AnswerDraft`는 실행하는 도구가 아니고, `answer`가 그 인자를 답변 초안으로 씁니다.
+- **`tools`**: 도구를 실행합니다. 도구는 LLM이 읽을 결과와 출처 목록을 함께 돌려주고, 출처는 state의 `sources`에 `source_id`별로 쌓입니다. 인자가 틀리면 오류를 LLM에 알려 다시 고르게 합니다. `AnswerDraft`를 다른 도구와 함께 부르면 답변을 받지 않고, 도구 결과를 본 뒤 `AnswerDraft`만 다시 부르라고 알립니다.
+- **`answer`**: LLM을 부르지 않고 `agent`가 낸 답변의 번호와 출처를 검사해(`build_citations`) citation을 채웁니다. 번호와 출처가 맞지 않으면 틀린 이유를 LLM에 알려 도구 없이 한 번 다시 쓰게 하고, 또 틀리면 답변을 저장하지 않고 실패(`AGENT_FAILED`)로 끝냅니다. 버린 답변과 틀린 이유는 checkpoint에(성공하면 state의 `rejected_drafts`, 실패하면 오류 문구), 틀린 이유와 `source_id`는 log에도 남깁니다.
 
 출처의 `source_id`는 다섯 종류입니다. 아래 둘은 고객사 프로필을 가리키고, citation의 `doc_id`와 `page`가 `null`이며 `client_id`와 `field`가 있습니다.
 
@@ -621,7 +633,7 @@ flowchart TD
     A --> RA{route_after_agent}
     RA -- "ask_user 호출" --> ASK((ask_user)):::new
     ASK -- "사용자 답" --> A
-    RA -- "도구 호출 없음" --> ANS((answer))
+    RA -- "AnswerDraft만 부름" --> ANS((answer))
     RA -- "6회 미만" --> TN((tools))
     RA -- "6회 도달" --> X((abstain)):::new
     TN --> GR((grade)):::new

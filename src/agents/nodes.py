@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.config import get_config
 from pydantic import BaseModel, Field, ValidationError
 
@@ -52,6 +53,15 @@ class AnswerDraft(BaseModel):
 
     content: str = Field(description="답변 본문. Markdown. 근거가 있는 문장 끝에 [1], [2]처럼 citations의 순서 번호를 붙인다.")
     citations: list[DraftCitation] = Field(description="content의 [1], [2], ...에 순서대로 대응하는 출처. 없으면 빈 리스트")
+
+
+# agent가 답변을 낼 때 부르는 도구의 이름. 이 도구는 실행하지 않고, answer node가 인자를 답변으로 읽는다.
+ANSWER_TOOL = AnswerDraft.__name__
+
+
+def is_answer(message: AIMessage) -> bool:
+    """agent가 다른 도구 없이 답변 하나만 냈는지. 글로만 답한 것도 답변으로 본다(도구를 꼭 부르게 하므로 실제로는 없다)."""
+    return [call["name"] for call in message.tool_calls] in ([], [ANSWER_TOOL])
 
 
 def kst_today() -> date:
@@ -159,10 +169,13 @@ def build_citations(draft: AnswerDraft, sources: dict[str, Source]) -> list[Cita
 
 
 def make_agent(llm: BaseChatModel, tools: list[BaseTool], today: Callable[[], date]):
-    llm_with_tools = llm.bind_tools(tools)
+    # 답변 형식을 response_format으로 주면 langchain-openai가 다른 도구의 인자까지 모두 필수(strict)로 바꾼다.
+    # 그래서 답변도 도구로 받고, 이 도구만 strict로 준다. 도구를 꼭 부르게 해서 출처 없는 글로 답하고 끝내지 못하게 한다.
+    answer_tool = convert_to_openai_tool(AnswerDraft, strict=True)
+    llm_with_tools = llm.bind_tools([*tools, answer_tool], tool_choice="required")
 
     async def agent(state: AgentState) -> AgentState:
-        """도구를 더 부를지 정한다."""
+        """도구를 더 부르거나, AnswerDraft로 답변을 낸다. 답변의 검사는 answer node가 한다."""
         send_status("analyze")
         system = SystemMessage(AGENT_PROMPT.format(today=_describe_today(today())))
         response = await llm_with_tools.ainvoke([system, *drop_unanswered_tool_calls(state["messages"])])
@@ -180,6 +193,14 @@ def make_tools(tools: list[BaseTool]):
         sources: dict[str, Source] = {}
         for call in state["messages"][-1].tool_calls:
             name = call["name"]
+            if name == ANSWER_TOOL:
+                # 함께 부른 도구의 결과를 보지 않고 쓴 답변이다. 받지 않고 이유를 돌려준다.
+                content = (
+                    f"답변을 받지 않았습니다. {ANSWER_TOOL}는 한 번에 하나만, 다른 도구 없이 불러야 합니다. "
+                    f"도구 결과를 확인한 뒤 {ANSWER_TOOL}만 다시 부르세요."
+                )
+                messages.append(ToolMessage(content=content, tool_call_id=call["id"], name=name, status="error"))
+                continue
             tool = tools_by_name.get(name)
             if tool is None:
                 available = ", ".join(tools_by_name)
@@ -204,19 +225,25 @@ def make_tools(tools: list[BaseTool]):
 
 
 def make_answer(llm: BaseChatModel, today: Callable[[], date]):
-    llm_for_answer = llm.with_structured_output(AnswerDraft)
+    llm_for_rewrite = llm.with_structured_output(AnswerDraft)
 
     async def answer(state: AgentState) -> AgentState:
-        """모은 정보로 답변을 쓰고 출처를 붙인다. 번호나 출처가 틀리면 이유를 알려 주고 한 번 다시 쓰게 한다."""
+        """agent가 낸 답변의 번호와 출처를 검사해 저장한다. 틀리면 이유를 알려 주고 한 번 다시 쓰게 한다.
+
+        LLM은 다시 쓰게 할 때만 부른다. 도구 없이 부르고, 지시문은 답변 규칙만 있는 ANSWER_PROMPT다.
+        """
         send_status("answer")
-        # 마지막 message는 agent의 "준비됨"이다. LLM에 보내지 않고, 지운 뒤 그 자리에 답변을 저장한다.
+        # 마지막 message는 agent가 AnswerDraft를 부른 것이다. 지운 뒤 그 자리에 답변 본문을 저장한다.
         # 답변에는 새 id를 준다. LLM 제공자가 준 id에 다른 내용을 담으면 그 id의 원래 응답과 어긋난다.
-        *history, ready = state["messages"]
+        *history, submitted = state["messages"]
+        if submitted.tool_calls:
+            draft = AnswerDraft.model_validate(submitted.tool_calls[0]["args"])
+        else:
+            draft = AnswerDraft(content=submitted.text, citations=[])
         system = SystemMessage(ANSWER_PROMPT.format(today=_describe_today(today())))
         prompt: list[AnyMessage] = [system, *drop_unanswered_tool_calls(history)]
         rejected: list[RejectedDraft] = []
         while True:
-            draft: AnswerDraft = await llm_for_answer.ainvoke(prompt)
             try:
                 citations = build_citations(draft, state.get("sources", {}))
                 break
@@ -237,8 +264,9 @@ def make_answer(llm: BaseChatModel, today: Callable[[], date]):
                     # 실패하면 state가 저장되지 않는다. LangGraph가 checkpoint에 남기는 오류 문구에 버린 답변을 담는다.
                     raise AnswerFormatError(json.dumps(rejected, ensure_ascii=False)) from error
                 prompt += [AIMessage(draft.model_dump_json()), HumanMessage(REWRITE_PROMPT.format(reason=reason))]
+                draft = await llm_for_rewrite.ainvoke(prompt)
         return {
-            "messages": [RemoveMessage(id=ready.id), AIMessage(content=draft.content)],
+            "messages": [RemoveMessage(id=submitted.id), AIMessage(content=draft.content)],
             "result": AgentResult(type="answer", content=draft.content, citations=citations),
             "rejected_drafts": rejected,
         }

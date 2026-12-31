@@ -6,7 +6,7 @@
     python -m evaluation.generation score --run 01-baseline --target agent
 
 서버 API를 거치지 않고 그래프를 직접 부르는 이유는 API로는 알 수 없는 값을 남기기 위해서다.
-- answer node의 LLM 호출 토큰(answer node는 응답을 message로 남기지 않는다)
+- answer node가 답변을 다시 쓰게 한 LLM 호출의 토큰(그 응답은 message로 남지 않는다)
 - 모델에게 준 자료 전부(contexts). API는 출처만 돌려준다
 - 맥락 유지 문항의 이전 assistant 답. API로는 질문만 넣을 수 있다
 - 반복 한도. 서버에는 한도가 없다(langgraph 기본값 10007)
@@ -18,7 +18,7 @@ V0(문항의 version이 V0)는 본문 검색과 metadata 조회 모두 V0 문서
 실험 이름은 실험설정 파일 이름이다(docs/experiment-naming.md). {RFP_DATA_DIR}/runs/{실험 이름}/agent/에 쓰는 파일
 - answers.jsonl, run_info.json: evaluation/generation/README.md의 형식. 채점기가 읽는다.
   run_info.json의 agent.llm_inputs에는 node마다 LLM이 받은 지시문, 도구 설명, 답변 형식을 적는다
-- agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함), metadata로 받은 예산·기간, 받은 고객사 프로필의 종류, 출처, 출처가 틀려 버린 답변. RFP 내용이 있으므로 공유하지 않는다
+- agent_records.jsonl: 문항마다 LLM 호출, 도구 호출, 검색 결과(점수 포함, CE 검색기면 CE가 점수를 매긴 parent 전체), metadata로 받은 예산·기간, 받은 고객사 프로필의 종류, 출처, 출처가 틀려 버린 답변. RFP 내용이 있으므로 공유하지 않는다
 - agent_summary.json: 숫자만 든 요약(evaluation/agent/agent_metrics.py). 공유할 수 있다
 """
 
@@ -47,9 +47,10 @@ from pydantic import BaseModel
 
 from evaluation import runs
 from evaluation.corpus import ScopedRetriever, scoped_session_factory, search_doc_ids
-from src.agents.nodes import AnswerFormatError, kst_today
+from src.agents.nodes import ANSWER_TOOL, AnswerFormatError, kst_today
 from src.config import PROJECT_ROOT, ConfigurationError, Settings, load_settings, require_parent_chunk_file
 from src.retrieval.contract import Retriever, RetrievedChunk
+from src.retrieval.parent_reranker import RetrievalTrace
 from src.vectorstore.chroma import IndexUnavailable
 
 from ..generation.files import (
@@ -95,13 +96,33 @@ class RunStopped(RuntimeError):
     """다음 문항도 같은 이유로 실패할 오류(인증 실패, 사용 한도 초과). 실행 전체를 멈추고, 그 문항은 기록하지 않는다."""
 
 
+def rerank_record(trace: RetrievalTrace) -> dict:
+    """CE가 점수를 매긴 parent 전체를 CE 순위 순서로 적는다. 본문은 넣지 않는다.
+
+    hits는 이 중 앞의 top_k개다. rank_before와 score_before는 CE에 넘기기 전의 순위와 점수로, [hybrid]가 없으면
+    벡터 검색의 parent 순위와 점수이고 있으면 HybridRetriever가 돌려준 순위와 점수다.
+    child_count는 벡터 검색이 찾은 child 수이고, [hybrid]가 있으면 알 수 없어 None이다.
+    truncated는 본문이 길어 CE가 앞부분만 읽은 parent다.
+    """
+    return {
+        "child_count": trace.child_count,
+        "candidates": [
+            {"chunk_id": parent.candidate.chunk.chunk_id, "doc_id": parent.candidate.chunk.doc_id,
+             "rank_before": parent.candidate.dense_rank, "score_before": parent.candidate.dense_score,
+             "ce_rank": parent.rank, "ce_score": parent.ce.score, "truncated": parent.ce.truncated}
+            for parent in trace.parents
+        ],
+    }
+
+
 class RecordingRetriever:
     """검색기를 감싸 호출마다 질의, 범위, 결과(점수와 순위 포함)를 남긴다.
 
     LLM에게 가는 도구 결과에는 점수가 없으므로, 점수를 보려면 검색기 단계에서 기록해야 한다.
+    CE 검색기([reranking])면 LLM이 받지 못한 parent까지 CE가 점수를 매긴 전부를 rerank에 남긴다(rerank_record).
     """
 
-    def __init__(self, inner: Retriever):
+    def __init__(self, inner: ScopedRetriever):
         self._inner = inner
         self._calls: list[dict] = []
         self._turn: Callable[[], int] = lambda: 0
@@ -109,15 +130,18 @@ class RecordingRetriever:
     async def retrieve(self, query: str, doc_ids: list[str] | None = None, top_k: int = 4) -> list[RetrievedChunk]:
         turn = self._turn()
         started = perf_counter()
-        hits = await self._inner.retrieve(query, doc_ids, top_k)
-        self._calls.append({
+        hits, trace = await self._inner.retrieve_with_trace(query, doc_ids, top_k)
+        call = {
             "turn": turn,
             "query": query,
             "doc_ids": doc_ids,
             "top_k": top_k,
             "latency_sec": round(perf_counter() - started, 3),
             "hits": [hit.model_dump(exclude={"text"}) for hit in hits],
-        })
+        }
+        if trace is not None:
+            call["rerank"] = rerank_record(trace)
+        self._calls.append(call)
         return hits
 
     def start(self, turn: Callable[[], int]) -> None:
@@ -196,7 +220,9 @@ class NodeInputRecorder(BaseCallbackHandler):
 
     코드의 상수를 읽지 않고 모델 client로 넘어가는 값을 받아 적으므로, 모델이 실제로 받는 내용이다.
     실행 한 번에 하나만 만들어 모든 문항이 함께 쓴다. 지시문의 오늘 날짜는 그 node를 처음 부른 문항의 날짜이고,
-    문항마다의 날짜는 agent_records.jsonl의 today에 있다. answer가 답변을 다시 쓰게 할 때 덧붙이는 message는 적지 않는다.
+    문항마다의 날짜는 agent_records.jsonl의 today에 있다.
+    answer는 출처가 틀린 답변을 다시 쓰게 할 때만 LLM을 부르므로, 그런 문항이 없으면 answer는 남지 않는다.
+    다시 쓰게 할 때 덧붙이는 message(버린 답변과 틀린 이유)는 적지 않는다.
     """
 
     run_inline = True
@@ -243,12 +269,17 @@ def collect_tool_results(messages: list[AnyMessage]) -> tuple[list[dict], list[d
     contexts의 형식은 evaluation/generation/README.md를 따른다. 검색 결과는 chunk마다, metadata 결과는 공고마다,
     고객사 도구와 계산 도구의 결과는 호출마다 하나다. 같은 자료를 여러 번 받았으면 한 번만 넣는다.
     도구 호출에는 종류(kind, TOOL_KINDS)를 함께 적는다. 없는 도구를 불렀으면 None이다.
+    agent가 답변을 낼 때 부르는 AnswerDraft는 정보를 찾는 도구가 아니므로 세지 않는다. 그대로 세면 도구 없이 답해야 하는
+    문항도 도구를 쓴 것으로 나온다. 통과한 답변은 answer node가 지우지만, 다른 도구와 함께 불러 받지 않은 답변과
+    두 번 다 틀려 저장하지 못한 답변은 messages에 남아 있다.
     """
     calls_by_id: dict[str, dict] = {}
     tool_calls: list[dict] = []
     for message in messages:
         if isinstance(message, AIMessage):
             for call in message.tool_calls:
+                if call["name"] == ANSWER_TOOL:
+                    continue
                 record = {"name": call["name"], "kind": TOOL_KINDS.get(call["name"]), "args": call["args"],
                           "status": None}
                 calls_by_id[call["id"]] = record
@@ -542,9 +573,12 @@ def build_run_info(run_id: str, changed: str, settings: Settings, *, question_se
             "embedding_provider": settings.embedding.provider,
             "embedding_model": settings.embedding.model,
             "parent_child": runs.parent_child_record(settings),
+            "reranking": runs.reranking_record(settings),
+            "hybrid": runs.hybrid_record(settings),
             **(index or {}),
         },
-        "agent": {"graph": "agent ⇄ tools → answer (BACKLOG 5단계)", "recursion_limit": recursion_limit},
+        "agent": {"graph": "agent ⇄ tools → answer (답변은 agent가 쓰고 answer는 출처를 검사)",
+                  "recursion_limit": recursion_limit},
     }
 
 

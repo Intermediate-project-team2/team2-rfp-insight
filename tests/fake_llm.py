@@ -39,12 +39,7 @@ def call(tool_name: str, /, **args) -> AIMessage:
     return AIMessage(content="", tool_calls=[{"name": tool_name, "args": args, "id": f"call_{next(_call_ids)}"}])
 
 
-def ready() -> AIMessage:
-    """agent가 도구를 더 부르지 않는 응답."""
-    return AIMessage(content="준비됨")
-
-
 def answer(content: str, *citations: tuple[str, str | None]) -> AIMessage:
-    """answer node가 받는 답변. citations는 (source_id, quote)."""
+    """agent가 내는 답변. answer node가 다시 쓰게 했을 때 받는 답변도 같은 모양이다. citations는 (source_id, quote)."""
     cited = [{"source_id": source_id, "quote": quote} for source_id, quote in citations]
     return call("AnswerDraft", content=content, citations=cited)

@@ -25,6 +25,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage  # noqa
 from langgraph.checkpoint.base import CheckpointTuple  # noqa: E402
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver  # noqa: E402
 
+from src.agents.nodes import ANSWER_TOOL  # noqa: E402
 from src.config import load_settings  # noqa: E402
 from src.db.database import create_checkpointer_pool  # noqa: E402
 from src.utils.ids import format_conversation_id  # noqa: E402
@@ -119,7 +120,8 @@ def print_run(number: int, run: list[CheckpointTuple], seen: set[str], source_co
         for message in new_messages:
             seen.add(message.id)
             if isinstance(message, ToolMessage):
-                tool_calls += 1
+                # 다른 도구와 함께 내서 받지 않은 답변에 돌려준 오류는 도구 실행이 아니다.
+                tool_calls += message.name != ANSWER_TOOL
                 status = "" if message.status == "success" else f" [{message.status}]"
                 lines.append(f"← {message.name}{status}: {one_line(message.content, full)}")
             elif isinstance(message, AIMessage) and node != "answer":
@@ -131,7 +133,11 @@ def print_run(number: int, run: list[CheckpointTuple], seen: set[str], source_co
                 tokens = f"(입력 {usage.get('input_tokens', '?')} token 중 cache {cached}, 출력 {usage.get('output_tokens', '?')})"
                 if message.tool_calls:
                     for call in message.tool_calls:
-                        lines.append(f"→ {call['name']}({json.dumps(call['args'], ensure_ascii=False)})")
+                        if call["name"] == ANSWER_TOOL:
+                            # 답변 본문은 answer가 검사한 뒤의 결과(아래 result)로 보여 준다.
+                            lines.append("→ 답변을 냄")
+                        else:
+                            lines.append(f"→ {call['name']}({json.dumps(call['args'], ensure_ascii=False)})")
                     lines.append(tokens)
                 else:
                     lines.append(f"도구 없이 끝냄: {one_line(message_text(message), full)} {tokens}")
@@ -143,8 +149,8 @@ def print_run(number: int, run: list[CheckpointTuple], seen: set[str], source_co
 
         result = values.get("result")
         if node == "answer" and result:
-            # answer의 LLM 호출은 message로 남지 않아 token 수를 알 수 없다.
-            llm_calls += 1
+            # 답변은 agent가 낸다. answer는 출처가 틀린 답변을 다시 쓰게 할 때만 LLM을 부르고,
+            # 그 호출은 message로 남지 않아 token 수를 알 수 없다.
             for draft in values.get("rejected_drafts") or []:
                 llm_calls += 1
                 lines.append(f"출처가 틀려 다시 씀: {draft['reason']}")

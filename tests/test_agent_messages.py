@@ -7,7 +7,7 @@ import dataclasses
 import re
 
 import pytest
-from fake_llm import ScriptedChatModel, answer, call, ready
+from fake_llm import ScriptedChatModel, answer, call
 from fastapi.testclient import TestClient
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
@@ -22,7 +22,6 @@ BUDGET_QUESTION = "스마트 가로등 통합관제 예산 얼마야?"
 BUDGET_ANSWER = [
     call("select_rfp_with_metadata", project_name="스마트 가로등 통합관제"),
     call("select_metadata_with_doc_ids", doc_ids=["R923"]),
-    ready(),
     answer("스마트 가로등 통합관제의 예산은 3억 5천만 원입니다. [1]", ("R923:budget", None)),
 ]
 
@@ -100,7 +99,6 @@ def test_body_question_is_answered_with_a_quote_from_the_chunk(start, new_conver
     client, _ = start(
         [
             call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]),
-            ready(),
             answer(
                 "- 개인정보는 암호화해 저장해야 합니다. [1]\n- 관리자 접속에는 2단계 인증을 적용해야 합니다. [2]",
                 ("R923#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
@@ -133,7 +131,6 @@ def test_answer_cites_the_page_of_the_chunk_found_in_chroma(start, new_conversat
     client, llm = start(
         [
             call("retrieve_with_query_and_doc_ids", query="평가 배점", doc_ids=["R923"]),
-            ready(),
             answer("기술 80점, 가격 20점으로 평가합니다. [1]", ("R923#0040", "제안서 평가는 기술 80점, 가격 20점으로 한다.")),
         ],
         retriever=retriever,
@@ -167,7 +164,6 @@ def test_answer_from_a_parent_chunk_cites_the_page_of_the_quote(start, new_conve
     client, llm = start(
         [
             call("retrieve_with_query_and_doc_ids", query="평가 배점", doc_ids=["R923"]),
-            ready(),
             answer("기술 점수가 68점 미만이면 협상에서 제외합니다. [1]", ("R923#0040", second)),
         ],
         retriever=ParentChildRetriever(Children(), {"R923#0040:c0001": parent}, candidate_k=20),
@@ -194,7 +190,6 @@ def test_client_question_is_answered_with_the_row_of_the_profile(start, sample_c
         [
             call("select_clients_with_profile", name="나루컨설팅"),
             call("select_profile_with_client_ids", client_ids=["C002"]),
-            ready(),
             answer(
                 "나루컨설팅은 서울에 있는 소기업입니다. [1] 윤태호 PM은 2019년 3월 1일에 입사한 특급기술자입니다. [2]",
                 ("C002", None),
@@ -248,7 +243,6 @@ def test_notice_requirement_and_client_profile_are_cited_in_one_answer(start, sa
         [
             call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]),
             call("select_clients_with_profile", qualification_type="소프트웨어사업자", project_tags=["그룹웨어"]),
-            ready(),
             answer(
                 "공고는 개인정보 암호화를 요구합니다. [1] 가람웨어는 그룹웨어 구축 실적이 있습니다. [2]",
                 ("R923#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다."),
@@ -273,7 +267,6 @@ def test_value_from_the_procurement_site_is_answered_without_a_citation(start, n
         [
             call("select_metadata_with_doc_ids", doc_ids=["R952"]),
             call("retrieve_with_query_and_doc_ids", query="제출 마감", doc_ids=["R952"]),
-            ready(),
             answer("제출 마감은 2027년 1월 20일 10시입니다. 나라장터 기준이며 공고 문서에서는 위치를 찾지 못했습니다."),
         ]
     )
@@ -290,7 +283,6 @@ def test_follow_up_question_is_answered_in_the_same_conversation(start, new_conv
         [
             *BUDGET_ANSWER,
             call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]),
-            ready(),
             answer("개인정보는 암호화해 저장해야 합니다. [1]", ("R923#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.")),
         ]
     )
@@ -300,7 +292,7 @@ def test_follow_up_question_is_answered_in_the_same_conversation(start, new_conv
     events = ask(client, conversation_id, "그 사업 보안 요구사항은?")
 
     # 두 번째 질문의 첫 LLM 호출이 앞 질문과 답변을 함께 받는다.
-    earlier = [message.content for message in llm.calls[4]]
+    earlier = [message.content for message in llm.calls[3]]
     assert BUDGET_QUESTION in earlier and "스마트 가로등 통합관제의 예산은 3억 5천만 원입니다. [1]" in earlier
     assert events[-1][1]["citations"][0]["page"] == 31
 
@@ -319,7 +311,7 @@ def test_failed_answer_can_be_retried_with_the_same_question(start, new_conversa
     assert [m["role"] for m in after_failure["messages"]] == ["user"]
     assert after_failure["is_answering"] is False
 
-    llm.responses.extend([ready(), answer("안녕하세요. 궁금한 공고를 말씀해 주세요.")])
+    llm.responses.extend([answer("안녕하세요. 궁금한 공고를 말씀해 주세요.")])
     retried = ask(client, conversation_id, "안녕")
 
     assert retried[0][1]["message_id"] == failed[0][1]["message_id"]
@@ -332,7 +324,7 @@ def test_answer_survives_a_server_restart_and_the_next_question_continues(start,
     conversation_id = new_conversation(client)
     ask(client, conversation_id, BUDGET_QUESTION)
 
-    restarted, llm = start([ready(), answer("앞에서 말씀드린 예산은 3억 5천만 원입니다. [1]", ("R923:budget", None))])
+    restarted, llm = start([answer("앞에서 말씀드린 예산은 3억 5천만 원입니다. [1]", ("R923:budget", None))])
     events = ask(restarted, conversation_id, "방금 말한 예산 다시 알려줘")
 
     # 대화와 출처가 PostgreSQL의 checkpoint에 남아 있다.

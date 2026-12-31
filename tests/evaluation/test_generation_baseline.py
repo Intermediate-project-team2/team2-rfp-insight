@@ -266,6 +266,8 @@ def test_save_run_info(tmp_path, monkeypatch, generation):
         ),
         generation=generation,
         parent_child=None,
+        reranking=None,
+        hybrid=None,
     )
 
     spec = IndexSpec(
@@ -388,6 +390,8 @@ def test_main_end_to_end(tmp_path, monkeypatch):
         ),
         generation=GenerationConfig(),
         parent_child=None,
+        reranking=None,
+        hybrid=None,
     )
 
     spec = IndexSpec(

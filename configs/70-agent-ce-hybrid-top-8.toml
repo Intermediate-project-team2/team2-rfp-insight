@@ -1,0 +1,74 @@
+# 실험: 70-agent-ce-hybrid-top-8 (사용 데이터: agent/v0)
+# 기준: 67-agent-hybrid-vector-first
+# 바꾼 점: 하이브리드 검색이 고른 parent 8개를 CE로 다시 줄 세워 앞의 4개만 돌려줌
+#   벡터 검색의 parent 4개 + BM25의 parent 중 겹치지 않는 4개(67번과 같은 방법)를 고르고, 그 8개를 Cross-Encoder로 줄 세운다
+#   67번과 다른 값은 [retrieval] top_k(8 → 4), [parent_child] candidate_k(20 → 40), [hybrid] n_parents, [reranking] 섹션이다
+#   candidate_k는 69번과 같은 후보에서 시작하도록 40으로 맞췄다. 앞의 parent 4개씩만 쓰므로 고르는 8개는 20일 때와 거의 같다
+#   69번(두 검색의 parent 전체를 CE로 줄 세움)과는 CE가 보는 parent 수만 다르다
+[retrieval]
+# 검색 한 번에 가져올 chunk 수. 1~20. CE가 줄 세운 뒤 돌려주는 parent 수다
+top_k = 4
+# 기관명·사업명 문자열 유사도 하한 (0~1)
+metadata_similarity_threshold = 1.0
+
+[embedding]
+# "openai"(OpenAI API) 또는 "local"(로컬 임베딩 서버). "local"이면 .env에 RFP_LOCAL_EMBEDDING_BASE_URL이 필요하다.
+# provider나 model을 바꾸면 색인 이름도 바뀌므로, 같은 설정으로 색인 CLI를 먼저 실행해야 서버가 시작한다.
+provider = "openai"
+model = "text-embedding-3-small"
+
+[chunking]
+# 청크 파일의 각 행에 적힌 method 값. 다른 값의 청크가 섞여 있으면 색인과 평가를 멈춘다.
+# 지금 코드는 첫 줄이 머리말인 구조 기반 청크 형식만 처리한다.
+method = "structure_v2"
+# 청크 파일 경로. RFP_DATA_DIR 기준 상대경로로 적는다(맨 앞에 /를 붙이지 않는다).
+# 청크 버전마다 processed/chunks/{청크 버전}/ 폴더에 둔다
+# parent-child 검색이므로 child 청크 파일을 적는다. 색인도 이 파일로 만든 것이다
+path = "processed/chunks/v1-trim-ocr-v1-child-b-300-o10/structure_chunks.jsonl"
+
+[vectorstore]
+# 모델과 청크 파일에 따라 고유한 접미사가 붙는다.
+collection_name = "rfp-v1-trim-ocr-v1-child-b-300-o10"
+
+[parent_child]
+# child의 parent_chunk_id가 가리키는 parent 청크 파일. 색인하지 않고 파일에서 읽는다
+parent_path = "processed/chunks/v1-trim-ocr-v1-structure-v16/structure_chunks.jsonl"
+# 벡터 검색과 BM25가 각각 찾을 child 수. 69번과 같다(67번은 20)
+candidate_k = 40
+
+[hybrid]
+# 67번과 같은 방법. 벡터 검색의 parent를 앞에 두고 BM25의 parent 중 겹치지 않는 것을 뒤에 붙인다
+method = "vector_first"
+# parent 중 BM25의 몫. 벡터 검색의 몫은 n_parents - n_bm25 = 4
+n_bm25 = 4
+# CE에 넘길 parent 수(두 검색을 합친 수). 67번의 top_k와 같은 8이다
+n_parents = 8
+
+[reranking]
+# [hybrid]가 고른 parent를 다시 줄 세우는 Cross-Encoder. 64번과 같은 모델, 같은 revision, 같은 값이다
+model = "BAAI/bge-reranker-v2-m3"
+revision = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
+# CE에 넣는 청크. "parent"는 질문과 parent 본문을 함께 넣는다
+target = "parent"
+# 질문과 parent 본문을 합친 최대 토큰 수. 넘으면 본문의 뒤를 자른다
+max_length = 8192
+batch_size = 2
+# 58번을 실행한 조건(Mac의 MPS, FP16)이다. 다른 장치나 정밀도에서는 점수가 조금 달라질 수 있다
+device = "mps"
+precision = "float16"
+# true면 모델을 내려받지 않는다. {RFP_DATA_DIR}/models에 없으면 시작하지 않는다
+local_files_only = true
+
+[llm]
+# "openai"(OpenAI API) 또는 "local"(로컬 모델). 추후 로컬 LLM 호출 실험 시 "local"로 바꾸면 됨.
+provider = "openai"
+model = "gpt-6-luna"
+# 요청 한 번에 기다리는 최대 시간(초)
+timeout_seconds = 120
+# 실패했을 때 다시 시도하는 횟수
+max_retries = 2
+
+[document_search]
+# fuzzy matching으로 메타데이터로 공고를 찾을 때, 기관명이나 사업명이 이 값 이상 비슷한 공고만 후보로 본다. 0.0~1.0 (소수점까지 적는다)
+# 낮추면 이름이 조금 다른 공고도 찾지만, 100건에 없는 공고를 물었을 때 비슷한 다른 공고가 나온다.
+min_name_similarity = 0.6

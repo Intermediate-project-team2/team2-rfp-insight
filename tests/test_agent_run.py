@@ -12,7 +12,7 @@ import shutil
 import httpx
 import openai
 import pytest
-from fake_llm import ScriptedChatModel, answer, call, ready
+from fake_llm import ScriptedChatModel, answer, call
 from langchain_core.messages import AIMessage
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
@@ -25,6 +25,7 @@ from src.agents.nodes import kst_today
 from src.config import DEFAULT_CONFIG_FILE, PROJECT_ROOT, ConfigurationError, load_settings
 from src.db import crud
 from src.db.database import create_engine, create_session_factory
+from src.retrieval.parent_reranker import PairScore, ParentPoolRerankingRetriever
 from src.retrieval.sample_retriever import SampleRetriever
 
 # 실험 이름은 실험설정 파일 이름과 같아야 한다.
@@ -86,11 +87,11 @@ V1_FILE = "v1/v1_questions_50.json"
 
 
 def execute(responses: list, *options: str, questions: str | None = V1_FILE,
-            model: type[ScriptedChatModel] = ScriptedChatModel) -> tuple[int, ScriptedChatModel]:
-    """questions는 data/evaluation/ 안의 질문셋 파일. None이면 --questions를 주지 않는다."""
+            model: type[ScriptedChatModel] = ScriptedChatModel, retriever=None) -> tuple[int, ScriptedChatModel]:
+    """questions는 data/evaluation/ 안의 질문셋 파일. None이면 --questions를 주지 않는다. retriever를 주지 않으면 SampleRetriever다."""
     llm = model(responses=responses)
     args = _build_parser().parse_args(["--run", RUN, "--yes", *(["--questions", str(questions_file(questions))] if questions else []), *options])
-    code = asyncio.run(run(args, llm=llm, retriever=SampleRetriever()))
+    code = asyncio.run(run(args, llm=llm, retriever=retriever or SampleRetriever()))
     return code, llm
 
 
@@ -101,13 +102,10 @@ def read_jsonl(path) -> list[dict]:
 def test_writes_files_the_judge_reads(data_dir):
     code, llm = execute([
         used(call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]), 100, 10),
-        used(ready(), 200, 2),
         used(answer("개인정보는 암호화해 저장해야 합니다. [1]",
                     ("R923#0006", "개인정보는 안전한 알고리즘으로 암호화하여 저장하여야 한다.")), 300, 30),
         call("select_rfp_with_metadata", keywords=["우주"]),
-        ready(),
         answer("조건에 맞는 공고를 찾지 못했습니다."),
-        ready(),
         answer("관리자 계정에는 2단계 인증을 적용합니다."),
     ])
 
@@ -124,11 +122,11 @@ def test_writes_files_the_judge_reads(data_dir):
     assert fact.error is None
     # 검색 도구가 준 chunk는 chunk_id와 함께 contexts에 들어간다.
     assert [(c.chunk_id, c.doc_id) for c in fact.contexts][:1] == [("R923#0006", "R923")]
-    # answer node의 호출까지 모든 LLM 호출의 토큰을 더한다.
-    assert (fact.input_tokens, fact.output_tokens) == (600, 42)
+    # 도구를 부른 호출과 답변을 낸 호출의 토큰을 더한다.
+    assert (fact.input_tokens, fact.output_tokens) == (400, 40)
 
     records = {row["qid"]: row for row in read_jsonl(paths.dir / "agent_records.jsonl")}
-    assert [call["node"] for call in records["V1-F-01"]["llm_calls"]] == ["agent", "agent", "answer"]
+    assert [call["node"] for call in records["V1-F-01"]["llm_calls"]] == ["agent", "agent"]
     assert records["V1-F-01"]["citations"][0]["page"] == 31
     # 검색기 단계에서 점수와 순위를 남긴다. LLM에게 가는 도구 결과에는 점수가 없다.
     search = records["V1-F-01"]["searches"][0]
@@ -160,13 +158,13 @@ def use_parent_child(data_dir):
 
 def test_parent_child_setting_is_recorded(data_dir):
     # 검색 결과의 chunk_id는 parent 파일의 것이므로, 어느 파일이었는지 남아야 결과를 다시 볼 수 있다.
-    execute([ready(), answer("안녕하세요.")], "--qid", "V1-F-01")
+    execute([answer("안녕하세요.")], "--qid", "V1-F-01")
     paths = run_paths(data_dir, RUN, "agent")
     assert load_run_info(paths.run_info).raw["retrieval"]["parent_child"] is None
 
     shutil.rmtree(paths.dir.parent)
     parent = use_parent_child(data_dir)
-    execute([ready(), answer("안녕하세요.")], "--qid", "V1-F-01")
+    execute([answer("안녕하세요.")], "--qid", "V1-F-01")
 
     assert load_run_info(paths.run_info).raw["retrieval"]["parent_child"] == {
         "parent_path": "processed/chunks/parent-v1/structure_chunks.jsonl",
@@ -176,7 +174,7 @@ def test_parent_child_setting_is_recorded(data_dir):
 
 
 def test_history_is_given_before_the_question(data_dir):
-    _, llm = execute([ready(), answer("관리자 계정에는 2단계 인증을 적용합니다.")], "--qid", "V1-C-01")
+    _, llm = execute([answer("관리자 계정에는 2단계 인증을 적용합니다.")], "--qid", "V1-C-01")
 
     contents = [message.content for message in llm.calls[0]]
     assert contents[1:] == ["스마트 가로등 통합관제 예산은?", "3억 5천만 원입니다.", "그 사업 관리자 인증은?"]
@@ -200,7 +198,6 @@ def test_recursion_limit_ends_the_question_and_keeps_what_was_found(data_dir):
 
 def test_answers_wrong_twice_are_recorded_as_answer_format_error_with_both_drafts(data_dir):
     execute([
-        ready(),
         answer("번호가 틀린 첫 답변 [2]", ("R923#0006", None)),
         answer("번호가 틀린 둘째 답변 [3]", ("R923#0006", None)),
     ], "--qid", "V1-F-01")
@@ -208,7 +205,10 @@ def test_answers_wrong_twice_are_recorded_as_answer_format_error_with_both_draft
     paths = run_paths(data_dir, RUN, "agent")
     [record] = read_jsonl(paths.dir / "agent_records.jsonl")
     assert record["error_kind"] == "answer_format"
-    assert [call["node"] for call in record["llm_calls"]] == ["agent", "answer", "answer"]
+    # 첫 답변은 agent가 내고, 다시 쓴 답변만 answer node의 호출이다.
+    assert [call["node"] for call in record["llm_calls"]] == ["agent", "answer"]
+    # 저장하지 못한 답변(AnswerDraft 호출)은 대화에 남지만 도구 호출로 세지 않는다.
+    assert record["tool_calls"] == []
     assert [(d["content"], d["kind"]) for d in record["rejected_drafts"]] == [
         ("번호가 틀린 첫 답변 [2]", "marker_mismatch"), ("번호가 틀린 둘째 답변 [3]", "marker_mismatch")]
     # 오류 문구에는 버린 답변 본문 대신 횟수와 마지막 이유만 남는다.
@@ -220,9 +220,22 @@ def test_answers_wrong_twice_are_recorded_as_answer_format_error_with_both_draft
     assert (rewrites["recovered"], rewrites["failed"], rewrites["rejected_by_kind"]) == (0, 1, {"marker_mismatch": 2})
 
 
+def test_answer_given_together_with_a_search_is_not_counted_as_a_tool_call(data_dir):
+    together = call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"])
+    together.tool_calls.extend(answer("아직 모릅니다.").tool_calls)
+    execute([together, answer("개인정보는 암호화해 저장해야 합니다.")], "--qid", "V1-F-01")
+
+    paths = run_paths(data_dir, RUN, "agent")
+    [record] = read_jsonl(paths.dir / "agent_records.jsonl")
+    # 함께 낸 답변은 받지 않고, 검색 결과를 본 뒤 다시 낸 답변을 저장한다.
+    assert [(tool["name"], tool["status"]) for tool in record["tool_calls"]] == [("retrieve_with_query_and_doc_ids", "ok")]
+    assert (record["error_kind"], record["rejected_drafts"]) == (None, [])
+    [row] = read_jsonl(paths.answers)
+    assert row["answer"] == "개인정보는 암호화해 저장해야 합니다."
+
+
 def test_answer_rewritten_once_is_saved_and_the_rejected_draft_is_recorded(data_dir):
     execute([
-        ready(),
         # 도구를 부르지 않았으므로 어떤 source_id도 도구 결과에 없다.
         answer("예산은 3억 원입니다. [1]", ("R999#0001", None)),
         answer("공고 문서에서 근거를 찾지 못했습니다."),
@@ -239,26 +252,26 @@ def test_answer_rewritten_once_is_saved_and_the_rejected_draft_is_recorded(data_
 
 
 def test_resume_runs_only_the_remaining_questions(data_dir):
-    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    execute([answer("첫 답변")], "--qid", "V1-F-01")
     paths = run_paths(data_dir, RUN, "agent")
 
     with pytest.raises(Exception, match="이미 있습니다"):
         execute([], "--qid", "V1-F-01", "--qid", "V1-N-01")
-    _, llm = execute([ready(), answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
+    _, llm = execute([answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
 
     assert [row["qid"] for row in read_jsonl(paths.answers)] == ["V1-F-01", "V1-N-01"]
-    assert len(llm.calls) == 2
+    assert len(llm.calls) == 1
 
 
 def test_resume_drops_an_answer_written_without_its_record(data_dir, capsys):
-    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    execute([answer("첫 답변")], "--qid", "V1-F-01")
     paths = run_paths(data_dir, RUN, "agent")
     # 답변을 쓰고 기록을 쓰기 전에 멈춘 문항: answers.jsonl에만 줄이 있다.
     [first] = read_jsonl(paths.answers)
     with paths.answers.open("a", encoding="utf-8") as stream:
         stream.write(json.dumps({**first, "qid": "V1-N-01", "answer": "멈추기 전의 답변"}, ensure_ascii=False) + "\n")
 
-    execute([ready(), answer("다시 푼 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
+    execute([answer("다시 푼 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
 
     assert "답변 1줄을 지웠습니다" in capsys.readouterr().out
     assert [row["qid"] for row in read_jsonl(paths.answers)] == ["V1-F-01", "V1-N-01"]
@@ -269,7 +282,7 @@ def test_resume_drops_an_answer_written_without_its_record(data_dir, capsys):
 
 
 def test_resume_and_summarize_ignore_a_last_line_cut_while_writing(data_dir, capsys):
-    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    execute([answer("첫 답변")], "--qid", "V1-F-01")
     paths = run_paths(data_dir, RUN, "agent")
     records = paths.dir / "agent_records.jsonl"
     # 쓰다가 멈춘 줄: 줄바꿈이 없고 한글 글자의 중간에서 끊겼다.
@@ -282,7 +295,7 @@ def test_resume_and_summarize_ignore_a_last_line_cut_while_writing(data_dir, cap
     assert "agent_records.jsonl의 마지막 줄(2번째)이 깨져 있어 무시했습니다" in capsys.readouterr().err
     assert json.loads((paths.dir / "agent_summary.json").read_text(encoding="utf-8"))["overall"]["questions"] == 1
 
-    execute([ready(), answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
+    execute([answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
 
     assert [row["qid"] for row in read_jsonl(paths.answers)] == ["V1-F-01", "V1-N-01"]
     assert [row["qid"] for row in read_jsonl(records)] == ["V1-F-01", "V1-N-01"]
@@ -296,7 +309,8 @@ class BindingChatModel(ScriptedChatModel):
 
 
 def test_prompts_and_tool_descriptions_given_to_the_llm_are_recorded_per_node(data_dir):
-    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01", model=BindingChatModel)
+    # answer node는 출처가 틀린 답변을 다시 쓰게 할 때만 LLM을 부른다. 그 입력도 남도록 틀린 답변을 먼저 낸다.
+    execute([answer("첫 답변 [1]", ("R999#0001", None)), answer("첫 답변")], "--qid", "V1-F-01", model=BindingChatModel)
     paths = run_paths(data_dir, RUN, "agent")
 
     inputs = load_run_info(paths.run_info).raw["agent"]["llm_inputs"]
@@ -305,18 +319,21 @@ def test_prompts_and_tool_descriptions_given_to_the_llm_are_recorded_per_node(da
     assert "오늘 날짜" in inputs["agent"]["system_prompt"] and "{today}" not in inputs["agent"]["system_prompt"]
     assert inputs["answer"]["system_prompt"] != inputs["agent"]["system_prompt"]
     tools = {tool["function"]["name"]: tool["function"] for tool in inputs["agent"]["tools"]}
+    # agent는 정보를 찾는 도구 7개와 답변을 내는 AnswerDraft를 받는다. AnswerDraft만 strict다.
     assert set(tools) == {"select_rfp_with_metadata", "select_metadata_with_doc_ids", "retrieve_with_query_and_doc_ids",
-                          "select_clients_with_profile", "select_profile_with_client_ids", "calculate", "days_between"}
+                          "select_clients_with_profile", "select_profile_with_client_ids", "calculate", "days_between",
+                          "AnswerDraft"}
+    assert [name for name, tool in tools.items() if tool.get("strict")] == ["AnswerDraft"]
     assert tools["retrieve_with_query_and_doc_ids"]["description"].startswith("공고 본문에서")
     assert "query" in tools["retrieve_with_query_and_doc_ids"]["parameters"]["properties"]
-    # answer node는 답변 형식(AnswerDraft)을 받는다.
+    # answer node는 다시 쓰게 할 때 도구 없이 답변 형식(AnswerDraft)만 받는다.
     assert [tool["function"]["name"] for tool in inputs["answer"]["tools"]] == ["AnswerDraft"]
 
     # 이어서 실행해도 처음 실행한 때의 값을 지킨다.
     info = json.loads(paths.run_info.read_text(encoding="utf-8"))
     info["agent"]["llm_inputs"]["agent"]["system_prompt"] = "처음 값"
     paths.run_info.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
-    execute([ready(), answer("두 번째 답변")], "--qid", "V1-N-01", "--resume", model=BindingChatModel)
+    execute([answer("두 번째 답변")], "--qid", "V1-N-01", "--resume", model=BindingChatModel)
     assert load_run_info(paths.run_info).raw["agent"]["llm_inputs"]["agent"]["system_prompt"] == "처음 값"
 
 
@@ -359,12 +376,12 @@ def _api_errors() -> list:
 def test_temporary_api_error_stops_the_run_and_resume_answers_that_question(data_dir, error):
     # 분당 한도, 타임아웃, 연결 오류, 서버 오류는 다시 하면 되는 실패라 문항의 결과로 남기지 않는다.
     with pytest.raises(RunStopped, match="--resume"):
-        execute([ready(), answer("첫 답변"), error], "--qid", "V1-F-01", "--qid", "V1-N-01")
+        execute([answer("첫 답변"), error], "--qid", "V1-F-01", "--qid", "V1-N-01")
     paths = run_paths(data_dir, RUN, "agent")
     assert [row["qid"] for row in read_jsonl(paths.answers)] == ["V1-F-01"]
     assert [row["qid"] for row in read_jsonl(paths.dir / "agent_records.jsonl")] == ["V1-F-01"]
 
-    execute([ready(), answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
+    execute([answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01", "--resume")
 
     rows = read_jsonl(paths.answers)
     assert [(row["qid"], row["error"]) for row in rows] == [("V1-F-01", None), ("V1-N-01", None)]
@@ -376,7 +393,7 @@ def test_other_error_is_recorded_as_the_result_of_that_question(data_dir):
     error = openai.BadRequestError("context_length_exceeded sk-proj-secret",
                                    response=httpx.Response(400, request=request), body=None)
 
-    execute([error, ready(), answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01")
+    execute([error, answer("두 번째 답변")], "--qid", "V1-F-01", "--qid", "V1-N-01")
 
     records = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
     assert [(row["qid"], row["error_kind"], row["error"]) for row in records] == [
@@ -402,7 +419,7 @@ def test_run_name_must_match_the_setting_file(data_dir):
 
 
 def test_setting_copy_is_kept_and_a_changed_setting_stops_resume(data_dir, tmp_path):
-    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    execute([answer("첫 답변")], "--qid", "V1-F-01")
     config_file, copy = tmp_path / f"{RUN}.toml", data_dir / "runs" / RUN / "setting.toml"
     assert copy.read_bytes() == config_file.read_bytes()
 
@@ -417,7 +434,7 @@ def test_generation_result_of_the_same_experiment_is_left_alone(data_dir):
     generation.dir.mkdir(parents=True)
     generation.answers.write_text("생성 베이스라인", encoding="utf-8")
 
-    code, _ = execute([ready(), answer("에이전트 답변")], "--qid", "V1-F-01")
+    code, _ = execute([answer("에이전트 답변")], "--qid", "V1-F-01")
 
     assert code == 0
     assert generation.answers.read_text(encoding="utf-8") == "생성 베이스라인"
@@ -425,7 +442,7 @@ def test_generation_result_of_the_same_experiment_is_left_alone(data_dir):
 
 def test_metadata_given_to_the_llm_is_recorded_once_per_document(data_dir):
     execute([call("select_rfp_with_metadata", project_name="스마트 가로등 통합관제"),
-             call("select_metadata_with_doc_ids", doc_ids=["R923"]), ready(), answer("답변")], "--qid", "V1-F-01")
+             call("select_metadata_with_doc_ids", doc_ids=["R923"]), answer("답변")], "--qid", "V1-F-01")
 
     [record] = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
     assert [value for value in record["metadata"] if value["doc_id"] == "R923"] == [
@@ -435,12 +452,47 @@ def test_metadata_given_to_the_llm_is_recorded_once_per_document(data_dir):
 def test_searches_called_together_share_a_turn(data_dir):
     together = call("retrieve_with_query_and_doc_ids", query="보안", doc_ids=["R923"])
     together.tool_calls.append({**together.tool_calls[0], "id": "second", "args": {"query": "인증", "doc_ids": ["R923"]}})
-    execute([together, call("retrieve_with_query_and_doc_ids", query="암호화", doc_ids=["R923"]), ready(),
+    execute([together, call("retrieve_with_query_and_doc_ids", query="암호화", doc_ids=["R923"]), 
              answer("답변")], "--qid", "V1-F-01")
 
     [record] = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
     turns = {search["query"]: search["turn"] for search in record["searches"]}
     assert turns == {"보안": 1, "인증": 1, "암호화": 2}
+
+
+class LengthScorer:
+    """본문이 길수록 점수가 높은 가짜 CE. 모델을 올리지 않는다."""
+
+    async def score(self, query, texts):
+        return [PairScore(float(len(text)), 8, 8) for text in texts]
+
+
+def test_parents_scored_by_the_cross_encoder_are_recorded_without_their_text(data_dir):
+    """CE 검색기면 LLM이 받은 parent(hits)뿐 아니라 CE가 점수를 매긴 parent 전체를 searches의 rerank에 남긴다."""
+    reranker = ParentPoolRerankingRetriever(SampleRetriever(), LengthScorer(), pool_k=6)
+    # 가상 공고에서 이 질의에 걸리는 chunk는 8개다. 그중 pool_k(6)개가 CE로 가고 top_k(4)개가 LLM으로 간다
+    execute([call("retrieve_with_query_and_doc_ids", query="보안 시스템 구축 요구사항"), answer("답변")],
+            "--qid", "V1-F-01", retriever=reranker)
+
+    [record] = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
+    [search] = record["searches"]
+    candidates = search["rerank"]["candidates"]
+    assert search["rerank"]["child_count"] is None
+    assert (len(search["hits"]), len(candidates)) == (4, 6)
+    # CE 순위 순서이고, 앞의 top_k개가 LLM이 받은 hits다
+    assert [c["ce_rank"] for c in candidates] == list(range(1, len(candidates) + 1))
+    assert [(c["chunk_id"], c["ce_score"]) for c in candidates[:4]] == [(h["chunk_id"], h["score"]) for h in search["hits"]]
+    # CE 전의 순위는 검색기가 돌려준 순서다
+    assert sorted(c["rank_before"] for c in candidates) == list(range(1, len(candidates) + 1))
+    assert set(candidates[0]) == {"chunk_id", "doc_id", "rank_before", "score_before", "ce_rank", "ce_score", "truncated"}
+
+
+def test_a_search_without_a_cross_encoder_has_no_rerank_record(data_dir):
+    execute([call("retrieve_with_query_and_doc_ids", query="보안 요구사항", doc_ids=["R923"]), answer("답변")],
+            "--qid", "V1-F-01")
+
+    [record] = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
+    assert "rerank" not in record["searches"][0]
 
 
 @pytest.fixture
@@ -458,7 +510,7 @@ def test_v0_sees_only_its_documents_in_search_and_metadata(data_dir, v0_question
         call("select_metadata_with_doc_ids", doc_ids=["R923", "R947"]),
         call("retrieve_with_query_and_doc_ids", query="학사정보시스템", doc_ids=["R947"]),
         call("retrieve_with_query_and_doc_ids", query="보안 시스템 구축 요구사항"),
-        ready(), answer("답변"),
+        answer("답변"),
     ], questions="v0/v0_questions_50.json")
 
     assert code == 0
@@ -503,7 +555,7 @@ CUSTOM = {**FACT, "qid": "AGENT-01", "version": "AGENT", "category": "tool_choic
 def test_own_question_file_is_answered_scored_and_summarized(data_dir):
     write_questions(data_dir, CUSTOM_FILE, [CUSTOM])
 
-    code, _ = execute([call("select_rfp_with_metadata", sort="budget_desc"), ready(), answer("답변")],
+    code, _ = execute([call("select_rfp_with_metadata", sort="budget_desc"), answer("답변")],
                       questions=CUSTOM_FILE)
 
     assert code == 0
@@ -523,7 +575,7 @@ def test_own_question_file_is_answered_scored_and_summarized(data_dir):
 
 
 def test_summary_uses_only_the_judgments_the_scorer_would_use(data_dir):
-    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    execute([answer("첫 답변")], "--qid", "V1-F-01")
     paths = run_paths(data_dir, RUN, "agent")
     # 사람이 실패로 고친 판정. 채점 모델을 부르지 않고 judgments.jsonl에 적힌다.
     override = {"qid": "V1-F-01", "refused": False, "must_not_hit": False, "matched_key_facts": [],
@@ -580,12 +632,11 @@ def test_agent_question_runs_on_its_as_of_date_and_records_client_profiles(data_
         call("select_profile_with_client_ids", client_ids=["C001"]),
         # 기준일을 비우면 고객사 도구도 질문한 날을 쓴다.
         call("select_clients_with_profile", qualification_type="직접생산확인"),
-        ready(),
         answer("참여할 수 있습니다."),
     ], questions=AGENT_FILE)
 
     assert code == 0
-    # agent와 answer의 지시문에 실제 오늘이 아니라 문항의 as_of_date가 들어간다.
+    # 지시문에 실제 오늘이 아니라 문항의 as_of_date가 들어간다.
     assert all("오늘 날짜: 2024-05-10 금요일" in messages[0].content for messages in llm.calls)
     paths = run_paths(data_dir, RUN, "agent")
     [record] = read_jsonl(paths.dir / "agent_records.jsonl")
@@ -619,7 +670,7 @@ def test_agent_question_runs_on_its_as_of_date_and_records_client_profiles(data_
 
 
 def test_question_without_as_of_date_uses_the_real_today(data_dir):
-    _, llm = execute([ready(), answer("답변")], "--qid", "V1-F-01")
+    _, llm = execute([answer("답변")], "--qid", "V1-F-01")
 
     assert f"오늘 날짜: {kst_today().isoformat()}" in llm.calls[0][0].content
     [record] = read_jsonl(run_paths(data_dir, RUN, "agent").dir / "agent_records.jsonl")
@@ -648,7 +699,7 @@ def test_question_file_outside_the_data_dir_is_recorded_as_an_absolute_path(data
     outside = tmp_path / "elsewhere.json"
     outside.write_text(json.dumps([CUSTOM], ensure_ascii=False), encoding="utf-8")
 
-    assert execute([ready(), answer("답변")], questions=str(outside))[0] == 0
+    assert execute([answer("답변")], questions=str(outside))[0] == 0
 
     info = load_run_info(run_paths(data_dir, RUN, "agent").run_info)
     assert run_question_path(data_dir, info) == outside.resolve()
@@ -678,15 +729,15 @@ def test_wrong_question_file_stops_before_calling_the_llm(data_dir, change, mess
 
 
 def test_resume_without_questions_uses_the_first_file(data_dir):
-    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    execute([answer("첫 답변")], "--qid", "V1-F-01")
 
-    execute([ready(), answer("둘째 답변")], "--qid", "V1-N-01", "--resume", questions=None)
+    execute([answer("둘째 답변")], "--qid", "V1-N-01", "--resume", questions=None)
 
     assert [row["qid"] for row in read_jsonl(run_paths(data_dir, RUN, "agent").answers)] == ["V1-F-01", "V1-N-01"]
 
 
 def test_resume_with_another_or_changed_question_file_stops(data_dir):
-    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    execute([answer("첫 답변")], "--qid", "V1-F-01")
     write_questions(data_dir, CUSTOM_FILE, [CUSTOM])
 
     with pytest.raises(EvalInputError, match="다른 파일이거나"):
@@ -700,23 +751,23 @@ def test_resume_with_another_or_changed_question_file_stops(data_dir):
 def test_resume_with_a_changed_parent_file_stops_before_calling_the_llm(data_dir):
     # 경로는 같고 내용만 바뀐 파일. 이어서 실행하면 한 폴더에 서로 다른 parent로 답한 문항이 섞인다.
     parent = use_parent_child(data_dir)
-    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    execute([answer("첫 답변")], "--qid", "V1-F-01")
     first = parent.read_text(encoding="utf-8")
     parent.write_text(json.dumps({**json.loads(first), "text": "[머리말]\n바뀐 본문"}), encoding="utf-8")
 
     with pytest.raises(EvalInputError, match="처음 실행할 때의 parent 청크 파일"):
-        execute([ready(), answer("둘째 답변")], "--qid", "V1-N-01", "--resume")
+        execute([answer("둘째 답변")], "--qid", "V1-N-01", "--resume")
     answers = run_paths(data_dir, RUN, "agent").answers
     assert len(read_jsonl(answers)) == 1
 
     # 원래 파일을 되돌리면 이어서 실행한다.
     parent.write_text(first, encoding="utf-8")
-    execute([ready(), answer("둘째 답변")], "--qid", "V1-N-01", "--resume")
+    execute([answer("둘째 답변")], "--qid", "V1-N-01", "--resume")
     assert len(read_jsonl(answers)) == 2
 
 
 def test_summarize_needs_no_question_file_option(data_dir):
-    execute([ready(), answer("첫 답변")], "--qid", "V1-F-01")
+    execute([answer("첫 답변")], "--qid", "V1-F-01")
 
     code, llm = execute([], "--summarize", questions=None)
 
