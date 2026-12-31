@@ -134,7 +134,7 @@ device = "mps"
 
 ## Agent 검색 계약
 
-서버, 검색 CLI, 평가는 [Retriever 계약](../../src/retrieval/contract.py)을 구현한 검색기를 [`retriever_builder()`](../../src/retrieval/factory.py)로 만든다. `[parent_child]`가 있으면 `ParentChildRetriever`, 없으면 `ChromaRetriever`다. `ChromaRetriever`를 직접 만들면 `[parent_child]`가 있어도 child를 그대로 돌려주므로 이 함수를 쓴다. 이미 색인된 코사인 거리 저장소를 전달하면 검색기 생성 시 재색인하지 않는다.
+서버, 검색 CLI, 평가는 [Retriever 계약](../../src/retrieval/contract.py)을 구현한 검색기를 [`retriever_builder()`](../../src/retrieval/factory.py)로 만든다. `[parent_child]`가 있으면 `ParentChildRetriever`, 없으면 `ChromaRetriever`다. `[hybrid]`나 `[reranking]`이 함께 있으면 `HybridRetriever`, `ParentRerankingRetriever`, `ParentPoolRerankingRetriever` 중 하나다. `ChromaRetriever`를 직접 만들면 `[parent_child]`가 있어도 child를 그대로 돌려주므로 이 함수를 쓴다. 이미 색인된 코사인 거리 저장소를 전달하면 검색기 생성 시 재색인하지 않는다.
 
 ```python
 from src.retrieval.factory import retriever_builder

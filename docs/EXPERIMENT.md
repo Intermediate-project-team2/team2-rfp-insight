@@ -299,6 +299,7 @@ SSH 터널링으로 연결했든 JupyterHub에 접속했든 상관없이 테스�
 | 답변 생성 기법 (예: 앞 대화 반영) | 설정 파일의 `[generation]`([사용법](../evaluation/generation/techniques/README.md)) | 필요 없음 |
 | 검색 방식 (예: 문서별 검색) | 실험 노트북 안의 새 코드([아래 원칙](#새-코드는-노트북에만-둡니다)). 무엇을 바꿨는지 설정 파일 맨 위 주석에도 적기 | 대개 필요 없음 |
 | parent-child 검색 (2026-12-29 채택) | 설정 파일의 `[parent_child]`([사용법](retrieval/retrieval.md#parent-child-검색)). `[chunking] path`에는 child 청크 파일을 적기 | child 색인이 **필요함. 먼저 팀과 정하기**. parent는 색인하지 않음 |
+| 하이브리드 검색, CE 리랭킹 (2026-12-31 채택) | 설정 파일의 `[hybrid]`, `[reranking]`([사용법](retrieval/retrieval.md#하이브리드-검색)). `[parent_child]`가 있어야 함. 채택한 값은 `configs/79-agent-prompt-rules-ce-hybrid-top-8.toml` | 필요 없음. parent-child의 child 색인을 그대로 씀. CE는 `requirements-reranking.txt` 설치와 모델 내려받기가 필요함([준비](retrieval/ce-parent-reranking.md)) |
 | 임베딩 모델 | 설정 파일의 `[embedding]` | **필요함. 먼저 팀과 정하기** |
 | 청크 | 새 청크 파일을 `data/processed/chunks/{청크 버전}/`에 두고, 설정 파일의 `[chunking] path`에 그 경로를 적기 | **필요함. 먼저 팀과 정하기** |
 
